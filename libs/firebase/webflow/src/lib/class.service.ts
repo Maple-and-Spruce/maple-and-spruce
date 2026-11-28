@@ -242,6 +242,14 @@ export function mapClassToFieldData(
       url: classEntity.imageUrl,
       alt: `${classEntity.name} class image`,
     };
+    // Class cards bind to this smaller copy. Webflow serves CMS images as
+    // stored, so a card pointed at `class-image` downloads the full photo.
+    // A class without a thumbnail yet gets the full image here, so its card
+    // is never blank.
+    fieldData['class-thumbnail'] = {
+      url: classEntity.thumbnailUrl ?? classEntity.imageUrl,
+      alt: `${classEntity.name} class image`,
+    };
   }
 
   if (classEntity.galleryImages && classEntity.galleryImages.length > 0) {

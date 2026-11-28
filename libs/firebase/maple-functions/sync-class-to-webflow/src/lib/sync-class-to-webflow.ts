@@ -69,6 +69,7 @@ const WEBFLOW_RELEVANT_FIELDS: ReadonlyArray<keyof Class> = [
   'capacity',
   'priceCents',
   'imageUrl',
+  'thumbnailUrl',
   'galleryImages',
   'instructorId',
   'categoryId',

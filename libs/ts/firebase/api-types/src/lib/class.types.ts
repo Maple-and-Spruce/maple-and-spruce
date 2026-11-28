@@ -86,12 +86,22 @@ export interface UploadClassImageRequest {
   imageBase64: string;
   /** MIME type of the image (e.g., 'image/jpeg', 'image/png') */
   contentType: string;
+  /**
+   * Card-sized copy of the same photo (~800 px), shown in class listings so a
+   * card does not download the full image. Optional: an older client may not
+   * send one, and the class then falls back to `imageUrl` on cards.
+   */
+  thumbnailBase64?: string;
+  /** MIME type of the thumbnail. Required when `thumbnailBase64` is sent. */
+  thumbnailContentType?: string;
 }
 
 export interface UploadClassImageResponse {
   success: boolean;
   /** Public URL of the uploaded image */
   url: string;
+  /** Public URL of the thumbnail, when one was uploaded. */
+  thumbnailUrl?: string;
 }
 
 // ============================================================================

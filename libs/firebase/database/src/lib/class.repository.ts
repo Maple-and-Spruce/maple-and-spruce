@@ -85,6 +85,7 @@ function docToClass(
     capacity: data.capacity,
     priceCents: data.priceCents,
     imageUrl: data.imageUrl,
+    thumbnailUrl: data.thumbnailUrl,
     galleryImages: data.galleryImages,
     categoryId: data.categoryId,
     skillLevel: data.skillLevel,

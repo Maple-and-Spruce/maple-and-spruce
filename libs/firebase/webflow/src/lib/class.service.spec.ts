@@ -241,6 +241,31 @@ describe('mapClassToFieldData', () => {
     });
   });
 
+  // Cards bind to `class-thumbnail`; Webflow serves CMS images as stored.
+  it('sends the card-sized thumbnail when the class has one', () => {
+    const result = mapClassToFieldData(
+      {
+        ...mockClass,
+        thumbnailUrl: 'https://storage.example.com/pottery_thumb.jpg',
+      },
+      { isDev: false }
+    );
+
+    expect(result['class-thumbnail']).toEqual({
+      url: 'https://storage.example.com/pottery_thumb.jpg',
+      alt: 'Pottery 101 class image',
+    });
+  });
+
+  it('falls back to the full image so a card without a thumbnail is never blank', () => {
+    const result = mapClassToFieldData(mockClass, { isDev: false });
+
+    expect(result['class-thumbnail']).toEqual({
+      url: 'https://storage.example.com/pottery.jpg',
+      alt: 'Pottery 101 class image',
+    });
+  });
+
   it('sets is-full only when no spots remain', () => {
     // Webflow conditional visibility isn't API-authorable, so the sold-out
     // related-classes block binds its visibility to this switch instead.
@@ -338,6 +363,7 @@ describe('mapClassToFieldData', () => {
 
     expect(result['short-description']).toBeUndefined();
     expect(result['class-image']).toBeUndefined();
+    expect(result['class-thumbnail']).toBeUndefined();
     expect(result.location).toBeUndefined();
     expect(result['materials-included']).toBeUndefined();
     expect(result['what-to-bring']).toBeUndefined();
