@@ -18,6 +18,7 @@ export * from './lib/etsy-import';
 // Phase 3: Classes & Workshops
 export * from './lib/instructor';
 export * from './lib/class';
+export * from './lib/class-description';
 export * from './lib/schedule-format';
 export * from './lib/local-days';
 export * from './lib/class-category';
@@ -28,6 +29,9 @@ export * from './lib/pos-lesson-attribution';
 export * from './lib/pos-lesson-config';
 export * from './lib/discount';
 export * from './lib/tax';
+export * from './lib/customer-facing-message';
+export * from './lib/repeat-registration';
+export * from './lib/music-together-repeat-signup';
 export * from './lib/class-waitlist';
 
 // Phase 4: Music Lessons

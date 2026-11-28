@@ -6,6 +6,138 @@
 
 ## Current Status
 
+### One Music Together signup per child per section (2026-11-23)
+
+- **Why:** the MT checkout had the class gap: payment idempotency keys are per registration doc
+  (`mtreg-<id>`), so a second press of pay, a reload or a second tab was a new registration and
+  a new charge, with no per-email check.
+- **Rule** (`findMtRepeatSignup`, `libs/ts/domain/src/lib/music-together-repeat-signup.ts`):
+  one parent enrolling a second child in the same section is real, so a **confirmed** signup only
+  blocks one that shares a child (same email case-insensitive, same child's name) unless the
+  request carries `registerAgain: true`. A **pending** signup under 15 minutes old blocks *any*
+  signup by that email, override or not (a retried form may fix a spelling and slip past the name
+  match). MT has no stale-hold reaper, so a pending one older than that is treated like confirmed.
+- **Server:** checked in `createMusicTogetherRegistration`'s capacity transaction, same snapshot
+  (no new index), before the capacity check so a repeat is told the truth rather than "full".
+- **Widget:** "already signed up" offers **Register again**; choosing it puts a warning by the pay
+  button and is dropped when the email or children change. "Still going through" offers nothing.
+
+### One registration per email per class (2026-11-23)
+
+- **Why:** a customer registered and paid twice for the same class after a slow checkout
+  (Katie refunded the second by hand). #345 already stops one request from charging twice, but
+  a second press of pay, a reload or a second tab is a new request, a new registration and a
+  new charge.
+- **Server:** `reserveClassRegistration` now refuses, inside the same transaction as the capacity
+  check (same snapshot, no new index), a second registration for a seat class by an email
+  (case-insensitive) that already holds one. A `pending` one (card in flight, or a Square
+  checkout page open) is always refused: "still going through, check your email". A `confirmed`
+  one is refused unless the request carries `registerAgain: true`. Private hours are left to
+  their one-booking-per-hour rule. Covers the inline card and hosted-checkout paths; the hosted
+  path's 2-minute dedup (checked outside the transaction) is gone, superseded.
+- **Checkout form:** "already registered" shows a **Register again** link (another child, a
+  friend); choosing it shows a note that paying makes a second registration and charge, and the
+  flag is dropped if the email changes. Neither refusal counts as a card failure, so no "your bank
+  may be blocking it" or Square-page offer.
+- **Trade-off:** a buyer who leaves Square's hosted page without paying waits for the stale-hold
+  reaper (15 min TTL) before trying again with the same email, since that hold may already be paid.
+
+### Past class pages stay up (2026-11-21)
+
+- **Categories first.** An inventory of prod found 64 classes and 5 categories, none with a
+  description. No category had been created since August, so every newer kind of class had none
+  (19 of 64). Katie's goal is to link closely related offerings, so categories stay narrow
+  ("<craft> <kind>": Stained Glass TryIt / Studio Series / Workshop / Pumpkins / Holiday, Hammered
+  Copper Jewelry, Basket Weaving TryIt, ...) and get no descriptions. Applied with an untracked
+  one-off script: 2 renames (fixing "Stain Glass"), 6 new categories (11 total), 27 classes refiled.
+- **Past pages stay live.** `expirePastClassPages` now restores past class pages (clears the
+  draft flag and publishes) instead of unpublishing them, so past offerings stay up for search,
+  AI answers, aggregators and prospective instructors. It keeps its name because the library
+  name is the deploy filter.
+- **Class page past mode.** `class-page-embed.html` shows a past class as a record: "Past class"
+  tag, date with year, "This class ran on ...", "See upcoming classes", "Ask when it runs again",
+  and the same-category list as "Coming up". Price, seats, registration and phone bar are hidden.
+- **Webflow (done, live):** `data-start` on `.cls-hero-content` bound to `date-time`, the `is-full`
+  visibility condition removed from `.cls-related-block`, and the new class-page embed pasted and
+  published. Without `data-start`, a class more than ~6 months old would read as next year's.
+- **/past-classes index page:** the Classes list filtered to dates on or before yesterday, newest
+  first, with `webflow-embed.html` in a new past mode (no prices, seats or booking). Linked from
+  /upcoming-classes. Built and checked on staging; goes live with the next site publish.
+- **Audit:** no other published page lists classes. Only /upcoming-classes (future dates) and each
+  class page's same-category block link to class pages; the Class Categories template is a draft.
+- **Until this merges**, the old nightly sweep keeps unpublishing past pages, so /past-classes
+  would be nearly empty.
+
+### Class instructors paid per class, not only monthly (2026-11-21, #344)
+
+- The first contract instructor was paid twice in November, once per class, and the portal could
+  record neither: statements were one per month and waited for the month to end.
+- A statement can now be generated any time. It covers every finished session no statement has
+  claimed, or only those "held through" a chosen day (for recording a payment made earlier). A
+  later statement the same month picks up only what is left; the deterministic ledger ids still
+  stop a session being paid twice.
+- Each instructor card shows **Owed** (not on a statement yet, plus statements waiting to be marked
+  paid), **Paid this year**, and the pending statements with a Mark paid button. Statements are
+  named by the days their classes were held. A "Paid by year" table gives the 1099-NEC and
+  workers' comp figures.
+- No new function, no data migration: existing monthly statements read as before.
+- **Waiting on David:** review and merge (money, `lane:approval`).
+
+### Class descriptions keep their formatting on the site (2026-11-16)
+
+- The class page showed every description as one paragraph: the text went to Webflow's Rich
+  Text field as typed, so line breaks were bare whitespace. 9 of the 13 live class pages had
+  line breaks that were lost.
+- The sync now sends HTML (`classDescriptionToHtml` in `class-description.ts`): a blank line
+  starts a paragraph, a single line break is a `<br>`, and `**bold**`, `*italic*` and
+  `_italic_` work. Anything that looks like HTML is escaped.
+- Square, the calendar and the catalog feed show plain text, so they get the description with
+  the markers taken out (`classDescriptionToPlainText`).
+- The admin form says how to format and the box grows with the text.
+- Next: after deploy, run `tools/backfill-webflow-class-descriptions.ts --prod --execute` so
+  the classes already on the site pick it up (dry-run first). Not yet seen on a live page.
+
+### Payment errors at class checkout (2026-11-10)
+
+- Reviewed the 31 payment failures recorded in prod. Families were retrying the same declined
+  card (up to six times in ten minutes): the error showed at the top of the form, off screen on
+  a phone, while the pay button is at the bottom.
+- The error now sits right above the pay button and scrolls into view. From the second failure
+  it adds what to do next (call the bank, try another card) and, where the hosted checkout is
+  available, a link to pay on Square's page.
+- Square codes with no wording of ours get one generic line; Square's own text ("Authorization
+  error: 'TRANSACTION_LIMIT'") is never shown. New wording for the codes seen or likely
+  (transaction limit, call issuer, bad card number, ZIP, temporary errors). The address message
+  now says ZIP code. Square's code and detail go to the cancelled registration's note and the
+  logs (`payment_error_unmapped`).
+- A discount use is given back when the card payment fails, as Music Together already did, so a
+  single-use or referral code survives a decline.
+- Live on the site since 2026-11-11: the library update was accepted in the Designer and the
+  site published.
+
+### Checkout never charges twice or blames a taken payment (2026-11-11)
+
+- The card payment's Square key is now fixed per registration (`card-payment.ts`). When Square
+  does not say whether a payment went through (timeout, dropped connection, Square 5xx), the
+  same request is sent once more with the same key, so Square answers with the first result
+  instead of charging again. A decline is never retried. Still unknown after that: void by key
+  and log `payment_outcome_unknown`.
+- If the card was charged and saving the registration then fails, the write is retried. If it
+  still fails the registration is left alone (not cancelled, discount not handed back), the
+  family is told the payment went through and not to pay again, and `payment_taken_not_recorded`
+  is logged with the Square payment id.
+- When the pay request gets no answer, Firebase's code words ("internal", "unavailable") are
+  replaced: "busy, your card was not charged" when the request was turned away, "check your
+  email before trying again" when it may have run. The repeat-failure advice (try another card,
+  pay on Square) is hidden for any message that means the card may already be charged.
+- A Google Pay failure that is not the buyer closing the sheet now shows a message.
+- Each failed payment sends a GA `payment_failed` event (method, attempt, our own wording).
+- **Not done:** nothing alerts staff on `payment_taken_not_recorded` or `payment_outcome_unknown`
+  (a log-based alert would close that); such a registration stays `pending`, so the hold reaper
+  cancels it after 15 minutes and staff must restore it by hand. An abandoned hosted checkout
+  still keeps its discount use. The retry is covered by unit tests only: the Square mock cannot
+  yet fail once and then answer.
+
 ### Class registration closes on the site at the class start (2026-11-09)
 
 - The site decided availability from seats alone, so on a class's own day it kept offering the

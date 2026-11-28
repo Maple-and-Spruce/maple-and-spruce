@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   handler: undefined as Handler | undefined,
   queueRegistrationConfirmation: vi.fn(),
   reserveClassRegistration: vi.fn(),
+  releaseDiscountUsage: vi.fn(),
   processInlineAgreements: vi.fn(),
   regUpdate: vi.fn(),
   regFindById: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock('@maple/firebase/functions', () => {
     paymentThrottles: () => [],
     queueRegistrationConfirmation: mocks.queueRegistrationConfirmation,
     reserveClassRegistration: mocks.reserveClassRegistration,
+    releaseDiscountUsage: mocks.releaseDiscountUsage,
     processInlineAgreements: mocks.processInlineAgreements,
   };
 });
@@ -62,6 +64,9 @@ vi.mock('@maple/firebase/square', () => ({
   SQUARE_SECRET_NAMES: [],
   SQUARE_STRING_NAMES: [],
   PaymentError: class extends Error {},
+  // Every failure in this file is a plain refusal; card-payment.spec covers
+  // the retry for an unknown outcome.
+  isPaymentOutcomeUnknown: () => false,
 }));
 
 import './create-registration';
@@ -76,6 +81,8 @@ const CLASS = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.regUpdate.mockReset();
+  mocks.regUpdate.mockResolvedValue(undefined);
   mocks.reserveClassRegistration.mockResolvedValue({
     registrationId: 'reg-card-1',
     classEntity: CLASS,
@@ -155,5 +162,89 @@ describe('createRegistration — confirmation email', () => {
       )
     ).rejects.toThrow();
     expect(mocks.queueRegistrationConfirmation).not.toHaveBeenCalled();
+  });
+
+  const REQUEST = {
+    classId: 'class-1',
+    customerName: 'Robin Ashfield',
+    customerEmail: 'robin@example.com',
+    quantity: 1,
+    paymentNonce: 'cnon:card',
+    discountCode: 'FR-ABC234',
+  };
+  const STRINGS = { ALLOWED_ORIGINS: 'https://example.com' };
+
+  it('gives a discount use back when the payment fails', async () => {
+    mocks.reserveClassRegistration.mockResolvedValue({
+      ...(await mocks.reserveClassRegistration()),
+      discountCode: 'FR-ABC234',
+      discountAmountCents: 900,
+      redeemedDiscountId: 'disc-referral',
+    });
+    mocks.createPayment.mockRejectedValue(new Error('declined'));
+
+    await expect(mocks.handler?.(REQUEST, {}, {}, STRINGS)).rejects.toThrow();
+
+    expect(mocks.releaseDiscountUsage).toHaveBeenCalledWith(
+      'disc-referral',
+      'reg-card-1'
+    );
+    expect(mocks.regUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'cancelled' })
+    );
+  });
+
+  it('uses one Square key per registration, so a repeat cannot charge twice', async () => {
+    await mocks.handler?.(REQUEST, {}, {}, STRINGS);
+
+    expect(mocks.createOrder.mock.calls[0][0].idempotencyKey).toBe(
+      'order-reg-card-1'
+    );
+    expect(mocks.createPayment.mock.calls[0][0].idempotencyKey).toBe(
+      'reg-reg-card-1'
+    );
+  });
+
+  it('tries again when saving the paid registration fails once', async () => {
+    mocks.regUpdate.mockRejectedValueOnce(new Error('unavailable'));
+
+    await mocks.handler?.(REQUEST, {}, {}, STRINGS);
+
+    expect(mocks.regUpdate).toHaveBeenCalledTimes(2);
+    expect(mocks.regUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: 'confirmed', squarePaymentId: 'PAY-1' })
+    );
+    expect(mocks.queueRegistrationConfirmation).toHaveBeenCalled();
+  });
+
+  it('never calls a taken payment failed: no cancel, no discount handed back', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mocks.reserveClassRegistration.mockResolvedValue({
+      ...(await mocks.reserveClassRegistration()),
+      redeemedDiscountId: 'disc-referral',
+    });
+    mocks.regUpdate.mockRejectedValue(new Error('unavailable'));
+
+    await expect(mocks.handler?.(REQUEST, {}, {}, STRINGS)).rejects.toThrow(
+      /Your payment went through.*do not pay again/
+    );
+
+    expect(mocks.createPayment).toHaveBeenCalledTimes(1);
+    expect(mocks.regUpdate).not.toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'cancelled' })
+    );
+    expect(mocks.releaseDiscountUsage).not.toHaveBeenCalled();
+    expect(mocks.queueRegistrationConfirmation).not.toHaveBeenCalled();
+  });
+
+  it('keeps the discount use when the payment goes through', async () => {
+    mocks.reserveClassRegistration.mockResolvedValue({
+      ...(await mocks.reserveClassRegistration()),
+      redeemedDiscountId: 'disc-referral',
+    });
+
+    await mocks.handler?.(REQUEST, {}, {}, STRINGS);
+
+    expect(mocks.releaseDiscountUsage).not.toHaveBeenCalled();
   });
 });

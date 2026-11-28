@@ -45,6 +45,11 @@ import {
 import { registrationValidation } from '@maple/ts/validation';
 import type { CreateRegistrationRequest } from '@maple/ts/firebase/api-types';
 import type { AgreementTemplate, Class } from '@maple/ts/domain';
+import {
+  ALREADY_REGISTERED_MESSAGE,
+  REGISTRATION_IN_PROGRESS_MESSAGE,
+  sameEmail,
+} from '@maple/ts/domain';
 import { randomBytes } from 'crypto';
 
 /**
@@ -244,6 +249,44 @@ export interface ReserveRegistrationResult {
   discountCode?: string;
   /** Discount amount applied in cents (0 if none). */
   discountAmountCents: number;
+  /**
+   * Id of the discount whose usage this reservation consumed, if any. Pass it
+   * to `releaseDiscountUsage` when the payment then fails.
+   */
+  redeemedDiscountId?: string;
+}
+
+/**
+ * Give a consumed discount use back after a failed payment.
+ *
+ * The seat is freed on that path and the family was never charged, so keeping
+ * the use would lock them out of a single-use code (every referral code is
+ * one) on their very next try. This is NOT the customer-cancellation path,
+ * where usage stays consumed by design.
+ *
+ * Never throws: a bookkeeping failure here must not mask the payment error the
+ * caller is about to surface.
+ */
+export async function releaseDiscountUsage(
+  discountId: string | undefined,
+  registrationId: string
+): Promise<void> {
+  if (!discountId) return;
+  try {
+    await DiscountRepository.getDocRef(discountId).update({
+      usageCount: FieldValue.increment(-1),
+      updatedAt: new Date(),
+    });
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: 'discount_release_failed',
+        registrationId,
+        discountId,
+        message: error instanceof Error ? error.message : String(error),
+      })
+    );
+  }
 }
 
 /**
@@ -364,6 +407,29 @@ export async function reserveClassRegistration(
       : undefined;
 
     // === Validation ===
+    // One registration per buyer per class, unless they say they mean it.
+    // A slow checkout invites a second press of pay, a reload or a second
+    // tab, and each would otherwise be a new registration and a new charge.
+    // Same snapshot as the capacity check, so no new index and no race: two
+    // requests from one buyer cannot both pass inside this transaction.
+    // A private hour is left out: the hour itself is already one-per-booking,
+    // and booking a different hour is a different purchase.
+    if (!slotStart) {
+      const sameBuyer = existingSnapshot.docs
+        .map((doc) => doc.data())
+        .filter((held) => sameEmail(held.customerEmail, data.customerEmail));
+      // A pending one is being paid right now (card in flight, or a Square
+      // checkout page open). Paying again could charge twice, so this is
+      // refused even when the buyer asks to register again. The stale-hold
+      // reaper frees an abandoned one after its TTL.
+      if (sameBuyer.some((held) => held.status === 'pending')) {
+        throw new Error(REGISTRATION_IN_PROGRESS_MESSAGE);
+      }
+      if (sameBuyer.length > 0 && !data.registerAgain) {
+        throw new Error(ALREADY_REGISTERED_MESSAGE);
+      }
+    }
+
     if (slotStart) {
       // One active registration per hour. Same query as seats (no new index):
       // the hour is matched here rather than in a where clause.
@@ -478,5 +544,6 @@ export async function reserveClassRegistration(
     taxRatePercent,
     discountCode,
     discountAmountCents,
+    redeemedDiscountId: discountIdToRedeem,
   };
 }

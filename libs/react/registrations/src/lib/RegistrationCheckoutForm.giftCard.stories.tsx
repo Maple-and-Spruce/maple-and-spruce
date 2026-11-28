@@ -7,6 +7,7 @@ import type {
   PreviewGiftCardForClassResponse,
 } from '@maple/ts/firebase/api-types';
 import { RegistrationCheckoutForm } from './RegistrationCheckoutForm';
+import { installFakeSquare } from './storybook-fake-square';
 
 /**
  * Paying for a class with a gift card (#301).
@@ -90,56 +91,6 @@ function refuse(message: string) {
       code: 'functions/failed-precondition',
     });
   });
-}
-
-type FakeField = {
-  attach: (el: HTMLElement) => Promise<void>;
-  tokenize: () => Promise<{ status: 'OK'; token: string }>;
-  destroy: () => Promise<void>;
-};
-
-/** Each tokenize gives a new token, as Square's does (`<prefix>-1`, `-2`, …). */
-function fakeField(label: string, tokenPrefix: string): FakeField {
-  let tokens = 0;
-  let input: HTMLInputElement | null = null;
-  return {
-    attach: async (el) => {
-      input = document.createElement('input');
-      input.setAttribute('aria-label', label);
-      input.placeholder = label;
-      input.style.cssText =
-        'width:100%;box-sizing:border-box;height:48px;padding:0 12px;border:1px solid rgba(0,0,0,0.23);border-radius:6px;font-size:16px';
-      el.replaceChildren(input);
-    },
-    tokenize: async () => {
-      tokens += 1;
-      return { status: 'OK', token: `${tokenPrefix}-${tokens}` };
-    },
-    destroy: async () => {
-      input?.remove();
-    },
-  };
-}
-
-function installFakeSquare(): () => void {
-  const w = window as unknown as { Square?: unknown };
-  const previous = w.Square;
-  // One gift card "number" per story, whichever field object reads it.
-  const giftCardField = fakeField('Gift card number', 'gift-token');
-  w.Square = {
-    payments: async () => ({
-      card: async () => fakeField('Card number', 'card-token'),
-      giftCard: async () => giftCardField,
-      paymentRequest: () => ({ update: () => undefined }),
-      googlePay: async () => {
-        throw new Error('Google Pay is not available here');
-      },
-      verifyBuyer: async () => ({ token: 'verify-token' }),
-    }),
-  };
-  return () => {
-    w.Square = previous;
-  };
 }
 
 const meta = {
@@ -268,6 +219,57 @@ export const ClassCertificate: Story = {
     await expect(canvas.getByText('Class certificate covers:')).toBeInTheDocument();
     await expect(canvas.getByText('−$4.50')).toBeInTheDocument();
     await expect(canvas.getByText('$3.23')).toBeInTheDocument();
+  },
+};
+
+/**
+ * A class certificate holding exactly the class price: it pays the class and
+ * its sales tax, so nothing is left to pay (the studio covers the tax).
+ */
+export const CertificateCoversTax: Story = {
+  args: {
+    onPreviewGiftCard: fn(async () => ({
+      last4: '',
+      balanceCents: 5000,
+      classCertificateCoverCents: 283,
+      subtotalCents: 5000,
+      taxAmountCents: 283,
+      totalCents: 5000,
+      giftCardAmountCents: 5000,
+      leftToPayCents: 0,
+    })),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await openAndApply(canvasElement);
+    await expect(await canvas.findByText('Nothing left to pay')).toBeInTheDocument();
+    await expect(canvas.getByText('Class certificate covers:')).toBeInTheDocument();
+    await expect(canvas.getByText('−$2.83')).toBeInTheDocument();
+    await expect(
+      canvas.getByRole('button', { name: 'Register with gift card' })
+    ).toBeInTheDocument();
+  },
+};
+
+/**
+ * One click is enough, even when the server takes a moment: the applied card
+ * shows without pressing Apply again (seen once on the live widget).
+ */
+export const AppliesOnFirstClick: Story = {
+  args: {
+    onPreviewGiftCard: fn(
+      () => new Promise<PreviewGiftCardForClassResponse>((resolve) => setTimeout(() => resolve(partlyCovers), 600))
+    ),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = await openAndApply(canvasElement);
+    await expect(
+      await canvas.findByRole('button', { name: /Checking card/ })
+    ).toBeDisabled();
+    await expect(
+      await canvas.findByText('Gift card ending 4821:', undefined, { timeout: 3000 })
+    ).toBeInTheDocument();
+    await expect(canvas.queryByRole('button', { name: 'Apply gift card' })).toBeNull();
+    await expect(args.onPreviewGiftCard).toHaveBeenCalledTimes(1);
   },
 };
 

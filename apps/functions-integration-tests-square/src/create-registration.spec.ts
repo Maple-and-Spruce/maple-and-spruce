@@ -16,7 +16,10 @@ import {
   callFunction,
 } from '@maple/firebase/integration-test-utils';
 import type { TestUser } from '@maple/firebase/integration-test-utils';
-import { ADMIN_USER } from '@maple/firebase/integration-test-utils';
+import {
+  ADMIN_USER,
+  EMULATOR_CONFIG,
+} from '@maple/firebase/integration-test-utils';
 import type {
   CreateRegistrationRequest,
   CreateRegistrationResponse,
@@ -276,9 +279,7 @@ describe('createRegistration', () => {
       const mailDocs = await listFirestoreDocs('mail');
       type MailDocData = {
         to?: string;
-        message?: {
-          attachments?: { filename?: string; content?: string; contentType?: string }[];
-        };
+        message?: unknown;
         template?: {
           name?: string;
           data?: Record<string, unknown>;
@@ -321,16 +322,18 @@ describe('createRegistration', () => {
       expect(attendeeMail?.template?.data?.amountPaid).toBeUndefined();
       expect(attendeeMail?.template?.data?.subtotal).toBeUndefined();
 
-      // Both carry the class as an .ics, so the mail client offers "Add to
-      // Calendar" whatever browser the buyer used.
+      // Both offer Google / Outlook calendar links, and neither carries an
+      // .ics attachment (iCloud's filter has rejected one).
       for (const mail of [registrantMail, attendeeMail]) {
-        const [ics] = mail?.message?.attachments ?? [];
-        expect(ics?.filename).toBe('class.ics');
-        expect(ics?.contentType).toContain('text/calendar');
-        expect(ics?.content).toContain('BEGIN:VEVENT');
-        expect(ics?.content).toContain(
-          `UID:${result.data?.confirmationNumber}-1@`
+        expect(mail?.message).toBeUndefined();
+        const links = mail?.template?.data?.calendarLinks as
+          | { google?: string; outlook?: string }[]
+          | undefined;
+        expect(links?.length).toBeGreaterThan(0);
+        expect(links?.[0]?.google).toContain(
+          String(result.data?.confirmationNumber)
         );
+        expect(links?.[0]?.outlook).toMatch(/^https:\/\/outlook\.live\.com\//);
       }
     });
 
@@ -351,6 +354,87 @@ describe('createRegistration', () => {
       });
 
       expect(result.status).not.toBe(200);
+    });
+  });
+
+  /**
+   * A slow checkout invites a second press of pay, a reload or a second tab.
+   * Each used to be a new registration and a new charge on the same card.
+   */
+  describe('One registration per email per class', () => {
+    const REPEAT_CLASS_ID = 'test-reg-repeat-class';
+    const request = (
+      overrides: Partial<CreateRegistrationRequest> = {}
+    ): CreateRegistrationRequest => ({
+      classId: REPEAT_CLASS_ID,
+      customerEmail: 'repeat@test.com',
+      customerName: 'Repeat Buyer',
+      quantity: 1,
+      paymentNonce: 'cnon:card-nonce-ok',
+      ...overrides,
+    });
+    const mine = async () =>
+      (await listFirestoreDocs('registrations')).filter(
+        (r) => r.data['classId'] === REPEAT_CLASS_ID
+      );
+
+    beforeAll(async () => {
+      await setFirestoreDoc('classes', REPEAT_CLASS_ID, {
+        ...TEST_CLASS,
+        name: 'Repeat Workshop',
+        capacity: 10,
+      });
+    });
+
+    it('refuses a second registration by the same email without charging, and allows it when the buyer chooses to', async () => {
+      const first = await callFunction<
+        CreateRegistrationRequest,
+        CreateRegistrationResponse
+      >({ functionName: 'createRegistration', data: request() });
+      expect(first.status).toBe(200);
+
+      // Same email, other case: an impatient second submission.
+      const second = await callFunction<CreateRegistrationRequest>({
+        functionName: 'createRegistration',
+        data: request({ customerEmail: 'Repeat@Test.com' }),
+      });
+      expect(second.status).not.toBe(200);
+      expect(JSON.stringify(second.error)).toContain(
+        'already registered for this class'
+      );
+      expect(await mine()).toHaveLength(1);
+
+      // The family meant it (another child): it goes through.
+      const again = await callFunction<
+        CreateRegistrationRequest,
+        CreateRegistrationResponse
+      >({
+        functionName: 'createRegistration',
+        data: request({ registerAgain: true }),
+      });
+      expect(again.status).toBe(200);
+      expect(again.data?.registration.status).toBe('confirmed');
+      const regs = await mine();
+      expect(regs).toHaveLength(2);
+      expect(regs.every((r) => r.data['status'] === 'confirmed')).toBe(true);
+    });
+
+    it('refuses while an earlier payment by that email is still pending, even when asked to register again', async () => {
+      await setFirestoreDoc('registrations', 'repeat-pending-hold', {
+        classId: REPEAT_CLASS_ID,
+        customerEmail: 'inflight@test.com',
+        customerName: 'In Flight',
+        quantity: 1,
+        status: 'pending',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const result = await callFunction<CreateRegistrationRequest>({
+        functionName: 'createRegistration',
+        data: request({ customerEmail: 'inflight@test.com', registerAgain: true }),
+      });
+      expect(result.status).not.toBe(200);
+      expect(JSON.stringify(result.error)).toContain('still going through');
     });
   });
 
@@ -791,6 +875,100 @@ describe('createRegistration', () => {
 
       const loser = both.find((r) => r !== redeemed[0])!;
       expect(loser.status).not.toBe(200);
+    });
+  });
+
+  describe('A failed payment', () => {
+    // What the family is left with after Square refuses the card: a message
+    // in plain words, and a discount code they can still use.
+    const DECLINE_CLASS_ID = 'test-reg-decline-class';
+
+    async function declineNextPayment(code: string): Promise<void> {
+      await fetch(`${EMULATOR_CONFIG.squareMockServerUrl}/_mock/decline-next-payment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+    }
+
+    function payWith(email: string, discountCode?: string) {
+      return callFunction<CreateRegistrationRequest, CreateRegistrationResponse>({
+        functionName: 'createRegistration',
+        data: {
+          classId: DECLINE_CLASS_ID,
+          customerEmail: email,
+          customerName: 'Robin Ashfield',
+          quantity: 1,
+          discountCode,
+          paymentNonce: 'cnon:card-nonce-ok',
+        },
+      });
+    }
+
+    beforeAll(async () => {
+      await setFirestoreDoc('classes', DECLINE_CLASS_ID, {
+        ...TEST_CLASS,
+        name: 'Declined Card Workshop',
+        capacity: 20,
+      });
+    });
+
+    it('THE POINT: a single-use code survives a declined card', async () => {
+      await setFirestoreDoc('discounts', 'test-discount-decline', {
+        code: 'ONCE-DECLINED',
+        type: 'percent',
+        description: 'single-use, card declined on the first try',
+        status: 'active',
+        appliesTo: 'order',
+        nthSlot: 1,
+        usageLimit: 1,
+        usageCount: 0,
+        percent: 50,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+
+      await declineNextPayment('CARD_DECLINED');
+      const declined = await payWith('declined-once@example.com', 'ONCE-DECLINED');
+      expect(declined.status).not.toBe(200);
+      expect(JSON.stringify(declined.raw)).toContain(
+        'Your card was declined. Please try a different card.'
+      );
+      const afterDecline = await getFirestoreDoc('discounts', 'test-discount-decline');
+      expect(Number(afterDecline?.['usageCount'])).toBe(0);
+
+      // Same family, same code, a card that works.
+      const retry = await payWith('declined-once@example.com', 'ONCE-DECLINED');
+      expect(retry.status).toBe(200);
+      expect(retry.data?.registration.discountCode).toBe('ONCE-DECLINED');
+      expect(retry.data?.registration.discountAmountCents).toBe(2250);
+      const afterRetry = await getFirestoreDoc('discounts', 'test-discount-decline');
+      expect(Number(afterRetry?.['usageCount'])).toBe(1);
+    });
+
+    it("never shows Square's own wording for a code we do not know", async () => {
+      await declineNextPayment('SOME_FUTURE_SQUARE_CODE');
+      const result = await payWith('unknown-code@example.com');
+      expect(result.status).not.toBe(200);
+      const shown = JSON.stringify(result.raw);
+      expect(shown).toContain("We couldn't process this payment.");
+      expect(shown).not.toContain('SOME_FUTURE_SQUARE_CODE');
+      expect(shown).not.toContain('Mock decline');
+
+      // Staff still get the code, on the cancelled registration.
+      const registrations = await listFirestoreDocs('registrations');
+      const failed = registrations.find(
+        (r) => r.data['customerEmail'] === 'unknown-code@example.com'
+      );
+      expect(failed?.data['status']).toBe('cancelled');
+      expect(String(failed?.data['notes'])).toContain('SOME_FUTURE_SQUARE_CODE');
+    });
+
+    it('says ZIP code, the only address field the card form has', async () => {
+      await declineNextPayment('ADDRESS_VERIFICATION_FAILURE');
+      const result = await payWith('zip-mismatch@example.com');
+      expect(result.status).not.toBe(200);
+      expect(JSON.stringify(result.raw)).toContain('Please check the ZIP code');
     });
   });
 

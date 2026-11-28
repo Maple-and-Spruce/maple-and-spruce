@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useEffect } from 'react';
+import { useCallback, useMemo, useReducer, useRef, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -45,13 +45,19 @@ import type {
   PreviewGiftCardForClassResponse,
 } from '@maple/ts/firebase/api-types';
 import { registrationValidation } from '@maple/ts/validation';
-import { freeCancellationUntil, groupPrivateHoursByDay } from '@maple/ts/domain';
+import {
+  freeCancellationUntil,
+  groupPrivateHoursByDay,
+  isAlreadyRegisteredMessage,
+  isRegistrationInProgressMessage,
+} from '@maple/ts/domain';
 import { FreeCancellationNote } from './FreeCancellationNote';
 import { PrivateHourPicker } from './PrivateHourPicker';
 import { HourWaitlistForm, type HourWaitlistStatus } from './HourWaitlistForm';
 import { EmailTypoHint } from './EmailTypoHint';
 import { formatPhoneNumber } from './formatPhoneNumber';
 import { customerFacingMessage } from './customer-facing-message';
+import { checkoutErrorMessage, mayAlreadyBePaid } from './checkout-error-message';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -117,6 +123,33 @@ function extractErrorMessage(error: unknown): string {
   return fallback;
 }
 
+/** Shown when the Google Pay sheet closes without a usable payment. */
+const GOOGLE_PAY_FAILED_MESSAGE =
+  'Google Pay could not complete this payment. Please try again, or pay by card below.';
+
+/**
+ * Count a failed payment in GA, so a run of failures is visible without
+ * reading logs. Telemetry must never throw back into checkout.
+ */
+function reportPaymentFailed(info: {
+  method: 'card' | 'wallet';
+  attempt: number;
+  message: string;
+}): void {
+  try {
+    (
+      window as unknown as { gtag?: (...args: unknown[]) => void }
+    ).gtag?.('event', 'payment_failed', {
+      payment_method: info.method,
+      attempt: info.attempt,
+      // Our own wording for the failure, never anything the buyer typed.
+      reason: info.message.slice(0, 100),
+    });
+  } catch {
+    // Never let a telemetry failure break the form.
+  }
+}
+
 /**
  * A gift card problem in plain words. The server's message is already
  * written for families (unknown card, no balance, not active); anything
@@ -168,6 +201,8 @@ interface RegistrationCheckoutFormProps {
     /** Fresh gift card token, only when a gift card is applied (#301). */
     giftCardNonce?: string;
     agreements?: InlineAgreementSigningData[];
+    /** The buyer chose to register again with an email already registered. */
+    registerAgain?: boolean;
   }) => Promise<CreateRegistrationResponse>;
   /**
    * Offer "Have a gift card?" (#301). When omitted, no gift card field is
@@ -195,6 +230,7 @@ interface RegistrationCheckoutFormProps {
     discountCode?: string;
     notes?: string;
     agreements?: InlineAgreementSigningData[];
+    registerAgain?: boolean;
   }) => Promise<{ checkoutUrl: string }>;
   onSuccess: (details: {
     confirmationNumber: string;
@@ -287,6 +323,15 @@ export function RegistrationCheckoutForm({
   // caused duplicate charges.
   const isSubmitting = useSignal(false);
   const submitError = useSignal<string | null>(null);
+  // How many times paying has failed. From the second failure the form offers
+  // more than the same message again (prod showed families retrying the same
+  // declined card up to six times).
+  const failedPayAttempts = useSignal(0);
+  // Set when the server said this email is already registered for the class
+  // and the buyer chose to register again anyway. Cleared when the email
+  // changes, since the choice was about that email.
+  const registerAgain = useSignal(false);
+  const payErrorRef = useRef<HTMLDivElement | null>(null);
   const isCardReady = useSignal(false);
   // Set when the embedded Square card form fails to initialize (e.g. Safari
   // ITP). Reveals the hosted-checkout fallback so the buyer isn't dead-ended.
@@ -408,6 +453,19 @@ export function RegistrationCheckoutForm({
   // when the card form fails, e.g. the hosted-checkout fallback) none is shown.
   const giftCardAvailable = useSignal(false);
   const giftCardStatus = useSignal<GiftCardStatus>({ kind: 'closed' });
+  // Every change to the gift card status also bumps React state. The status
+  // changes after awaiting Square and the server, and on the live widget
+  // (portaled out of Webflow's Shadow DOM) the signal alone once failed to
+  // redraw: the card was applied but the page showed the Apply button until a
+  // second click. A state update always schedules a render.
+  const [, redrawGiftCard] = useReducer((n: number) => n + 1, 0);
+  const setGiftCardStatus = useCallback(
+    (next: GiftCardStatus) => {
+      giftCardStatus.value = next;
+      redrawGiftCard();
+    },
+    [giftCardStatus]
+  );
   const giftCardFieldEl = useSignal<HTMLDivElement | null>(null);
   const appliedGiftCard = useComputed(() =>
     giftCardStatus.value.kind === 'applied' ? giftCardStatus.value.preview : null
@@ -447,11 +505,11 @@ export function RegistrationCheckoutForm({
     if (!giftCardOpen || !el || !api) return;
     api.attach(el).catch((error: unknown) => {
       console.error('[RegistrationCheckoutForm] gift card field failed', error);
-      giftCardStatus.value = {
+      setGiftCardStatus({
         kind: 'error',
         message:
           "We couldn't load the gift card field. Please refresh the page and try again.",
-      };
+      });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [giftCardOpen, giftCardFieldEl.value]);
@@ -465,7 +523,7 @@ export function RegistrationCheckoutForm({
     async (qty: number, code: string) => {
       const api = giftCardApiRef.current;
       if (!onPreviewGiftCard || !api) return;
-      giftCardStatus.value = { kind: 'applying' };
+      setGiftCardStatus({ kind: 'applying' });
       try {
         const giftCardNonce = await api.tokenize();
         const preview = await onPreviewGiftCard({
@@ -474,23 +532,23 @@ export function RegistrationCheckoutForm({
           quantity: qty,
           discountCode: code.trim() || undefined,
         });
-        giftCardStatus.value = { kind: 'applied', preview };
+        setGiftCardStatus({ kind: 'applied', preview });
       } catch (error) {
-        giftCardStatus.value = {
+        setGiftCardStatus({
           kind: 'error',
           message: extractGiftCardErrorMessage(error),
-        };
+        });
       }
     },
-    [onPreviewGiftCard, publicClass.id, giftCardStatus]
+    [onPreviewGiftCard, publicClass.id, setGiftCardStatus]
   );
   const applyGiftCardRef = useRef(applyGiftCard);
   applyGiftCardRef.current = applyGiftCard;
 
   const handleRemoveGiftCard = useCallback(() => {
-    giftCardStatus.value = { kind: 'closed' };
+    setGiftCardStatus({ kind: 'closed' });
     giftCardApiRef.current?.destroy().catch(console.error);
-  }, [giftCardStatus]);
+  }, [setGiftCardStatus]);
 
   const calculateCost = useCallback(
     async (qty: number, code: string) => {
@@ -617,6 +675,7 @@ export function RegistrationCheckoutForm({
         paymentNonce: nonce,
         ...(giftCardNonce ? { giftCardNonce } : {}),
         agreements: agreementsData,
+        ...(registerAgain.value ? { registerAgain: true } : {}),
       });
 
       const paid = result.registration;
@@ -672,7 +731,13 @@ export function RegistrationCheckoutForm({
       try {
         await performSubmit(nonce);
       } catch (error) {
-        submitError.value = extractErrorMessage(error);
+        submitError.value = checkoutErrorMessage(error);
+        failedPayAttempts.value += 1;
+        reportPaymentFailed({
+          method: 'wallet',
+          attempt: failedPayAttempts.value,
+          message: submitError.value,
+        });
       } finally {
         isSubmitting.value = false;
       }
@@ -680,6 +745,7 @@ export function RegistrationCheckoutForm({
     [
       isSubmitting,
       submitError,
+      failedPayAttempts,
       showValidationErrors,
       isValid,
       allAgreementsSigned,
@@ -709,6 +775,12 @@ export function RegistrationCheckoutForm({
     [submitWithNonce, showValidationErrors, isValid, allAgreementsSigned, submitError]
   );
 
+
+  // Google Pay closed with an error (not the buyer cancelling). Without this
+  // the sheet just vanishes and the page says nothing.
+  const handleDigitalWalletError = useCallback(() => {
+    submitError.value = GOOGLE_PAY_FAILED_MESSAGE;
+  }, [submitError]);
 
   const handleSubmit = useCallback(async () => {
     if (isSubmitting.value) return;
@@ -741,13 +813,20 @@ export function RegistrationCheckoutForm({
       const { nonce } = await tokenizeRef.current();
       await performSubmit(nonce);
     } catch (error) {
-      submitError.value = extractErrorMessage(error);
+      submitError.value = checkoutErrorMessage(error);
+      failedPayAttempts.value += 1;
+      reportPaymentFailed({
+        method: 'card',
+        attempt: failedPayAttempts.value,
+        message: submitError.value,
+      });
     } finally {
       isSubmitting.value = false;
     }
   }, [
     isSubmitting,
     submitError,
+    failedPayAttempts,
     showValidationErrors,
     isValid,
     allAgreementsSigned,
@@ -797,6 +876,7 @@ export function RegistrationCheckoutForm({
         discountCode: discountCode.value.trim() || undefined,
         notes: notes.value.trim() || undefined,
         agreements: agreementsData,
+        ...(registerAgain.value ? { registerAgain: true } : {}),
       });
 
       // Hand the buyer off to Square's hosted page.
@@ -905,13 +985,128 @@ export function RegistrationCheckoutForm({
   const payDisabled =
     isButtonDisabled.value || giftCardStatus.value.kind === 'applying';
 
+  // Bring a payment error to the buyer. It sits beside the pay button, and on
+  // a phone the button can still be below the fold after the keyboard closes.
+  const submitErrorText = submitError.value;
+  useEffect(() => {
+    if (!submitErrorText) return;
+    payErrorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  }, [submitErrorText, failedPayAttempts.value]);
+
+  // Offered from the second failed payment. Square's hosted page takes no gift
+  // card, so it is left out once one is applied.
+  const showRepeatFailureHelp =
+    failedPayAttempts.value >= 2 &&
+    !cardInitFailed.value &&
+    // Never suggest another card or another way to pay when this one may
+    // have gone through.
+    !mayAlreadyBePaid(submitErrorText ?? '') &&
+    // Not a card problem: the server refused a second registration.
+    !isAlreadyRegisteredMessage(submitErrorText ?? '') &&
+    !isRegistrationInProgressMessage(submitErrorText ?? '');
+  const offerRegisterAgain = isAlreadyRegisteredMessage(submitErrorText ?? '');
+  const offerHostedAfterFailure =
+    showRepeatFailureHelp && !!onHostedCheckout && !appliedGiftCard.value;
+
+  // Plain elements with inline styles: inside Webflow this is portaled out of
+  // the shadow root with the pay button, where MUI's styles do not reach.
+  // After choosing Register again, say plainly what pressing pay will do.
+  const registerAgainNote =
+    registerAgain.value && !submitErrorText ? (
+      <div
+        role="status"
+        style={{
+          marginBottom: 12,
+          padding: '12px 14px',
+          borderRadius: 8,
+          backgroundColor: '#FFF4E5',
+          color: '#663C00',
+          fontFamily: fonts.body,
+          fontSize: 15,
+          lineHeight: 1.45,
+        }}
+      >
+        You are registering again with an email that is already signed up for
+        this class. Paying now makes a second registration and a second charge.
+      </div>
+    ) : null;
+
+  const payError = submitErrorText ? (
+    <div
+      ref={payErrorRef}
+      role="alert"
+      style={{
+        marginBottom: 12,
+        padding: '12px 14px',
+        borderRadius: 8,
+        backgroundColor: '#FDEDED',
+        color: '#5F2120',
+        fontFamily: fonts.body,
+        fontSize: 15,
+        lineHeight: 1.45,
+      }}
+    >
+      <div style={{ fontWeight: 600 }}>{submitErrorText}</div>
+      {offerRegisterAgain && (
+        <div style={{ marginTop: 8 }}>
+          <button
+            type="button"
+            onClick={() => {
+              registerAgain.value = true;
+              submitError.value = null;
+            }}
+            style={{
+              padding: 0,
+              border: 'none',
+              background: 'none',
+              color: 'inherit',
+              font: 'inherit',
+              fontWeight: 600,
+              textDecoration: 'underline',
+              cursor: 'pointer',
+            }}
+          >
+            Register again
+          </button>{' '}
+          (this is a new registration, and it is paid for separately)
+        </div>
+      )}
+      {showRepeatFailureHelp && (
+        <div style={{ marginTop: 8 }}>
+          Still not going through? Your bank may be blocking the charge. A
+          quick call to the number on the back of your card usually clears it,
+          or you can try a different card.
+          {offerHostedAfterFailure && (
+            <>
+              {' '}
+              You can also{' '}
+              <button
+                type="button"
+                onClick={handleHostedCheckout}
+                disabled={isSubmitting.value}
+                style={{
+                  padding: 0,
+                  border: 'none',
+                  background: 'none',
+                  color: 'inherit',
+                  font: 'inherit',
+                  fontWeight: 600,
+                  textDecoration: 'underline',
+                  cursor: isSubmitting.value ? 'not-allowed' : 'pointer',
+                }}
+              >
+                pay on Square&apos;s checkout page instead
+              </button>
+              .
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  ) : null;
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-      {submitError.value && (
-        <Alert severity="error" onClose={() => (submitError.value = null)}>
-          {submitError.value}
-        </Alert>
-      )}
       {isFull.value && (
         <Alert severity="warning">
           This class is full. Registration is not available at this time.
@@ -998,7 +1193,10 @@ export function RegistrationCheckoutForm({
               label="Email Address"
               type="email"
               value={customerEmail.value}
-              onChange={(e) => (customerEmail.value = e.target.value)}
+              onChange={(e) => {
+                customerEmail.value = e.target.value;
+                registerAgain.value = false;
+              }}
               error={!!getFieldError('customerEmail')}
               helperText={
                 getFieldError('customerEmail') ||
@@ -1009,7 +1207,10 @@ export function RegistrationCheckoutForm({
             />
             <EmailTypoHint
               email={customerEmail.value}
-              onAccept={(corrected) => (customerEmail.value = corrected)}
+              onAccept={(corrected) => {
+                customerEmail.value = corrected;
+                registerAgain.value = false;
+              }}
             />
           </Box>
           <TextField
@@ -1392,11 +1593,14 @@ export function RegistrationCheckoutForm({
           }}
           onDigitalWalletToken={handleDigitalWalletToken}
           beforeDigitalWallet={canStartDigitalWallet}
+          onDigitalWalletError={handleDigitalWalletError}
           afterCardContent={
             cardInitFailed.value && onHostedCheckout ? (
               // Card form couldn't initialize (e.g. Safari ITP) — offer Square's
               // hosted checkout instead of a dead-ended, disabled pay button.
               (<Box>
+                {registerAgainNote}
+                {payError}
                 <Typography
                   variant="body2"
                   sx={{ mb: 1.5, color: 'text.secondary' }}
@@ -1433,7 +1637,7 @@ export function RegistrationCheckoutForm({
               {giftCardsOffered && giftCardAvailable.value && (
                 <GiftCardSection
                   status={giftCardStatus.value}
-                  onOpen={() => (giftCardStatus.value = { kind: 'open' })}
+                  onOpen={() => setGiftCardStatus({ kind: 'open' })}
                   onApply={() =>
                     applyGiftCard(quantity.value, discountCode.value)
                   }
@@ -1442,6 +1646,8 @@ export function RegistrationCheckoutForm({
                   disabled={isSubmitting.value}
                 />
               )}
+              {registerAgainNote}
+              {payError}
               <button
                 type="button"
                 onClick={handleSubmit}

@@ -195,6 +195,8 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
   `payouts/previewClassInstructorPayouts`, `payouts/generateClassInstructorStatement`,
   `payouts/getClassInstructorStatements`, `payouts/getClassInstructorStatement`,
   `payouts/markClassInstructorStatementPaid`, `payouts/voidClassInstructorStatement`.
+  Preview and generate take an optional `throughDate` instead of a month (#344): a statement
+  can be made any time for the finished sessions no statement has claimed.
   It computes and records; it never moves money.
   - Artist consignment payouts (legacy #313), formerly `getPayouts` / `generatePayout` /
     `markPayoutPaid`: `payouts/getArtistPayouts` (filters: artistId, status),
@@ -506,6 +508,12 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   (reference `repl-<12 hex>`) and `DEACTIVATE`s the lost one. Off before on, so the balance is
   never on both cards; a retry resumes from the record. Logs `gift_card_replaced` (`oldId`,
   `newId`, `balanceCents`, `uid`) and `gift_card_replace_failed` (`step`), never a code.
+- `giftCards/closeGiftCard` — admin only. `mode: 'refund'` (a card bought online): records a
+  `closure` on the card's record, `ADJUST_DECREMENT`s what is left (`SUPPORT_ISSUE`), refunds
+  that amount on the original payment, then `DEACTIVATE`s the card. `mode: 'deactivate'` (any
+  card): the same without the refund. Off the card before any refund; Square keys come from the
+  card, so a retry never refunds twice. Logs `gift_card_closed` and `gift_card_close_failed`
+  (`step`), never a code.
 
 ### Square webhook
 - `squareWebhook` — HTTP endpoint _(memory: 512MiB, concurrency: 10)_. For `catalog.version.updated` events, the handler just bumps the singleton `catalogSyncRequests/pending` doc and acks 200 within Square's 10-second delivery timeout; the actual catalog re-sync runs in `processCatalogSyncRequest`. For `payment.created` / `payment.updated` events with a `COMPLETED` payment, it enqueues a `posSaleRequests/{paymentId}` doc (stays lean — no Square SDK) and returns; `processPosSale` does the work. Inventory and invoice events run inline (fast).
@@ -568,7 +576,7 @@ Webflow CMS synchronization. Isolates `webflow-api`.
 - `syncRegistrationCount` — Firestore trigger: re-syncs class to Webflow when registrations change (spots remaining)
 - `syncMusicTogetherRegistrationCount` — Firestore trigger: re-syncs a Music Together section to Webflow when its registrations change (spots remaining, and the derived `open` → `full` status). The MT mirror of `syncRegistrationCount`: the section trigger above only fires on writes to the *section* document, so without this a family registering left the public card showing the count captured at the last admin edit.
 - `syncMusicTogetherDemoRsvpCount` — Firestore trigger on `musicTogetherDemos/{demoId}/rsvps/{rsvpId}`: re-syncs a Music Together demo to Webflow when an RSVP is created, deleted or changes status (spots remaining, `Full`). RSVPs are a subcollection the demo trigger never sees, so without this the public demo card kept the count from the last admin edit. Skips hidden and past demos.
-- `expirePastClassPages` _(scheduled — daily 3:30 AM ET)_ — unpublishes the Webflow CMS item for any class whose last session has ended, so past `/classes/{slug}` detail pages drop out of the live site and the sitemap. Unpublishes rather than deletes (item keeps its ID + slug and republishes if rescheduled). No-ops in dev.
+- `expirePastClassPages` _(scheduled — daily 3:30 AM ET)_ — keeps past class pages **live**: any published class whose last session has ended and whose Webflow item is not live is put back (draft flag cleared, item published). Past pages stay up as a record of what the studio has run, and the class page embed shows them as past with no registration. Until 2026-11 it did the opposite (unpublished them); it kept its name because the library name is the deploy filter. No-ops in dev.
 
 ### Etsy OAuth
 - `etsyAuthUrl` — generates OAuth authorization URL for Etsy

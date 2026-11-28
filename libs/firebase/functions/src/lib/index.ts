@@ -120,6 +120,7 @@ export { queueMail, type MailSender, type QueueMailInput } from './mail.utility'
 // Shared class-registration reservation (card + hosted-checkout paths)
 export {
   reserveClassRegistration,
+  releaseDiscountUsage,
   priceClassOrder,
   type ClassOrderPrice,
   validateRequiredAgreements,
@@ -141,10 +142,6 @@ export {
   type RegistrationConfirmationInput,
   type RegistrationConfirmationResult,
 } from './registration-confirmation.utility';
-export {
-  confirmationCalendarAttachments,
-  type MailAttachment,
-} from './calendar-attachment.utility';
 
 // Per-family calendar subscription utilities
 export {
