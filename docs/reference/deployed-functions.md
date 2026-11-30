@@ -521,7 +521,9 @@ Square SDK integration for payments, catalog management, and sync conflict resol
 - `processPosSale` — Firestore trigger on `posSaleRequests/{paymentId}` _(memory: 512MiB)_. Turns a completed in-person Square POS class sale into a `source:'pos'` registration. Fetches the payment/order/customer from Square, skips web-originated orders (`referenceId` dedup) and already-processed orders (`squareOrderId` idempotency), creates a registration per class line item, and emails the admin via the `mail` collection when the sale has no customer email. Requires `payment.created` + `payment.updated` enabled on the Square webhook subscription (both sandbox and prod) — see `docs/guides/pos-class-registration.md`.
 
 ### Registration operations (Square payments)
-- `createRegistration`, `cancelRegistration`
+- `createRegistration`, `cancelRegistration` (also refunds a registration cancelled without one;
+  records every cancel, refund and failed refund in `registrations/{id}/activity`, which
+  `getRegistration` returns)
 
 ### Sync conflict resolution
 - `detectSyncConflicts` _(memory: 512MiB, concurrency: 10)_ — detects mismatches between Firestore and Square/Etsy; accepts optional `system` filter (`square` | `etsy`)

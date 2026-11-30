@@ -28,6 +28,7 @@ import {
   InvoiceRepository,
   PosSaleRequestRepository,
   ProductRepository,
+  RegistrationActivityRepository,
   RegistrationRepository,
 } from '@maple/firebase/database';
 import { FirebaseProject } from '@maple/firebase/functions';
@@ -441,6 +442,15 @@ export async function handleRefundEvent(
       details: `refund ${refundId} already counted on ${registration.id} (idempotent)`,
     };
   }
+
+  await RegistrationActivityRepository.record(registration.id, {
+    type: 'refunded-in-square',
+    at: input.at,
+    fromStatus: registration.status,
+    toStatus: updated.status,
+    amountCents,
+    squareRefundIds: [refundId],
+  });
 
   return {
     action: outcome === 'full' ? 'refunded' : 'partially-refunded',

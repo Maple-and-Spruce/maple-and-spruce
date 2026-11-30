@@ -26,6 +26,7 @@ export {
   RegistrationRepository,
   type RegistrationFilters,
 } from './lib/registration.repository';
+export { RegistrationActivityRepository } from './lib/registration-activity.repository';
 export {
   ClassWaitlistRepository,
   emailKey,

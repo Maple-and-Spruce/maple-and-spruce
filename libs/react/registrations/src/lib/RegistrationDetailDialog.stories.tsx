@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
-import type { Registration } from '@maple/ts/domain';
+import type { Registration, RegistrationActivity } from '@maple/ts/domain';
 import { mockRegistrationConfirmed } from '@maple/react/storybook-fixtures';
 import { RegistrationDetailDialog } from './RegistrationDetailDialog';
 
@@ -28,6 +28,7 @@ const meta = {
     onClose: fn(),
     registration: mockRegistrationConfirmed,
     className: 'Wheel Pottery',
+    historyState: { status: 'success', data: [] },
     onCancel: fn(async (id: string) => ({
       registration: { ...mockRegistrationConfirmed, id, status: 'refunded' as const },
     })),
@@ -106,6 +107,132 @@ export const NoRefund: Story = {
     await waitFor(() =>
       expect(args.onCancel).toHaveBeenCalledWith('reg-001', false, false)
     );
+  },
+};
+
+const cancelledRegistration: Registration = {
+  ...mockRegistrationConfirmed,
+  status: 'cancelled',
+};
+
+const history: RegistrationActivity[] = [
+  {
+    id: 'a3',
+    type: 'refunded-in-square',
+    at: new Date('2026-12-03T15:00:00Z'),
+    amountCents: 7950,
+  },
+  {
+    id: 'a2',
+    type: 'refund-failed',
+    at: new Date('2026-12-02T15:00:00Z'),
+    actorEmail: 'staff@example.com',
+    error: 'Square is unavailable',
+  },
+  {
+    id: 'a1',
+    type: 'cancelled',
+    at: new Date('2026-12-01T15:00:00Z'),
+    actorEmail: 'staff@example.com',
+    fromStatus: 'confirmed',
+    toStatus: 'cancelled',
+  },
+];
+
+/** Cancelled without a refund: the money can still be sent back. */
+export const RefundAfterCancelling: Story = {
+  args: {
+    registration: cancelledRegistration,
+    historyState: { status: 'success', data: [history[2]] },
+    onCancel: fn(async () => ({
+      registration: { ...cancelledRegistration, status: 'refunded' as const },
+      refundId: 'rf-9',
+    })),
+  },
+  play: async ({ args }) => {
+    await userEvent.click(await screen().findByRole('button', { name: 'Refund' }));
+    await expect(
+      screen().getByRole('radio', { name: 'Issue refund of $79.50' })
+    ).toBeChecked();
+    await expect(
+      screen().queryByRole('radio', { name: 'Cancel without a refund' })
+    ).toBeNull();
+    await userEvent.click(screen().getByRole('button', { name: 'Confirm Refund' }));
+    await waitFor(() =>
+      expect(args.onCancel).toHaveBeenCalledWith('reg-001', true, false)
+    );
+    await expect(await screen().findByText('Refund issued (rf-9)')).toBeInTheDocument();
+  },
+};
+
+/** Opening the refund shows the choices before anything is sent. */
+export const RefundAfterCancellingConfirm: Story = {
+  args: RefundAfterCancelling.args,
+  play: async () => {
+    await userEvent.click(await screen().findByRole('button', { name: 'Refund' }));
+    await expect(
+      await screen().findByText('This registration is cancelled but was not refunded.')
+    ).toBeInTheDocument();
+  },
+};
+
+/** A refund Square refuses says why and can be tried again. */
+export const RefundAfterCancellingFails: Story = {
+  args: {
+    registration: cancelledRegistration,
+    onCancel: fn(async () => {
+      throw new Error('Square is unavailable');
+    }),
+  },
+  play: async () => {
+    await userEvent.click(await screen().findByRole('button', { name: 'Refund' }));
+    await userEvent.click(screen().getByRole('button', { name: 'Confirm Refund' }));
+    await expect(await screen().findByText('Square is unavailable')).toBeInTheDocument();
+    await expect(screen().getByRole('button', { name: 'Confirm Refund' })).toBeEnabled();
+  },
+};
+
+/** Nothing was paid, so there is nothing to refund. */
+export const CancelledUnpaid: Story = {
+  args: {
+    registration: { ...cancelledRegistration, squarePaymentId: undefined },
+  },
+  play: async () => {
+    await expect(await screen().findByText(/No record of who did this/)).toBeInTheDocument();
+    await expect(screen().queryByRole('button', { name: 'Refund' })).toBeNull();
+  },
+};
+
+/** Who did what, what went wrong, and what Square reported by itself. */
+export const History: Story = {
+  args: {
+    registration: { ...cancelledRegistration, status: 'refunded' },
+    historyState: { status: 'success', data: history },
+  },
+  play: async () => {
+    const list = within(await screen().findByRole('list', { name: 'History' }));
+    await expect(list.getByText('Cancelled without a refund')).toBeInTheDocument();
+    await expect(list.getByText('Square is unavailable')).toBeInTheDocument();
+    await expect(list.getByText('Square reported a refund of $79.50')).toBeInTheDocument();
+    await expect(list.getAllByText(/staff@example\.com/)).toHaveLength(2);
+    await expect(screen().queryByRole('button', { name: 'Refund' })).toBeNull();
+  },
+};
+
+/** Loading is not "nothing happened". */
+export const HistoryLoading: Story = {
+  args: { historyState: { status: 'loading' } },
+  play: async () => {
+    await expect(await screen().findByLabelText('Loading history')).toBeInTheDocument();
+    await expect(screen().queryByText('No cancellations or refunds.')).toBeNull();
+  },
+};
+
+export const HistoryError: Story = {
+  args: { historyState: { status: 'error', error: 'Failed to load the history' } },
+  play: async () => {
+    await expect(await screen().findByText('Failed to load the history')).toBeInTheDocument();
+    await expect(screen().queryByText('No cancellations or refunds.')).toBeNull();
   },
 };
 

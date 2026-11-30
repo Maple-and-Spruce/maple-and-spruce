@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => {
     findAllBySquareOrderId: vi.fn(),
     applySquareRefund: vi.fn(),
     flagSquareRefundForReview: vi.fn(),
+  recordActivity: vi.fn(),
   };
 });
 
@@ -63,6 +64,7 @@ vi.mock('@maple/firebase/database', () => ({
     applySquareRefund: mocks.applySquareRefund,
     flagSquareRefundForReview: mocks.flagSquareRefundForReview,
   },
+  RegistrationActivityRepository: { record: mocks.recordActivity },
 }));
 
 // Mock firebase-functions params
@@ -980,6 +982,15 @@ describe('handleRefundEvent (#144)', () => {
       amountCents: 6360,
       at: new Date('2026-10-15T15:00:00Z'),
     });
+    expect(mocks.recordActivity).toHaveBeenCalledWith(
+      'reg-1',
+      expect.objectContaining({
+        type: 'refunded-in-square',
+        amountCents: 6360,
+        toStatus: 'refunded',
+        squareRefundIds: ['rf-1'],
+      })
+    );
     expect(result.action).toBe('refunded');
     expect(stored).toMatchObject({
       status: 'refunded',
