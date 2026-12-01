@@ -166,7 +166,8 @@ export const WarnsAboutAnExpiringCard: Story = {
       {
         ...delphine,
         cardId: 'ccof:soon',
-        expMonth: new Date().getUTCMonth() + 2,
+        // This month: valid until it ends, so always inside the 60-day window.
+        expMonth: new Date().getUTCMonth() + 1,
         expYear: new Date().getUTCFullYear(),
       },
     ],
