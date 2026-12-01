@@ -12,7 +12,10 @@ import {
   throwValidationError,
   Role,
 } from '@maple/firebase/functions';
-import { RegistrationRepository } from '@maple/firebase/database';
+import {
+  RegistrationActivityRepository,
+  RegistrationRepository,
+} from '@maple/firebase/database';
 import { registrationValidation } from '@maple/ts/validation';
 import type {
   UpdateRegistrationRequest,
@@ -22,7 +25,7 @@ import type {
 export const updateRegistration = createRoleFunction<
   UpdateRegistrationRequest,
   UpdateRegistrationResponse
->(async (data) => {
+>(async (data, context) => {
   if (!data.id) {
     throwInvalidArgument('Registration ID is required');
   }
@@ -52,6 +55,17 @@ export const updateRegistration = createRoleFunction<
   }
 
   const registration = await RegistrationRepository.update(data);
+
+  if (data.status && data.status !== existing.status) {
+    await RegistrationActivityRepository.record(data.id, {
+      type: 'status-changed',
+      at: new Date(),
+      fromStatus: existing.status,
+      toStatus: data.status,
+      ...(context.uid && { actorUid: context.uid }),
+      ...(context.email && { actorEmail: context.email }),
+    });
+  }
 
   return { registration };
 }, [Role.Admin, Role.Clerk]);

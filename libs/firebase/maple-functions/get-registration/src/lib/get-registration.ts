@@ -9,7 +9,10 @@ import {
   createRoleFunction,
   Role,
 } from '@maple/firebase/functions';
-import { RegistrationRepository } from '@maple/firebase/database';
+import {
+  RegistrationActivityRepository,
+  RegistrationRepository,
+} from '@maple/firebase/database';
 import type {
   GetRegistrationRequest,
   GetRegistrationResponse,
@@ -28,5 +31,9 @@ export const getRegistration = createRoleFunction<
     throw new Error(`Registration not found: ${data.id}`);
   }
 
-  return { registration };
+  const activity = await RegistrationActivityRepository.findByRegistrationId(
+    registration.id
+  );
+
+  return { registration, activity };
 }, [Role.Admin, Role.Clerk]);

@@ -7,10 +7,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
   findById: vi.fn(),
   update: vi.fn(),
+  record: vi.fn(),
 }));
 
 vi.mock('@maple/firebase/database', () => ({
   RegistrationRepository: { findById: mocks.findById, update: mocks.update },
+  RegistrationActivityRepository: { record: mocks.record },
 }));
 
 vi.mock('@maple/firebase/functions', () => {
@@ -42,7 +44,12 @@ vi.mock('@maple/firebase/functions', () => {
 import { updateRegistration } from './update-registration';
 
 type Handler = (data: Record<string, unknown>) => Promise<unknown>;
-const call = updateRegistration as unknown as Handler;
+const handler = updateRegistration as unknown as (
+  data: Record<string, unknown>,
+  context: unknown
+) => Promise<unknown>;
+const call: Handler = (data) =>
+  handler(data, { uid: 'uid-1', email: 'staff@example.com' });
 
 const existing = {
   id: 'reg-1',
@@ -64,6 +71,23 @@ beforeEach(() => {
 });
 
 describe('updateRegistration', () => {
+  it('keeps a status change in the history, with who made it', async () => {
+    await call({ id: 'reg-1', status: 'no-show' });
+    expect(mocks.record).toHaveBeenCalledWith('reg-1', {
+      type: 'status-changed',
+      at: expect.any(Date),
+      fromStatus: 'confirmed',
+      toStatus: 'no-show',
+      actorUid: 'uid-1',
+      actorEmail: 'staff@example.com',
+    });
+  });
+
+  it('adds nothing to the history when the status stays the same', async () => {
+    await call({ id: 'reg-1', status: 'confirmed', staffNotes: 'x' });
+    expect(mocks.record).not.toHaveBeenCalled();
+  });
+
   it("refuses to change the customer's note", async () => {
     await expect(call({ id: 'reg-1', notes: 'Rewritten by staff' })).rejects.toMatchObject({
       code: 'invalid-argument',

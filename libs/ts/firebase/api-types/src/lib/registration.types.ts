@@ -10,6 +10,7 @@ import type {
   RegistrationStatus,
   RegistrationSource,
   Attendee,
+  RegistrationActivity,
 } from '@maple/ts/domain';
 import type { InlineAgreementSigningData } from './agreement.types';
 import type { MetaAttributionPayload } from './meta-attribution.types';
@@ -44,6 +45,8 @@ export interface GetRegistrationRequest {
 
 export interface GetRegistrationResponse {
   registration: Registration;
+  /** What staff and Square did to it, newest first. */
+  activity: RegistrationActivity[];
 }
 
 // ============================================================================
@@ -57,7 +60,8 @@ export interface UpdateRegistrationResponse {
 }
 
 // ============================================================================
-// Cancel Registration (Admin - with optional refund)
+// Cancel Registration (Admin - with optional refund; also refunds one that was
+// cancelled without a refund)
 // ============================================================================
 
 export interface CancelRegistrationRequest {

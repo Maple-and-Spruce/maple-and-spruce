@@ -6,6 +6,20 @@
 
 ## Current Status
 
+### Registration history, and refunds after cancelling (2026-11-30)
+
+- **Why:** staff cancelled a registration without a refund, then decided to refund it. The portal
+  had no way to, and nothing recorded who cancelled it or which refund option they chose.
+- **History:** `registrations/{id}/activity`, append-only child documents (first step of #82).
+  `cancelRegistration` records a cancel, a refund, a refund recorded from Square and a **failed**
+  refund, with the staff member; `updateRegistration` a status change; `squareWebhook` a refund
+  made outside the portal. `getRegistration` returns it and the detail dialog shows it. Written
+  after the change, and a failed history write is only logged: it must never read as a failed refund.
+- **Refund after cancelling:** `cancelRegistration` accepts a `cancelled` registration when a
+  refund (or "already refunded in Square") is asked for. It refunds only what has not gone back,
+  and refuses when another registration shares the payment: a registration moved to another class
+  leaves its cancelled original on the same payment.
+
 ### One Music Together signup per child per section (2026-11-23)
 
 - **Why:** the MT checkout had the class gap: payment idempotency keys are per registration doc

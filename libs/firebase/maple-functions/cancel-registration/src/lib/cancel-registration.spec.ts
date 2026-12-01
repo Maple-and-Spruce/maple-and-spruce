@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   refundPayment: vi.fn(),
   markRefundedInSquare: vi.fn(),
+  findAllBySquarePaymentId: vi.fn(),
+  record: vi.fn(),
 }));
 
 vi.mock('@maple/firebase/functions', () => {
@@ -38,7 +40,9 @@ vi.mock('@maple/firebase/database', () => ({
     findById: mocks.findById,
     update: mocks.update,
     markRefundedInSquare: mocks.markRefundedInSquare,
+    findAllBySquarePaymentId: mocks.findAllBySquarePaymentId,
   },
+  RegistrationActivityRepository: { record: mocks.record },
 }));
 
 vi.mock('@maple/firebase/square', () => ({
@@ -53,7 +57,7 @@ import { cancelRegistration } from './cancel-registration';
 
 type Handler = (data: unknown, ctx: unknown, secrets: unknown, strings: unknown) => Promise<unknown>;
 const handler = cancelRegistration as unknown as Handler;
-const call = (data: unknown) => handler(data, {}, {}, {});
+const call = (data: unknown) => handler(data, { uid: 'uid-1', email: 'staff@example.com' }, {}, {});
 
 const registration = {
   id: 'reg-1',
@@ -168,6 +172,116 @@ describe('cancelRegistration', () => {
       expect(mocks.markRefundedInSquare).not.toHaveBeenCalled();
     });
   });
+
+  describe('history', () => {
+    const recorded = () => mocks.record.mock.calls[0];
+
+    it('keeps who cancelled, and that no refund was chosen', async () => {
+      await call({ id: 'reg-1' });
+      expect(mocks.record).toHaveBeenCalledTimes(1);
+      expect(recorded()).toEqual([
+        'reg-1',
+        {
+          type: 'cancelled',
+          at: expect.any(Date),
+          actorUid: 'uid-1',
+          actorEmail: 'staff@example.com',
+          fromStatus: 'confirmed',
+          toStatus: 'cancelled',
+        },
+      ]);
+    });
+
+    it('keeps a refund', async () => {
+      await call({ id: 'reg-1', refund: true });
+      expect(recorded()[1]).toMatchObject({
+        type: 'refunded',
+        toStatus: 'refunded',
+        amountCents: 5300,
+        squareRefundIds: ['refund-1'],
+      });
+    });
+
+    it('keeps a refund that failed, and changes nothing else', async () => {
+      mocks.refundPayment.mockRejectedValue(new Error('Square said no'));
+      await expect(call({ id: 'reg-1', refund: true })).rejects.toThrow('Square said no');
+      expect(recorded()[1]).toMatchObject({
+        type: 'refund-failed',
+        error: 'Square said no',
+        actorEmail: 'staff@example.com',
+      });
+      expect(mocks.update).not.toHaveBeenCalled();
+    });
+
+    it('keeps a refund recorded from Square', async () => {
+      mocks.markRefundedInSquare.mockResolvedValue({ ...registration, refundedAmountCents: 2000 });
+      await call({ id: 'reg-1', refundedInSquare: true });
+      expect(recorded()[1]).toMatchObject({
+        type: 'recorded-refunded-in-square',
+        amountCents: 2000,
+      });
+    });
+  });
+
+  describe('already cancelled', () => {
+    const cancelled = { ...registration, status: 'cancelled', source: 'web' };
+    beforeEach(() => {
+      mocks.findById.mockResolvedValue(cancelled);
+      mocks.findAllBySquarePaymentId.mockResolvedValue([cancelled]);
+    });
+
+    it('refunds it', async () => {
+      const result = await call({ id: 'reg-1', refund: true });
+      expect(result).toMatchObject({ refundId: 'refund-1' });
+      expect(mocks.update).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'refunded', refundedAmountCents: 5300 })
+      );
+      expect(mocks.record.mock.calls[0][1]).toMatchObject({
+        type: 'refunded',
+        fromStatus: 'cancelled',
+      });
+    });
+
+    it('refunds only what has not gone back yet', async () => {
+      mocks.findById.mockResolvedValue({ ...cancelled, refundedAmountCents: 2000 });
+      mocks.refundPayment.mockResolvedValue({ refundId: 'refund-2', amountCents: 3300 });
+      await call({ id: 'reg-1', refund: true });
+      expect(mocks.refundPayment).toHaveBeenCalledWith(
+        expect.objectContaining({ amountCents: 3300 })
+      );
+      expect(mocks.update.mock.calls[0][0].refundedAmountCents).toBe(5300);
+      expect(mocks.record.mock.calls[0][1].amountCents).toBe(3300);
+    });
+
+    it.each([{ refund: true }, { refundedInSquare: true }])(
+      'refuses %j when a moved registration shares the payment',
+      async (choice) => {
+        mocks.findAllBySquarePaymentId.mockResolvedValue([
+          cancelled,
+          { ...cancelled, id: 'reg-2', status: 'confirmed' },
+        ]);
+        await expect(call({ id: 'reg-1', ...choice })).rejects.toThrow('shares this payment');
+        expect(mocks.refundPayment).not.toHaveBeenCalled();
+        expect(mocks.markRefundedInSquare).not.toHaveBeenCalled();
+      }
+    );
+
+    it('records a Square refund on a POS sale that shares its payment', async () => {
+      mocks.findById.mockResolvedValue({ ...cancelled, source: 'pos' });
+      mocks.markRefundedInSquare.mockResolvedValue({ ...cancelled, status: 'refunded' });
+      await call({ id: 'reg-1', refundedInSquare: true });
+      expect(mocks.markRefundedInSquare).toHaveBeenCalled();
+    });
+
+    it('refuses one nothing was paid on, or whose money already went back', async () => {
+      mocks.findById.mockResolvedValue({ ...cancelled, squarePaymentId: undefined });
+      await expect(call({ id: 'reg-1', refund: true })).rejects.toThrow('Nothing was paid');
+      mocks.findById.mockResolvedValue({ ...cancelled, refundedAmountCents: 5300 });
+      await expect(call({ id: 'reg-1', refund: true })).rejects.toThrow('already been refunded');
+      expect(mocks.refundPayment).not.toHaveBeenCalled();
+    });
+  });
+
   describe('paid with a gift card (#301)', () => {
     const split = {
       ...registration,
@@ -247,6 +361,11 @@ describe('cancelRegistration', () => {
         squareRefundIds: ['rf-card'],
       });
       expect(written.status).toBeUndefined();
+      expect(mocks.record.mock.calls[0][1]).toMatchObject({
+        type: 'refund-failed',
+        amountCents: 3300,
+        squareRefundIds: ['rf-card'],
+      });
     });
 
     it('does not count a refund twice when retried after a partial failure', async () => {

@@ -119,6 +119,7 @@ export {
   useRegistrations,
   type UseRegistrationsFilters,
 } from './lib/useRegistrations';
+export { useRegistrationHistory } from './lib/useRegistrationHistory';
 export { useClassWaitlist } from './lib/useClassWaitlist';
 export { useClassWaitlistCounts } from './lib/useClassWaitlistCounts';
 
