@@ -41,6 +41,8 @@ Emails (templates in `tools/seed-email-templates.ts`):
 
 **The templates must be seeded before the page goes live:**
 `npx tsx tools/seed-email-templates.ts` (dev) and `npx tsx tools/seed-email-templates.ts --prod`.
+After changing only these, add `--only=gift-card,gift-card-purchase-confirmation` so no other
+template is touched. Merging does not load templates: someone has to run the script.
 
 ## Embedding it in Webflow
 
@@ -344,8 +346,8 @@ total is right however Square rounds. Logic: `classCertificateCushionCents`.
 
 ## Wrong gift card numbers
 
-Paying for a class online with a gift card (#301) is built but switched off (the Registration
-widget's Gift Cards setting in Webflow). Wherever the public types a gift card number
+Paying for a class online with a gift card (#301) is on (the Registration widget's Gift Cards
+setting in Webflow is `show`). Wherever the public types a gift card number
 (`previewGiftCardForClass` and `createRegistration`), numbers that match no card are counted,
 on top of App Check and the per-IP request throttle:
 
