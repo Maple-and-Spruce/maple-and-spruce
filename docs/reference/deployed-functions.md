@@ -449,7 +449,14 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   payment, the payment is refunded (`gift_card_purchase_refunded`); if the refund fails too,
   `gift_card_refund_failed` is logged and `gift-card-refund-needed` goes to
   `ADMIN_ALERT_EMAIL`. Every Square idempotency key is derived from the browser's key. The
-  full code is only ever in the gift email. See `docs/guides/gift-cards.md`.
+  full code is only ever in the gift email. See `docs/guides/gift-cards.md`. Also reads
+  `ALLOWED_ORIGINS` for the buyer's printable certificate link (#371).
+- `giftCards/getPrintableGiftCard` (#371) — a **public** route (allowlisted in
+  `tools/check-callable-roles.ts`) for the `/gift-card#<token>` page a buyer opens from the
+  `gift-card` email. App Check `monitor` (the admin app has no App Check),
+  `codeLookupThrottles()`, Square secrets + strings. Checks the token's secret against
+  `printLinkHash` on the card's record, refuses a closed card, and returns the card's kind,
+  value, class type and full code (read live from Square, never stored or logged).
 - `giftCards/markClassCertificate` (#310) — admin only. Makes an **active** card that has no
   `giftCardPurchases` record (in practice, one sold at the register) a class certificate:
   writes `giftCardPurchases/{giftCardId}` with `kind: 'class'`, `source: 'register'`, the

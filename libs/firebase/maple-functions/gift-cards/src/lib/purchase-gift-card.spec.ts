@@ -49,6 +49,10 @@ vi.mock('@maple/firebase/functions', () => ({
 import { isGiftCardCodeTakenError, PaymentError } from '@maple/firebase/square';
 import type { PurchaseGiftCardRequest } from '@maple/ts/firebase/api-types';
 import {
+  giftCardPrintSecretMatches,
+  parseGiftCardPrintToken,
+} from './gift-card-print-link';
+import {
   giftCardPurchaseKeys,
   purchaseCardKey,
   purchaseCodeRandom,
@@ -66,6 +70,7 @@ const strings = {
   SQUARE_LOCATION_ID: 'LOC-1',
   SALES_TAX_RATE: '6',
   ADMIN_ALERT_EMAIL: 'alerts@example.com',
+  ALLOWED_ORIGINS: 'http://localhost:3000,https://admin.example.com',
 };
 
 const amountRequest: PurchaseGiftCardRequest = {
@@ -265,6 +270,64 @@ describe('purchaseGiftCard', () => {
       templateName: 'gift-card',
       data: { forBuyer: true, giftFor: 'Olive Thompson', recipientName: undefined },
     });
+  });
+
+  it('gives a buyer printing it a link to the printable certificate, storing only its hash (#371)', async () => {
+    happySquare();
+    await purchaseGiftCard(
+      { ...amountRequest, deliverTo: 'buyer', recipientEmail: undefined },
+      {},
+      secrets,
+      strings
+    );
+
+    const printUrl = queueMail.mock.calls[0][0].data.printUrl as string;
+    expect(printUrl).toMatch(/^https:\/\/admin\.example\.com\/gift-card#[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+    const token = printUrl.split('#')[1];
+    const parsed = parseGiftCardPrintToken(token);
+    expect(parsed?.giftCardId).toBe('gc-1');
+    const secret = parsed?.secret ?? 'missing';
+
+    const record = repos.GiftCardPurchaseRepository.create.mock.calls[0][0];
+    expect(giftCardPrintSecretMatches(secret, record.printLinkHash)).toBe(true);
+    // The record cannot be turned back into the link, and logs hold neither.
+    expect(JSON.stringify(record)).not.toContain(secret);
+    expect(logs.join('\n')).not.toContain(secret);
+    expect(logs.join('\n')).not.toContain(madeCode());
+  });
+
+  it('gives no print link when the gift goes straight to the recipient', async () => {
+    happySquare();
+    await purchaseGiftCard(amountRequest, {}, secrets, strings);
+    const [gift, confirmation] = queueMail.mock.calls.map((c) => c[0]);
+    expect(gift.data.printUrl).toBeUndefined();
+    expect(JSON.stringify(confirmation)).not.toContain('gift-card#');
+    expect(repos.GiftCardPurchaseRepository.create.mock.calls[0][0].printLinkHash).toBeUndefined();
+  });
+
+  it('leaves the link out when the record could not be written, so the email prints itself', async () => {
+    happySquare();
+    repos.GiftCardPurchaseRepository.create.mockRejectedValue(new Error('write down'));
+    await purchaseGiftCard(
+      { ...amountRequest, deliverTo: 'buyer', recipientEmail: undefined },
+      {},
+      secrets,
+      strings
+    );
+    expect(queueMail.mock.calls[0][0].data.printUrl).toBeUndefined();
+    expect(queueMail.mock.calls[0][0].data.code).toMatch(/^MAPLE /);
+  });
+
+  it('leaves the link out when the admin app address is unknown', async () => {
+    happySquare();
+    await purchaseGiftCard(
+      { ...amountRequest, deliverTo: 'buyer', recipientEmail: undefined },
+      {},
+      secrets,
+      { ...strings, ALLOWED_ORIGINS: undefined }
+    );
+    expect(queueMail.mock.calls[0][0].data.printUrl).toBeUndefined();
+    expect(repos.GiftCardPurchaseRepository.create.mock.calls[0][0].printLinkHash).toBeUndefined();
   });
 
   it('never logs the full code', async () => {

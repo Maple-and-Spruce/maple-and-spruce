@@ -16,6 +16,8 @@ import type {
   GetGiftCardResponse,
   GetGiftCardsRequest,
   GetGiftCardsResponse,
+  GetPrintableGiftCardRequest,
+  GetPrintableGiftCardResponse,
   IssueGiftCardRequest,
   IssueGiftCardResponse,
   MarkClassCertificateRequest,
@@ -245,4 +247,49 @@ export function useCertificateBatch(batchId: string) {
   }, [batchId, fetchBatch]);
 
   return { batchState, fetchBatch };
+}
+
+/**
+ * The card behind a buyer's printable certificate link (#371), with its code.
+ * Public: the token (the part of the link after `#`) is the key. Undefined
+ * means not read yet, so nothing is called.
+ */
+export function usePrintableGiftCard(token: string | undefined) {
+  const [cardState, setCardState] = useState<
+    RequestState<GetPrintableGiftCardResponse>
+  >({ status: 'idle' });
+
+  useEffect(() => {
+    if (token === undefined) return;
+    if (!token) {
+      setCardState({
+        status: 'error',
+        error:
+          'This gift card link is not complete. Open it again from your email, or copy the whole link.',
+      });
+      return;
+    }
+    let cancelled = false;
+    setCardState({ status: 'loading' });
+    const fn = httpsCallableFromURL<
+      GetPrintableGiftCardRequest,
+      GetPrintableGiftCardResponse
+    >(getMapleFunctions(), routerCallableUrl('giftCards', 'getPrintableGiftCard'));
+    fn({ token })
+      .then((result) => {
+        if (!cancelled) setCardState({ status: 'success', data: result.data });
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setCardState({
+          status: 'error',
+          error: errorMessageFor(error, 'We could not load your gift card. Please try again.'),
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  return { cardState };
 }

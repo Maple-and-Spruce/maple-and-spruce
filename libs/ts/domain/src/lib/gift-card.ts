@@ -426,6 +426,12 @@ export interface GiftCardPurchase {
   /** Replacement only: the lost card whose balance was moved onto this one. */
   replacesGiftCardId?: string;
   /**
+   * Online, printed by the buyer only (#371): the SHA-256 hash of the secret
+   * in the emailed printable certificate link. The link itself is never
+   * stored, so this cannot be turned back into one.
+   */
+  printLinkHash?: string;
+  /**
    * Set when Katie refunded the card or turned it off from the admin. Written
    * before any money moves, so a retry knows the amount after the card is
    * empty.

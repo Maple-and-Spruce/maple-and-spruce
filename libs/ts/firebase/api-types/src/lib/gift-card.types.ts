@@ -180,6 +180,28 @@ export interface GetCertificateBatchResponse {
   certificates: PrintableCertificate[];
 }
 
+/**
+ * `giftCards/getPrintableGiftCard` (#371): public. The token from the emailed
+ * printable certificate link (the part after `#`).
+ */
+export interface GetPrintableGiftCardRequest {
+  token: string;
+}
+
+/**
+ * One card bought online, drawn on the printed certificate design. Carries
+ * the full code: treat it like cash, never store or log it.
+ */
+export interface GetPrintableGiftCardResponse {
+  design: GiftCertificateDesignId;
+  kind: GiftCardPurchaseKind;
+  valueCents: number;
+  /** For a class card, the class type's name. */
+  className?: string;
+  /** The full code. */
+  code: string;
+}
+
 /** A Square customer, as the admin shows one (#332). Admin only. */
 export interface GiftCardCustomer {
   /** Square customer id. */

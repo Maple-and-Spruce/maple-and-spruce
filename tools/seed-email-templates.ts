@@ -1477,6 +1477,10 @@ const mtFirstClass48hHtml = mtLayout(
 // The email that carries a gift card's code. Sent by `giftCards/purchaseGiftCard`
 // to whoever the buyer chose: the recipient, or the buyer to print. The code
 // arrives already grouped in fours. Customer copy: no em dashes.
+//
+// A buyer printing it gets `printUrl` (#371): a secret link to the card drawn
+// on the certificate printed in the shop, to print or save as a PDF. The card
+// in the email stays as the fallback, and is all there is without `printUrl`.
 // ---------------------------------------------------------------------------
 
 const giftCardSubject =
@@ -1551,7 +1555,13 @@ const giftCardHtml = `<!DOCTYPE html>
     {{#if forBuyer}}
     <h2>Your gift card is ready</h2>
     <p>Hi {{buyerName}},</p>
+    {{#if printUrl}}
+    <p>Thank you! Your gift card{{#if giftFor}} for {{giftFor}}{{/if}} is ready to print on the same certificate we print in the shop. Open it, then print it or save it as a PDF.</p>
+    <p style="text-align: center; margin: 24px 0;"><a class="gc-button" href="{{printUrl}}" style="color: #ffffff;">Print your gift certificate</a></p>
+    <p>Anyone with this link can see the code, so keep this email to yourself. You can also print this email, or write the code below on a card.</p>
+    {{else}}
     <p>Thank you! Here is the gift card you bought{{#if giftFor}} for {{giftFor}}{{/if}}. Print this email and tuck it in an envelope, or write the code on a card.</p>
+    {{/if}}
     {{else}}
     <h2>{{buyerName}} sent you a gift card!</h2>
     <p>{{#if recipientName}}Hi {{recipientName}},{{else}}Hello,{{/if}}</p>

@@ -39,6 +39,44 @@ Emails (templates in `tools/seed-email-templates.ts`):
 | `gift-card-purchase-confirmation` | the buyer, only when it went to the recipient | no, and no last 4 for a MAPLE code |
 | `gift-card-refund-needed` | `ADMIN_ALERT_EMAIL`, only if a refund failed | no |
 
+### Printing it yourself: the gift certificate link (#371)
+
+When the buyer picks **Me, so I can print it**, the `gift-card` email leads with a
+**Print your gift certificate** button. It opens `/gift-card#<token>` on the admin app (a
+public page, no sign-in), which draws the card on Katie's shop certificate
+(`GiftCertificatePage`, the same component the admin print view uses): one US Letter page
+with the code, barcode and QR code. **Print or save as PDF** opens the browser's print
+window, where "Save as PDF" gives the PDF. A class card shows just its type as the big line
+("Pottery"), like the email. The card drawn in the email stays as the fallback, and is the
+only option when the link could not be made (see below).
+
+How the link is kept safe, since the page shows a code that spends like cash:
+
+- The token is the card id plus 192 random bits. Only a SHA-256 hash of the random part is
+  stored, as `printLinkHash` on `giftCardPurchases/{giftCardId}`; the admin never sees it.
+- The token is in the URL's `#fragment`, which browsers never send to a server, so it is
+  not in Vercel's request logs or any `Referer`. The page posts it in the body of
+  `giftCards/getPrintableGiftCard`, which nothing logs.
+- The route reads the code from Square on each open; it is never stored. Each open logs
+  `gift_card_print_link_opened` with the card id only. Every bad link gets the same answer
+  (`gift_card_print_link_rejected`, no id), so it cannot be used to probe card ids.
+- A card refunded or turned off from the admin can no longer be printed.
+- Throttled per IP like a code lookup. App Check is `monitor`: the admin app has no App
+  Check, and a buyer has to be able to open it from any browser.
+
+Anyone with the link can see the code, just as anyone with the email can. Cards sent
+straight to the recipient get no link. No link is made when `ALLOWED_ORIGINS` has no admin
+app address or the purchase record could not be written (without the record the link
+could not be checked).
+
+**Why a page and not a PDF file or attachment:** the page reuses the exact certificate
+component Katie prints, with no PDF library in the `maple-square` bundle (cold start is a
+per-codebase cost, see ADR-031), and the code is read live instead of sitting in a stored
+file. An attachment was ruled out for the reason #363 dropped the `.ics`: iCloud's filter
+rejected a confirmation email carrying one, and a gift card email that never arrives is
+far worse than a missing calendar entry. An attached PDF would also be a second copy of
+the code, in a file that gets forwarded and saved.
+
 **The templates must be seeded before the page goes live:**
 `npx tsx tools/seed-email-templates.ts` (dev) and `npx tsx tools/seed-email-templates.ts --prod`.
 After changing only these, add `--only=gift-card,gift-card-purchase-confirmation` so no other
@@ -109,8 +147,9 @@ refunded in full and the buyer is told so. If that refund also fails, Katie gets
 ## Logs
 
 `gift_card_purchased`, `gift_card_payment_failed`, `gift_card_purchase_refunded`,
-`gift_card_refund_failed`, `gift_card_purchase_record_failed`, `gift_card_email_failed`.
-None of them contain the card code.
+`gift_card_refund_failed`, `gift_card_purchase_record_failed`, `gift_card_email_failed`,
+and for the print link `gift_card_print_link_opened`, `gift_card_print_link_rejected`,
+`gift_card_print_link_failed`. None of them contain the card code or the link.
 
 ## Katie: two more things the admin Gift Cards page can do (#310)
 

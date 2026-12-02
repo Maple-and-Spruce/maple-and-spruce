@@ -13,6 +13,10 @@
  *   5. create a digital gift card and activate it against that order line
  *   6. record the purchase, then email the code
  *
+ * A buyer who is printing it themselves also gets a link to the card drawn on
+ * the shop's printed certificate (#371, see `gift-card-print-link.ts`). Only
+ * a hash of that link is stored.
+ *
  * If the payment went through but the card could not be made or loaded, the
  * payment is refunded in full and the buyer is told so. Every Square key is
  * derived from the browser's idempotency key, so a retried request returns the
@@ -62,6 +66,11 @@ import type {
 } from '@maple/ts/firebase/api-types';
 import { giftCardPurchaseValidation } from '@maple/ts/validation';
 import { createCertificateCard } from './print-gift-certificates';
+import {
+  adminAppUrl,
+  giftCardPrintUrl,
+  makeGiftCardPrintToken,
+} from './gift-card-print-link';
 
 /** The studio's phone number, for the "call us" line on a failure. */
 const STUDIO_PHONE = '304-314-4506';
@@ -69,6 +78,8 @@ const STUDIO_PHONE = '304-314-4506';
 export type PurchaseGiftCardStrings = SquareStrings & {
   /** Where a "charged but no card and no refund" alert goes. */
   ADMIN_ALERT_EMAIL?: string;
+  /** Where the admin app is, for the printable certificate link (#371). */
+  ALLOWED_ORIGINS?: string;
 };
 
 /** Every Square idempotency key for one purchase, from the browser's key. */
@@ -331,6 +342,11 @@ export async function purchaseGiftCard(
 
   // 6. Record it. The card is paid for and live by now, so nothing below may
   // fail the sale: a lost record or email is logged for a person to fix.
+  //
+  // A buyer printing it themselves gets a printable certificate link. Only its
+  // hash is recorded; the link itself goes into the email and nowhere else.
+  const appUrl = deliverTo === 'buyer' ? adminAppUrl(strings.ALLOWED_ORIGINS) : undefined;
+  const printLink = appUrl ? makeGiftCardPrintToken(card.id) : undefined;
   const purchase: Omit<OnlineGiftCardPurchase, 'createdAt'> = {
     giftCardId: card.id,
     last4: card.last4,
@@ -347,9 +363,12 @@ export async function purchaseGiftCard(
     deliverTo,
     squareOrderId: order.orderId,
     squarePaymentId: paymentId,
+    ...(printLink ? { printLinkHash: printLink.hash } : {}),
   };
+  let recorded = false;
   try {
     await GiftCardPurchaseRepository.create(purchase);
+    recorded = true;
   } catch (error) {
     console.error(
       JSON.stringify({
@@ -366,6 +385,10 @@ export async function purchaseGiftCard(
     code: card.gan,
     classCategoryName: priced.classCategoryName,
     sendTo,
+    // Without the record the link could not be checked, so it is left out and
+    // the email falls back to printing itself.
+    printUrl:
+      appUrl && printLink && recorded ? giftCardPrintUrl(appUrl, printLink.token) : undefined,
   });
 
   console.log(
@@ -455,8 +478,10 @@ async function sendGiftCardEmails(input: {
   code: string;
   classCategoryName?: string;
   sendTo: string;
+  /** The buyer's printable certificate link (#371), when there is one. */
+  printUrl?: string;
 }): Promise<void> {
-  const { purchase, code, classCategoryName, sendTo } = input;
+  const { purchase, code, classCategoryName, sendTo, printUrl } = input;
   const description = describeGiftCardPurchase({ ...purchase, classCategoryName });
   // The big line on the card. "One Pottery class at Maple & Spruce" wraps to
   // four lines at that size, so a class card shows just its type.
@@ -481,6 +506,7 @@ async function sendGiftCardEmails(input: {
         isClass: purchase.kind === 'class',
         code: formatGiftCardCode(code),
         message: purchase.message,
+        printUrl: toRecipient ? undefined : printUrl,
       },
     });
   } catch (error) {
