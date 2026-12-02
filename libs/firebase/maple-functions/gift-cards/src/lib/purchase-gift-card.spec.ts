@@ -235,6 +235,7 @@ describe('purchaseGiftCard', () => {
         forBuyer: false,
         buyerName: 'Robin Ashfield',
         description: '$50',
+        headline: '$50',
         isClass: false,
         code: expect.stringMatching(/^MAPLE \d{4} \d{3}$/),
         message: 'Happy birthday!',
@@ -301,6 +302,8 @@ describe('purchaseGiftCard', () => {
     });
     expect(record.classId).toBeUndefined();
     expect(queueMail.mock.calls[0][0].data.description).toBe('One Pottery class at Maple & Spruce');
+    // The card's big line is just the type, so it fits on one or two lines.
+    expect(queueMail.mock.calls[0][0].data.headline).toBe('Pottery');
   });
 
   it("prices an old class link at its type's certificate price, not the class price", async () => {
