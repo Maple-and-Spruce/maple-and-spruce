@@ -48,7 +48,7 @@
     "@webflow/data-types": "^2.8.0",
     "@webflow/emotion-utils": "^2.8.0",
     "@webflow/react": "^2.8.0",
-    "@webflow/webflow-cli": "^2.14.0",
+    "@webflow/webflow-cli": "^2.18.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.13.0",
     "eslint-config-prettier": "^10.1.8",

@@ -67,6 +67,10 @@ auditConfig:
     - GHSA-848j-6mx2-7j84
 
 overrides:
+  # GHSA-37g9-w4hg-h9qr: ws memory exhaustion via unbounded automatic pongs,
+  # fixed in 8.23.0. @webflow/webflow-cli > @module-federation/enhanced >
+  # @module-federation/dts-plugin pins ws 8.21.0. Added 2026-12-02.
+  ws@>=8.0.0 <8.23.0: '>=8.23.0 <9'
   # @webflow/webflow-cli@2.x > @module-federation/enhanced@2.5.1 >
   # @module-federation/dts-plugin pins adm-zip 0.5.10 and undici 7.24.7
   # exactly, and webflow-cli itself pins form-data 4.0.4. (CLI 1.x also
