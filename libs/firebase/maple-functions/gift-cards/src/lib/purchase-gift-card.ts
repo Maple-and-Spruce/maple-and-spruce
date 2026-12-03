@@ -458,6 +458,12 @@ async function sendGiftCardEmails(input: {
 }): Promise<void> {
   const { purchase, code, classCategoryName, sendTo } = input;
   const description = describeGiftCardPurchase({ ...purchase, classCategoryName });
+  // The big line on the card. "One Pottery class at Maple & Spruce" wraps to
+  // four lines at that size, so a class card shows just its type.
+  const headline =
+    purchase.kind === 'class'
+      ? classCategoryName?.trim() || purchase.className?.trim() || description
+      : description;
   const toRecipient = purchase.deliverTo === 'recipient';
 
   try {
@@ -471,6 +477,7 @@ async function sendGiftCardEmails(input: {
         buyerName: purchase.buyerName,
         giftFor: !toRecipient ? purchase.recipientName : undefined,
         description,
+        headline,
         isClass: purchase.kind === 'class',
         code: formatGiftCardCode(code),
         message: purchase.message,

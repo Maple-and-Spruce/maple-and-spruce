@@ -1523,8 +1523,8 @@ const giftCardCertificate = `
       <tr>
         <td align="center" style="padding: 28px 20px; color: #413023;">
           <img src="${GIFT_CARD_ART_URL}" alt="Hands placing stained glass leaves" width="170" style="display: block; width: 170px; max-width: 60%; height: auto; border: 0; margin: 0 auto 16px;">
-          <p style="margin: 0; font-size: 34px; line-height: 1.2; font-weight: bold;">{{description}}</p>
-          <p style="margin: 0 0 8px; font-size: 24px; line-height: 1.3; font-weight: bold;">Gift Card</p>
+          <p style="margin: 0; font-size: {{#if isClass}}28px{{else}}34px{{/if}}; line-height: 1.2; font-weight: bold;">{{#if headline}}{{headline}}{{else}}{{description}}{{/if}}</p>
+          <p style="margin: 0 0 8px; font-size: 24px; line-height: 1.3; font-weight: bold;">{{#if isClass}}Class Gift Card{{else}}Gift Card{{/if}}</p>
           {{#if recipientName}}<p style="margin: 0; font-size: 16px;">For {{recipientName}}</p>{{/if}}
           {{#if giftFor}}<p style="margin: 0; font-size: 16px;">For {{giftFor}}</p>{{/if}}
           <p style="margin: 0; font-size: 16px;">From {{buyerName}}</p>
@@ -1562,7 +1562,7 @@ ${giftCardCertificate}
 
     <h3>How to use it</h3>
     <ul>
-      <li>For a class: choose one at mapleandsprucefolkarts.com/upcoming-classes and enter the code at checkout, or call or email us and we will book you in.</li>
+      <li>For a class: choose one at mapleandsprucefolkarts.com/upcoming-classes and enter the code at checkout.</li>
       <li>In the shop: show this email or the code at the register.</li>
       {{#if isClass}}<li>It pays for one class of this type. Any money left over spends like a regular gift card.</li>{{/if}}
       <li>It can't be used for Music Together, which is a separate business.</li>
