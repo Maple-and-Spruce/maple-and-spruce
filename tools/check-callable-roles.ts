@@ -100,6 +100,12 @@ const PUBLIC_ALLOWLIST = new Set<string>([
   // cannot require a login. Gated by App Check (enforce) and the payment
   // throttles; it only ever creates a card the caller paid for.
   'giftCards/purchaseGiftCard',
+  // The printable gift certificate page a buyer opens from their gift card
+  // email (#371). Buyers have no login: the emailed link carries a 192-bit
+  // secret whose hash is on the card's record, and is the key. Returns that
+  // one card only. App Check monitor (the page is on the admin app, which has
+  // no App Check), throttled per IP like a code lookup.
+  'giftCards/getPrintableGiftCard',
   // The cancel page's "Request cancellation" button. Customers have no login;
   // it needs the confirmation number AND booking email, only before the free
   // cancellation date, and only records a request and emails Katie. Nothing

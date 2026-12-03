@@ -694,6 +694,8 @@ export type {
   GetCertificateBatchRequest,
   GetCertificateBatchResponse,
   PrintableCertificate,
+  GetPrintableGiftCardRequest,
+  GetPrintableGiftCardResponse,
   // Register sales, finding cards by customer, replacing lost cards (#332)
   GiftCardCustomer,
   GetGiftCardBuyerRequest,

@@ -31,6 +31,7 @@ export {
   useSignedAgreement,
   useGiftCards,
   useCertificateBatch,
+  usePrintableGiftCard,
   useUsers,
   useSales,
   useEtsyPush,
