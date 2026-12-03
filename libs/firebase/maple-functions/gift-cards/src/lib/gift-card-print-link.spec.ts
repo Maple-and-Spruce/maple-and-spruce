@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const square = vi.hoisted(() => ({
-  giftCardsService: { getGiftCardCode: vi.fn() },
+  giftCardsService: { getGiftCardCodeAndState: vi.fn() },
 }));
 vi.mock('@maple/firebase/square', () => ({
   Square: vi.fn().mockImplementation(function () {
@@ -47,7 +47,7 @@ beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(capture);
   vi.spyOn(console, 'warn').mockImplementation(capture);
   vi.spyOn(console, 'error').mockImplementation(capture);
-  square.giftCardsService.getGiftCardCode.mockResolvedValue(CODE);
+  square.giftCardsService.getGiftCardCodeAndState.mockResolvedValue({ code: CODE, state: 'active' });
 });
 
 function recordFor(giftCardId: string, hash: string | undefined, extra = {}) {
@@ -82,7 +82,8 @@ describe('print link tokens', () => {
   });
 
   it('refuses a malformed token', () => {
-    for (const bad of [undefined, 42, '', 'no-dot', 'abc.short', '.secretsecretsecretsecret', 'a b.c']) {
+    const slashId = Buffer.from('a/b', 'utf8').toString('base64url');
+    for (const bad of [undefined, 42, '', 'no-dot', 'abc.short', '.secretsecretsecretsecret', 'a b.c', `${slashId}.secretsecretsecretsecret`]) {
       expect(parseGiftCardPrintToken(bad)).toBeUndefined();
     }
   });
@@ -117,7 +118,7 @@ describe('getPrintableGiftCard', () => {
     const result = await getPrintableGiftCard({ token }, {}, secrets, strings);
 
     expect(repos.GiftCardPurchaseRepository.findByGiftCardId).toHaveBeenCalledWith('gc-1');
-    expect(square.giftCardsService.getGiftCardCode).toHaveBeenCalledWith('gc-1');
+    expect(square.giftCardsService.getGiftCardCodeAndState).toHaveBeenCalledWith('gc-1');
     expect(result).toEqual({
       design: 'stained-glass',
       kind: 'amount',
@@ -154,7 +155,7 @@ describe('getPrintableGiftCard', () => {
         getPrintableGiftCard({ token: token as string }, {}, secrets, strings)
       ).rejects.toThrow(PRINT_LINK_INVALID_MESSAGE);
     }
-    expect(square.giftCardsService.getGiftCardCode).not.toHaveBeenCalled();
+    expect(square.giftCardsService.getGiftCardCodeAndState).not.toHaveBeenCalled();
   });
 
   it('refuses a card that was refunded or turned off', async () => {
@@ -167,13 +168,34 @@ describe('getPrintableGiftCard', () => {
     await expect(getPrintableGiftCard({ token }, {}, secrets, strings)).rejects.toThrow(
       /refunded or turned off/
     );
-    expect(square.giftCardsService.getGiftCardCode).not.toHaveBeenCalled();
+    expect(square.giftCardsService.getGiftCardCodeAndState).not.toHaveBeenCalled();
+  });
+
+  it.each(['deactivated', 'blocked', 'pending'])(
+    'refuses a card Square has as %s, even with no closure on the record',
+    async (state) => {
+      const { token, hash } = makeGiftCardPrintToken('gc-1');
+      repos.GiftCardPurchaseRepository.findByGiftCardId.mockResolvedValue(recordFor('gc-1', hash));
+      square.giftCardsService.getGiftCardCodeAndState.mockResolvedValue({ code: CODE, state });
+      await expect(getPrintableGiftCard({ token }, {}, secrets, strings)).rejects.toThrow(
+        /refunded or turned off/
+      );
+      expect(logs.join('\n')).not.toContain(CODE);
+    }
+  );
+
+  it('never looks up a forged id with a slash in it', async () => {
+    const slashId = Buffer.from('giftCardPurchases/x', 'utf8').toString('base64url');
+    await expect(
+      getPrintableGiftCard({ token: `${slashId}.secretsecretsecretsecret` }, {}, secrets, strings)
+    ).rejects.toThrow(PRINT_LINK_INVALID_MESSAGE);
+    expect(repos.GiftCardPurchaseRepository.findByGiftCardId).not.toHaveBeenCalled();
   });
 
   it('answers like a bad link when Square no longer has the card', async () => {
     const { token, hash } = makeGiftCardPrintToken('gc-1');
     repos.GiftCardPurchaseRepository.findByGiftCardId.mockResolvedValue(recordFor('gc-1', hash));
-    square.giftCardsService.getGiftCardCode.mockResolvedValue(undefined);
+    square.giftCardsService.getGiftCardCodeAndState.mockResolvedValue(undefined);
     await expect(getPrintableGiftCard({ token }, {}, secrets, strings)).rejects.toThrow(
       PRINT_LINK_INVALID_MESSAGE
     );
@@ -185,7 +207,7 @@ describe('getPrintableGiftCard', () => {
     repos.GiftCardPurchaseRepository.findByGiftCardId.mockResolvedValue(recordFor('gc-1', hash));
 
     await getPrintableGiftCard({ token }, {}, secrets, strings);
-    square.giftCardsService.getGiftCardCode.mockRejectedValue(
+    square.giftCardsService.getGiftCardCodeAndState.mockRejectedValue(
       new Error(`Square failed reading ${CODE}`)
     );
     await expect(getPrintableGiftCard({ token }, {}, secrets, strings)).rejects.toThrow(

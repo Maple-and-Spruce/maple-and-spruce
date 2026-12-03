@@ -1557,7 +1557,7 @@ const giftCardHtml = `<!DOCTYPE html>
     <p>Hi {{buyerName}},</p>
     {{#if printUrl}}
     <p>Thank you! Your gift card{{#if giftFor}} for {{giftFor}}{{/if}} is ready to print on the same certificate we print in the shop. Open it, then print it or save it as a PDF.</p>
-    <p style="text-align: center; margin: 24px 0;"><a class="gc-button" href="{{printUrl}}" style="color: #ffffff;">Print your gift certificate</a></p>
+    <p class="gc-no-print" style="text-align: center; margin: 24px 0;"><a class="gc-button" href="{{printUrl}}" style="color: #ffffff;">Print your gift certificate</a></p>
     <p>Anyone with this link can see the code, so keep this email to yourself. You can also print this email, or write the code below on a card.</p>
     {{else}}
     <p>Thank you! Here is the gift card you bought{{#if giftFor}} for {{giftFor}}{{/if}}. Print this email and tuck it in an envelope, or write the code on a card.</p>

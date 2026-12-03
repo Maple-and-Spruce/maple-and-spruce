@@ -31,6 +31,7 @@ import {
 import { GiftCardPurchaseRepository } from '@maple/firebase/database';
 import { Square, type SquareSecrets, type SquareStrings } from '@maple/firebase/square';
 import {
+  type GiftCardState,
   type GiftCertificateDesignId,
   redactGiftCertificateCodes,
 } from '@maple/ts/domain';
@@ -50,6 +51,15 @@ export const PRINT_LINK_INVALID_MESSAGE =
   'This gift card link is not valid. Check that you copied the whole link from your email, or contact us.';
 
 const SECRET_BYTES = 24;
+
+/** The shape of a Square gift card id, and so of a doc id we will look up. */
+const SQUARE_CARD_ID = /^[A-Za-z0-9:_-]{1,128}$/;
+
+/** Square states a printed card can still be spent in. */
+const PRINTABLE_STATES: ReadonlySet<GiftCardState> = new Set(['active']);
+
+const CLOSED_MESSAGE =
+  'This gift card has been refunded or turned off, so it can no longer be printed. Please contact us if that looks wrong.';
 
 function hashSecret(secret: string): string {
   return createHash('sha256').update(secret).digest('hex');
@@ -76,7 +86,9 @@ export function parseGiftCardPrintToken(
   const match = /^([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{16,})$/.exec(token.trim());
   if (!match) return undefined;
   const giftCardId = Buffer.from(match[1], 'base64url').toString('utf8');
-  if (!giftCardId) return undefined;
+  // Square card ids look like `gftc:…`. Anything else (a `/` above all, which
+  // Firestore reads as a path) is a forged link, and gets the same answer.
+  if (!SQUARE_CARD_ID.test(giftCardId)) return undefined;
   return { giftCardId, secret: match[2] };
 }
 
@@ -128,14 +140,12 @@ export async function getPrintableGiftCard(
   }
 
   if (record.closure) {
-    throwFailedPrecondition(
-      'This gift card has been refunded or turned off, so it can no longer be printed. Please contact us if that looks wrong.'
-    );
+    throwFailedPrecondition(CLOSED_MESSAGE);
   }
 
-  let code: string | undefined;
+  let card: { code: string; state: GiftCardState } | undefined;
   try {
-    code = await new Square(secrets, strings).giftCardsService.getGiftCardCode(
+    card = await new Square(secrets, strings).giftCardsService.getGiftCardCodeAndState(
       record.giftCardId
     );
   } catch (error) {
@@ -152,11 +162,23 @@ export async function getPrintableGiftCard(
       cause: error,
     });
   }
-  if (!code) {
+  if (!card) {
     console.error(
       JSON.stringify({ event: 'gift_card_print_link_no_card', giftCardId: record.giftCardId })
     );
     throwInvalidArgument(PRINT_LINK_INVALID_MESSAGE);
+  }
+  // Turned off in the Square Dashboard rather than the admin, so there is no
+  // `closure` on the record: Square's state is the last word.
+  if (!PRINTABLE_STATES.has(card.state)) {
+    console.warn(
+      JSON.stringify({
+        event: 'gift_card_print_link_inactive',
+        giftCardId: record.giftCardId,
+        state: card.state,
+      })
+    );
+    throwFailedPrecondition(CLOSED_MESSAGE);
   }
 
   console.log(
@@ -168,6 +190,6 @@ export async function getPrintableGiftCard(
     kind: record.kind,
     valueCents: record.valueCents,
     ...(record.className ? { className: record.className } : {}),
-    code,
+    code: card.code,
   };
 }
