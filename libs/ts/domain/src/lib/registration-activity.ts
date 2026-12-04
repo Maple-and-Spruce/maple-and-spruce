@@ -4,7 +4,7 @@ import type { RegistrationStatus } from './registration';
  * What happened to a registration's seat or money.
  *
  * - `cancelled`: cancelled, with no refund
- * - `refunded`: staff refunded it through the portal
+ * - `refunded`: staff refunded it through the portal, in full or in part
  * - `recorded-refunded-in-square`: staff recorded a refund already made in Square
  * - `refund-failed`: staff tried to refund it and the refund did not (all) go through
  * - `refunded-in-square`: Square reported a refund made outside the portal
@@ -57,6 +57,42 @@ export function refundableAmountCents(registration: {
   );
 }
 
+/** Half of what is left to refund, rounded to the nearest cent. */
+export function halfRefundCents(registration: {
+  pricePaidCents: number;
+  refundedAmountCents?: number;
+}): number {
+  return Math.round(refundableAmountCents(registration) / 2);
+}
+
+/**
+ * Why `amountCents` cannot be refunded on a registration with
+ * `refundableCents` left, or undefined when it can.
+ */
+export function refundAmountError(
+  amountCents: number,
+  refundableCents: number
+): string | undefined {
+  if (!Number.isInteger(amountCents)) {
+    return 'Refund amount must be a whole number of cents';
+  }
+  if (amountCents <= 0) return 'Refund amount must be more than $0.00';
+  if (amountCents > refundableCents) {
+    return `Refund amount cannot be more than ${dollars(refundableCents)}`;
+  }
+  return undefined;
+}
+
+/**
+ * Cents from what staff typed as dollars ("39.75", "$40", "1,200"), or NaN
+ * when it is not an amount.
+ */
+export function parseDollarsToCents(text: string): number {
+  const cleaned = text.trim().replace(/^\$/, '').replace(/,/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return NaN;
+  return Math.round(parseFloat(cleaned) * 100);
+}
+
 function dollars(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
@@ -70,10 +106,14 @@ export function describeRegistrationActivity(
   switch (activity.type) {
     case 'cancelled':
       return 'Cancelled without a refund';
-    case 'refunded':
-      return activity.fromStatus === 'cancelled'
-        ? `Refunded${amount} after cancelling`
-        : `Cancelled and refunded${amount}`;
+    case 'refunded': {
+      // A partial refund leaves the registration cancelled, not refunded.
+      const partial = activity.toStatus === 'cancelled';
+      if (activity.fromStatus === 'cancelled') {
+        return `${partial ? 'Partly refunded' : 'Refunded'}${amount} after cancelling`;
+      }
+      return `Cancelled and ${partial ? 'partly ' : ''}refunded${amount}`;
+    }
     case 'recorded-refunded-in-square':
       return `Recorded as already refunded in Square:${amount}`;
     case 'refund-failed':

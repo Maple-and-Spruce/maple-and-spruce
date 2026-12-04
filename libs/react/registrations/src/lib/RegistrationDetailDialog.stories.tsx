@@ -53,12 +53,109 @@ export const RefundByDefault: Story = {
   play: async ({ args }) => {
     await openCancel();
     await expect(
-      screen().getByRole('radio', { name: 'Issue refund of $79.50' })
+      screen().getByRole('radio', { name: 'Issue a refund' })
     ).toBeChecked();
     await userEvent.click(screen().getByRole('button', { name: 'Confirm Cancel' }));
     await waitFor(() =>
       expect(args.onCancel).toHaveBeenCalledWith('reg-001', true, false)
     );
+  },
+};
+
+/** Full is the default amount, and says how much. */
+export const FullRefundByDefault: Story = {
+  play: async () => {
+    await openCancel();
+    await expect(
+      screen().getByRole('radio', { name: 'Full: $79.50' })
+    ).toBeChecked();
+  },
+};
+
+/** Half of what was paid, in one click. */
+export const HalfRefund: Story = {
+  args: {
+    onCancel: fn(async (id: string) => ({
+      registration: { ...mockRegistrationConfirmed, id, status: 'cancelled' as const },
+      refundId: 'rf-half',
+    })),
+  },
+  play: async ({ args }) => {
+    await openCancel();
+    await userEvent.click(screen().getByRole('radio', { name: 'Half: $39.75' }));
+    await userEvent.click(screen().getByRole('button', { name: 'Confirm Cancel' }));
+    await waitFor(() =>
+      expect(args.onCancel).toHaveBeenCalledWith('reg-001', true, false, 3975)
+    );
+    await expect(
+      await screen().findByText('Registration cancelled and $39.75 refunded (rf-half)')
+    ).toBeInTheDocument();
+  },
+};
+
+/** Any other amount, checked against what is left before it is sent. */
+export const OtherAmountRefund: Story = {
+  play: async ({ args }) => {
+    await openCancel();
+    await userEvent.click(screen().getByRole('radio', { name: 'Other amount' }));
+    const confirm = screen().getByRole('button', { name: 'Confirm Cancel' });
+    // Nothing typed yet.
+    await expect(confirm).toBeDisabled();
+
+    const amount = screen().getByRole('textbox', { name: 'Refund amount' });
+    await userEvent.type(amount, '100');
+    await expect(
+      await screen().findByText('Refund amount cannot be more than $79.50')
+    ).toBeInTheDocument();
+    await expect(confirm).toBeDisabled();
+
+    await userEvent.clear(amount);
+    await userEvent.type(amount, 'abc');
+    await expect(await screen().findByText('Enter an amount like 39.75')).toBeInTheDocument();
+
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '20');
+    await expect(confirm).toBeEnabled();
+    await userEvent.click(confirm);
+    await waitFor(() =>
+      expect(args.onCancel).toHaveBeenCalledWith('reg-001', true, false, 2000)
+    );
+  },
+};
+
+/** Typing in the whole amount is a full refund, not a partial one. */
+export const OtherAmountIsEverything: Story = {
+  play: async ({ args }) => {
+    await openCancel();
+    await userEvent.click(screen().getByRole('radio', { name: 'Other amount' }));
+    await userEvent.type(
+      screen().getByRole('textbox', { name: 'Refund amount' }),
+      '79.50'
+    );
+    await userEvent.click(screen().getByRole('button', { name: 'Confirm Cancel' }));
+    await waitFor(() =>
+      expect(args.onCancel).toHaveBeenCalledWith('reg-001', true, false)
+    );
+  },
+};
+
+/** Part already went back: the rest can still be refunded. */
+export const RefundRestAfterHalf: Story = {
+  args: {
+    registration: {
+      ...mockRegistrationConfirmed,
+      status: 'cancelled',
+      refundedAmountCents: 3975,
+    },
+  },
+  play: async () => {
+    await userEvent.click(await screen().findByRole('button', { name: 'Refund' }));
+    await expect(
+      await screen().findByText(
+        'This registration is cancelled. $39.75 of $79.50 has been refunded.'
+      )
+    ).toBeInTheDocument();
+    await expect(screen().getByRole('radio', { name: 'Full: $39.75' })).toBeChecked();
   },
 };
 
@@ -152,7 +249,7 @@ export const RefundAfterCancelling: Story = {
   play: async ({ args }) => {
     await userEvent.click(await screen().findByRole('button', { name: 'Refund' }));
     await expect(
-      screen().getByRole('radio', { name: 'Issue refund of $79.50' })
+      screen().getByRole('radio', { name: 'Issue a refund' })
     ).toBeChecked();
     await expect(
       screen().queryByRole('radio', { name: 'Cancel without a refund' })

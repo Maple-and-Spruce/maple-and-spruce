@@ -223,6 +223,125 @@ describe('cancelRegistration', () => {
     });
   });
 
+  describe('partial refund', () => {
+    it('refunds half, cancels, and leaves the rest refundable', async () => {
+      mocks.refundPayment.mockResolvedValue({ refundId: 'refund-half', amountCents: 2650 });
+      const result = await call({ id: 'reg-1', refund: true, refundCents: 2650 });
+
+      expect(mocks.refundPayment).toHaveBeenCalledWith(
+        expect.objectContaining({ paymentId: 'pay-1', amountCents: 2650 })
+      );
+      const written = mocks.update.mock.calls[0][0];
+      expect(written).toMatchObject({
+        id: 'reg-1',
+        status: 'cancelled',
+        refundedAmountCents: 2650,
+        squareRefundIds: ['refund-half'],
+      });
+      expect(written.lastRefundAt).toBeInstanceOf(Date);
+      // Not refunded in full: payouts and "Refund the rest" go by these.
+      expect(written.refundedAt).toBeUndefined();
+      expect(written.squareRefundId).toBeUndefined();
+      expect(mocks.record.mock.calls[0][1]).toMatchObject({
+        type: 'refunded',
+        toStatus: 'cancelled',
+        amountCents: 2650,
+        squareRefundIds: ['refund-half'],
+      });
+      expect(result).toMatchObject({ refundId: 'refund-half' });
+    });
+
+    it('treats the whole amount as a full refund', async () => {
+      await call({ id: 'reg-1', refund: true, refundCents: 5300 });
+      expect(mocks.update.mock.calls[0][0]).toMatchObject({
+        status: 'refunded',
+        squareRefundId: 'refund-1',
+      });
+    });
+
+    it('refunds the rest of a cancelled registration later', async () => {
+      const half = {
+        ...registration,
+        status: 'cancelled',
+        source: 'web',
+        refundedAmountCents: 2650,
+        squareRefundIds: ['refund-half'],
+      };
+      mocks.findById.mockResolvedValue(half);
+      mocks.findAllBySquarePaymentId.mockResolvedValue([half]);
+      mocks.refundPayment.mockResolvedValue({ refundId: 'refund-rest', amountCents: 2650 });
+
+      await call({ id: 'reg-1', refund: true });
+
+      expect(mocks.refundPayment).toHaveBeenCalledWith(
+        expect.objectContaining({ amountCents: 2650 })
+      );
+      expect(mocks.update.mock.calls[0][0]).toMatchObject({
+        status: 'refunded',
+        refundedAmountCents: 5300,
+        squareRefundIds: ['refund-half', 'refund-rest'],
+      });
+    });
+
+    it.each([
+      [0, 'more than $0.00'],
+      [-100, 'more than $0.00'],
+      [12.5, 'whole number of cents'],
+      [5301, 'cannot be more than $53.00'],
+    ])('refuses %s cents', async (refundCents, message) => {
+      await expect(
+        call({ id: 'reg-1', refund: true, refundCents })
+      ).rejects.toThrow(message);
+      expect(mocks.refundPayment).not.toHaveBeenCalled();
+      expect(mocks.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses an amount without a refund, or that is not a number', async () => {
+      await expect(call({ id: 'reg-1', refundCents: 100 })).rejects.toThrow(
+        'needs a refund'
+      );
+      await expect(
+        call({ id: 'reg-1', refund: true, refundCents: '100' })
+      ).rejects.toThrow('must be a number');
+    });
+
+    it('refunds the card before the gift card', async () => {
+      mocks.findById.mockResolvedValue({
+        ...registration,
+        squarePaymentId: 'card-pay',
+        squareGiftCardPaymentId: 'gc-pay',
+        giftCardPaidCents: 2000,
+        cardPaidCents: 3300,
+      });
+      mocks.refundPayment
+        .mockResolvedValueOnce({ refundId: 'rf-card', amountCents: 3300 })
+        .mockResolvedValueOnce({ refundId: 'rf-gc', amountCents: 700 });
+
+      await call({ id: 'reg-1', refund: true, refundCents: 4000 });
+
+      expect(mocks.refundPayment).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ paymentId: 'card-pay', amountCents: 3300 })
+      );
+      expect(mocks.refundPayment).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ paymentId: 'gc-pay', amountCents: 700 })
+      );
+      expect(mocks.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'cancelled',
+          refundedAmountCents: 4000,
+          squareRefundIds: ['rf-card', 'rf-gc'],
+        })
+      );
+      expect(mocks.record.mock.calls.at(-1)?.[1]).toMatchObject({
+        type: 'refunded',
+        toStatus: 'cancelled',
+        amountCents: 4000,
+      });
+    });
+  });
+
   describe('already cancelled', () => {
     const cancelled = { ...registration, status: 'cancelled', source: 'web' };
     beforeEach(() => {

@@ -171,9 +171,19 @@ export default function ClassRosterPage() {
   }, [linkedRegistrationId, router, classId]);
 
   const handleCancel = useCallback(
-    async (id: string, refund: boolean, refundedInSquare?: boolean) => {
+    async (
+      id: string,
+      refund: boolean,
+      refundedInSquare?: boolean,
+      refundCents?: number
+    ) => {
       try {
-        return await cancelRegistration(id, refund, refundedInSquare);
+        return await cancelRegistration(
+          id,
+          refund,
+          refundedInSquare,
+          refundCents
+        );
       } finally {
         // A refund that failed is in the history too.
         void refetchHistory();

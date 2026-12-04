@@ -69,6 +69,13 @@ export interface CancelRegistrationRequest {
   /** Issue a refund via Square */
   refund?: boolean;
   /**
+   * With `refund`: how much to give back, in cents (tax-inclusive), when it is
+   * less than everything left. A partial refund still cancels the
+   * registration, and what is left can be refunded later. Omit for a full
+   * refund. Must be a whole number between 1 and what is left to refund.
+   */
+  refundCents?: number;
+  /**
    * The money already went back in the Square dashboard: mark the
    * registration refunded without calling Square. Settles a refund flagged
    * for review, and records dashboard refunds nothing else saw. Cannot be
