@@ -36,7 +36,10 @@ import type {
   PublicClass,
   AgreementSection,
   Attendee,
+  CheckoutPaymentMethod,
+  ApplePayPageMessage,
 } from '@maple/ts/domain';
+import { APPLE_PAY_MESSAGE, parseApplePayWindowMessage } from '@maple/ts/domain';
 import type {
   CalculateRegistrationCostResponse,
   CreateRegistrationResponse,
@@ -126,6 +129,31 @@ function extractErrorMessage(error: unknown): string {
   return fallback;
 }
 
+/** A wallet approved a payment the form then could not send. */
+const WALLET_FORM_INCOMPLETE_MESSAGE =
+  'Please complete all required fields and agreements before paying.';
+
+/** `window.open` returned nothing: a pop-up blocker stopped the Apple Pay window. */
+const APPLE_PAY_BLOCKED_MESSAGE =
+  'Your browser blocked the Apple Pay window. Allow pop-ups for this site, or pay with a card below.';
+
+/** What paying with a wallet token came to, told back to the Apple Pay window. */
+type WalletSubmitOutcome = { ok: true } | { ok: false; message: string };
+
+/**
+ * Count one step of the Apple Pay flow in GA (`apple_pay_step`), so a run of
+ * buyers stopping at the same step shows up. Never throws into checkout.
+ */
+function reportApplePayStep(step: string): void {
+  try {
+    (
+      window as unknown as { gtag?: (...args: unknown[]) => void }
+    ).gtag?.('event', 'apple_pay_step', { step });
+  } catch {
+    // Telemetry must not break the form.
+  }
+}
+
 /** Shown when the Google Pay sheet closes without a usable payment. */
 const GOOGLE_PAY_FAILED_MESSAGE =
   'Google Pay could not complete this payment. Please try again, or pay by card below.';
@@ -135,7 +163,7 @@ const GOOGLE_PAY_FAILED_MESSAGE =
  * reading logs. Telemetry must never throw back into checkout.
  */
 function reportPaymentFailed(info: {
-  method: 'card' | 'wallet';
+  method: CheckoutPaymentMethod;
   attempt: number;
   message: string;
 }): void {
@@ -203,6 +231,8 @@ interface RegistrationCheckoutFormProps {
     paymentNonce: string;
     /** Fresh gift card token, only when a gift card is applied (#301). */
     giftCardNonce?: string;
+    /** How the buyer paid, stored on the registration for reporting. */
+    paymentMethod?: CheckoutPaymentMethod;
     agreements?: InlineAgreementSigningData[];
     /** The buyer chose to register again with an email already registered. */
     registerAgain?: boolean;
@@ -647,7 +677,7 @@ export function RegistrationCheckoutForm({
    * caller can map it to `submitError`.
    */
   const performSubmit = useCallback(
-    async (nonce: string) => {
+    async (nonce: string, paymentMethod: CheckoutPaymentMethod) => {
       const agreementsData = hasRequiredAgreements
         ? Array.from(signedAgreements.value.values())
         : undefined;
@@ -682,6 +712,7 @@ export function RegistrationCheckoutForm({
         notes: notes.value.trim() || undefined,
         paymentNonce: nonce,
         ...(giftCardNonce ? { giftCardNonce } : {}),
+        paymentMethod,
         agreements: agreementsData,
         ...(registerAgain.value ? { registerAgain: true } : {}),
       });
@@ -726,28 +757,40 @@ export function RegistrationCheckoutForm({
    * wrapper handles the validation guard and `isSubmitting` toggle itself.
    */
   const submitWithNonce = useCallback(
-    async (nonce: string) => {
-      if (isSubmitting.value) return;
+    async (
+      nonce: string,
+      paymentMethod: 'apple_pay' | 'google_pay'
+    ): Promise<WalletSubmitOutcome> => {
+      if (isSubmitting.value) {
+        return { ok: false, message: 'A payment is already in progress.' };
+      }
 
+      // The wallet already approved the payment, so a form problem found now
+      // must be said out loud: nothing else on the page would show it.
       showValidationErrors.value = true;
-      if (!isValid.value) return;
-      if (!allAgreementsSigned.value) return;
+      if (!isValid.value || !allAgreementsSigned.value) {
+        submitError.value = WALLET_FORM_INCOMPLETE_MESSAGE;
+        return { ok: false, message: WALLET_FORM_INCOMPLETE_MESSAGE };
+      }
 
       isSubmitting.value = true;
       submitError.value = null;
       verificationRefused.value = false;
 
       try {
-        await performSubmit(nonce);
+        await performSubmit(nonce, paymentMethod);
+        return { ok: true };
       } catch (error) {
         verificationRefused.value = isVerificationRefused(error);
-        submitError.value = checkoutErrorMessage(error);
+        const message = checkoutErrorMessage(error);
+        submitError.value = message;
         failedPayAttempts.value += 1;
         reportPaymentFailed({
-          method: 'wallet',
+          method: paymentMethod,
           attempt: failedPayAttempts.value,
-          message: submitError.value,
+          message,
         });
+        return { ok: false, message };
       } finally {
         isSubmitting.value = false;
       }
@@ -776,11 +819,10 @@ export function RegistrationCheckoutForm({
       // a message so the user knows why nothing happened after wallet auth.
       showValidationErrors.value = true;
       if (!isValid.value || !allAgreementsSigned.value) {
-        submitError.value =
-          'Please complete all required fields and agreements before paying.';
+        submitError.value = WALLET_FORM_INCOMPLETE_MESSAGE;
         return;
       }
-      submitWithNonce(token);
+      void submitWithNonce(token, 'google_pay');
     },
     [submitWithNonce, showValidationErrors, isValid, allAgreementsSigned, submitError]
   );
@@ -811,7 +853,7 @@ export function RegistrationCheckoutForm({
     try {
       // A gift card covers it all: no card to read.
       if (nothingLeftToPay.value) {
-        await performSubmit('');
+        await performSubmit('', 'gift_card');
         return;
       }
 
@@ -822,7 +864,7 @@ export function RegistrationCheckoutForm({
       }
 
       const { nonce } = await tokenizeRef.current();
-      await performSubmit(nonce);
+      await performSubmit(nonce, 'card');
     } catch (error) {
       verificationRefused.value = isVerificationRefused(error);
       submitError.value = checkoutErrorMessage(error);
@@ -960,12 +1002,20 @@ export function RegistrationCheckoutForm({
     const left = Math.round(window.screenX + (window.outerWidth - width) / 2);
     const top = Math.round(window.screenY + (window.outerHeight - height) / 2);
 
-    window.open(
+    submitError.value = null;
+    const opened = window.open(
       url,
       'apple-pay-checkout',
       `width=${width},height=${height},left=${left},top=${top}`
     );
+    if (!opened) {
+      reportApplePayStep('popup_blocked');
+      submitError.value = APPLE_PAY_BLOCKED_MESSAGE;
+      return;
+    }
+    reportApplePayStep('opened');
   }, [
+    submitError,
     applePayCheckoutUrl,
     costBreakdown,
     squareApplicationId,
@@ -977,16 +1027,44 @@ export function RegistrationCheckoutForm({
     amountDueCents,
   ]);
 
-  // Listen for Apple Pay token messages from the popup window
+  // Messages from the Apple Pay window. A token is paid for here, and the
+  // window is told the outcome: it shows "registered" only when this page
+  // says so (see apple-pay-handoff.ts).
   useEffect(() => {
     if (!applePayOrigin) return;
 
     const handler = (event: MessageEvent): void => {
       if (event.origin !== applePayOrigin) return;
-      if (event.data?.type !== 'APPLE_PAY_TOKEN') return;
-      if (typeof event.data.token === 'string') {
-        submitWithNonce(event.data.token);
+      const message = parseApplePayWindowMessage(event.data);
+      if (!message) return;
+
+      if (message.type === APPLE_PAY_MESSAGE.status) {
+        reportApplePayStep(message.step);
+        return;
       }
+
+      const source = event.source as Window | null;
+      const reply = (data: ApplePayPageMessage): void => {
+        try {
+          source?.postMessage(data, event.origin);
+        } catch {
+          // The window may already be gone; the page shows the outcome too.
+        }
+      };
+      reportApplePayStep('token_received');
+      reply({ type: APPLE_PAY_MESSAGE.received });
+      void submitWithNonce(message.token, 'apple_pay').then((outcome) => {
+        reportApplePayStep(outcome.ok ? 'registered' : 'failed');
+        reply(
+          outcome.ok
+            ? { type: APPLE_PAY_MESSAGE.result, ok: true }
+            : {
+                type: APPLE_PAY_MESSAGE.result,
+                ok: false,
+                message: outcome.message,
+              }
+        );
+      });
     };
 
     window.addEventListener('message', handler);

@@ -11,6 +11,7 @@ import type {
   RegistrationSource,
   Attendee,
   RegistrationActivity,
+  CheckoutPaymentMethod,
 } from '@maple/ts/domain';
 import type { InlineAgreementSigningData } from './agreement.types';
 import type { MetaAttributionPayload } from './meta-attribution.types';
@@ -165,6 +166,11 @@ export interface CreateRegistrationRequest {
    * the card's balance from Square; no amount is taken from the browser.
    */
   giftCardNonce?: string;
+  /**
+   * How the buyer paid (card form, Apple Pay, Google Pay, or a gift card
+   * covering it all). Advisory, for reporting; stored on the registration.
+   */
+  paymentMethod?: CheckoutPaymentMethod;
   /** Signed agreement data for required-at-checkout agreements */
   agreements?: InlineAgreementSigningData[];
   /**
