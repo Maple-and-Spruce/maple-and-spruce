@@ -154,6 +154,20 @@ function reportApplePayStep(step: string): void {
   }
 }
 
+/**
+ * Count why the form sent a buyer to Square's hosted checkout up front, so how
+ * often App Check turns families away is visible in GA. Never throws.
+ */
+function reportCheckoutRoute(reason: 'browser_unverified'): void {
+  try {
+    (
+      window as unknown as { gtag?: (...args: unknown[]) => void }
+    ).gtag?.('event', 'hosted_checkout_offered', { reason });
+  } catch {
+    // Telemetry must not break the form.
+  }
+}
+
 /** Shown when the Google Pay sheet closes without a usable payment. */
 const GOOGLE_PAY_FAILED_MESSAGE =
   'Google Pay could not complete this payment. Please try again, or pay by card below.';
@@ -288,6 +302,14 @@ interface RegistrationCheckoutFormProps {
     slotStart: string,
     email: string
   ) => Promise<{ added: boolean }>;
+  /**
+   * Whether this browser can pass the bot check (App Check, ADR-037) that the
+   * payment endpoints require. Called once when the form mounts. When it
+   * resolves false and `onHostedCheckout` is given, the form offers Square's
+   * hosted checkout as the way to pay from the start, instead of letting the
+   * buyer fill in the form and be refused when they press pay.
+   */
+  checkBrowserVerification?: () => Promise<boolean>;
 }
 
 export function RegistrationCheckoutForm({
@@ -303,6 +325,7 @@ export function RegistrationCheckoutForm({
   onSuccess,
   onJoinHourWaitlist,
   onPreviewGiftCard,
+  checkBrowserVerification,
 }: RegistrationCheckoutFormProps) {
   useSignals();
 
@@ -374,6 +397,26 @@ export function RegistrationCheckoutForm({
   // again here will not help, so the form offers Square's hosted page, which
   // does not need the check.
   const verificationRefused = useSignal(false);
+  // Set when the check on mount says this browser cannot pass App Check, so
+  // any payment from here would be refused. The form then leads with
+  // Square's hosted page, before the buyer has pressed anything.
+  const browserUnverified = useSignal(false);
+  useEffect(() => {
+    if (!checkBrowserVerification) return;
+    let active = true;
+    checkBrowserVerification()
+      .then((verified) => {
+        if (!active || verified) return;
+        browserUnverified.value = true;
+        reportCheckoutRoute('browser_unverified');
+      })
+      .catch(() => {
+        // The check never rejects; if it somehow does, keep the card form.
+      });
+    return () => {
+      active = false;
+    };
+  }, [checkBrowserVerification, browserUnverified]);
   const quantityWarning = useSignal<string | null>(null);
   // Gate field errors until the user has attempted a submit once — mirrors
   // the ClassForm/ArtistForm pattern so users aren't yelled at mid-typing.
@@ -964,11 +1007,20 @@ export function RegistrationCheckoutForm({
   // Apple Pay only works in Safari on an Apple device with Wallet set up, so
   // the button is not offered anywhere else (the popup would just say so).
   const canUseApplePay = useMemo((): boolean => canMakeApplePayments(), []);
+  // Paying here would be refused (the card form failed, or this browser
+  // cannot pass App Check), so Square's hosted page is the way to pay. It
+  // takes no gift card, so a buyer who has applied one keeps the card form.
+  const payOnHostedCheckout =
+    !!onHostedCheckout &&
+    (cardInitFailed.value ||
+      (browserUnverified.value && !appliedGiftCard.value));
   const showApplePay =
     !!applePayCheckoutUrl &&
     showDigitalWallets &&
     canUseApplePay &&
-    !nothingLeftToPay.value;
+    !nothingLeftToPay.value &&
+    // The Apple Pay token goes through the same refused endpoint.
+    !browserUnverified.value;
 
   const applePayOrigin = useMemo(() => {
     if (!applePayCheckoutUrl) return null;
@@ -1707,9 +1759,14 @@ export function RegistrationCheckoutForm({
             ? {
                 enableGiftCard: true,
                 onGiftCardRef: handleGiftCardRef,
-                cardHidden: nothingLeftToPay.value,
               }
             : {})}
+          // Hidden when a gift card pays it all, or when the hosted page is
+          // the way to pay (a card box beside it would only be refused).
+          cardHidden={
+            (giftCardsOffered && nothingLeftToPay.value) ||
+            (payOnHostedCheckout && !cardInitFailed.value)
+          }
           hasOtherWallet={showApplePay}
           onReady={() => (isCardReady.value = true)}
           onInitError={() => (cardInitFailed.value = true)}
@@ -1724,10 +1781,12 @@ export function RegistrationCheckoutForm({
           beforeDigitalWallet={canStartDigitalWallet}
           onDigitalWalletError={handleDigitalWalletError}
           afterCardContent={
-            cardInitFailed.value && onHostedCheckout ? (
-              // Card form couldn't initialize (e.g. Safari ITP) — offer Square's
-              // hosted checkout instead of a dead-ended, disabled pay button.
-              (<Box>
+            payOnHostedCheckout ? (
+              // Paying here can't work: the card form couldn't initialize
+              // (e.g. Safari ITP), or this browser can't pass App Check. Lead
+              // with Square's hosted checkout, worded as the normal way to
+              // pay, instead of a pay button that would fail.
+              (<Box data-testid="hosted-checkout-primary">
                 {registerAgainNote}
                 {payError}
                 <Typography
@@ -1736,6 +1795,15 @@ export function RegistrationCheckoutForm({
                 >
                   Continue to our secure checkout page to finish your payment.
                 </Typography>
+                {giftCardsOffered && browserUnverified.value && (
+                  <Typography
+                    variant="body2"
+                    sx={{ mb: 1.5, color: 'text.secondary' }}
+                  >
+                    Paying with a gift card? Open this page in Safari or Chrome
+                    to use it.
+                  </Typography>
+                )}
                 <button
                   type="button"
                   onClick={handleHostedCheckout}

@@ -1155,7 +1155,8 @@ describe('RegistrationCheckoutForm — gift cards (#301)', () => {
     await screen.findByRole('button', { name: /Register & Pay \$50\.00/ });
     expect(screen.queryByText('Have a gift card?')).not.toBeInTheDocument();
     expect(capturedEnableGiftCard).toBeUndefined();
-    expect(capturedCardHidden).toBeUndefined();
+    // Shown, exactly as before (false is the default).
+    expect(capturedCardHidden).toBeFalsy();
   });
 
   it('applies a card that partly covers and charges the rest to the card', async () => {

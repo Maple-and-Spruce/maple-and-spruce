@@ -500,3 +500,101 @@ export const CardPaymentRecordsMethod: Story = {
     );
   },
 };
+
+/**
+ * The bot check is tried when the form opens. A browser that cannot pass it
+ * (Facebook's or Instagram's built-in browser) would be refused at pay, so the
+ * form leads with Square's checkout page instead: no card box, no error, no
+ * pay button that would fail.
+ */
+export const UnverifiedBrowserLeadsWithSquareCheckout: Story = {
+  args: {
+    checkBrowserVerification: fn(async () => false),
+    onPreviewGiftCard: fn(),
+    onHostedCheckout: fn(() => new Promise<{ checkoutUrl: string }>(() => undefined)),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const hosted = await canvas.findByRole('button', {
+      name: /Continue to secure checkout — \$53\.00/,
+    });
+    await expect(args.checkBrowserVerification).toHaveBeenCalledTimes(1);
+    await expect(
+      canvas.queryByRole('button', { name: /Register & Pay/ })
+    ).toBeNull();
+    await expect(canvas.queryByRole('alert')).toBeNull();
+    // The hosted page takes no gift card, so say where one can be used.
+    await expect(
+      canvas.getByText(/Paying with a gift card\? Open this page in Safari or Chrome/)
+    ).toBeInTheDocument();
+
+    await userEvent.type(canvas.getByLabelText(/Full Name/), 'Robin Ashfield');
+    await userEvent.type(
+      canvas.getByLabelText(/Email Address/),
+      'robin@example.com'
+    );
+    await userEvent.click(hosted);
+    await waitFor(() => expect(args.onHostedCheckout).toHaveBeenCalledTimes(1));
+    await expect(args.onHostedCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        classId: 'class-wheel-101',
+        customerEmail: 'robin@example.com',
+      })
+    );
+    await expect(args.onSubmit).not.toHaveBeenCalled();
+  },
+};
+
+/** A browser that passes keeps the card form, with no hosted button. */
+export const VerifiedBrowserKeepsCardForm: Story = {
+  args: {
+    checkBrowserVerification: fn(async () => true),
+    onHostedCheckout: fn(() => new Promise<{ checkoutUrl: string }>(() => undefined)),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('button', { name: /Register & Pay \$53\.00/ });
+    await waitFor(() =>
+      expect(args.checkBrowserVerification).toHaveBeenCalledTimes(1)
+    );
+    await expect(
+      canvas.queryByRole('button', { name: /Continue to secure checkout/ })
+    ).toBeNull();
+  },
+};
+
+/**
+ * Until the check answers, the card form is shown as usual: a slow reCAPTCHA
+ * must not hold up a buyer whose browser is fine.
+ */
+export const CheckStillRunningKeepsCardForm: Story = {
+  args: {
+    checkBrowserVerification: fn(() => new Promise<boolean>(() => undefined)),
+    onHostedCheckout: fn(() => new Promise<{ checkoutUrl: string }>(() => undefined)),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('button', { name: /Register & Pay \$53\.00/ });
+    await expect(
+      canvas.queryByRole('button', { name: /Continue to secure checkout/ })
+    ).toBeNull();
+  },
+};
+
+/**
+ * With no hosted checkout to send them to, the card form stays; a refusal at
+ * pay then says to open the page in Safari or Chrome (see above).
+ */
+export const UnverifiedBrowserWithoutSquareCheckout: Story = {
+  args: { checkBrowserVerification: fn(async () => false) },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('button', { name: /Register & Pay \$53\.00/ });
+    await waitFor(() =>
+      expect(args.checkBrowserVerification).toHaveBeenCalledTimes(1)
+    );
+    await expect(
+      canvas.queryByRole('button', { name: /Continue to secure checkout/ })
+    ).toBeNull();
+  },
+};

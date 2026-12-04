@@ -1944,6 +1944,22 @@ Two changes followed, keeping `enforce`:
   `tools/monitoring/app-check-refused-alert.json`; recreate it with
   `curl -X POST …/v3/projects/maple-and-spruce/alertPolicies -d @<file>`.
 
+Then the class widget stopped waiting for pay to find out:
+- **Checked on open.** `checkWidgetVerification()` (`firebase-init.ts`) asks for a token when the
+  widget mounts. If none comes, the form leads with the hosted checkout ("Continue to secure
+  checkout") as the normal way to pay: no card box, no Apple/Google Pay, no error. Until the check
+  answers, the card form shows as usual. GA counts it as `hosted_checkout_offered`
+  (`reason: browser_unverified`).
+- **A blocked reCAPTCHA cannot hang the widget.** When reCAPTCHA's script never loads, the App
+  Check SDK waits for its onload forever, and Firebase's callable client awaits the token *before*
+  its own 70s timeout starts, so every call (the class itself, the hosted link) would hang.
+  `boundedRecaptchaProvider` fails the token request after `RECAPTCHA_WAIT_MS` (5s), and at once
+  after that until the script appears; the call goes out without a token.
+- **Proven end to end.** `apps/registration-e2e/src/app-check-blocked.spec.ts` runs the real widget
+  with real reCAPTCHA App Check (`?appCheck=recaptcha` on the harness), blocks reCAPTCHA at the
+  network, and checks the class loads, the hosted checkout is offered, and it reaches a Square
+  sandbox link. `enforce` itself still has no emulator, so the server side is unit-tested only.
+
 If that alert fires often, drop the affected endpoint to `monitor` rather than lose families.
 
 ### Consequences

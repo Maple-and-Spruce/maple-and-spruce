@@ -55,7 +55,11 @@ import {
   giftCardEndingText,
   errorMessageFor,
 } from '@maple/ts/domain';
-import { getWidgetFunctions, routeCallable } from './firebase-init';
+import {
+  checkWidgetVerification,
+  getWidgetFunctions,
+  routeCallable,
+} from './firebase-init';
 import {
   trackAddClassToCart,
   trackPurchaseClass,
@@ -790,6 +794,7 @@ export function RegistrationWidget({
                   onPreviewGiftCard={
                     giftCardsOn ? handlePreviewGiftCard : undefined
                   }
+                  checkBrowserVerification={checkWidgetVerification}
                 />
               </Box>
             )}
