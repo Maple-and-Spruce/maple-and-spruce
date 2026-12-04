@@ -1949,7 +1949,9 @@ Then the class widget stopped waiting for pay to find out:
   widget mounts. If none comes, the form leads with the hosted checkout ("Continue to secure
   checkout") as the normal way to pay: no card box, no Apple/Google Pay, no error. Until the check
   answers, the card form shows as usual. GA counts it as `hosted_checkout_offered`
-  (`reason: browser_unverified`).
+  (`reason: browser_unverified`). Only where the project enforces App Check (`APP_CHECK_ENFORCED`, kept equal to
+  `APP_CHECK_MODE` by `app-check-config.spec.ts`): in dev, headless E2E browsers never get a token
+  and must still pay by card.
 - **A blocked reCAPTCHA cannot hang the widget.** When reCAPTCHA's script never loads, the App
   Check SDK waits for its onload forever, and Firebase's callable client awaits the token *before*
   its own 70s timeout starts, so every call (the class itself, the hosted link) would hang.
