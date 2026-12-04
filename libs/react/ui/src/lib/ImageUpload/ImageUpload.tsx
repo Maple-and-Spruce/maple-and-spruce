@@ -10,6 +10,7 @@ import {
 } from '@mui/material';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import DeleteIcon from '@mui/icons-material/Delete';
+import { MAX_SOURCE_IMAGE_BYTES } from '../image-processing/prepare-image';
 
 /**
  * Allowed image MIME types
@@ -17,9 +18,10 @@ import DeleteIcon from '@mui/icons-material/Delete';
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 /**
- * Max file size in bytes (5MB)
+ * Max source file size. Forms shrink the image before uploading it (see
+ * `prepareImage`), so a full-size phone photo is fine to pick.
  */
-const MAX_SIZE_BYTES = 5 * 1024 * 1024;
+const MAX_SIZE_BYTES = MAX_SOURCE_IMAGE_BYTES;
 
 /**
  * Image upload state using discriminated union pattern
@@ -267,7 +269,8 @@ export function ImageUpload({
             Drag and drop an image here, or click to browse
           </Typography>
           <Typography variant="caption" color="textSecondary">
-            JPEG, PNG, WebP, GIF (max 5MB)
+            JPEG, PNG, WebP, GIF (max {MAX_SIZE_BYTES / (1024 * 1024)}MB,
+            resized automatically)
           </Typography>
         </Box>)
       )}

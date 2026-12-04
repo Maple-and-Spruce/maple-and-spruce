@@ -36,9 +36,12 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GALLERY_IMAGE_MAX, type GalleryImage, errorMessageFor } from '@maple/ts/domain';
+import { MAX_SOURCE_IMAGE_BYTES } from '../image-processing/prepare-image';
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-const MAX_SIZE_BYTES = 5 * 1024 * 1024;
+/** Source limit. The upload callback shrinks the image before sending it. */
+const MAX_SIZE_BYTES = MAX_SOURCE_IMAGE_BYTES;
+const MAX_SIZE_MB = MAX_SIZE_BYTES / (1024 * 1024);
 
 export interface GalleryEditorProps {
   value: GalleryImage[];
@@ -234,7 +237,9 @@ export function GalleryEditor({
           continue;
         }
         if (file.size > MAX_SIZE_BYTES) {
-          setUploadError(`${file.name}: file too large (max 5 MB).`);
+          setUploadError(
+            `${file.name}: file too large (max ${MAX_SIZE_MB} MB).`,
+          );
           continue;
         }
         setIsUploading(true);

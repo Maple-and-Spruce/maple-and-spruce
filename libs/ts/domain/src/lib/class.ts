@@ -103,6 +103,11 @@ export interface Class {
   /** Primary image URL */
   imageUrl?: string;
   /**
+   * Card-sized (~800 px) copy of `imageUrl`, for class listings. Uploaded
+   * alongside the primary image. Readers fall back to `imageUrl` when absent.
+   */
+  thumbnailUrl?: string;
+  /**
    * Optional supplementary images shown alongside the primary `imageUrl`.
    * Order is encoded by array position. Capped at `GALLERY_IMAGE_MAX`.
    */
@@ -295,6 +300,8 @@ export interface PublicClass {
   bookedSlotStarts?: string[];
   priceCents: number;
   imageUrl?: string;
+  /** Card-sized copy of `imageUrl`; see `Class.thumbnailUrl`. */
+  thumbnailUrl?: string;
   galleryImages?: GalleryImage[];
   categoryId?: string;
   /** Enriched from ClassCategory.name */
@@ -571,6 +578,7 @@ export function toPublicClass(
       : {}),
     priceCents: classEntity.priceCents,
     imageUrl: classEntity.imageUrl,
+    thumbnailUrl: classEntity.thumbnailUrl,
     galleryImages: classEntity.galleryImages,
     categoryId: classEntity.categoryId,
     categoryName,

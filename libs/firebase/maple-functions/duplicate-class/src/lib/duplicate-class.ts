@@ -7,7 +7,7 @@
  *
  * Behaviour:
  * - Cloned: description, instructorId, durationMinutes, capacity, priceCents,
- *   imageUrl, galleryImages, categoryId, skillLevel, location,
+ *   imageUrl, thumbnailUrl, galleryImages, categoryId, skillLevel, location,
  *   materialsIncluded, whatToBring, minimumAge, minimumEnrollment, format.
  * - `underMinimumAlertSentAt` and `instructorNotesSentAt` are not copied:
  *   the duplicate is a new run of the class and gets its own under-minimum
@@ -63,6 +63,7 @@ export const duplicateClass = createAdminFunction<
     capacity: source.capacity,
     priceCents: source.priceCents,
     imageUrl: source.imageUrl,
+    thumbnailUrl: source.thumbnailUrl,
     galleryImages: source.galleryImages
       ? source.galleryImages.map((img) => ({ ...img }))
       : undefined,

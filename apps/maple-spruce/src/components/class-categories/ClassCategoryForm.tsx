@@ -27,7 +27,7 @@ import type {
   UploadCategoryGalleryImageResponse,
 } from '@maple/ts/firebase/api-types';
 import { classCategoryValidation } from '@maple/ts/validation';
-import { GalleryEditor } from '@maple/react/ui';
+import { GalleryEditor, IMAGE_SIZES, prepareImage } from '@maple/react/ui';
 import {
   useSignal,
   useComputed,
@@ -46,18 +46,6 @@ function dollarsToCents(text: string): number | undefined {
 function centsToDollars(cents: number | undefined): string {
   if (cents === undefined) return '';
   return Number.isInteger(cents / 100) ? String(cents / 100) : (cents / 100).toFixed(2);
-}
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      resolve(result.split(',')[1]);
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
 }
 
 interface ClassCategoryFormProps {
@@ -122,12 +110,12 @@ export function ClassCategoryForm({
         UploadCategoryGalleryImageResponse
       >(functions, 'uploadCategoryGalleryImage');
 
-      const imageBase64 = await readFileAsBase64(file);
+      const prepared = await prepareImage(file, IMAGE_SIZES.full);
 
       const result = await upload({
         categoryId: category?.id,
-        imageBase64,
-        contentType: file.type,
+        imageBase64: prepared.base64,
+        contentType: prepared.contentType,
       });
 
       if (!result.data.success) {
