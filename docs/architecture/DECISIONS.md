@@ -1926,6 +1926,26 @@ browser also cannot obtain a token. `.env.dev` stays `monitor` so the post-merge
 keeps working without reCAPTCHA. `app-check-config.spec.ts` fails CI if an env file enforces
 while its project's widget site key is empty. To roll back, set `.env.prod` back to `monitor`.
 
+### Refused families (2026-12)
+On 2026-12-04 a family in Facebook's built-in browser on an iPad was refused twice on
+`createRegistration`: the App Check exchange failed in that browser, so the SDK sent no token
+(`result: "missing"`). Nothing was charged, but the page said to refresh, and they left. In the
+month before, 53 real registration calls passed and only this one family was refused; every other
+refusal was the `run.app` crawler.
+
+Two changes followed, keeping `enforce`:
+- The checkout form treats `functions/unauthenticated` from a payment as "refused by App Check":
+  it says nothing was charged and offers the hosted checkout (`createRegistrationCheckoutLink`,
+  still `monitor`) on the first refusal. With a gift card applied, which the hosted page cannot
+  take, it suggests opening the page in Safari or Chrome.
+- Prod alert policy **"Real customer refused by App Check (ADR-037)"**: a log match on a 401 to
+  a `POST` whose referer is the public site, which the crawler (GET, no referer) never produces.
+  It emails the same channel as the throttle alert, at most hourly. Definition:
+  `tools/monitoring/app-check-refused-alert.json`; recreate it with
+  `curl -X POST …/v3/projects/maple-and-spruce/alertPolicies -d @<file>`.
+
+If that alert fires often, drop the affected endpoint to `monitor` rather than lose families.
+
 ### Consequences
 - Adding `.withAppCheck()` / `.throttling()` to an endpoint breaks its spec's hand-rolled builder
   mock until those two methods are added to it.
