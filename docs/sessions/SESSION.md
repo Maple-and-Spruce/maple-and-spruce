@@ -6,6 +6,22 @@
 
 ## Current Status
 
+### Families the bot check turns away still get registered (2026-12-04)
+
+- **Why:** a family in Facebook's built-in browser was refused by App Check twice at pay, was
+  told to refresh, and left. Nothing was charged. See ADR-037 "Refused families".
+- **Checked on open:** the class widget asks for an App Check token on mount; without one, the form
+  leads with Square's hosted checkout instead of a pay button that would be refused. A refusal at
+  pay (the check passed but the server still said no) offers the same hosted checkout.
+- **Blocked reCAPTCHA no longer hangs the widget:** the token wait is capped at 5s, so callables go
+  out without a token instead of waiting forever.
+- **Apple Pay:** the popup waits for the class page's answer instead of saying "Payment
+  authorized"; `apple_pay_step` GA events; registrations store `paymentMethod`.
+- **Alert:** prod policy "Real customer refused by App Check (ADR-037)".
+- **Tests:** unit (classification, provider bound, preflight), Storybook play tests for both sides
+  of Apple Pay and every refused/unverified path, and a registration e2e that blocks reCAPTCHA.
+- **After merge:** accept the library update in the Webflow Designer and publish the site.
+
 ### Registration history, and refunds after cancelling (2026-11-30)
 
 - **Why:** staff cancelled a registration without a refund, then decided to refund it. The portal

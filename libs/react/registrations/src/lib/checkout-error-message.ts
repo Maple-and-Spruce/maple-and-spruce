@@ -61,9 +61,30 @@ interface ErrorLike {
   message?: unknown;
 }
 
+/**
+ * The page could not prove it is our widget in a real browser (App Check,
+ * ADR-037), so the server refused the payment before it ran. Nothing was
+ * charged. Refreshing rarely helps: it is usually a browser built into
+ * another app (Facebook, Instagram) where reCAPTCHA cannot finish.
+ */
+export const CHECKOUT_VERIFICATION_REFUSED_MESSAGE =
+  'We could not verify this browser, so your card was not charged.';
+
+/**
+ * Whether the server turned the payment away for a missing or invalid App
+ * Check token. The public payment endpoints sign nobody in, so
+ * `unauthenticated` from them can only mean that.
+ */
+export function isVerificationRefused(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const { code } = error as ErrorLike;
+  return code === 'functions/unauthenticated' || code === 'unauthenticated';
+}
+
 /** The customer-facing sentence for anything the pay request threw. */
 export function checkoutErrorMessage(error: unknown): string {
   if (!error) return CHECKOUT_FALLBACK_MESSAGE;
+  if (isVerificationRefused(error)) return CHECKOUT_VERIFICATION_REFUSED_MESSAGE;
   const { code, message } = error as ErrorLike;
   const text =
     typeof message === 'string' ? customerFacingMessage(message) : '';

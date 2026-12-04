@@ -217,6 +217,18 @@ describe('createRegistration — confirmation email', () => {
     expect(mocks.queueRegistrationConfirmation).toHaveBeenCalled();
   });
 
+  it('stores how the buyer paid, and drops a value it does not know', async () => {
+    await mocks.handler?.({ ...REQUEST, paymentMethod: 'apple_pay' }, {}, {}, STRINGS);
+    expect(mocks.regUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: 'confirmed', paymentMethod: 'apple_pay' })
+    );
+
+    await mocks.handler?.({ ...REQUEST, paymentMethod: 'paypal' }, {}, {}, STRINGS);
+    expect(mocks.regUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: 'confirmed', paymentMethod: null })
+    );
+  });
+
   it('never calls a taken payment failed: no cancel, no discount handed back', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mocks.reserveClassRegistration.mockResolvedValue({

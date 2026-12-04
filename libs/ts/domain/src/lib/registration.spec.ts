@@ -10,6 +10,7 @@ import {
   flagSquareRefundForReview,
   hasOpenRefundReview,
   refundedInSquareAmountCents,
+  parseCheckoutPaymentMethod,
 } from './registration';
 import type { Registration } from './registration';
 
@@ -272,4 +273,20 @@ describe('refundedInSquareAmountCents', () => {
     expect(refundedInSquareAmountCents({ pricePaidCents: 6360, refundReviewAmountCents: 10000 })).toBe(6360);
     expect(refundedInSquareAmountCents({ pricePaidCents: 6360, refundReviewAmountCents: 0 })).toBe(6360);
   });
+});
+
+describe('parseCheckoutPaymentMethod', () => {
+  it.each(['card', 'apple_pay', 'google_pay', 'gift_card'] as const)(
+    'keeps %s',
+    (method) => {
+      expect(parseCheckoutPaymentMethod(method)).toBe(method);
+    }
+  );
+
+  it.each([undefined, null, '', 'paypal', 'Apple Pay', 3])(
+    'drops anything else (%s)',
+    (raw) => {
+      expect(parseCheckoutPaymentMethod(raw)).toBeUndefined();
+    }
+  );
 });

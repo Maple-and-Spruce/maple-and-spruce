@@ -39,7 +39,7 @@ import {
   SQUARE_STRING_NAMES,
   PaymentError,
 } from '@maple/firebase/square';
-import { lineItemName } from '@maple/ts/domain';
+import { lineItemName, parseCheckoutPaymentMethod } from '@maple/ts/domain';
 import type {
   CreateRegistrationRequest,
   CreateRegistrationResponse,
@@ -316,6 +316,7 @@ export const createRegistration = Functions.endpoint
             squarePaymentId: squarePaymentId || null,
             squareOrderId: squareOrderId || null,
             squareReceiptUrl: squareReceiptUrl || null,
+            paymentMethod: parseCheckoutPaymentMethod(data.paymentMethod) ?? null,
             ...giftCardFields,
             updatedAt: new Date(),
           })

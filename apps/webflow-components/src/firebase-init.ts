@@ -12,8 +12,10 @@ import {
 } from 'firebase/app';
 import {
   initializeAppCheck,
+  getToken,
   ReCaptchaEnterpriseProvider,
   CustomProvider,
+  type AppCheck,
 } from 'firebase/app-check';
 import {
   getFunctions,
@@ -60,7 +62,7 @@ export const RECAPTCHA_ENTERPRISE_SITE_KEY: Record<'prod' | 'dev', string> = {
 
 let cachedEnv: string | null = null;
 let emulatorConnected = false;
-let appCheckInitialized = false;
+let appCheck: AppCheck | null = null;
 
 /**
  * Stories and harnesses can set `globalThis.__MAPLE_APP_CHECK_TEST_TOKEN__`
@@ -73,6 +75,74 @@ function getTestAppCheckToken(): string | undefined {
 }
 
 /**
+ * The registration e2e harness sets `globalThis.__MAPLE_APP_CHECK_SITE_KEY__`
+ * to run real reCAPTCHA App Check against the emulator, which otherwise skips
+ * it, so a test can block reCAPTCHA and watch what a buyer would see.
+ */
+function getSiteKeyOverride(): string | undefined {
+  return (globalThis as { __MAPLE_APP_CHECK_SITE_KEY__?: string })
+    .__MAPLE_APP_CHECK_SITE_KEY__;
+}
+
+/**
+ * How long one App Check token request may wait on reCAPTCHA before the
+ * call goes out without a token.
+ */
+export const RECAPTCHA_WAIT_MS = 5_000;
+
+/**
+ * reCAPTCHA Enterprise App Check that cannot hold the widget up.
+ *
+ * When reCAPTCHA's script is blocked (a privacy filter, a network that
+ * refuses google.com), the SDK waits for the script's onload, which never
+ * fires. Firebase's callable client fetches the token before its own timeout
+ * starts, so every call from the widget would then hang for good: the class
+ * would never load, and not even Square's hosted checkout could be reached.
+ *
+ * So the provider's token request is bounded. Past `RECAPTCHA_WAIT_MS` it
+ * fails, the SDK records the error, and the call goes out without a token
+ * (which the function judges by its App Check mode). After one such stall,
+ * later requests fail at once until the script turns up, so a blocked page
+ * pays the wait once, not on every call.
+ *
+ * `getToken` is the provider's internal entry point (the SDK calls
+ * `provider.getToken()`); the e2e suite blocks reCAPTCHA for real, so an SDK
+ * change that bypasses this wrapper fails there.
+ */
+export function boundedRecaptchaProvider(
+  siteKey: string,
+  waitMs: number = RECAPTCHA_WAIT_MS
+): ReCaptchaEnterpriseProvider {
+  const provider = new ReCaptchaEnterpriseProvider(siteKey);
+  const internal = provider as unknown as {
+    getToken: (...args: unknown[]) => Promise<unknown>;
+  };
+  const original = internal.getToken.bind(provider);
+  let stalled = false;
+  internal.getToken = (...args: unknown[]) => {
+    if (stalled && !recaptchaScriptLoaded()) {
+      return Promise.reject(new Error('reCAPTCHA did not load'));
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return Promise.race([
+      original(...args),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          stalled = true;
+          reject(new Error('reCAPTCHA did not answer'));
+        }, waitMs);
+      }),
+    ]).finally(() => clearTimeout(timer));
+  };
+  return provider;
+}
+
+function recaptchaScriptLoaded(): boolean {
+  return !!(globalThis as { grecaptcha?: { enterprise?: unknown } }).grecaptcha
+    ?.enterprise;
+}
+
+/**
  * Start App Check once per page, in the browser only.
  *
  * Code components server-render a static shell, so this must not run there.
@@ -80,19 +150,20 @@ function getTestAppCheckToken(): string | undefined {
  * function decides what an untokened call is worth.
  */
 function ensureAppCheck(app: FirebaseApp, env: string): void {
-  if (appCheckInitialized || typeof window === 'undefined') return;
+  if (appCheck || typeof window === 'undefined') return;
 
   const testToken = getTestAppCheckToken();
   const siteKey =
-    env === 'prod'
+    getSiteKeyOverride() ??
+    (env === 'prod'
       ? RECAPTCHA_ENTERPRISE_SITE_KEY.prod
       : env === 'dev'
         ? RECAPTCHA_ENTERPRISE_SITE_KEY.dev
-        : '';
+        : '');
   if (!testToken && !siteKey) return;
 
   try {
-    initializeAppCheck(app, {
+    appCheck = initializeAppCheck(app, {
       provider: testToken
         ? new CustomProvider({
             getToken: async () => ({
@@ -100,12 +171,56 @@ function ensureAppCheck(app: FirebaseApp, env: string): void {
               expireTimeMillis: Date.now() + 60 * 60 * 1000,
             }),
           })
-        : new ReCaptchaEnterpriseProvider(siteKey),
+        : boundedRecaptchaProvider(siteKey),
       isTokenAutoRefreshEnabled: true,
     });
-    appCheckInitialized = true;
   } catch (error) {
     console.warn('[maple] App Check unavailable', error);
+  }
+}
+
+/**
+ * How long to wait for the first App Check token before treating this browser
+ * as one that cannot get one. reCAPTCHA normally answers in a second or two,
+ * and a blocked script already fails after `RECAPTCHA_WAIT_MS`; this is the
+ * backstop for anything else that never settles.
+ */
+export const APP_CHECK_PREFLIGHT_TIMEOUT_MS = 15_000;
+
+/**
+ * Whether this browser can get an App Check token (ADR-037), checked when the
+ * widget mounts rather than when the buyer presses pay.
+ *
+ * Browsers built into other apps (Facebook, Instagram) often cannot finish
+ * reCAPTCHA. The payment endpoints then refuse the call, so a buyer there
+ * would fill in the whole form only to be turned away. Knowing early lets the
+ * form send them to Square's hosted checkout, which needs no token, from the
+ * start.
+ *
+ * Resolves true when App Check is not running here (no key, the emulator,
+ * server rendering): nothing is checked, so nothing can be refused for it.
+ * Never rejects. The token it fetches is cached by the SDK, so the payment
+ * call that follows reuses it instead of asking again.
+ */
+export async function checkWidgetVerification(
+  timeoutMs: number = APP_CHECK_PREFLIGHT_TIMEOUT_MS
+): Promise<boolean> {
+  if (!appCheck) return true;
+  const instance = appCheck;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      getToken(instance, false).then(() => true),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), timeoutMs);
+      }),
+    ]);
+  } catch {
+    // reCAPTCHA failed, or the token exchange was refused or throttled. The
+    // payment call would go out without a token, so it would be refused too.
+    return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

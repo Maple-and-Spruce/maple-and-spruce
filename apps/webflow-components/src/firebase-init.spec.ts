@@ -3,7 +3,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
   apps: [] as unknown[],
   initializeApp: vi.fn(),
-  initializeAppCheck: vi.fn(),
+  initializeAppCheck: vi.fn((..._args: unknown[]): unknown => ({ __appCheck: true })),
+  getToken: vi.fn(async (): Promise<{ token: string }> => ({ token: 't' })),
+  recaptchaGetToken: vi.fn(
+    async (): Promise<unknown> => ({ token: 'recaptcha-exchanged' })
+  ),
   recaptchaKeys: [] as string[],
   customTokens: [] as Array<() => Promise<{ token: string }>>,
   connectFunctionsEmulator: vi.fn(),
@@ -21,9 +25,14 @@ vi.mock('firebase/app', () => ({
 
 vi.mock('firebase/app-check', () => ({
   initializeAppCheck: mocks.initializeAppCheck,
+  getToken: mocks.getToken,
   ReCaptchaEnterpriseProvider: class {
     constructor(key: string) {
       mocks.recaptchaKeys.push(key);
+    }
+    // The SDK's internal entry point, which the widget bounds.
+    getToken(): Promise<unknown> {
+      return mocks.recaptchaGetToken();
     }
   },
   CustomProvider: class {
@@ -39,7 +48,11 @@ vi.mock('firebase/functions', () => ({
   httpsCallableFromURL: mocks.httpsCallableFromURL,
 }));
 
-type Globals = { __MAPLE_APP_CHECK_TEST_TOKEN__?: string };
+type Globals = {
+  __MAPLE_APP_CHECK_TEST_TOKEN__?: string;
+  __MAPLE_APP_CHECK_SITE_KEY__?: string;
+  grecaptcha?: unknown;
+};
 
 /** Fresh module per test: App Check starts once per page. */
 async function load() {
@@ -113,6 +126,16 @@ describe('getWidgetFunctions → App Check', () => {
     expect(mocks.initializeAppCheck).not.toHaveBeenCalled();
   });
 
+  it('runs real reCAPTCHA against the emulator when the harness asks', async () => {
+    (globalThis as Globals).__MAPLE_APP_CHECK_SITE_KEY__ = 'harness-key';
+    const mod = await load();
+
+    mod.getWidgetFunctions('emulator');
+
+    expect(mocks.recaptchaKeys).toEqual(['harness-key']);
+    delete (globalThis as Globals).__MAPLE_APP_CHECK_SITE_KEY__;
+  });
+
   it('uses a fixed token when a story sets the test global', async () => {
     (globalThis as Globals).__MAPLE_APP_CHECK_TEST_TOKEN__ = 'story-token';
     const mod = await load();
@@ -128,7 +151,7 @@ describe('getWidgetFunctions → App Check', () => {
 
   it('keeps the widget working if App Check fails to start', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    mocks.initializeAppCheck.mockImplementation(() => {
+    mocks.initializeAppCheck.mockImplementationOnce(() => {
       throw new Error('already initialized');
     });
     const mod = await load();
@@ -136,6 +159,135 @@ describe('getWidgetFunctions → App Check', () => {
 
     expect(() => mod.getWidgetFunctions('prod')).not.toThrow();
     expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
+/**
+ * A blocked reCAPTCHA script never answers, and Firebase's callable client
+ * waits for the token before its own timeout starts. Unbounded, every call
+ * from the widget would hang, the hosted checkout link included.
+ */
+describe('boundedRecaptchaProvider', () => {
+  type Internal = { getToken: () => Promise<unknown> };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (globalThis as Globals).grecaptcha;
+  });
+
+  it('passes a token straight through', async () => {
+    const { boundedRecaptchaProvider } = await load();
+    const provider = boundedRecaptchaProvider('k') as unknown as Internal;
+
+    await expect(provider.getToken()).resolves.toEqual({
+      token: 'recaptcha-exchanged',
+    });
+  });
+
+  it('gives up after the wait, then fails at once while the script is missing', async () => {
+    mocks.recaptchaGetToken.mockReturnValue(new Promise(() => undefined));
+    const { boundedRecaptchaProvider } = await load();
+    const provider = boundedRecaptchaProvider('k', 5000) as unknown as Internal;
+
+    const first = provider.getToken();
+    const firstSettled = expect(first).rejects.toThrow('did not answer');
+    await vi.advanceTimersByTimeAsync(5000);
+    await firstSettled;
+
+    // No second wait: the page pays for a blocked script once.
+    await expect(provider.getToken()).rejects.toThrow('did not load');
+    mocks.recaptchaGetToken.mockReset();
+  });
+
+  it('tries again once the script has turned up', async () => {
+    mocks.recaptchaGetToken.mockReturnValueOnce(new Promise(() => undefined));
+    const { boundedRecaptchaProvider } = await load();
+    const provider = boundedRecaptchaProvider('k', 5000) as unknown as Internal;
+
+    const first = expect(provider.getToken()).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(5000);
+    await first;
+
+    (globalThis as Globals).grecaptcha = { enterprise: {} };
+    await expect(provider.getToken()).resolves.toEqual({
+      token: 'recaptcha-exchanged',
+    });
+  });
+});
+
+/**
+ * Checked when the widget mounts, so a browser that cannot pass App Check is
+ * sent to Square's hosted checkout before the buyer fills in the form, rather
+ * than refused when they press pay.
+ */
+describe('checkWidgetVerification', () => {
+  beforeEach(() => {
+    mocks.apps.length = 0;
+    vi.clearAllMocks();
+    vi.stubGlobal('window', {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  async function startProd() {
+    const mod = await load();
+    mod.RECAPTCHA_ENTERPRISE_SITE_KEY.prod = 'site-key-prod';
+    mod.getWidgetFunctions('prod');
+    return mod;
+  }
+
+  it('passes when a token comes back, and reuses the cached one', async () => {
+    const mod = await startProd();
+
+    await expect(mod.checkWidgetVerification()).resolves.toBe(true);
+    // Not forced: the payment call that follows gets the same cached token.
+    expect(mocks.getToken).toHaveBeenCalledWith({ __appCheck: true }, false);
+  });
+
+  it('fails when reCAPTCHA or the token exchange fails', async () => {
+    mocks.getToken.mockRejectedValueOnce(new Error('appCheck/recaptcha-error'));
+    const mod = await startProd();
+
+    await expect(mod.checkWidgetVerification()).resolves.toBe(false);
+  });
+
+  it('fails when reCAPTCHA never answers (its script was blocked)', async () => {
+    vi.useFakeTimers();
+    mocks.getToken.mockReturnValueOnce(new Promise(() => undefined));
+    const mod = await startProd();
+
+    const result = mod.checkWidgetVerification(5000);
+    await vi.advanceTimersByTimeAsync(5000);
+
+    await expect(result).resolves.toBe(false);
+  });
+
+  it('passes without asking when App Check is not running here', async () => {
+    const mod = await load();
+    mod.getWidgetFunctions('emulator');
+
+    await expect(mod.checkWidgetVerification()).resolves.toBe(true);
+    expect(mocks.getToken).not.toHaveBeenCalled();
+  });
+
+  it('passes without asking when App Check failed to start', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mocks.initializeAppCheck.mockImplementationOnce(() => {
+      throw new Error('already initialized');
+    });
+    const mod = await startProd();
+
+    // Nothing to check against: the server decides, as before.
+    await expect(mod.checkWidgetVerification()).resolves.toBe(true);
     warn.mockRestore();
   });
 });

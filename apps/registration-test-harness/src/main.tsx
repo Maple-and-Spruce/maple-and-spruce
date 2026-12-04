@@ -22,6 +22,12 @@
  *                                 business-dev). Apple Pay itself only runs on
  *                                 a domain registered with Square, over HTTPS.
  *
+ * Bot check (App Check, ADR-037):
+ *   ?appCheck=recaptcha — run real reCAPTCHA App Check with the dev site key,
+ *                         even against the emulator (which otherwise skips
+ *                         it), so a test can block reCAPTCHA and see what a
+ *                         buyer in such a browser gets.
+ *
  * Rendering like Webflow does:
  *   ?shadow=1        — mount the widget inside a shadow root, as Webflow code
  *                      components are. SquareCardForm takes a different path
@@ -56,6 +62,8 @@ import { RegistrationWidget } from '../../webflow-components/src/RegistrationWid
 import { MusicTogetherRegistrationWidget } from '../../webflow-components/src/MusicTogetherRegistrationWidget';
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { GiftCardWidget } from '../../webflow-components/src/GiftCardWidget';
+// eslint-disable-next-line @nx/enforce-module-boundaries
+import { RECAPTCHA_ENTERPRISE_SITE_KEY } from '../../webflow-components/src/firebase-init';
 
 const targetEnv = import.meta.env['VITE_TARGET_ENV'] ?? 'emulator';
 
@@ -72,6 +80,13 @@ const port = Number.parseInt(
 (
   globalThis as { __MAPLE_FUNCTIONS_EMULATOR_PORT__?: number }
 ).__MAPLE_FUNCTIONS_EMULATOR_PORT__ = port;
+
+// Must be set before the widget first calls getWidgetFunctions.
+if (new URLSearchParams(window.location.search).get('appCheck') === 'recaptcha') {
+  (
+    globalThis as { __MAPLE_APP_CHECK_SITE_KEY__?: string }
+  ).__MAPLE_APP_CHECK_SITE_KEY__ = RECAPTCHA_ENTERPRISE_SITE_KEY.dev;
+}
 
 // Real sandbox creds — the SDK loads from sandbox.web.squarecdn.com
 // (see SquareCardForm.tsx; any env !== 'prod' selects sandbox), and
