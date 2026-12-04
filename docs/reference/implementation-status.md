@@ -96,6 +96,7 @@
 | Square PaymentsService | Complete | legacy #9 | `libs/firebase/square/src/lib/payments.service.ts` |
 | createRegistration (public, with payment) | Complete | legacy #9 | `libs/firebase/maple-functions/create-registration/` |
 | cancelRegistration (admin, with refund) | Complete | legacy #9 | `libs/firebase/maple-functions/cancel-registration/` |
+| Partial refunds on class registrations: Full / Half / Other amount in the registration dialog; `cancelRegistration({ refund, refundCents })` cancels, refunds that much (card before gift card), leaves the registration `cancelled` without `refundedAt` so the rest can go back later | Complete | - | `cancel-registration.ts`, `RegistrationDetailDialog.tsx`, `refundAmountError` / `halfRefundCents` / `allocateRefundParts` in `libs/ts/domain` |
 | Enhanced getPublicClass | Complete | legacy #9 | Instructor names, categories, spot counts (single-class endpoint; `getPublicClasses` removed in favor of Webflow CMS list) |
 | Admin UI (Discounts + Registrations pages) | Complete | legacy #9 | `/discounts`, `/registrations` |
 | Public registration flow | Complete | legacy #9 | Webflow embed via `apps/webflow-components/src/RegistrationWidget.tsx` (admin-app POC `/register` pages removed) |

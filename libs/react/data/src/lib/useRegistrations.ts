@@ -104,7 +104,9 @@ export function useRegistrations(filters?: UseRegistrationsFilters) {
     async (
       id: string,
       refund: boolean,
-      refundedInSquare = false
+      refundedInSquare = false,
+      /** Refund less than everything left; omit for a full refund. */
+      refundCents?: number
     ): Promise<{ registration: Registration; refundId?: string }> => {
       const functions = getMapleFunctions();
       const cancel = httpsCallable<
@@ -116,6 +118,7 @@ export function useRegistrations(filters?: UseRegistrationsFilters) {
         id,
         refund,
         ...(refundedInSquare && { refundedInSquare }),
+        ...(refund && refundCents !== undefined && { refundCents }),
       });
 
       setRegistrationsState((prev) => {

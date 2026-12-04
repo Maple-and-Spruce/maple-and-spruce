@@ -4,6 +4,7 @@ import {
   formatCentsAsDollars,
   giftCardRejectionMessage,
   registrationRefundParts,
+  allocateRefundParts,
   splitGiftCardPayment,
 } from './gift-card-redemption';
 
@@ -160,5 +161,33 @@ describe('registrationRefundParts', () => {
 describe('formatCentsAsDollars', () => {
   it('formats cents', () => {
     expect(formatCentsAsDollars(600)).toBe('$6.00');
+  });
+});
+
+describe('allocateRefundParts', () => {
+  const parts = [
+    { paymentId: 'gc', amountCents: 2000, kind: 'gift-card' as const },
+    { paymentId: 'card', amountCents: 3300, kind: 'card' as const },
+  ];
+
+  it('takes from the card first', () => {
+    expect(allocateRefundParts(parts, 1000)).toEqual([
+      { paymentId: 'card', amountCents: 1000, kind: 'card' },
+    ]);
+  });
+
+  it('spills over onto the gift card', () => {
+    expect(allocateRefundParts(parts, 4000)).toEqual([
+      { paymentId: 'card', amountCents: 3300, kind: 'card' },
+      { paymentId: 'gc', amountCents: 700, kind: 'gift-card' },
+    ]);
+  });
+
+  it('never gives back more than a part holds', () => {
+    expect(allocateRefundParts(parts, 99999)).toEqual([
+      { paymentId: 'card', amountCents: 3300, kind: 'card' },
+      { paymentId: 'gc', amountCents: 2000, kind: 'gift-card' },
+    ]);
+    expect(allocateRefundParts(parts, 0)).toEqual([]);
   });
 });
