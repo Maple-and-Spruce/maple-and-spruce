@@ -56,7 +56,11 @@ import { PrivateHourPicker } from './PrivateHourPicker';
 import { HourWaitlistForm, type HourWaitlistStatus } from './HourWaitlistForm';
 import { formatPhoneNumber } from './formatPhoneNumber';
 import { customerFacingMessage } from './customer-facing-message';
-import { checkoutErrorMessage, mayAlreadyBePaid } from './checkout-error-message';
+import {
+  checkoutErrorMessage,
+  isVerificationRefused,
+  mayAlreadyBePaid,
+} from './checkout-error-message';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -335,6 +339,11 @@ export function RegistrationCheckoutForm({
   // Set when the embedded Square card form fails to initialize (e.g. Safari
   // ITP). Reveals the hosted-checkout fallback so the buyer isn't dead-ended.
   const cardInitFailed = useSignal(false);
+  // Set when the server refused the last payment because the page could not
+  // prove it is a real browser (App Check). Nothing was charged, and trying
+  // again here will not help, so the form offers Square's hosted page, which
+  // does not need the check.
+  const verificationRefused = useSignal(false);
   const quantityWarning = useSignal<string | null>(null);
   // Gate field errors until the user has attempted a submit once — mirrors
   // the ClassForm/ArtistForm pattern so users aren't yelled at mid-typing.
@@ -726,10 +735,12 @@ export function RegistrationCheckoutForm({
 
       isSubmitting.value = true;
       submitError.value = null;
+      verificationRefused.value = false;
 
       try {
         await performSubmit(nonce);
       } catch (error) {
+        verificationRefused.value = isVerificationRefused(error);
         submitError.value = checkoutErrorMessage(error);
         failedPayAttempts.value += 1;
         reportPaymentFailed({
@@ -795,6 +806,7 @@ export function RegistrationCheckoutForm({
     // completes, leaving the user wondering whether their click registered.
     isSubmitting.value = true;
     submitError.value = null;
+    verificationRefused.value = false;
 
     try {
       // A gift card covers it all: no card to read.
@@ -812,6 +824,7 @@ export function RegistrationCheckoutForm({
       const { nonce } = await tokenizeRef.current();
       await performSubmit(nonce);
     } catch (error) {
+      verificationRefused.value = isVerificationRefused(error);
       submitError.value = checkoutErrorMessage(error);
       failedPayAttempts.value += 1;
       reportPaymentFailed({
@@ -997,6 +1010,8 @@ export function RegistrationCheckoutForm({
   const showRepeatFailureHelp =
     failedPayAttempts.value >= 2 &&
     !cardInitFailed.value &&
+    // Not the bank: the page itself was refused. Handled on its own below.
+    !verificationRefused.value &&
     // Never suggest another card or another way to pay when this one may
     // have gone through.
     !mayAlreadyBePaid(submitErrorText ?? '') &&
@@ -1006,6 +1021,14 @@ export function RegistrationCheckoutForm({
   const offerRegisterAgain = isAlreadyRegisteredMessage(submitErrorText ?? '');
   const offerHostedAfterFailure =
     showRepeatFailureHelp && !!onHostedCheckout && !appliedGiftCard.value;
+  // Refused by App Check: offer Square's hosted page on the first failure,
+  // since another try from this browser will be refused the same way. It
+  // takes no gift card, so with one applied the buyer is pointed at their
+  // own browser instead.
+  const showVerificationHelp =
+    verificationRefused.value && !!submitErrorText && !cardInitFailed.value;
+  const offerHostedAfterRefusal =
+    showVerificationHelp && !!onHostedCheckout && !appliedGiftCard.value;
 
   // Plain elements with inline styles: inside Webflow this is portaled out of
   // the shadow root with the pay button, where MUI's styles do not reach.
@@ -1068,6 +1091,44 @@ export function RegistrationCheckoutForm({
             Register again
           </button>{' '}
           (this is a new registration, and it is paid for separately)
+        </div>
+      )}
+      {showVerificationHelp && (
+        <div style={{ marginTop: 8 }} data-testid="verification-refused-help">
+          {offerHostedAfterRefusal ? (
+            <>
+              You can finish on Square&apos;s secure checkout page instead.
+              <button
+                type="button"
+                onClick={handleHostedCheckout}
+                disabled={isSubmitting.value}
+                style={{
+                  display: 'block',
+                  width: '100%',
+                  marginTop: 10,
+                  padding: '12px 20px',
+                  fontSize: 16,
+                  fontWeight: 600,
+                  fontFamily: fonts.button,
+                  color: '#D5D6C8',
+                  backgroundColor: isSubmitting.value ? '#8a7b6e' : '#4A3728',
+                  border: 'none',
+                  borderRadius: 8,
+                  cursor: isSubmitting.value ? 'not-allowed' : 'pointer',
+                  opacity: isSubmitting.value ? 0.7 : 1,
+                }}
+              >
+                {isSubmitting.value
+                  ? 'Redirecting…'
+                  : 'Continue to secure checkout →'}
+              </button>
+            </>
+          ) : (
+            <>
+              If you opened this page from Facebook or Instagram, open it in
+              Safari or Chrome instead and try again.
+            </>
+          )}
         </div>
       )}
       {showRepeatFailureHelp && (

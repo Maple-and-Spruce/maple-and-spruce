@@ -293,3 +293,64 @@ export const RegistrationInProgress: Story = {
     ).toBeNull();
   },
 };
+
+/**
+ * The server turned the payment away because the page could not prove it is
+ * a real browser (App Check). This is the reply a family in Facebook's
+ * built-in browser got: a 401 the SDK reports as `functions/unauthenticated`.
+ */
+function verificationRefused() {
+  return fn(async (): Promise<CreateRegistrationResponse> => {
+    throw Object.assign(
+      new Error(
+        'We could not verify this request. Please refresh the page and try again.'
+      ),
+      { code: 'functions/unauthenticated' }
+    );
+  });
+}
+
+/**
+ * Refused by App Check: on the first failure, the form says nothing was
+ * charged and offers Square's checkout page, which does not need the check.
+ */
+export const VerificationRefusedOffersSquareCheckout: Story = {
+  args: {
+    onSubmit: verificationRefused(),
+    onHostedCheckout: fn(() => new Promise<{ checkoutUrl: string }>(() => undefined)),
+  },
+  play: async ({ canvasElement, args }) => {
+    const { canvas } = await fillAndPay(canvasElement);
+    const alert = await canvas.findByRole('alert');
+    await expect(alert).toHaveTextContent('your card was not charged');
+    // Refreshing does not help in an in-app browser, so it is not suggested.
+    await expect(alert).not.toHaveTextContent(/refresh/i);
+    await expect(alert).not.toHaveTextContent('Still not going through?');
+    const hosted = await canvas.findByRole('button', {
+      name: /Continue to secure checkout/,
+    });
+    await userEvent.click(hosted);
+    await waitFor(() => expect(args.onHostedCheckout).toHaveBeenCalledTimes(1));
+    await expect(args.onHostedCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        classId: 'class-wheel-101',
+        customerEmail: 'robin@example.com',
+        customerName: 'Robin Ashfield',
+      })
+    );
+  },
+};
+
+/** Without a hosted checkout to offer, point the family at their own browser. */
+export const VerificationRefusedWithoutSquareCheckout: Story = {
+  args: { onSubmit: verificationRefused() },
+  play: async ({ canvasElement }) => {
+    const { canvas } = await fillAndPay(canvasElement);
+    const alert = await canvas.findByRole('alert');
+    await expect(alert).toHaveTextContent('your card was not charged');
+    await expect(alert).toHaveTextContent('open it in Safari or Chrome');
+    await expect(
+      canvas.queryByRole('button', { name: /Continue to secure checkout/ })
+    ).toBeNull();
+  },
+};
