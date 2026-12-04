@@ -3,11 +3,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
   apps: [] as unknown[],
   initializeApp: vi.fn(),
-  initializeAppCheck: vi.fn((..._args: unknown[]): unknown => ({ __appCheck: true })),
+  initializeAppCheck: vi.fn((..._args: unknown[]): unknown => ({
+    __appCheck: true,
+  })),
   getToken: vi.fn(async (): Promise<{ token: string }> => ({ token: 't' })),
-  recaptchaGetToken: vi.fn(
-    async (): Promise<unknown> => ({ token: 'recaptcha-exchanged' })
-  ),
+  recaptchaGetToken: vi.fn(async (): Promise<unknown> => ({
+    token: 'recaptcha-exchanged',
+  })),
   recaptchaKeys: [] as string[],
   customTokens: [] as Array<() => Promise<{ token: string }>>,
   connectFunctionsEmulator: vi.fn(),
@@ -269,6 +271,26 @@ describe('checkWidgetVerification', () => {
     await vi.advanceTimersByTimeAsync(5000);
 
     await expect(result).resolves.toBe(false);
+  });
+
+  it('passes without asking where the project only monitors App Check', async () => {
+    const mod = await load();
+    mod.RECAPTCHA_ENTERPRISE_SITE_KEY.dev = 'site-key-dev';
+    mod.APP_CHECK_ENFORCED.dev = false;
+    mod.getWidgetFunctions('dev');
+
+    await expect(mod.checkWidgetVerification()).resolves.toBe(true);
+    expect(mocks.getToken).not.toHaveBeenCalled();
+  });
+
+  it('checks when the harness stands in for prod', async () => {
+    (globalThis as Globals).__MAPLE_APP_CHECK_SITE_KEY__ = 'harness-key';
+    mocks.getToken.mockRejectedValueOnce(new Error('appCheck/recaptcha-error'));
+    const mod = await load();
+    mod.getWidgetFunctions('emulator');
+
+    await expect(mod.checkWidgetVerification()).resolves.toBe(false);
+    delete (globalThis as Globals).__MAPLE_APP_CHECK_SITE_KEY__;
   });
 
   it('passes without asking when App Check is not running here', async () => {

@@ -63,6 +63,22 @@ export const RECAPTCHA_ENTERPRISE_SITE_KEY: Record<'prod' | 'dev', string> = {
 let cachedEnv: string | null = null;
 let emulatorConnected = false;
 let appCheck: AppCheck | null = null;
+let appCheckEnforced = false;
+
+/**
+ * Whether each project's functions refuse a call without a valid App Check
+ * token: `APP_CHECK_MODE` in `.env.prod` / `.env.dev` (enforce vs monitor).
+ * `app-check-config.spec.ts` keeps the two in step.
+ *
+ * Only where it is enforced does a missing token cost the buyer anything, so
+ * only there does the widget steer them to the hosted checkout. In dev the
+ * post-merge E2E runs in a headless browser that never gets a token, and pays
+ * by card regardless.
+ */
+export const APP_CHECK_ENFORCED: Record<'prod' | 'dev', boolean> = {
+  prod: true,
+  dev: false,
+};
 
 /**
  * Stories and harnesses can set `globalThis.__MAPLE_APP_CHECK_TEST_TOKEN__`
@@ -111,7 +127,7 @@ export const RECAPTCHA_WAIT_MS = 5_000;
  */
 export function boundedRecaptchaProvider(
   siteKey: string,
-  waitMs: number = RECAPTCHA_WAIT_MS
+  waitMs: number = RECAPTCHA_WAIT_MS,
 ): ReCaptchaEnterpriseProvider {
   const provider = new ReCaptchaEnterpriseProvider(siteKey);
   const internal = provider as unknown as {
@@ -162,6 +178,12 @@ function ensureAppCheck(app: FirebaseApp, env: string): void {
         : '');
   if (!testToken && !siteKey) return;
 
+  // The harness's site key override stands in for prod, enforcement included.
+  appCheckEnforced =
+    !!getSiteKeyOverride() ||
+    (env === 'prod' && APP_CHECK_ENFORCED.prod) ||
+    (env === 'dev' && APP_CHECK_ENFORCED.dev);
+
   try {
     appCheck = initializeAppCheck(app, {
       provider: testToken
@@ -198,14 +220,15 @@ export const APP_CHECK_PREFLIGHT_TIMEOUT_MS = 15_000;
  * start.
  *
  * Resolves true when App Check is not running here (no key, the emulator,
- * server rendering): nothing is checked, so nothing can be refused for it.
+ * server rendering) or this project only monitors it: nothing is refused for
+ * a missing token there.
  * Never rejects. The token it fetches is cached by the SDK, so the payment
  * call that follows reuses it instead of asking again.
  */
 export async function checkWidgetVerification(
-  timeoutMs: number = APP_CHECK_PREFLIGHT_TIMEOUT_MS
+  timeoutMs: number = APP_CHECK_PREFLIGHT_TIMEOUT_MS,
 ): Promise<boolean> {
-  if (!appCheck) return true;
+  if (!appCheck || !appCheckEnforced) return true;
   const instance = appCheck;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -279,11 +302,11 @@ export function getWidgetFunctions(env: string) {
 export function routeCallable<TRequest, TResponse>(
   functions: Functions,
   router: string,
-  route: string
+  route: string,
 ) {
   return httpsCallableFromURL<TRequest, TResponse>(
     functions,
-    routeUrl(functions, router, route)
+    routeUrl(functions, router, route),
   );
 }
 
@@ -296,7 +319,7 @@ export function routeCallable<TRequest, TResponse>(
 export function routeUrl(
   functions: Functions,
   router: string,
-  route: string
+  route: string,
 ): string {
   const projectId = functions.app.options.projectId;
   if (emulatorConnected) {
