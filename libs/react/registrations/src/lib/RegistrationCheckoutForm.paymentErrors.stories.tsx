@@ -354,3 +354,149 @@ export const VerificationRefusedWithoutSquareCheckout: Story = {
     ).toBeNull();
   },
 };
+
+/**
+ * The Apple Pay window hands the page a token, and the page must tell it how
+ * paying went. A same-origin iframe stands in for the window: its
+ * `contentWindow` is the message's `source`, and what the page posts back to
+ * it is collected.
+ */
+function fakeApplePayWindow(canvasElement: HTMLElement) {
+  const frame = document.createElement('iframe');
+  frame.style.display = 'none';
+  canvasElement.appendChild(frame);
+  const replies: unknown[] = [];
+  const win = frame.contentWindow as Window;
+  win.addEventListener('message', (event) => replies.push(event.data));
+  return {
+    replies,
+    sendToken(token = 'cnon:apple-pay-story') {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: window.location.origin,
+          source: win,
+          data: { type: 'APPLE_PAY_TOKEN', token },
+        })
+      );
+    },
+  };
+}
+
+async function fillOnly(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  await canvas.findByRole('button', { name: /Register & Pay \$53\.00/ });
+  await userEvent.type(canvas.getByLabelText(/Full Name/), 'Robin Ashfield');
+  await userEvent.type(
+    canvas.getByLabelText(/Email Address/),
+    'robin@example.com'
+  );
+  return canvas;
+}
+
+const applePayArgs = {
+  showDigitalWallets: true,
+  applePayCheckoutUrl: `${window.location.origin}/apple-pay-checkout`,
+};
+
+/** Apple approved, but the form is not filled in: say so, here and in the window. */
+export const ApplePayFormIncomplete: Story = {
+  args: { ...applePayArgs },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('button', { name: /Register & Pay/ });
+    const applePay = fakeApplePayWindow(canvasElement);
+    applePay.sendToken();
+    const alert = await canvas.findByRole('alert');
+    await expect(alert).toHaveTextContent('Please complete all required fields');
+    await waitFor(() =>
+      expect(applePay.replies).toEqual([
+        { type: 'APPLE_PAY_RECEIVED' },
+        {
+          type: 'APPLE_PAY_RESULT',
+          ok: false,
+          message: 'Please complete all required fields and agreements before paying.',
+        },
+      ])
+    );
+    await expect(args.onSubmit).not.toHaveBeenCalled();
+  },
+};
+
+/** The server refuses the Apple Pay payment: the window hears why, not "paid". */
+export const ApplePayRefusedByServer: Story = {
+  args: {
+    ...applePayArgs,
+    onSubmit: verificationRefused(),
+    onHostedCheckout: fn(() => new Promise<{ checkoutUrl: string }>(() => undefined)),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = await fillOnly(canvasElement);
+    const applePay = fakeApplePayWindow(canvasElement);
+    applePay.sendToken();
+    await waitFor(() => expect(args.onSubmit).toHaveBeenCalledTimes(1));
+    await expect(args.onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        paymentNonce: 'cnon:apple-pay-story',
+        paymentMethod: 'apple_pay',
+      })
+    );
+    await waitFor(() =>
+      expect(applePay.replies).toContainEqual({
+        type: 'APPLE_PAY_RESULT',
+        ok: false,
+        message: 'We could not verify this browser, so your card was not charged.',
+      })
+    );
+    // And the page offers Square's checkout page.
+    await expect(
+      await canvas.findByRole('button', { name: /Continue to secure checkout/ })
+    ).toBeInTheDocument();
+  },
+};
+
+/** Paid: the window is told it went through, and the card form records Apple Pay. */
+export const ApplePayRegistered: Story = {
+  args: {
+    ...applePayArgs,
+    onSubmit: fn(
+      async () =>
+        ({
+          registration: { pricePaidCents: 5300 },
+          confirmationNumber: 'MS-TEST02',
+        }) as unknown as CreateRegistrationResponse
+    ),
+  },
+  play: async ({ canvasElement, args }) => {
+    await fillOnly(canvasElement);
+    const applePay = fakeApplePayWindow(canvasElement);
+    applePay.sendToken();
+    await waitFor(() => expect(args.onSuccess).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(applePay.replies).toEqual([
+        { type: 'APPLE_PAY_RECEIVED' },
+        { type: 'APPLE_PAY_RESULT', ok: true },
+      ])
+    );
+  },
+};
+
+/** A card payment says it was a card. */
+export const CardPaymentRecordsMethod: Story = {
+  args: {
+    onSubmit: fn(
+      async () =>
+        ({
+          registration: { pricePaidCents: 5300 },
+          confirmationNumber: 'MS-TEST03',
+        }) as unknown as CreateRegistrationResponse
+    ),
+  },
+  play: async ({ canvasElement, args }) => {
+    await fillAndPay(canvasElement);
+    await waitFor(() =>
+      expect(args.onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ paymentMethod: 'card' })
+      )
+    );
+  },
+};
