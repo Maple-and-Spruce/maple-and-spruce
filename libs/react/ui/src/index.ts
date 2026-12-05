@@ -8,3 +8,4 @@ export {
   brandTableOptions,
   BRAND_TABLE_PAGE_SIZE,
 } from './lib/BrandTable/brand-table-options';
+export * from './lib/image-processing';

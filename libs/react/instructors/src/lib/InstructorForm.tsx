@@ -56,7 +56,12 @@ import type {
   UploadInstructorImageRequest,
   UploadInstructorImageResponse,
 } from '@maple/ts/firebase/api-types';
-import { ImageUpload, type ImageUploadState } from '@maple/react/ui';
+import {
+  ImageUpload,
+  type ImageUploadState,
+  IMAGE_SIZES,
+  prepareImage,
+} from '@maple/react/ui';
 import { instructorValidation } from '@maple/ts/validation';
 import {
   InstructorLessonRatesEditor,
@@ -112,22 +117,6 @@ export interface AgreementFormContext {
 }
 
 // Common specialties for autocomplete suggestions
-/**
- * Read a File as base64 string (without the data URL prefix)
- */
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      const base64 = result.split(',')[1];
-      resolve(base64);
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-
 const SPECIALTY_SUGGESTIONS = [
   'weaving',
   'natural dyeing',
@@ -310,12 +299,12 @@ export function InstructorForm({
       UploadInstructorImageResponse
     >(functions, routerCallableUrl('instructors', 'uploadInstructorImage'));
 
-    const imageBase64 = await readFileAsBase64(file);
+    const prepared = await prepareImage(file, IMAGE_SIZES.full);
 
     const result = await upload({
       instructorId: existingInstructorId,
-      imageBase64,
-      contentType: file.type,
+      imageBase64: prepared.base64,
+      contentType: prepared.contentType,
     });
 
     if (!result.data.success) {

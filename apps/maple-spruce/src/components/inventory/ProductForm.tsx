@@ -52,7 +52,12 @@ import type {
   UploadProductImageRequest,
   UploadProductImageResponse,
 } from '@maple/ts/firebase/api-types';
-import { ImageUpload, type ImageUploadState } from '@maple/react/ui';
+import {
+  ImageUpload,
+  type ImageUploadState,
+  IMAGE_SIZES,
+  prepareImage,
+} from '@maple/react/ui';
 import { ProductEtsySection } from './ProductEtsySection';
 import { productValidation } from '@maple/ts/validation';
 import {
@@ -102,22 +107,6 @@ interface ProductFormProps {
   artists: Artist[];
   categories: Category[];
   isSubmitting?: boolean;
-}
-
-/**
- * Read a File as base64 string (without the data URL prefix)
- */
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      const base64 = result.split(',')[1];
-      resolve(base64);
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
 }
 
 export function ProductForm({
@@ -334,12 +323,15 @@ export function ProductForm({
       UploadProductImageResponse
     >(functions, routerCallableUrl('productCatalog', 'uploadProductImage'));
 
-    const imageBase64 = await readFileAsBase64(file);
+    const prepared = await prepareImage(file, {
+      ...IMAGE_SIZES.full,
+      allowWebp: false,
+    });
 
     const result = await upload({
       productId,
-      imageBase64,
-      contentType: file.type,
+      imageBase64: prepared.base64,
+      contentType: prepared.contentType,
     });
 
     if (!result.data.success) {

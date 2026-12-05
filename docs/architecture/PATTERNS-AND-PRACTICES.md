@@ -1141,6 +1141,28 @@ const handleSubmit = async (data: ArtistFormData) => {
 
 ---
 
+### Image Uploads Are Resized in the Browser
+
+Every portal form that uploads an image shrinks it first with `prepareImage`
+from `@maple/react/ui`, then sends `prepared.base64` / `prepared.contentType`
+(never the raw `File`). Webflow serves CMS images exactly as stored, with no
+resizing and no WebP/AVIF negotiation, and bills the site per byte. Before this
+pattern a 4 MB class photo went to every visitor who scrolled a class card.
+
+| Use | Size | Helper |
+|---|---|---|
+| Profiles, galleries, class hero | 1600 px long edge | `prepareImage(file, IMAGE_SIZES.full)` |
+| Class cards in listings | 800 px | `prepareImageWithThumbnail(file)` → `thumbnailUrl` |
+| Square product images | 1600 px, never WebP | `prepareImage(file, { ...IMAGE_SIZES.full, allowWebp: false })` |
+
+Opaque images become JPEG, transparent ones keep transparency (WebP, or PNG
+where WebP is not allowed), and GIFs pass through so animation survives.
+
+A class card in Webflow binds to **`class-thumbnail`**, not `class-image`. The
+sync writes `class-thumbnail` from `Class.thumbnailUrl`, falling back to the full
+image, so a new Collection List of class cards should bind the thumbnail too.
+Images uploaded before this existed are shrunk by `tools/backfill-image-sizes.ts`.
+
 ## Dates and Clock Changes
 
 A calendar day is not always 24 hours. The studio is in America/New_York, so one Sunday a

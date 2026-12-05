@@ -70,7 +70,14 @@ import type {
   UploadClassGalleryImageRequest,
   UploadClassGalleryImageResponse,
 } from '@maple/ts/firebase/api-types';
-import { GalleryEditor, ImageUpload, type ImageUploadState } from '@maple/react/ui';
+import {
+  GalleryEditor,
+  IMAGE_SIZES,
+  ImageUpload,
+  prepareImage,
+  prepareImageWithThumbnail,
+  type ImageUploadState,
+} from '@maple/react/ui';
 import { CategoryGalleryPickerDialog } from './CategoryGalleryPickerDialog';
 import { classValidation } from '@maple/ts/validation';
 import {
@@ -97,22 +104,6 @@ interface ClassFormProps {
    * disabled and a banner explains why.
    */
   registrationCount?: number;
-}
-
-/**
- * Read a File as base64 string (without the data URL prefix)
- */
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      const base64 = result.split(',')[1];
-      resolve(base64);
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
 }
 
 /**
@@ -325,6 +316,8 @@ export function ClassForm({
   const priceCents = useSignal(0);
   const priceDisplay = useSignal('0.00');
   const imageUrl = useSignal('');
+  /** Card-sized copy of the image, uploaded with it. */
+  const thumbnailUrl = useSignal('');
   const galleryImages = useSignal<GalleryImage[]>([]);
   const isPoolPickerOpen = useSignal(false);
   const categoryId = useSignal('');
@@ -605,6 +598,7 @@ export function ClassForm({
         priceCents.value = classItem.priceCents;
         priceDisplay.value = (classItem.priceCents / 100).toFixed(2);
         imageUrl.value = classItem.imageUrl ?? '';
+        thumbnailUrl.value = classItem.thumbnailUrl ?? '';
         galleryImages.value = classItem.galleryImages
           ? classItem.galleryImages.map((img) => ({ ...img }))
           : [];
@@ -671,6 +665,7 @@ export function ClassForm({
         priceCents.value = FORMAT_DEFAULTS.seats.priceCents;
         priceDisplay.value = '45.00';
         imageUrl.value = '';
+        thumbnailUrl.value = '';
         galleryImages.value = [];
         categoryId.value = '';
         skillLevel.value = 'all-levels';
@@ -747,31 +742,35 @@ export function ClassForm({
     pendingImageFile.value = null;
     imageUploadState.value = { status: 'removed' };
     imageUrl.value = '';
+    thumbnailUrl.value = '';
   }, []);
 
   const uploadImage = async (
     file: File,
     classId?: string
-  ): Promise<string> => {
+  ): Promise<{ url: string; thumbnailUrl?: string }> => {
     const functions = getMapleFunctions();
     const upload = httpsCallable<
       UploadClassImageRequest,
       UploadClassImageResponse
     >(functions, 'uploadClassImage');
 
-    const imageBase64 = await readFileAsBase64(file);
+    // Resized in the browser: Webflow serves CMS images exactly as stored.
+    const { full, thumbnail } = await prepareImageWithThumbnail(file);
 
     const result = await upload({
       classId,
-      imageBase64,
-      contentType: file.type,
+      imageBase64: full.base64,
+      contentType: full.contentType,
+      thumbnailBase64: thumbnail.base64,
+      thumbnailContentType: thumbnail.contentType,
     });
 
     if (!result.data.success) {
       throw new Error('Image upload failed');
     }
 
-    return result.data.url;
+    return { url: result.data.url, thumbnailUrl: result.data.thumbnailUrl };
   };
 
   const uploadGalleryImage = useCallback(
@@ -782,12 +781,12 @@ export function ClassForm({
         UploadClassGalleryImageResponse
       >(functions, 'uploadClassGalleryImage');
 
-      const imageBase64 = await readFileAsBase64(file);
+      const prepared = await prepareImage(file, IMAGE_SIZES.full);
 
       const result = await upload({
         classId: classItem?.id,
-        imageBase64,
-        contentType: file.type,
+        imageBase64: prepared.base64,
+        contentType: prepared.contentType,
       });
 
       if (!result.data.success) {
@@ -834,6 +833,7 @@ export function ClassForm({
 
     try {
       let currentImageUrl = imageUrl.value;
+      let currentThumbnailUrl = thumbnailUrl.value;
 
       // If there's a pending image to upload
       if (pendingImageFile.value) {
@@ -848,10 +848,12 @@ export function ClassForm({
         };
 
         try {
-          currentImageUrl = await uploadImage(
+          const uploaded = await uploadImage(
             pendingImageFile.value,
             classItem?.id
           );
+          currentImageUrl = uploaded.url;
+          currentThumbnailUrl = uploaded.thumbnailUrl ?? '';
           imageUploadState.value = { status: 'success', url: currentImageUrl };
         } catch (uploadError) {
           const errorMessage =
@@ -889,6 +891,7 @@ export function ClassForm({
           : minimumEnrollment.value,
         priceCents: priceCents.value,
         imageUrl: currentImageUrl || undefined,
+        thumbnailUrl: (currentImageUrl && currentThumbnailUrl) || undefined,
         galleryImages:
           galleryImages.value.length > 0 ? galleryImages.value : undefined,
         categoryId: categoryId.value || undefined,

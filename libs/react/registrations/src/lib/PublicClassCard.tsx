@@ -91,7 +91,7 @@ export function PublicClassCard({
         <CardMedia
           component="img"
           height={180}
-          image={publicClass.imageUrl}
+          image={publicClass.thumbnailUrl ?? publicClass.imageUrl}
           alt={publicClass.name}
         />
       )}
