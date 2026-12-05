@@ -361,6 +361,7 @@ a weekly window a teacher's lessons must fall inside.
 | useLessons hook (scoped by studentId) | **Complete** | `libs/react/data/src/lib/useLessons.ts` |
 | Recurring-date generation helper + tests | **Complete** | `libs/react/lessons/src/lib/series-dates.ts` |
 | LessonList + ScheduleLessonDialog + EditLessonDialog (signals, Vest) | **Complete** | `libs/react/lessons/src/lib/` |
+| ScheduleLessonDialog opens on a time its block accepts; Move-into-block button; one-off block for a makeup outside the block | **Complete** | `libs/react/lessons/src/lib/ScheduleLessonDialog.tsx`, `libs/ts/domain/src/lib/lesson-block-slot.ts` |
 | Storybook interaction tests (20) | **Complete** | `libs/react/lessons/src/lib/*.stories.tsx` |
 | Student detail page `/students/[id]` | **Complete** | `apps/maple-spruce/src/app/students/[id]/page.tsx` |
 | Student list row links to detail page | **Complete** | `StudentList.tsx` + `/students/page.tsx` |

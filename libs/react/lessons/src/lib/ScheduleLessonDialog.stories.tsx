@@ -7,6 +7,7 @@ import {
   mockInstructorPercentage,
   mockLessonBlock,
   mockLessonBlockOtherTeacher,
+  mockLessonBlockTuesday,
 } from '@maple/react/storybook-fixtures';
 
 const instructors = [mockInstructor, mockInstructor2, mockInstructorPercentage];
@@ -208,5 +209,202 @@ export const SubstituteTeacherSelection: Story = {
         }),
       );
     });
+  },
+};
+
+// ============================================================
+// BLOCK-AWARE DEFAULTS (the dialog opens on a time its block accepts)
+// ============================================================
+
+/**
+ * Saturday 2026-12-05 at noon ET. The dialog used to default to "the next
+ * hour", so opened on a Saturday with a Tuesdays-only block it showed a
+ * warning that the lesson would be refused.
+ */
+const SATURDAY_NOON = new Date('2026-12-05T17:00:00Z');
+
+const lastSingleCall = (args: { onCreateSingle?: unknown }) =>
+  (args.onCreateSingle as ReturnType<typeof fn>).mock.calls[0][0];
+
+export const OpensOnTheBlocksNextDay: Story = {
+  args: {
+    open: true,
+    isSubmitting: false,
+    now: SATURDAY_NOON,
+    blocks: [mockLessonBlockTuesday, mockLessonBlockOtherTeacher],
+  },
+  play: async ({ args }) => {
+    const canvas = await waitForDialog();
+    const dialog = within(canvas.getByRole('dialog'));
+
+    // Nothing to fix: the default already sits inside the block.
+    expect(dialog.queryByText(/this time is outside/i)).not.toBeInTheDocument();
+    expect(
+      dialog.queryByText(/no block covers this time/i),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(
+      canvas.getByRole('button', { name: /schedule lesson/i }),
+    );
+    await waitFor(() => expect(args.onCreateSingle).toHaveBeenCalledTimes(1));
+    const input = lastSingleCall(args);
+    // Tuesday Dec 8, at the block's 3:00 PM start.
+    expect(input.scheduledAt.toISOString()).toBe('2026-12-08T20:00:00.000Z');
+    expect(input.blockId).toBe(mockLessonBlockTuesday.id);
+    expect(input.blockStrategy).toBeUndefined();
+  },
+};
+
+export const KeepsTheStandingTimeAndSkipsBookedDays: Story = {
+  args: {
+    open: true,
+    isSubmitting: false,
+    now: SATURDAY_NOON,
+    blocks: [mockLessonBlock, mockLessonBlockTuesday],
+    // The student's weekly slot is Tuesdays 4:30, and Dec 8 is already booked.
+    standingSchedule: {
+      teacherId: mockInstructor.id,
+      blockId: mockLessonBlockTuesday.id,
+      startMinutes: 16 * 60 + 30,
+    },
+    bookedAt: [new Date('2026-12-08T21:30:00Z')],
+  },
+  play: async ({ args }) => {
+    const canvas = await waitForDialog();
+    await userEvent.click(
+      canvas.getByRole('button', { name: /schedule lesson/i }),
+    );
+    await waitFor(() => expect(args.onCreateSingle).toHaveBeenCalledTimes(1));
+    const input = lastSingleCall(args);
+    // The next free Tuesday at their usual 4:30, not the sooner Sunday block.
+    expect(input.scheduledAt.toISOString()).toBe('2026-12-15T21:30:00.000Z');
+    expect(input.blockId).toBe(mockLessonBlockTuesday.id);
+  },
+};
+
+export const PickingABlockMovesTheLesson: Story = {
+  args: {
+    open: true,
+    isSubmitting: false,
+    now: SATURDAY_NOON,
+    // Two blocks for the teacher: it opens on the sooner Sunday one.
+    blocks: [mockLessonBlock, mockLessonBlockTuesday],
+  },
+  play: async ({ args }) => {
+    const canvas = await waitForDialog();
+
+    await userEvent.click(canvas.getByLabelText(/^block$/i));
+    await userEvent.click(
+      await waitFor(() => canvas.getByRole('option', { name: /tuesday/i })),
+    );
+
+    const dialog = within(canvas.getByRole('dialog'));
+    expect(dialog.queryByText(/this time is outside/i)).not.toBeInTheDocument();
+
+    await userEvent.click(
+      canvas.getByRole('button', { name: /schedule lesson/i }),
+    );
+    await waitFor(() => expect(args.onCreateSingle).toHaveBeenCalledTimes(1));
+    const input = lastSingleCall(args);
+    // Sunday 10:00 is outside Tuesday's 3–6 PM window, so it lands at 3:00.
+    expect(input.scheduledAt.toISOString()).toBe('2026-12-08T20:00:00.000Z');
+    expect(input.blockId).toBe(mockLessonBlockTuesday.id);
+  },
+};
+
+/**
+ * A one-off block from a past date. It is not listed, so this teacher has no
+ * block that can take a new lesson.
+ */
+const pastOneOffBlock = {
+  ...mockLessonBlock,
+  id: 'block-past-one-off',
+  onDate: '2026-11-01',
+};
+
+export const OffersAOneOffBlockWhenNothingFits: Story = {
+  args: {
+    open: true,
+    isSubmitting: false,
+    now: SATURDAY_NOON,
+    blocks: [pastOneOffBlock, mockLessonBlockOtherTeacher],
+  },
+  play: async ({ args }) => {
+    const canvas = await waitForDialog();
+    const dialog = within(canvas.getByRole('dialog'));
+
+    // The expired one-off is not offered as a block.
+    expect(dialog.queryByLabelText(/^block$/i)).not.toBeInTheDocument();
+
+    // Not a dead end: it says what to do, and offers to make room.
+    await waitFor(() =>
+      expect(
+        dialog.getByText(/no block covers this time/i),
+      ).toBeInTheDocument(),
+    );
+
+    // Saving before choosing does nothing and says why.
+    await userEvent.click(
+      canvas.getByRole('button', { name: /schedule lesson/i }),
+    );
+    expect(args.onCreateSingle).not.toHaveBeenCalled();
+    expect(
+      dialog.getByText(/choose how to fit it in/i),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      dialog.getByRole('radio', { name: /add a block for this saturday only/i }),
+    );
+    await userEvent.click(
+      canvas.getByRole('button', { name: /schedule lesson/i }),
+    );
+    await waitFor(() => expect(args.onCreateSingle).toHaveBeenCalledTimes(1));
+    const input = lastSingleCall(args);
+    expect(input.blockStrategy).toEqual({ mode: 'create' });
+    expect(input.blockId).toBe('');
+  },
+};
+
+export const MoveButtonPutsAnOutsideTimeBackInTheBlock: Story = {
+  args: {
+    open: true,
+    isSubmitting: false,
+    now: SATURDAY_NOON,
+    blocks: [mockLessonBlockTuesday, mockLessonBlockOtherTeacher],
+  },
+  play: async ({ args }) => {
+    const canvas = await waitForDialog();
+    const dialog = within(canvas.getByRole('dialog'));
+
+    // Type Saturday Dec 12, 12:00 PM into the date field, section by section.
+    const [month] = dialog.getAllByRole('spinbutton', { name: /month/i });
+    await userEvent.click(month);
+    await userEvent.keyboard('12122026');
+    const [hours] = dialog.getAllByRole('spinbutton', { name: /hours/i });
+    await userEvent.click(hours);
+    await userEvent.keyboard('1200P');
+
+    const move = await waitFor(() =>
+      dialog.getByRole('button', { name: /move to/i }),
+    );
+    expect(dialog.getByText(/this time is outside/i)).toBeInTheDocument();
+    // The calendar would pass over it, but a one-off is still on offer.
+    expect(dialog.getByText(/no block covers this time/i)).toBeInTheDocument();
+
+    await userEvent.click(move);
+    await waitFor(() =>
+      expect(
+        dialog.queryByText(/this time is outside/i),
+      ).not.toBeInTheDocument(),
+    );
+
+    await userEvent.click(
+      canvas.getByRole('button', { name: /schedule lesson/i }),
+    );
+    await waitFor(() => expect(args.onCreateSingle).toHaveBeenCalledTimes(1));
+    const input = lastSingleCall(args);
+    // Noon is outside 3–6 PM, so Tuesday Dec 15 at the block's start.
+    expect(input.scheduledAt.toISOString()).toBe('2026-12-15T20:00:00.000Z');
+    expect(input.blockId).toBe(mockLessonBlockTuesday.id);
   },
 };
