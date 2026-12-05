@@ -156,6 +156,15 @@ function BlockDay(props: PickerDayProps & { block?: LessonBlock }) {
   );
 }
 
+/**
+ * A date field passes through values that are not dates while someone types
+ * (the day "05" is "0" for a keystroke). Formatting one throws, so the block
+ * checks wait for a real date.
+ */
+function isRealDate(d: Date): boolean {
+  return !Number.isNaN(d.getTime());
+}
+
 function formatMoveTarget(d: Date): string {
   return d.toLocaleString(undefined, {
     weekday: 'short',
@@ -335,6 +344,11 @@ export function ScheduleLessonDialog({
     else seriesStart.value = d;
   };
 
+  /** Whether the time being edited already sits in the block. A half-typed date does not. */
+  const fitsNow = (b: LessonBlock): boolean =>
+    isRealDate(currentStart()) &&
+    lessonFitsBlock(currentStart(), durationMinutes.value, b);
+
   /** Where the current time would move to sit inside a block. */
   const snapTargetFor = (b: LessonBlock | undefined): Date | undefined =>
     b
@@ -354,7 +368,7 @@ export function ScheduleLessonDialog({
     batch(() => {
       blockId.value = id;
       blockStrategy.value = undefined;
-      if (b && !lessonFitsBlock(currentStart(), durationMinutes.value, b)) {
+      if (b && !fitsNow(b)) {
         const target = snapTargetFor(b);
         if (target) setCurrentStart(target);
       }
@@ -370,6 +384,7 @@ export function ScheduleLessonDialog({
     batch(() => {
       setCurrentStart(d);
       blockStrategy.value = undefined;
+      if (!isRealDate(d)) return;
       const current = blocks.find((x) => x.id === blockId.value);
       if (current && lessonFitsBlock(d, durationMinutes.value, current)) return;
       const covering = blocksForTeacher(teacherId.value).find((b) =>
@@ -386,7 +401,7 @@ export function ScheduleLessonDialog({
       blockId.value = start.blockId;
       blockStrategy.value = undefined;
       const b = blocks.find((x) => x.id === start.blockId);
-      if (b && !lessonFitsBlock(currentStart(), durationMinutes.value, b)) {
+      if (b && !fitsNow(b)) {
         const target = snapTargetFor(b);
         if (target) setCurrentStart(target);
       }
@@ -443,7 +458,9 @@ export function ScheduleLessonDialog({
     blocksForTeacher(teacherId.value).find((b) => b.id === blockId.value),
   );
   const datesToCheck = useComputed(() =>
-    mode.value === 'single' ? [scheduledAt.value] : keptDates.value,
+    (mode.value === 'single' ? [scheduledAt.value] : keptDates.value).filter(
+      isRealDate,
+    ),
   );
   const outsideSelected = useComputed(() => {
     const b = selectedBlock.value;
