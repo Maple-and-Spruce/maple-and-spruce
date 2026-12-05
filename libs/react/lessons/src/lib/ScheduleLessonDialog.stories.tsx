@@ -365,6 +365,46 @@ export const OffersAOneOffBlockWhenNothingFits: Story = {
   },
 };
 
+/**
+ * Typing a date passes through values that are not dates: the day "05" is
+ * "0" for one keystroke. The block checks must sit that out rather than
+ * format it, which crashed the whole page in production.
+ */
+export const TypingADateSitsOutHalfTypedValues: Story = {
+  args: {
+    open: true,
+    isSubmitting: false,
+    now: SATURDAY_NOON,
+    blocks: [mockLessonBlockTuesday, mockLessonBlockOtherTeacher],
+  },
+  play: async ({ args }) => {
+    const canvas = await waitForDialog();
+    const dialog = within(canvas.getByRole('dialog'));
+
+    const [month] = dialog.getAllByRole('spinbutton', { name: /month/i });
+    await userEvent.click(month);
+    await userEvent.keyboard('12052026');
+    const [hours] = dialog.getAllByRole('spinbutton', { name: /hours/i });
+    await userEvent.click(hours);
+    await userEvent.keyboard('1200P');
+
+    // Saturday Dec 5 at noon: outside the Tuesday block, with a way forward.
+    await waitFor(() =>
+      expect(dialog.getByText(/this time is outside/i)).toBeInTheDocument(),
+    );
+    await userEvent.click(
+      dialog.getByRole('radio', { name: /this saturday only/i }),
+    );
+    await userEvent.click(
+      canvas.getByRole('button', { name: /schedule lesson/i }),
+    );
+    await waitFor(() => expect(args.onCreateSingle).toHaveBeenCalledTimes(1));
+    const input = lastSingleCall(args);
+    expect(input.scheduledAt.toISOString()).toBe('2026-12-05T17:00:00.000Z');
+    expect(input.blockStrategy).toEqual({ mode: 'create' });
+  },
+};
+
 export const MoveButtonPutsAnOutsideTimeBackInTheBlock: Story = {
   args: {
     open: true,
