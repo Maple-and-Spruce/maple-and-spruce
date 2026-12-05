@@ -8,7 +8,6 @@ import {
 } from '@maple/ts/firebase/firebase-config';
 import type {
   Lesson,
-  CreateLessonInput,
   UpdateLessonInput,
   RequestState,
 } from '@maple/ts/domain';
@@ -90,7 +89,11 @@ export function useLessons({
   }, [studentId]);
 
   const createLesson = useCallback(
-    async (input: CreateLessonInput): Promise<Lesson> => {
+    async (
+      // The request, not just the domain input: it may carry a blockStrategy
+      // for a lesson no existing block covers (legacy #835).
+      input: CreateLessonRequest
+    ): Promise<Lesson> => {
       const functions = getMapleFunctions();
       const create = httpsCallableFromURL<
         CreateLessonRequest,

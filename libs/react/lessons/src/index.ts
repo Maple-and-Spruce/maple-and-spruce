@@ -2,7 +2,11 @@ export {
   LessonInquiryList,
   type LessonInquiryListProps,
 } from './lib/LessonInquiryList';
-export { ScheduleLessonDialog } from './lib/ScheduleLessonDialog';
+export {
+  ScheduleLessonDialog,
+  type ScheduleSingleInput,
+  type ScheduleSeriesInput,
+} from './lib/ScheduleLessonDialog';
 export { EditLessonDialog } from './lib/EditLessonDialog';
 export {
   CancelLessonDialog,
