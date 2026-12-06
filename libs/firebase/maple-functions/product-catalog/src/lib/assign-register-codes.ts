@@ -10,6 +10,8 @@
  * register searches), then to Firestore. A product Square refuses is reported
  * and skipped; the rest carry on.
  *
+ * Services rung up at the register (`kind: 'service'`) are left alone.
+ *
  * `dryRun` reads Firestore only and says how many would be coded, so the
  * button can ask before it writes.
  *
@@ -26,6 +28,7 @@ import {
   generateRegisterCode,
   isArtistCodeLetter,
   isInSquare,
+  isShopStock,
   needsRegisterCode,
   type Product,
 } from '@maple/ts/domain';
@@ -56,8 +59,13 @@ export async function assignRegisterCodesToProducts(
   ]);
   const artistById = new Map(artists.map((a) => [a.id, a]));
 
+  // A service rung up at the register (a lesson) gets no sticker, so no code.
   const candidates = products.filter(
-    (p) => p.status !== 'discontinued' && isInSquare(p) && uncoded(p).length > 0,
+    (p) =>
+      p.status !== 'discontinued' &&
+      isShopStock(p) &&
+      isInSquare(p) &&
+      uncoded(p).length > 0,
   );
 
   const ready: Array<{ product: Product; letter: string }> = [];

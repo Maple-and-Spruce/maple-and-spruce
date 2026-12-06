@@ -17,6 +17,8 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import StoreIcon from '@mui/icons-material/Store';
 import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
 import CallSplitIcon from '@mui/icons-material/CallSplit';
+import MiscellaneousServicesIcon from '@mui/icons-material/MiscellaneousServices';
+import Inventory2Icon from '@mui/icons-material/Inventory2';
 import type { Product, Artist, Category, RequestState } from '@maple/ts/domain';
 import {
   formatPrice,
@@ -24,6 +26,7 @@ import {
   getTotalQuantity,
   isInSquare,
   isMultiVariant,
+  isShopStock,
   needsRegisterCode,
 } from '@maple/ts/domain';
 import { surfaces, borders, radii, shadows } from '@maple/react/theme';
@@ -41,6 +44,13 @@ interface ProductDataTableProps {
   sellingIds?: ReadonlySet<string>;
   /** Split a draft into more specific products (#382). */
   onSplit?: (product: Product) => void;
+  /**
+   * Mark a product a service rung up at the register (a lesson), so it leaves
+   * the shop, or put a service back as stock.
+   */
+  onToggleService?: (product: Product) => void;
+  /** Products whose service/stock change is in flight. */
+  kindChangingIds?: ReadonlySet<string>;
   /** Optional filtered products - if provided, uses these instead of productsState */
   filteredProducts?: Product[];
   /**
@@ -67,6 +77,8 @@ export function ProductDataTable({
   onMakeSellable,
   sellingIds,
   onSplit,
+  onToggleService,
+  kindChangingIds,
   filteredProducts,
   pipeline,
   emptyMessage,
@@ -284,6 +296,13 @@ export function ProductDataTable({
         headerName: 'Status',
         width: 120,
         renderCell: (params: GridRenderCellParams<Product>) => {
+          if (!isShopStock(params.row)) {
+            return (
+              <Tooltip title="Rung up at the register, not shop stock">
+                <Chip label="service" size="small" variant="outlined" />
+              </Tooltip>
+            );
+          }
           const chip = (
             <Chip
               label={params.row.status}
@@ -317,12 +336,13 @@ export function ProductDataTable({
       {
         field: 'actions',
         headerName: '',
-        width: 160,
+        width: 190,
         sortable: false,
         filterable: false,
         renderCell: (params: GridRenderCellParams<Product>) => (
           <Box sx={{ display: 'flex', gap: 0.5 }}>
             {onMakeSellable &&
+              isShopStock(params.row) &&
               params.row.status === 'draft' &&
               !isInSquare(params.row) &&
               (() => {
@@ -365,6 +385,37 @@ export function ProductDataTable({
                   </IconButton>
                 </Tooltip>
               )}
+            {onToggleService &&
+              (() => {
+                const service = !isShopStock(params.row);
+                const label = service
+                  ? 'Back to shop stock'
+                  : 'Not shop stock: a service';
+                return (
+                  <Tooltip
+                    title={
+                      service
+                        ? 'Back to shop stock'
+                        : 'Not shop stock: a service rung up at the register, such as a lesson'
+                    }
+                  >
+                    <span>
+                      <IconButton
+                        onClick={() => onToggleService(params.row)}
+                        size="small"
+                        aria-label={label}
+                        disabled={kindChangingIds?.has(params.row.id) ?? false}
+                      >
+                        {service ? (
+                          <Inventory2Icon fontSize="small" />
+                        ) : (
+                          <MiscellaneousServicesIcon fontSize="small" />
+                        )}
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                );
+              })()}
             <IconButton
               onClick={() => onEdit(params.row)}
               size="small"
@@ -393,6 +444,8 @@ export function ProductDataTable({
       sellingIds,
       onSplit,
       pipeline,
+      onToggleService,
+      kindChangingIds,
     ],
   );
 

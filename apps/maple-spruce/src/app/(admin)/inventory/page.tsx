@@ -17,8 +17,12 @@ import type {
   ProductStage,
   RequestState,
 } from '@maple/ts/domain';
-import { countByStage, getProductStage } from '@maple/ts/domain';
-import { errorMessageFor } from '@maple/ts/domain';
+import {
+  countByStage,
+  errorMessageFor,
+  getProductStage,
+  isShopStock,
+} from '@maple/ts/domain';
 import { DeleteConfirmDialog } from '@maple/react/ui';
 import {
   AssignCodesDialog,
@@ -30,7 +34,11 @@ import {
   ProductForm,
   defaultFilters,
 } from '../../../components/inventory';
-import type { PipelineActions, ProductFilters, StageTab } from '../../../components/inventory';
+import type {
+  PipelineActions,
+  ProductFilters,
+  StageTab,
+} from '../../../components/inventory';
 import {
   useProducts,
   useArtists,
@@ -81,13 +89,21 @@ export default function InventoryPage() {
 
     let result = productsState.data;
 
+    // Services rung up at the register (lessons) are not shop stock.
+    if (!filters.showServices) {
+      result = result.filter(isShopStock);
+    }
+
     // Search filter
     if (filters.search.trim()) {
       const searchLower = filters.search.toLowerCase();
       result = result.filter((p) => {
         const name = p.squareCache?.name?.toLowerCase() || '';
         // Every variant's SKU, so a register code finds its product.
-        const skus = [p.squareCache?.sku, ...(p.variants ?? []).map((v) => v.sku)]
+        const skus = [
+          p.squareCache?.sku,
+          ...(p.variants ?? []).map((v) => v.sku),
+        ]
           .filter(Boolean)
           .join(' ')
           .toLowerCase();
@@ -138,14 +154,14 @@ export default function InventoryPage() {
         : productsState.status === 'error'
           ? { status: 'error', error: productsState.error }
           : { status: 'loading' },
-    [productsState, filteredProducts]
+    [productsState, filteredProducts],
   );
   const stageProducts = useMemo(
     () =>
       stage === 'all'
         ? filteredProducts
         : filteredProducts.filter((p) => getProductStage(p) === stage),
-    [filteredProducts, stage]
+    [filteredProducts, stage],
   );
 
   // Form dialog state
@@ -189,14 +205,15 @@ export default function InventoryPage() {
         setIsSubmitting(false);
       }
     },
-    [editingProduct, createProduct, updateProduct]
+    [editingProduct, createProduct, updateProduct],
   );
 
   // Make sellable (#380): puts a draft in Square
   const [sellingIds, setSellingIds] = useState<ReadonlySet<string>>(new Set());
-  const [sellNotice, setSellNotice] = useState<
-    { severity: 'success' | 'error'; message: string } | null
-  >(null);
+  const [sellNotice, setSellNotice] = useState<{
+    severity: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   const handleMakeSellable = useCallback(
     async (product: Product) => {
@@ -220,7 +237,7 @@ export default function InventoryPage() {
         });
       }
     },
-    [makeProductSellable]
+    [makeProductSellable],
   );
 
   // Pipeline quick actions (#383)
@@ -229,13 +246,20 @@ export default function InventoryPage() {
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set());
 
   const withBusy = useCallback(
-    async (product: Product, action: () => Promise<string>, failure: string) => {
+    async (
+      product: Product,
+      action: () => Promise<string>,
+      failure: string,
+    ) => {
       setBusyIds((prev) => new Set(prev).add(product.id));
       try {
         const message = await action();
         setSellNotice({ severity: 'success', message });
       } catch (error) {
-        setSellNotice({ severity: 'error', message: errorMessageFor(error, failure) });
+        setSellNotice({
+          severity: 'error',
+          message: errorMessageFor(error, failure),
+        });
       } finally {
         setBusyIds((prev) => {
           const next = new Set(prev);
@@ -244,7 +268,7 @@ export default function InventoryPage() {
         });
       }
     },
-    []
+    [],
   );
 
   const pipeline: PipelineActions = useMemo(
@@ -263,7 +287,7 @@ export default function InventoryPage() {
                 ? `${name} will stay in the store only.`
                 : `${name} is back in store, undecided for Etsy.`;
           },
-          'Could not save the Etsy decision'
+          'Could not save the Etsy decision',
         ),
       onMarkCounted: (product: Product) =>
         withBusy(
@@ -272,21 +296,65 @@ export default function InventoryPage() {
             await updateProduct({ id: product.id, countVerified: true });
             return `${product.squareCache.name}: count marked as checked.`;
           },
-          'Could not mark the count'
+          'Could not mark the count',
         ),
       onPushToEtsy: (product: Product) =>
         withBusy(
           product,
           async () => {
             const result = await pushToEtsy(product.id);
-            if (!result.success) throw new Error(result.error ?? 'Etsy refused the listing');
+            if (!result.success)
+              throw new Error(result.error ?? 'Etsy refused the listing');
             await fetchProducts();
             return `${product.squareCache.name} is a draft listing on Etsy. Review and activate it there.`;
           },
-          'Could not push to Etsy'
+          'Could not push to Etsy',
         ),
     }),
-    [templatesState, busyIds, withBusy, updateProduct, pushToEtsy, fetchProducts]
+    [
+      templatesState,
+      busyIds,
+      withBusy,
+      updateProduct,
+      pushToEtsy,
+      fetchProducts,
+    ],
+  );
+
+  // Service or stock: a lesson rung up at the register is not shop inventory
+  const [kindChangingIds, setKindChangingIds] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+
+  const handleToggleService = useCallback(
+    async (product: Product) => {
+      const toService = isShopStock(product);
+      setKindChangingIds((prev) => new Set(prev).add(product.id));
+      try {
+        await updateProduct({
+          id: product.id,
+          kind: toService ? 'service' : 'stock',
+        });
+        setSellNotice({
+          severity: 'success',
+          message: toService
+            ? `${product.squareCache.name} is a service now, so it is hidden from the shop inventory.`
+            : `${product.squareCache.name} is shop stock again.`,
+        });
+      } catch (error) {
+        setSellNotice({
+          severity: 'error',
+          message: errorMessageFor(error, 'Could not change it'),
+        });
+      } finally {
+        setKindChangingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(product.id);
+          return next;
+        });
+      }
+    },
+    [updateProduct],
   );
 
   const handleOpenDelete = useCallback((product: Product) => {
@@ -315,6 +383,10 @@ export default function InventoryPage() {
 
   const totalCount =
     productsState.status === 'success' ? productsState.data.length : 0;
+  const serviceCount =
+    productsState.status === 'success'
+      ? productsState.data.filter((p) => !isShopStock(p)).length
+      : 0;
 
   return (
     <>
@@ -337,7 +409,11 @@ export default function InventoryPage() {
           >
             Assign register codes
           </Button>
-          <Button component={Link} href="/inventory/import" startIcon={<UploadFileIcon />}>
+          <Button
+            component={Link}
+            href="/inventory/import"
+            startIcon={<UploadFileIcon />}
+          >
             Import CSV
           </Button>
           <Button
@@ -347,7 +423,11 @@ export default function InventoryPage() {
           >
             Make ready drafts sellable
           </Button>
-          <Button component={Link} href="/inventory/stickers" startIcon={<PrintIcon />}>
+          <Button
+            component={Link}
+            href="/inventory/stickers"
+            startIcon={<PrintIcon />}
+          >
             Print stickers
           </Button>
           <Button
@@ -369,13 +449,18 @@ export default function InventoryPage() {
         }
         totalCount={totalCount}
         filteredCount={filteredProducts.length}
+        serviceCount={serviceCount}
       />
 
       <PipelineStageTabs
         value={stage}
         onChange={setStage}
         countsState={stageCountsState}
-        total={productsState.status === 'success' ? filteredProducts.length : undefined}
+        total={
+          productsState.status === 'success'
+            ? filteredProducts.length
+            : undefined
+        }
       />
 
       <ProductDataTable
@@ -394,10 +479,16 @@ export default function InventoryPage() {
             ? 'No products match the filters.'
             : `No products in ${stage === 'etsyNo' ? 'Etsy: no' : 'this stage'}.`
         }
+        onToggleService={handleToggleService}
+        kindChangingIds={kindChangingIds}
       />
 
       {sellNotice && (
-        <Snackbar open autoHideDuration={6000} onClose={() => setSellNotice(null)}>
+        <Snackbar
+          open
+          autoHideDuration={6000}
+          onClose={() => setSellNotice(null)}
+        >
           <Alert
             severity={sellNotice.severity}
             onClose={() => setSellNotice(null)}
