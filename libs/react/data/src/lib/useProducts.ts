@@ -22,6 +22,8 @@ import type {
   UpdateProductResponse,
   MakeProductSellableRequest,
   MakeProductSellableResponse,
+  AssignRegisterCodesRequest,
+  AssignRegisterCodesResponse,
   DeleteProductRequest,
   DeleteProductResponse,
 } from '@maple/ts/firebase/api-types';
@@ -135,6 +137,27 @@ export function useProducts() {
     []
   );
 
+  /**
+   * Register codes for stock already in Square (#381). A dry run only counts;
+   * a real run writes the codes, then reloads the products to show them.
+   */
+  const assignRegisterCodes = useCallback(
+    async (dryRun: boolean): Promise<AssignRegisterCodesResponse> => {
+      const functions = getMapleFunctions();
+      const assign = httpsCallableFromURL<
+        AssignRegisterCodesRequest,
+        AssignRegisterCodesResponse
+      >(functions, routerCallableUrl('productCatalog', 'assignRegisterCodes'));
+
+      const result = await assign({ dryRun });
+      if (!dryRun && result.data.assigned.length > 0) {
+        await fetchProducts();
+      }
+      return result.data;
+    },
+    [fetchProducts]
+  );
+
   const deleteProduct = useCallback(async (id: string): Promise<void> => {
     const functions = getMapleFunctions();
     const del = httpsCallableFromURL<
@@ -165,6 +188,7 @@ export function useProducts() {
     createProduct,
     updateProduct,
     makeProductSellable,
+    assignRegisterCodes,
     deleteProduct,
   };
 }

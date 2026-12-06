@@ -72,6 +72,36 @@ export interface MakeProductSellableResponse {
 }
 
 // ============================================================================
+// Assign Register Codes (#381)
+// ============================================================================
+
+/**
+ * Give a register code to every variant in Square that has none yet (an
+ * empty or `prd_…` SKU), from its artist's letter. `dryRun` only counts.
+ */
+export interface AssignRegisterCodesRequest {
+  dryRun?: boolean;
+}
+
+export interface RegisterCodeAssignment {
+  productId: string;
+  name: string;
+  /** The new codes; empty on a dry run. */
+  codes: string[];
+  /** How many variants get a code. */
+  variantCount: number;
+}
+
+export interface AssignRegisterCodesResponse {
+  dryRun: boolean;
+  assigned: RegisterCodeAssignment[];
+  /** Products waiting on their artist to be given a letter. */
+  needsLetter: Array<{ artistId: string; artistName: string; productCount: number }>;
+  /** Products Square refused; their codes were not saved. */
+  failed: Array<{ productId: string; name: string; message: string }>;
+}
+
+// ============================================================================
 // Delete Product
 // ============================================================================
 

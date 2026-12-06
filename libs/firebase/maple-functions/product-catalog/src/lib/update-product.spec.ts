@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   updateItem: vi.fn(),
   setQuantity: vi.fn(),
   setQuantities: vi.fn(),
+  findAll: vi.fn(),
+  listItems: vi.fn(),
 }));
 
 vi.mock('@maple/firebase/database', () => ({
@@ -33,12 +35,14 @@ vi.mock('@maple/firebase/database', () => ({
     updateVariants: mocks.updateVariants,
     updateCachedQuantity: mocks.updateCachedQuantity,
     updateDraftListing: mocks.updateDraftListing,
+    findAll: mocks.findAll,
   },
+  ArtistRepository: { findById: vi.fn() },
 }));
 
 vi.mock('@maple/firebase/square', () => ({
   Square: class {
-    catalogService = { updateItem: mocks.updateItem };
+    catalogService = { updateItem: mocks.updateItem, listItems: mocks.listItems };
     inventoryService = {
       setQuantity: mocks.setQuantity,
       setQuantities: mocks.setQuantities,
@@ -101,6 +105,8 @@ beforeEach(() => {
     makeProduct({ id: data.id }),
   );
   mocks.updateItem.mockResolvedValue({ squareCatalogVersion: 205 });
+  mocks.findAll.mockResolvedValue([]);
+  mocks.listItems.mockResolvedValue([]);
 });
 
 describe('updateProduct: name and description', () => {
@@ -317,5 +323,74 @@ describe('updateProduct: listing workflow fields on a product in Square', () => 
         materials: ['stoneware'],
       }),
     );
+  });
+});
+
+describe('updateProduct: register codes typed by hand (#381)', () => {
+  const regular = (sku: string) => ({ label: 'Regular', priceCents: 4500, quantity: 3, sku });
+
+  it('stores a typed code upper-cased, in Square and Firestore', async () => {
+    mocks.findById.mockResolvedValue(makeProduct());
+
+    await updateProduct({ id: 'prod-1', variants: [regular('l7k')] }, context, secrets, strings);
+
+    expect(mocks.updateItem).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variations: [expect.objectContaining({ squareVariationId: 'SQ-VAR-1', sku: 'L7K' })],
+      }),
+    );
+    expect(mocks.updateVariants).toHaveBeenCalledWith('prod-1', [
+      expect.objectContaining({ sku: 'L7K' }),
+    ]);
+  });
+
+  it('refuses a code another product has in Firestore, before writing to Square', async () => {
+    mocks.findById.mockResolvedValue(makeProduct());
+    mocks.findAll.mockResolvedValue([
+      makeProduct(),
+      makeProduct({ id: 'prod-2', variants: [{ ...makeProduct().variants[0], sku: 'L7K' }] }),
+    ]);
+
+    await expect(
+      updateProduct({ id: 'prod-1', variants: [regular('l7k')] }, context, secrets, strings),
+    ).rejects.toThrow('Already in use on another item: L7K');
+    expect(mocks.updateItem).not.toHaveBeenCalled();
+  });
+
+  it('refuses a code on an item made in the Square dashboard, but not on its own item', async () => {
+    mocks.findById.mockResolvedValue(makeProduct());
+    mocks.listItems.mockResolvedValue([
+      { id: 'SQ-ITEM-1', type: 'ITEM', itemData: { variations: [{ itemVariationData: { sku: 'M22' } }] } },
+      { id: 'SQ-OTHER', type: 'ITEM', itemData: { variations: [{ itemVariationData: { sku: 'L7K' } }] } },
+    ]);
+
+    await expect(
+      updateProduct({ id: 'prod-1', variants: [regular('L7K')] }, context, secrets, strings),
+    ).rejects.toThrow('L7K');
+
+    await expect(
+      updateProduct({ id: 'prod-1', variants: [regular('M22')] }, context, secrets, strings),
+    ).resolves.toBeDefined();
+  });
+
+  it('does not read every SKU when the SKU did not change', async () => {
+    mocks.findById.mockResolvedValue(makeProduct({ variants: [{ ...makeProduct().variants[0], sku: 'L7K' }] }));
+
+    await updateProduct({ id: 'prod-1', variants: [regular('l7k')] }, context, secrets, strings);
+
+    expect(mocks.findAll).not.toHaveBeenCalled();
+    expect(mocks.listItems).not.toHaveBeenCalled();
+  });
+
+  it('checks a draft outside Square against Firestore only', async () => {
+    mocks.findById.mockResolvedValue(makeProduct({ status: 'draft', squareItemId: '' }));
+    mocks.findAll.mockResolvedValue([
+      makeProduct({ id: 'prod-2', variants: [{ ...makeProduct().variants[0], sku: 'L7K' }] }),
+    ]);
+
+    await expect(
+      updateProduct({ id: 'prod-1', variants: [regular('L7K')] }, context, secrets, strings),
+    ).rejects.toThrow('L7K');
+    expect(mocks.listItems).not.toHaveBeenCalled();
   });
 });

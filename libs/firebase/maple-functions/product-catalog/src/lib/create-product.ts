@@ -3,9 +3,10 @@
  *
  * Creates a new product by:
  * 1. Validating input
- * 2. Creating catalog item in Square (with one or more variations)
- * 3. Setting initial inventory quantities in Square
- * 4. Creating linking record in Firestore
+ * 2. Giving each variant a register code from its artist's letter (#381)
+ * 3. Creating catalog item in Square (with one or more variations)
+ * 4. Setting initial inventory quantities in Square
+ * 5. Creating linking record in Firestore
  *
  * A draft skips Square: it is stored in Firestore only, so it cannot be rung
  * up until `makeSellable` creates its Square item (#380).
@@ -21,6 +22,12 @@ import {
 } from '@maple/firebase/square';
 import { productValidation } from '@maple/ts/validation';
 import { resolveVariants } from '@maple/ts/domain';
+import {
+  assertSkusFree,
+  codeVariantsForArtist,
+  loadTakenSkus,
+  tidySku,
+} from './register-codes';
 import type {
   CreateProductRequest,
   CreateProductResponse,
@@ -50,7 +57,18 @@ export async function createProduct(
   }
 
   if (data.status === 'draft') {
-    const product = await ProductRepository.create(data, null);
+    // A draft keeps any SKU typed for it, checked against Firestore only (a
+    // draft stays off Square); it gets its code when it is made sellable.
+    const typed = resolveVariants(data).map((v) => v.sku);
+    if (typed.some((sku) => sku && sku.trim())) {
+      assertSkusFree(typed, await loadTakenSkus());
+    }
+    const product = await ProductRepository.create(
+      data.variants
+        ? { ...data, variants: data.variants.map((v) => ({ ...v, sku: v.sku && tidySku(v.sku) })) }
+        : data,
+      null,
+    );
     return { product };
   }
 
@@ -61,8 +79,12 @@ export async function createProduct(
 
   console.log('Square client initialized, creating catalog item...');
 
-  // Resolve variants from input (handles both single and multi-variant)
-  const resolvedVariants = resolveVariants(data);
+  // Resolve variants from input (handles both single and multi-variant), and
+  // give each a register code from the artist's letter.
+  const taken = await loadTakenSkus({ square });
+  const typed = resolveVariants(data).map((v) => ({ ...v, sku: v.sku ?? '' }));
+  assertSkusFree(typed.map((v) => v.sku), taken);
+  const resolvedVariants = await codeVariantsForArtist(typed, data.artistId, taken);
 
   // 1. Create catalog item in Square with all variations
   const catalogResult = await square.catalogService.createItem({
@@ -71,7 +93,7 @@ export async function createProduct(
     variants: resolvedVariants.map((v) => ({
       label: v.label,
       priceCents: v.priceCents,
-      sku: v.sku,
+      sku: v.sku || undefined,
     })),
   });
 

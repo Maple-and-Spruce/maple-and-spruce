@@ -48,6 +48,7 @@
 | Product management | Complete | legacy #3 | `libs/firebase/maple-functions/products/` (router); Square-backed writes in `create-product/`, `update-product/` |
 | Category management | Complete | - | `libs/firebase/maple-functions/products/` (router) |
 | Inventory pipeline: drafts out of Square, Make sellable, Etsy decision, listing mode, readiness checklist | In progress | #380 (epic #379) | `libs/ts/domain/src/lib/product-readiness.ts`; `productCatalog/makeProductSellable` |
+| Register codes: artist letter, 3-character codes as Square SKUs, bulk assign, sticker sheet | In progress | #381 (epic #379) | `libs/ts/domain/src/lib/register-code.ts`; `productCatalog/assignRegisterCodes`; `/inventory/stickers` |
 
 ## Phase 2 Features (COMPLETE)
 

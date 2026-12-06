@@ -6,7 +6,7 @@
  */
 import { test, enforce, only } from 'vest';
 import { staticSuite } from './static-suite';
-import type { CreateArtistInput } from '@maple/ts/domain';
+import { isArtistCodeLetter, type CreateArtistInput } from '@maple/ts/domain';
 
 /**
  * Validate artist form data
@@ -63,6 +63,16 @@ export const artistValidation = staticSuite(
         enforce(data.defaultCommissionRate).lessThanOrEquals(1);
       }
     });
+
+    test(
+      'codeLetter',
+      'Register letter must be one letter, not I or O',
+      () => {
+        if (data.codeLetter) {
+          enforce(isArtistCodeLetter(data.codeLetter)).isTruthy();
+        }
+      }
+    );
 
     test('status', 'Status is required', () => {
       enforce(data.status).isNotBlank();

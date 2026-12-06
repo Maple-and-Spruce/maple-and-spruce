@@ -46,6 +46,7 @@ import type {
   UpdateArtistRequest,
   UpdateArtistResponse,
 } from '@maple/ts/firebase/api-types';
+import { assertCodeLetterAllowed, normalizeCodeLetter } from './artist-code-letter';
 
 /*
  * Every route spells its gate out in full rather than sharing an `admin()`
@@ -89,7 +90,11 @@ export const artists = Functions.router('artists', {
         (await ArtistRepository.findByEmail(email)) !== undefined,
     })
     .asRoute<CreateArtistRequest, CreateArtistResponse>(async (data) => {
-      const artist = await ArtistRepository.create(data);
+      await assertCodeLetterAllowed(data.codeLetter);
+      const artist = await ArtistRepository.create({
+        ...data,
+        codeLetter: normalizeCodeLetter(data.codeLetter),
+      });
       return { artist };
     }),
 
@@ -111,7 +116,15 @@ export const artists = Functions.router('artists', {
         }
       }
 
-      const artist = await ArtistRepository.update(data);
+      if (data.codeLetter !== undefined) {
+        await assertCodeLetterAllowed(data.codeLetter, existing.id, existing.codeLetter);
+      }
+
+      const artist = await ArtistRepository.update(
+        data.codeLetter === undefined
+          ? data
+          : { ...data, codeLetter: normalizeCodeLetter(data.codeLetter) ?? '' },
+      );
       return { artist };
     }
   ),

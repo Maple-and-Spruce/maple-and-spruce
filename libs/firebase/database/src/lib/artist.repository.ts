@@ -39,6 +39,7 @@ function docToArtist(
     // legacy #843 — so the "don't auto-publish" checkbox read back unticked, and the
     // next save silently re-enabled publishing.
     preventAutoPublish: data.preventAutoPublish,
+    codeLetter: data.codeLetter,
     payoutMethod: data.payoutMethod,
     payoutDetails: data.payoutDetails,
     createdAt: data.createdAt?.toDate() ?? new Date(),
@@ -83,6 +84,24 @@ export const ArtistRepository = {
     const snapshot = await db
       .collection(COLLECTION)
       .where('email', '==', email)
+      .limit(1)
+      .get();
+
+    if (snapshot.empty) {
+      return undefined;
+    }
+
+    return docToArtist(snapshot.docs[0]);
+  },
+
+  /**
+   * Find the artist whose register codes start with `letter` (#381).
+   * Letters are stored upper case, so the lookup upper-cases too.
+   */
+  async findByCodeLetter(letter: string): Promise<Artist | undefined> {
+    const snapshot = await db
+      .collection(COLLECTION)
+      .where('codeLetter', '==', letter.trim().toUpperCase())
       .limit(1)
       .get();
 

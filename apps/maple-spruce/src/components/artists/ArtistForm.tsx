@@ -92,6 +92,7 @@ export function ArtistForm({
   const notes = useSignal('');
   const photoUrl = useSignal('');
   const preventAutoPublish = useSignal(false);
+  const codeLetter = useSignal('');
 
   // ============================================================
   // UI STATE SIGNALS
@@ -116,6 +117,7 @@ export function ArtistForm({
       defaultCommissionRate: defaultCommissionRate.value,
       status: status.value,
       notes: notes.value || undefined,
+      codeLetter: codeLetter.value || undefined,
     });
   });
 
@@ -127,6 +129,10 @@ export function ArtistForm({
 
   // Convenience: is form currently valid
   const isValid = useComputed(() => validation.value.isValid());
+
+  const codeLetterHelp = codeLetter.value
+    ? `Register codes for this artist look like ${codeLetter.value}7K`
+    : "One letter that starts this artist's register codes, e.g. L for codes like L7K";
 
   // Helper to get first error for a field
   const getFieldError = (field: string): string | null => {
@@ -157,6 +163,7 @@ export function ArtistForm({
         notes.value = artist.notes ?? '';
         photoUrl.value = artist.photoUrl ?? '';
         preventAutoPublish.value = artist.preventAutoPublish ?? false;
+        codeLetter.value = artist.codeLetter ?? '';
 
         // Set image state
         if (artist.photoUrl) {
@@ -183,6 +190,7 @@ export function ArtistForm({
         notes.value = '';
         photoUrl.value = '';
         preventAutoPublish.value = false;
+        codeLetter.value = '';
         imageUploadState.value = { status: 'idle' };
         pendingImageFile.value = null;
         showValidationErrors.value = false;
@@ -285,6 +293,8 @@ export function ArtistForm({
         notes: notes.value || undefined,
         photoUrl: currentPhotoUrl || undefined,
         preventAutoPublish: preventAutoPublish.value,
+        // Sent even when blank, so clearing it on an edit is saved.
+        codeLetter: codeLetter.value.trim().toUpperCase(),
       };
 
       await onSubmit(input);
@@ -383,6 +393,19 @@ export function ArtistForm({
                 inputProps: { min: 0, max: 100 },
               }
             }}
+          />
+
+          {/* Register letter (#381) */}
+          <TextField
+            label="Register letter"
+            value={codeLetter.value}
+            onChange={(e) =>
+              (codeLetter.value = e.target.value.toUpperCase().slice(0, 1))
+            }
+            error={!!getFieldError('codeLetter')}
+            helperText={getFieldError('codeLetter') || codeLetterHelp}
+            fullWidth
+            slotProps={{ htmlInput: { maxLength: 1 } }}
           />
 
           {/* Status */}

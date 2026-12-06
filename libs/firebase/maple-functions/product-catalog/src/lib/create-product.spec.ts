@@ -11,17 +11,27 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   createItem: vi.fn(),
   setQuantities: vi.fn(),
+  findAll: vi.fn(),
+  findArtist: vi.fn(),
+  listItems: vi.fn(),
 }));
 
 vi.mock('@maple/firebase/database', () => ({
-  ProductRepository: { create: mocks.create },
+  ProductRepository: { create: mocks.create, findAll: mocks.findAll },
+  ArtistRepository: { findById: mocks.findArtist },
 }));
 
 vi.mock('@maple/firebase/square', () => ({
   Square: class {
-    catalogService = { createItem: mocks.createItem };
+    catalogService = { createItem: mocks.createItem, listItems: mocks.listItems };
     inventoryService = { setQuantities: mocks.setQuantities };
     locationId = 'loc-1';
+  },
+}));
+
+vi.mock('@maple/firebase/functions', () => ({
+  throwInvalidArgument: (message: string) => {
+    throw new Error(message);
   },
 }));
 
@@ -40,6 +50,9 @@ const input = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.findAll.mockResolvedValue([]);
+  mocks.listItems.mockResolvedValue([]);
+  mocks.findArtist.mockResolvedValue({ id: 'artist-1', name: 'Test Artist' });
   mocks.create.mockImplementation(async (data: object) => ({ id: 'prod-1', ...data }));
   mocks.createItem.mockResolvedValue({
     squareItemId: 'SQ-ITEM-1',
@@ -73,5 +86,37 @@ describe('createProduct', () => {
       expect.objectContaining({ status: 'active' }),
       expect.objectContaining({ squareItemId: 'SQ-ITEM-1' }),
     );
+  });
+
+  it("codes an active product from the artist's letter (#381)", async () => {
+    mocks.findArtist.mockResolvedValue({ id: 'artist-1', name: 'Test Artist', codeLetter: 'M' });
+
+    await createProduct({ ...input, status: 'active' }, ctx, secrets, strings);
+
+    expect(mocks.createItem.mock.calls[0][0].variants[0].sku).toMatch(/^M[2-9A-HJ-NP-Z]{2}$/);
+  });
+
+  it('leaves the SKU to Square when the artist has no letter yet', async () => {
+    await createProduct({ ...input, status: 'active' }, ctx, secrets, strings);
+
+    expect(mocks.createItem.mock.calls[0][0].variants[0].sku).toBeUndefined();
+  });
+
+  it('refuses a draft whose typed SKU another product has, ignoring case', async () => {
+    mocks.findAll.mockResolvedValue([{ id: 'other', variants: [{ sku: 'L7K' }] }]);
+
+    await expect(
+      createProduct(
+        {
+          ...input,
+          status: 'draft',
+          variants: [{ label: 'Regular', priceCents: 500, quantity: 1, sku: 'l7k' }],
+        },
+        ctx,
+        secrets,
+        strings,
+      ),
+    ).rejects.toThrow('Already in use on another item: L7K');
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 });
