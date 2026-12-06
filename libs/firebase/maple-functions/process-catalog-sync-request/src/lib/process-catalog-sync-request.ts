@@ -35,7 +35,10 @@ import {
   SQUARE_SECRET_NAMES,
   SQUARE_STRING_NAMES,
 } from '@maple/firebase/square';
-import { isGiftCertificateItemName } from '@maple/ts/domain';
+import {
+  isGiftCertificateItemName,
+  isSquareServiceProductType,
+} from '@maple/ts/domain';
 
 const squareSecretParams = SQUARE_SECRET_NAMES.map((name) => defineSecret(name));
 const squareStringParams = SQUARE_STRING_NAMES.map((name) => defineString(name));
@@ -176,6 +179,16 @@ async function runCatalogSync(square: Square): Promise<SyncSummary> {
         );
         skipped++;
       }
+      continue;
+    }
+
+    // A service rung up at the register (a one-hour lesson, a repair) is not
+    // shop stock: importing it would put a draft with no artist on the
+    // inventory page. Square says so in the item's product type. Only new
+    // items are skipped; one already tracked keeps its cache current above, and
+    // is kept off the shop by its `kind`.
+    if (isSquareServiceProductType(itemData?.productType)) {
+      skipped++;
       continue;
     }
 

@@ -133,6 +133,7 @@ function docToProduct(
     categoryId: data.categoryId,
     customCommissionRate: data.customCommissionRate,
     status: data.status,
+    kind: data.kind,
     etsyIntent: data.etsyIntent,
     listingMode: data.listingMode,
     countVerified: data.countVerified,
@@ -169,6 +170,7 @@ function productToDoc(product: Omit<Product, 'id'>): Record<string, unknown> {
     categoryId: product.categoryId,
     customCommissionRate: product.customCommissionRate,
     status: product.status,
+    kind: product.kind,
     etsyIntent: product.etsyIntent,
     listingMode: product.listingMode,
     countVerified: product.countVerified,
@@ -345,6 +347,7 @@ export const ProductRepository = {
       categoryId: input.categoryId,
       customCommissionRate: input.customCommissionRate,
       status: input.status,
+      kind: input.kind,
       etsyIntent: input.etsyIntent,
       listingMode: input.listingMode,
       countVerified: input.countVerified,
@@ -406,6 +409,7 @@ export const ProductRepository = {
     if (updates.customCommissionRate !== undefined)
       allowedUpdates.customCommissionRate = updates.customCommissionRate;
     if (updates.status !== undefined) allowedUpdates.status = updates.status;
+    if (updates.kind !== undefined) allowedUpdates.kind = updates.kind;
     if (updates.etsyIntent !== undefined)
       allowedUpdates.etsyIntent = updates.etsyIntent;
     if (updates.listingMode !== undefined)

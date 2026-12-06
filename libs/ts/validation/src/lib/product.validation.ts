@@ -154,6 +154,12 @@ export const productValidation = staticSuite(
 
     // === Listing workflow (#380) ===
 
+    test('kind', 'Kind must be stock or service', () => {
+      if (data.kind !== undefined) {
+        enforce(data.kind).inside(['stock', 'service']);
+      }
+    });
+
     test('etsyIntent', 'Etsy decision must be yes, no, or undecided', () => {
       if (data.etsyIntent !== undefined) {
         enforce(data.etsyIntent).inside(['yes', 'no', 'undecided']);

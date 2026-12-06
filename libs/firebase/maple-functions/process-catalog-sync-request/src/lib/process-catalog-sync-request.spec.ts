@@ -290,6 +290,91 @@ describe('processCatalogSyncRequest — catalog sync correctness', () => {
     );
   });
 
+  it('never imports a Square service item (a lesson, a repair) as a shop draft', async () => {
+    // Lessons are set up in Square as appointment services so they are quick
+    // to ring up. They are not stock and must not land on the inventory page.
+    const service = (id: string, productType: string) => ({
+      id,
+      type: 'ITEM',
+      version: 1,
+      itemData: {
+        name: `Service ${id}`,
+        productType,
+        variations: [
+          {
+            id: `VAR_${id}`,
+            itemVariationData: { priceMoney: { amount: 4000n } },
+          },
+        ],
+      },
+    });
+    mocks.listItems.mockResolvedValue([
+      service('ITEM_APPT', 'APPOINTMENTS_SERVICE'),
+      service('ITEM_LEGACY', 'LEGACY_SQUARE_ONLINE_SERVICE'),
+      {
+        id: 'ITEM_GOODS',
+        type: 'ITEM',
+        version: 1,
+        itemData: {
+          name: 'Real Product',
+          productType: 'REGULAR',
+          variations: [
+            {
+              id: 'VAR_GOODS',
+              itemVariationData: { sku: 'G', priceMoney: { amount: 200n } },
+            },
+          ],
+        },
+      },
+    ]);
+    mocks.createProduct.mockResolvedValue({ id: 'prod-goods' });
+
+    await handler(makeEvent({ requestedAt: new Date(), running: false }));
+
+    expect(mocks.createProduct).toHaveBeenCalledTimes(1);
+    expect(mocks.createProduct).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Real Product' }),
+      expect.objectContaining({ squareItemId: 'ITEM_GOODS' })
+    );
+    expect(mocks.markCompleted).toHaveBeenCalledWith(
+      expect.stringContaining('created 1, skipped 2')
+    );
+  });
+
+  it('keeps refreshing a service item it already tracks', async () => {
+    // One imported before the skip existed stays in step with Square; its
+    // `kind` is what keeps it off the shop, not the sync.
+    mocks.productFindAll.mockResolvedValue([
+      {
+        id: 'prod-lesson',
+        squareItemId: 'ITEM_APPT',
+        kind: 'service',
+        squareCache: { name: 'Old name', priceCents: 4000 },
+      },
+    ]);
+    mocks.listItems.mockResolvedValue([
+      {
+        id: 'ITEM_APPT',
+        type: 'ITEM',
+        version: 7,
+        itemData: {
+          name: 'New name',
+          productType: 'APPOINTMENTS_SERVICE',
+          variations: [{ id: 'VAR_APPT', itemVariationData: {} }],
+        },
+      },
+    ]);
+
+    await handler(makeEvent({ requestedAt: new Date(), running: false }));
+
+    expect(mocks.createProduct).not.toHaveBeenCalled();
+    expect(mocks.updateSquareCache).toHaveBeenCalledWith(
+      'prod-lesson',
+      expect.objectContaining({ name: 'New name' }),
+      7
+    );
+  });
+
   it('never imports the "Gift certificate" register item as a product (#314)', async () => {
     // Katie makes this item by hand in the Square Dashboard, with a variable
     // price (no priceMoney) and no tax. It sells gift card money, so it must

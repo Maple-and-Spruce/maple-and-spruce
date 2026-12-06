@@ -73,6 +73,12 @@ describe('getSellableGaps', () => {
     expect(gaps).toEqual(['name', 'artist', 'price', 'quantity']);
   });
 
+  it('never lets a service rung up at the register be made sellable', () => {
+    expect(getSellableGaps(product({ kind: 'service' })).map((g) => g.key)).toEqual([
+      'stock',
+    ]);
+  });
+
   it('counts stock across variants', () => {
     const gaps = getSellableGaps(
       product({
@@ -165,5 +171,9 @@ describe('isReadyToSell', () => {
     expect(isReadyToSell(draft({ countVerified: false }))).toBe(false);
     expect(isReadyToSell(draft({ artistId: '' }))).toBe(false);
     expect(isReadyToSell(product())).toBe(false);
+  });
+
+  it('never takes a service rung up at the register, however complete', () => {
+    expect(isReadyToSell(draft({ kind: 'service' }))).toBe(false);
   });
 });

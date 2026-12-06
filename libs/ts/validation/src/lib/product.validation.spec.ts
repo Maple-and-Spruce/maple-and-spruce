@@ -489,6 +489,7 @@ describe('productValidation', () => {
     it('accepts the known values', () => {
       const result = productValidation({
         ...validProduct,
+        kind: 'service',
         etsyIntent: 'undecided',
         listingMode: 'individual',
         dimensions: '18 in cord',
@@ -502,7 +503,9 @@ describe('productValidation', () => {
         ...validProduct,
         etsyIntent: 'maybe' as never,
         listingMode: 'bulk' as never,
+        kind: 'lesson' as never,
       });
+      expect(result.hasErrors('kind')).toBe(true);
       expect(result.hasErrors('etsyIntent')).toBe(true);
       expect(result.hasErrors('listingMode')).toBe(true);
     });
