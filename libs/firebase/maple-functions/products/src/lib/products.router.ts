@@ -14,6 +14,7 @@
 import { Functions, Role, throwNotFound } from '@maple/firebase/functions';
 import {
   CategoryRepository,
+  EtsyTemplateRepository,
   ProductRepository,
 } from '@maple/firebase/database';
 import { categoryValidation } from '@maple/ts/validation';
@@ -32,6 +33,8 @@ import type {
   GetProductsResponse,
   ImportProductsRequest,
   ImportProductsResponse,
+  ListEtsyTemplatesRequest,
+  ListEtsyTemplatesResponse,
   SplitProductRequest,
   SplitProductResponse,
   ReorderCategoriesRequest,
@@ -89,6 +92,20 @@ export const products = Functions.router('products', {
   splitProduct: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
     .asRoute<SplitProductRequest, SplitProductResponse>(splitProduct),
+
+  /**
+   * Every category and artist Etsy template (#383), so the pipeline can show
+   * each product's Etsy checklist without a call per row. Read only.
+   */
+  listEtsyTemplates: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute<ListEtsyTemplatesRequest, ListEtsyTemplatesResponse>(async () => {
+      const [categoryTemplates, artistTemplates] = await Promise.all([
+        EtsyTemplateRepository.getAllCategoryTemplates(),
+        EtsyTemplateRepository.getAllArtistTemplates(),
+      ]);
+      return { categoryTemplates, artistTemplates };
+    }),
 
   /** All categories, in display order. */
   getCategories: Functions.endpoint

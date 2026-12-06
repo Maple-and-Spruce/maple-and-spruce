@@ -6,7 +6,13 @@
  * @see #379 (inventory pipeline epic), #380
  */
 import type { EtsyListingDefaults } from './etsy';
-import { getTotalQuantity, isInSquare, isShopStock, type Product } from './product';
+import {
+  getTotalQuantity,
+  isInSquare,
+  isShopStock,
+  type Product,
+} from './product';
+import { etsyMaterialsFor } from './product-pipeline';
 
 export interface ReadinessCheck {
   key: string;
@@ -23,7 +29,7 @@ export const ETSY_MIN_DESCRIPTION_LENGTH = 160;
  * An empty list means it is ready.
  */
 export function getSellableGaps(
-  product: Pick<Product, 'artistId' | 'variants' | 'squareCache' | 'kind'>
+  product: Pick<Product, 'artistId' | 'variants' | 'squareCache' | 'kind'>,
 ): ReadinessCheck[] {
   const checks: ReadinessCheck[] = [
     {
@@ -80,7 +86,7 @@ export function getEtsyReadiness(
     | 'materials'
     | 'dimensions'
   >,
-  defaults: EtsyListingDefaults
+  defaults: EtsyListingDefaults,
 ): EtsyReadiness {
   const checks: ReadinessCheck[] = [
     {
@@ -103,7 +109,7 @@ export function getEtsyReadiness(
     {
       key: 'materials',
       label: 'Materials',
-      met: (product.materials?.length ?? defaults.materials?.length ?? 0) > 0,
+      met: (etsyMaterialsFor(product, defaults)?.length ?? 0) > 0,
     },
     {
       key: 'dimensions',
@@ -140,7 +146,16 @@ export function getEtsyReadiness(
  * than estimated. The bulk "make sellable" action takes exactly these.
  */
 export function isReadyToSell(
-  product: Pick<Product, 'status' | 'squareItemId' | 'artistId' | 'variants' | 'squareCache' | 'countVerified' | 'kind'>
+  product: Pick<
+    Product,
+    | 'status'
+    | 'squareItemId'
+    | 'artistId'
+    | 'variants'
+    | 'squareCache'
+    | 'countVerified'
+    | 'kind'
+  >,
 ): boolean {
   return (
     product.status === 'draft' &&

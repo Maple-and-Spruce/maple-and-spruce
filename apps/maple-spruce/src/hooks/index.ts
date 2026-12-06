@@ -35,6 +35,7 @@ export {
   useUsers,
   useSales,
   useEtsyPush,
+  useEtsyTemplateIndex,
   useCraftClubMembers,
   useMusicTogetherSections,
   useMusicTogetherSemesters,

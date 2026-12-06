@@ -9,3 +9,7 @@ export { RegisterStickerSheet, buildStickers } from './RegisterStickerSheet';
 export { BulkSellDialog } from './BulkSellDialog';
 export { SplitProductDialog } from './SplitProductDialog';
 export { InventoryImport } from './InventoryImport';
+export { ProductNextStep } from './ProductNextStep';
+export type { PipelineActions } from './ProductNextStep';
+export { PipelineStageTabs } from './PipelineStageTabs';
+export type { StageTab } from './PipelineStageTabs';
