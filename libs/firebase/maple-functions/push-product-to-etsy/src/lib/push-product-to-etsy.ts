@@ -19,7 +19,11 @@ import {
   type EtsyWhoMade,
   type EtsyWhenMade,
 } from '@maple/firebase/etsy';
-import { mergeEtsyTemplates, getTotalQuantity } from '@maple/ts/domain';
+import {
+  mergeEtsyTemplates,
+  getTotalQuantity,
+  isInSquare,
+} from '@maple/ts/domain';
 import type { Product, ProductVariant } from '@maple/ts/domain';
 import type {
   PushProductToEtsyRequest,
@@ -130,6 +134,12 @@ export const pushProductToEtsy = Functions.endpoint
         return {
           success: false,
           error: 'Product must have at least one variant',
+        };
+      }
+      if (!isInSquare(product)) {
+        return {
+          success: false,
+          error: 'Make this draft sellable before putting it on Etsy.',
         };
       }
       if (product.etsyListingId) {

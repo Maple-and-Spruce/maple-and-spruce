@@ -7,6 +7,9 @@
  * 3. Setting initial inventory quantities in Square
  * 4. Creating linking record in Firestore
  *
+ * A draft skips Square: it is stored in Firestore only, so it cannot be rung
+ * up until `makeSellable` creates its Square item (#380).
+ *
  * Admin and clerk, on the productCatalog router.
  */
 import { type FunctionContext } from '@maple/firebase/functions';
@@ -44,6 +47,11 @@ export async function createProduct(
       .map(([field, msgs]) => `${field}: ${msgs.join(', ')}`)
       .join('; ');
     throw new Error(`Validation failed: ${errorMessages}`);
+  }
+
+  if (data.status === 'draft') {
+    const product = await ProductRepository.create(data, null);
+    return { product };
   }
 
   console.log('Validation passed, initializing Square client...');

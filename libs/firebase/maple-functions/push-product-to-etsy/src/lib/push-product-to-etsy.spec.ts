@@ -75,6 +75,7 @@ function makeProduct(overrides: Record<string, unknown> = {}) {
     artistId: 'artist-1',
     categoryId: 'cat-1',
     status: 'active',
+    squareItemId: 'SQ-ITEM-1',
     variants: [
       {
         id: 'var-1',
@@ -151,6 +152,22 @@ describe('pushProductToEtsy', () => {
 
     expect(result.success).toBe(false);
     expect(result.error).toContain('at least one variant');
+  });
+
+  it('returns error for a draft that is not in the store yet', async () => {
+    mocks.findById.mockResolvedValue(
+      makeProduct({ status: 'draft', squareItemId: '' })
+    );
+
+    const result = (await mocks.capturedHandler!(
+      { productId: 'prod-1' },
+      context,
+      secrets,
+      strings
+    )) as { success: boolean; error: string };
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Make this draft sellable');
   });
 
   it('returns error when product already has an Etsy listing', async () => {

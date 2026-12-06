@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useCallback, useMemo } from 'react';
-import { Box, Typography, Button } from '@mui/material';
+import { Box, Typography, Button, Snackbar, Alert } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import type { Product, CreateProductInput, Artist, Category } from '@maple/ts/domain';
+import { errorMessageFor } from '@maple/ts/domain';
 import { DeleteConfirmDialog } from '@maple/react/ui';
 import {
   ProductDataTable,
@@ -20,6 +21,7 @@ export default function InventoryPage() {
     productsState,
     createProduct,
     updateProduct,
+    makeProductSellable,
     deleteProduct: deleteProductApi,
   } = useProducts();
 
@@ -132,6 +134,37 @@ export default function InventoryPage() {
     [editingProduct, createProduct, updateProduct]
   );
 
+  // Make sellable (#380): puts a draft in Square
+  const [sellingIds, setSellingIds] = useState<ReadonlySet<string>>(new Set());
+  const [sellNotice, setSellNotice] = useState<
+    { severity: 'success' | 'error'; message: string } | null
+  >(null);
+
+  const handleMakeSellable = useCallback(
+    async (product: Product) => {
+      setSellingIds((prev) => new Set(prev).add(product.id));
+      try {
+        await makeProductSellable(product.id);
+        setSellNotice({
+          severity: 'success',
+          message: `${product.squareCache.name} is in Square and ready to sell.`,
+        });
+      } catch (error) {
+        setSellNotice({
+          severity: 'error',
+          message: errorMessageFor(error, 'Could not make it sellable'),
+        });
+      } finally {
+        setSellingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(product.id);
+          return next;
+        });
+      }
+    },
+    [makeProductSellable]
+  );
+
   const handleOpenDelete = useCallback((product: Product) => {
     setProductToDelete(product);
   }, []);
@@ -198,8 +231,22 @@ export default function InventoryPage() {
         categoryMap={categoryMap}
         onEdit={handleOpenForm}
         onDelete={handleOpenDelete}
+        onMakeSellable={handleMakeSellable}
+        sellingIds={sellingIds}
         filteredProducts={filteredProducts}
       />
+
+      {sellNotice && (
+        <Snackbar open autoHideDuration={6000} onClose={() => setSellNotice(null)}>
+          <Alert
+            severity={sellNotice.severity}
+            onClose={() => setSellNotice(null)}
+            variant="filled"
+          >
+            {sellNotice.message}
+          </Alert>
+        </Snackbar>
+      )}
 
       <ProductForm
         open={isFormOpen}

@@ -71,7 +71,9 @@ export async function uploadProductImage(
 
   if (!product.squareItemId) {
     throw new Error(
-      'Product does not have a Square item ID. Cannot upload image.',
+      product.status === 'draft'
+        ? 'Photos are stored in Square, so a draft gets its photo once it is made sellable.'
+        : 'Product does not have a Square item ID. Cannot upload image.',
     );
   }
 

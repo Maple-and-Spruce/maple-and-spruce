@@ -50,11 +50,13 @@ vi.mock('@maple/firebase/square', () => ({
 
 vi.mock('./create-product', () => ({ createProduct: vi.fn() }));
 vi.mock('./update-product', () => ({ updateProduct: vi.fn() }));
+vi.mock('./make-product-sellable', () => ({ makeProductSellable: vi.fn() }));
 vi.mock('./upload-product-image', () => ({ uploadProductImage: vi.fn() }));
 
 import { productCatalog } from './product-catalog.router';
 import { createProduct } from './create-product';
 import { updateProduct } from './update-product';
+import { makeProductSellable } from './make-product-sellable';
 import { uploadProductImage } from './upload-product-image';
 
 type Route = {
@@ -68,11 +70,12 @@ const routes = productCatalog as unknown as Record<string, Route>;
 const handlers: Record<string, unknown> = {
   createProduct,
   updateProduct,
+  makeProductSellable,
   uploadProductImage,
 };
 
 describe('productCatalog router', () => {
-  it('has exactly these three routes', () => {
+  it('has exactly these four routes', () => {
     expect(Object.keys(routes).sort()).toEqual(Object.keys(handlers).sort());
   });
 

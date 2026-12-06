@@ -213,6 +213,68 @@ export const mockProductMultiVariant: Product = {
   },
 };
 
+/**
+ * A draft made in the portal (#380): not in Square yet, complete enough to
+ * be made sellable. Quantity is an estimate still to be counted by hand.
+ */
+export const mockProductDraftReadyToSell: Product = {
+  id: 'prod-007',
+  artistId: 'artist-001',
+  categoryId: 'cat-001',
+  status: 'draft',
+  squareItemId: '',
+  createdAt: new Date('2026-12-05T15:00:00Z'),
+  updatedAt: new Date('2026-12-05T15:00:00Z'),
+  etsyIntent: 'no',
+  listingMode: 'grouped',
+  countVerified: false,
+  variants: [
+    {
+      id: 'var-007',
+      label: 'Regular',
+      sku: 'prd_pmk00001',
+      priceCents: 500,
+      quantity: 20,
+    },
+  ],
+  squareCache: {
+    name: 'Crochet Pumpkin, Small',
+    description: 'Hand crocheted pumpkin with a cinnamon-stick stem.',
+    priceCents: 500,
+    quantity: 20,
+    sku: 'prd_pmk00001',
+    syncedAt: new Date('2026-12-05T15:00:00Z'),
+  },
+};
+
+/** A draft still missing its maker and price, so it cannot be made sellable yet. */
+export const mockProductDraftIncomplete: Product = {
+  id: 'prod-008',
+  artistId: '',
+  status: 'draft',
+  squareItemId: '',
+  createdAt: new Date('2026-12-05T15:00:00Z'),
+  updatedAt: new Date('2026-12-05T15:00:00Z'),
+  etsyIntent: 'undecided',
+  listingMode: 'individual',
+  variants: [
+    {
+      id: 'var-008',
+      label: 'Regular',
+      sku: 'prd_shw00001',
+      priceCents: 0,
+      quantity: 1,
+    },
+  ],
+  squareCache: {
+    name: 'Striped Shawl',
+    priceCents: 0,
+    quantity: 1,
+    sku: 'prd_shw00001',
+    syncedAt: new Date('2026-12-05T15:00:00Z'),
+  },
+};
+
 export const mockProducts: Product[] = [
   mockProduct,
   mockProductNoImage,

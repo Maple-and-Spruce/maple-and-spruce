@@ -420,6 +420,9 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   `productCatalog/createProduct`, `productCatalog/updateProduct`,
   `productCatalog/uploadProductImage`. The three per-endpoint originals were removed from the
   code in #68 and are deleted from each project by hand.
+  `productCatalog/makeProductSellable` (#380) puts a draft in Square with its price and stock
+  and makes it active. Since #380 `createProduct` with `status: 'draft'` writes Firestore only,
+  and `updateProduct` on such a draft never calls Square.
 
 ### Gift cards (#297)
 - `giftCards` — **domain router** in `maple-square` (ADR-029), every route gated `Admin`

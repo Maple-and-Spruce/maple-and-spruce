@@ -28,6 +28,9 @@ describe('useProducts', () => {
     mocks.routes = {
       'productCatalog/createProduct': vi.fn().mockResolvedValue({ data: { product: created } }),
       'productCatalog/updateProduct': vi.fn().mockResolvedValue({ data: { product: renamed } }),
+      'productCatalog/makeProductSellable': vi
+        .fn()
+        .mockResolvedValue({ data: { product: { ...existing, status: 'active' } } }),
       'products/deleteProduct': vi.fn().mockResolvedValue({ data: { success: true } }),
     };
   });
@@ -69,6 +72,22 @@ describe('useProducts', () => {
     const state = result.current.productsState;
     if (state.status !== 'success') throw new Error('expected success');
     expect(state.data).toEqual([renamed]);
+  });
+
+  it('makes a draft sellable through the productCatalog router and replaces it in place', async () => {
+    const { result } = renderHook(() => useProducts());
+    await waitFor(() => expect(result.current.productsState.status).toBe('success'));
+
+    await act(async () => {
+      await result.current.makeProductSellable('prod-1');
+    });
+
+    expect(mocks.routes['productCatalog/makeProductSellable']).toHaveBeenCalledWith({
+      id: 'prod-1',
+    });
+    const state = result.current.productsState;
+    if (state.status !== 'success') throw new Error('expected success');
+    expect(state.data).toEqual([{ ...existing, status: 'active' }]);
   });
 
   it('deletes through the products router and drops the product', async () => {

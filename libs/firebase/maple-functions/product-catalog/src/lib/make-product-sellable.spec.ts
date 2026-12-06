@@ -1,0 +1,173 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Product } from '@maple/ts/domain';
+import type { FunctionContext } from '@maple/firebase/functions';
+import type { SquareSecrets, SquareStrings } from '@maple/firebase/square';
+
+/**
+ * makeProductSellable: a draft lives only in Firestore until this puts it in
+ * Square, with its stock, and makes it active (#380).
+ */
+
+const mocks = vi.hoisted(() => ({
+  findById: vi.fn(),
+  update: vi.fn(),
+  markInSquare: vi.fn(),
+  createItem: vi.fn(),
+  setQuantities: vi.fn(),
+}));
+
+vi.mock('@maple/firebase/database', () => ({
+  ProductRepository: {
+    findById: mocks.findById,
+    update: mocks.update,
+    markInSquare: mocks.markInSquare,
+  },
+}));
+
+vi.mock('@maple/firebase/square', () => ({
+  Square: class {
+    catalogService = { createItem: mocks.createItem };
+    inventoryService = { setQuantities: mocks.setQuantities };
+    locationId = 'loc-1';
+  },
+}));
+
+vi.mock('@maple/firebase/functions', () => ({
+  throwNotFound: (entity: string, id: string) => {
+    throw new Error(`${entity} not found: ${id}`);
+  },
+  throwInvalidArgument: (message: string) => {
+    throw new Error(message);
+  },
+}));
+
+import { makeProductSellable } from './make-product-sellable';
+
+const ctx = {} as FunctionContext;
+const secrets = {} as SquareSecrets;
+const strings = {} as SquareStrings;
+
+function draft(over: Partial<Product> = {}): Product {
+  return {
+    id: 'prod-1',
+    artistId: 'artist-1',
+    status: 'draft',
+    squareItemId: '',
+    createdAt: new Date('2026-12-01T00:00:00Z'),
+    updatedAt: new Date('2026-12-01T00:00:00Z'),
+    variants: [
+      { id: 'var-s', label: 'Small', sku: 'prd_small001', priceCents: 500, quantity: 20 },
+      { id: 'var-m', label: 'Medium', sku: 'prd_medium01', priceCents: 700, quantity: 0 },
+    ],
+    variantProperties: ['Size'],
+    squareCache: {
+      name: 'Crochet pumpkin',
+      description: 'Hand crocheted',
+      syncedAt: new Date('2026-12-01T00:00:00Z'),
+    },
+    ...over,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.createItem.mockResolvedValue({
+    squareItemId: 'SQ-ITEM-9',
+    squareCatalogVersion: 7,
+    variations: [
+      { variantId: 'var-s', squareVariationId: 'SQ-VAR-S', sku: 'prd_small001' },
+      { variantId: 'var-m', squareVariationId: 'SQ-VAR-M', sku: 'prd_medium01' },
+    ],
+    squareVariationId: 'SQ-VAR-S',
+    sku: 'prd_small001',
+  });
+  mocks.markInSquare.mockImplementation(async (id: string) => ({
+    ...draft(),
+    id,
+    status: 'active',
+    squareItemId: 'SQ-ITEM-9',
+  }));
+});
+
+describe('makeProductSellable', () => {
+  it('creates the Square item with every variant, keeping the variant ids', async () => {
+    mocks.findById.mockResolvedValue(draft());
+
+    await makeProductSellable({ id: 'prod-1' }, ctx, secrets, strings);
+
+    expect(mocks.createItem).toHaveBeenCalledWith({
+      name: 'Crochet pumpkin',
+      description: 'Hand crocheted',
+      variants: [
+        { label: 'Small', priceCents: 500, sku: 'prd_small001', variantId: 'var-s' },
+        { label: 'Medium', priceCents: 700, sku: 'prd_medium01', variantId: 'var-m' },
+      ],
+    });
+  });
+
+  it('sets stock only for variants that have some', async () => {
+    mocks.findById.mockResolvedValue(draft());
+
+    await makeProductSellable({ id: 'prod-1' }, ctx, secrets, strings);
+
+    expect(mocks.setQuantities).toHaveBeenCalledWith([
+      { squareVariationId: 'SQ-VAR-S', locationId: 'loc-1', quantity: 20 },
+    ]);
+  });
+
+  it('records the Square ids and returns the active product', async () => {
+    mocks.findById.mockResolvedValue(draft());
+
+    const { product } = await makeProductSellable({ id: 'prod-1' }, ctx, secrets, strings);
+
+    expect(mocks.markInSquare).toHaveBeenCalledWith(
+      'prod-1',
+      expect.objectContaining({
+        squareItemId: 'SQ-ITEM-9',
+        squareCatalogVersion: 7,
+        squareLocationId: 'loc-1',
+      }),
+    );
+    expect(product.status).toBe('active');
+  });
+
+  it('refuses a draft that is missing a price, and writes nothing to Square', async () => {
+    mocks.findById.mockResolvedValue(
+      draft({
+        variants: [{ id: 'v', label: 'Regular', sku: 's', priceCents: 0, quantity: 3 }],
+      }),
+    );
+
+    await expect(
+      makeProductSellable({ id: 'prod-1' }, ctx, secrets, strings),
+    ).rejects.toThrow('Missing: A price on every variant');
+    expect(mocks.createItem).not.toHaveBeenCalled();
+    expect(mocks.markInSquare).not.toHaveBeenCalled();
+  });
+
+  it('refuses a product that is not a draft', async () => {
+    mocks.findById.mockResolvedValue(draft({ status: 'active', squareItemId: 'SQ-1' }));
+
+    await expect(
+      makeProductSellable({ id: 'prod-1' }, ctx, secrets, strings),
+    ).rejects.toThrow('Only a draft can be made sellable');
+    expect(mocks.createItem).not.toHaveBeenCalled();
+  });
+
+  it('only flips the status of an older draft that is already in Square', async () => {
+    mocks.findById.mockResolvedValue(draft({ squareItemId: 'SQ-OLD' }));
+    mocks.update.mockResolvedValue(draft({ squareItemId: 'SQ-OLD', status: 'active' }));
+
+    await makeProductSellable({ id: 'prod-1' }, ctx, secrets, strings);
+
+    expect(mocks.createItem).not.toHaveBeenCalled();
+    expect(mocks.update).toHaveBeenCalledWith({ id: 'prod-1', status: 'active' });
+  });
+
+  it('reports a missing product', async () => {
+    mocks.findById.mockResolvedValue(undefined);
+    await expect(
+      makeProductSellable({ id: 'nope' }, ctx, secrets, strings),
+    ).rejects.toThrow('Product not found: nope');
+  });
+});

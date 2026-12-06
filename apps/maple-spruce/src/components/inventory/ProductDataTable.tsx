@@ -15,8 +15,15 @@ import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import StoreIcon from '@mui/icons-material/Store';
+import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
 import type { Product, Artist, Category, RequestState } from '@maple/ts/domain';
-import { formatPrice, getTotalQuantity, isMultiVariant } from '@maple/ts/domain';
+import {
+  formatPrice,
+  getSellableGaps,
+  getTotalQuantity,
+  isInSquare,
+  isMultiVariant,
+} from '@maple/ts/domain';
 import { surfaces, borders, radii, shadows } from '@maple/react/theme';
 
 interface ProductDataTableProps {
@@ -25,6 +32,10 @@ interface ProductDataTableProps {
   categoryMap: Map<string, Category>;
   onEdit: (product: Product) => void;
   onDelete: (product: Product) => void;
+  /** Put a draft in Square. Shown only on drafts that are not in Square yet (#380). */
+  onMakeSellable?: (product: Product) => void;
+  /** Products whose Make sellable call is in flight. */
+  sellingIds?: ReadonlySet<string>;
   /** Optional filtered products - if provided, uses these instead of productsState */
   filteredProducts?: Product[];
 }
@@ -41,6 +52,8 @@ export function ProductDataTable({
   categoryMap,
   onEdit,
   onDelete,
+  onMakeSellable,
+  sellingIds,
   filteredProducts,
 }: ProductDataTableProps) {
   const columns: GridColDef[] = useMemo(
@@ -186,15 +199,20 @@ export function ProductDataTable({
           row.variants?.length
             ? getTotalQuantity(row)
             : row.squareCache?.quantity || 0,
-        renderCell: (params: GridRenderCellParams) => {
+        renderCell: (params: GridRenderCellParams<Product>) => {
           const qty = params.value as number;
-          return (
+          const chip = (
             <Chip
-              label={qty}
+              label={params.row.countVerified === false ? `~${qty}` : qty}
               size="small"
               color={qty === 0 ? 'error' : qty <= 5 ? 'warning' : 'default'}
               variant="outlined"
             />
+          );
+          return params.row.countVerified === false ? (
+            <Tooltip title="Estimated: count by hand">{chip}</Tooltip>
+          ) : (
+            chip
           );
         },
       },
@@ -223,13 +241,22 @@ export function ProductDataTable({
         field: 'status',
         headerName: 'Status',
         width: 120,
-        renderCell: (params: GridRenderCellParams<Product>) => (
-          <Chip
-            label={params.row.status}
-            size="small"
-            color={statusColors[params.row.status] || 'default'}
-          />
-        ),
+        renderCell: (params: GridRenderCellParams<Product>) => {
+          const chip = (
+            <Chip
+              label={params.row.status}
+              size="small"
+              color={statusColors[params.row.status] || 'default'}
+            />
+          );
+          return params.row.status === 'draft' && !isInSquare(params.row) ? (
+            <Tooltip title="Not in Square yet, so it cannot be sold">
+              {chip}
+            </Tooltip>
+          ) : (
+            chip
+          );
+        },
       },
       {
         field: 'sku',
@@ -243,11 +270,39 @@ export function ProductDataTable({
       {
         field: 'actions',
         headerName: '',
-        width: 100,
+        width: 130,
         sortable: false,
         filterable: false,
         renderCell: (params: GridRenderCellParams<Product>) => (
           <Box sx={{ display: 'flex', gap: 0.5 }}>
+            {onMakeSellable &&
+              params.row.status === 'draft' &&
+              !isInSquare(params.row) &&
+              (() => {
+                const gaps = getSellableGaps(params.row);
+                const busy = sellingIds?.has(params.row.id) ?? false;
+                return (
+                  <Tooltip
+                    title={
+                      gaps.length > 0
+                        ? `Needs: ${gaps.map((g) => g.label.toLowerCase()).join(', ')}`
+                        : 'Make sellable: put it in Square'
+                    }
+                  >
+                    <span>
+                      <IconButton
+                        onClick={() => onMakeSellable(params.row)}
+                        size="small"
+                        aria-label="Make sellable"
+                        color="primary"
+                        disabled={gaps.length > 0 || busy}
+                      >
+                        <PointOfSaleIcon fontSize="small" />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                );
+              })()}
             <IconButton
               onClick={() => onEdit(params.row)}
               size="small"
@@ -267,7 +322,7 @@ export function ProductDataTable({
         ),
       },
     ],
-    [artistMap, categoryMap, onEdit, onDelete]
+    [artistMap, categoryMap, onEdit, onDelete, onMakeSellable, sellingIds]
   );
 
   if (productsState.status === 'error') {

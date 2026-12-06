@@ -20,6 +20,8 @@ import type {
   CreateProductResponse,
   UpdateProductRequest,
   UpdateProductResponse,
+  MakeProductSellableRequest,
+  MakeProductSellableResponse,
   DeleteProductRequest,
   DeleteProductResponse,
 } from '@maple/ts/firebase/api-types';
@@ -107,6 +109,32 @@ export function useProducts() {
     []
   );
 
+  /** Put a draft in Square so it can be sold at the register (#380). */
+  const makeProductSellable = useCallback(
+    async (id: string): Promise<Product> => {
+      const functions = getMapleFunctions();
+      const makeSellable = httpsCallableFromURL<
+        MakeProductSellableRequest,
+        MakeProductSellableResponse
+      >(functions, routerCallableUrl('productCatalog', 'makeProductSellable'));
+
+      const result = await makeSellable({ id });
+
+      setProductsState((prev) => {
+        if (prev.status !== 'success') return prev;
+        return {
+          ...prev,
+          data: prev.data.map((p) =>
+            p.id === result.data.product.id ? result.data.product : p
+          ),
+        };
+      });
+
+      return result.data.product;
+    },
+    []
+  );
+
   const deleteProduct = useCallback(async (id: string): Promise<void> => {
     const functions = getMapleFunctions();
     const del = httpsCallableFromURL<
@@ -136,6 +164,7 @@ export function useProducts() {
     fetchProducts,
     createProduct,
     updateProduct,
+    makeProductSellable,
     deleteProduct,
   };
 }

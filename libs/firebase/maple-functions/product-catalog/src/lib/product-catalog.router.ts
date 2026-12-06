@@ -22,12 +22,15 @@ import {
 import type {
   CreateProductRequest,
   CreateProductResponse,
+  MakeProductSellableRequest,
+  MakeProductSellableResponse,
   UpdateProductRequest,
   UpdateProductResponse,
   UploadProductImageRequest,
   UploadProductImageResponse,
 } from '@maple/ts/firebase/api-types';
 import { createProduct } from './create-product';
+import { makeProductSellable } from './make-product-sellable';
 import { updateProduct } from './update-product';
 import { uploadProductImage } from './upload-product-image';
 
@@ -45,6 +48,15 @@ export const productCatalog = Functions.router('productCatalog', {
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
     .asRoute<UpdateProductRequest, UpdateProductResponse>(updateProduct),
+
+  /** A draft goes into Square with its stock, so it can be sold at the register (#380). */
+  makeProductSellable: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .usingSecrets(...SQUARE_SECRET_NAMES)
+    .usingStrings(...SQUARE_STRING_NAMES)
+    .asRoute<MakeProductSellableRequest, MakeProductSellableResponse>(
+      makeProductSellable,
+    ),
 
   /** The product's primary image, stored on Square's CDN. */
   uploadProductImage: Functions.endpoint

@@ -8,6 +8,7 @@ import {
   mockProduct,
   mockProductNoImage,
   mockProductMultiVariant,
+  mockProductDraftReadyToSell,
   mockArtists,
   mockCategories,
 } from '@maple/react/storybook-fixtures';
@@ -616,5 +617,119 @@ export const EditMultipleProductsSequentially: WrapperStory = {
     expect(priceInput.value).toBe(
       ((mockProductNoImage.squareCache.priceCents ?? 0) / 100).toString()
     );
+  },
+};
+
+// ============================================================
+// DRAFTS AND LISTING FIELDS (#380)
+// ============================================================
+
+/**
+ * A new draft can be saved with no maker and no price yet: those are what
+ * keep it a draft. It says it stays out of Square, and offers no photo upload
+ * (photos are stored in Square).
+ */
+export const CreateDraftWithoutMakerOrPrice: Story = {
+  args: {
+    open: true,
+    isSubmitting: false,
+    onSubmit: fn().mockResolvedValue(undefined),
+  },
+  play: async ({ args }) => {
+    const canvas = await waitForDialog();
+
+    await userEvent.type(canvas.getByLabelText(/product name/i), 'Striped shawl');
+
+    // Artist, Category, Status, Put on Etsy?, Kind of stock
+    const statusCombobox = canvas.getAllByRole('combobox')[2];
+    await userEvent.click(statusCombobox);
+    await userEvent.click(await canvas.findByRole('option', { name: 'Draft' }));
+
+    await expect(
+      canvas.getByText(/A draft stays out of Square/)
+    ).toBeInTheDocument();
+    await expect(
+      canvas.getByText(/Leave blank if the maker is not known yet/)
+    ).toBeInTheDocument();
+    await expect(
+      canvas.getByText(/Photos are stored in Square/)
+    ).toBeInTheDocument();
+
+    await userEvent.click(canvas.getByRole('button', { name: /^add$/i }));
+
+    await waitFor(() => expect(args.onSubmit).toHaveBeenCalledTimes(1));
+    const submitted = (args.onSubmit as ReturnType<typeof fn>).mock.calls[0][0];
+    await expect(submitted).toMatchObject({
+      name: 'Striped shawl',
+      artistId: '',
+      priceCents: 0,
+      status: 'draft',
+    });
+  },
+};
+
+/**
+ * Editing a draft that is not in Square: Active is not offered here, because
+ * Make sellable is what puts it on sale.
+ */
+export const EditDraftOutsideSquare: Story = {
+  args: {
+    open: true,
+    product: mockProductDraftReadyToSell,
+    isSubmitting: false,
+  },
+  play: async () => {
+    const canvas = await waitForDialog();
+
+    await expect(
+      canvas.getByText(/This draft is not in Square yet/)
+    ).toBeInTheDocument();
+
+    const statusCombobox = canvas.getAllByRole('combobox')[2];
+    await userEvent.click(statusCombobox);
+    const active = await canvas.findByRole('option', { name: 'Active' });
+    await expect(active).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.keyboard('{Escape}');
+
+    // Pre-filled listing fields
+    await expect(canvas.getByRole('checkbox', { name: 'Counted by hand' })).not.toBeChecked();
+    await expect(canvas.getByLabelText('Put on Etsy?')).toHaveTextContent('No, store only');
+  },
+};
+
+/**
+ * The listing fields go out with the rest of the product.
+ */
+export const ListingFieldsSubmit: Story = {
+  args: {
+    open: true,
+    product: mockProduct,
+    isSubmitting: false,
+    onSubmit: fn().mockResolvedValue(undefined),
+  },
+  play: async ({ args }) => {
+    const canvas = await waitForDialog();
+
+    await userEvent.click(canvas.getByLabelText('Put on Etsy?'));
+    await userEvent.click(await canvas.findByRole('option', { name: 'Yes' }));
+
+    await userEvent.click(canvas.getByLabelText('Kind of stock'));
+    await userEvent.click(await canvas.findByRole('option', { name: 'One of a kind' }));
+
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'Counted by hand' }));
+    await userEvent.type(canvas.getByLabelText('Size'), '12 in across');
+    await userEvent.type(canvas.getByLabelText('Materials'), 'maple, walnut oil');
+
+    await userEvent.click(canvas.getByRole('button', { name: /update/i }));
+
+    await waitFor(() => expect(args.onSubmit).toHaveBeenCalledTimes(1));
+    const submitted = (args.onSubmit as ReturnType<typeof fn>).mock.calls[0][0];
+    await expect(submitted).toMatchObject({
+      etsyIntent: 'yes',
+      listingMode: 'individual',
+      countVerified: false,
+      dimensions: '12 in across',
+      materials: ['maple', 'walnut oil'],
+    });
   },
 };
