@@ -95,6 +95,20 @@ describe('Drafts stay out of Square until made sellable', () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
+    await setFirestoreDoc('artists', 'artist-int-1', {
+      name: 'Test Artist Drafts',
+      status: 'active',
+      defaultCommissionRate: 0.3,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    // Added with a name only: no email, no split agreed yet.
+    await setFirestoreDoc('artists', 'artist-no-split', {
+      name: 'Test Artist No Split',
+      status: 'active',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
   }, 30000);
 
   beforeEach(async () => {
@@ -144,6 +158,27 @@ describe('Drafts stay out of Square until made sellable', () => {
     const stored = await getFirestoreDoc('products', product.id);
     expect(stored!['squareItemId']).toBe('');
     expect(stored!['listingMode']).toBe('individual');
+  });
+
+  it("keeps a draft out of Square while its artist's split is not set", async () => {
+    const created = await createProduct({
+      artistId: 'artist-no-split',
+      status: 'draft',
+      name: 'Felt bird',
+      priceCents: 1200,
+      quantity: 1,
+      countVerified: true,
+    });
+    expect(created.status).toBe(200);
+
+    const sold = await makeSellable({ id: created.data!.product.id });
+    expect(sold.status).toBe(400);
+    expect(JSON.stringify(sold.raw)).toContain("The artist's commission split");
+    expect(await squareCalls()).toEqual([]);
+
+    const stored = await getFirestoreDoc('products', created.data!.product.id);
+    expect(stored!['status']).toBe('draft');
+    expect(stored!['squareItemId']).toBe('');
   });
 
   it('edits a draft in Firestore only, then puts it in Square with its price and stock', async () => {

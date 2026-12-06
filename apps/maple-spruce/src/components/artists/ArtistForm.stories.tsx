@@ -105,9 +105,9 @@ export const ValidationErrorsOnEmptySubmit: Story = {
       expect(nameInput).toHaveAttribute('aria-invalid', 'true');
     });
 
-    // Email field should show error
+    // Email is optional, so a blank one is not an error
     const emailInput = canvas.getByLabelText(/email/i);
-    expect(emailInput).toHaveAttribute('aria-invalid', 'true');
+    expect(emailInput).toHaveAttribute('aria-invalid', 'false');
 
     // onSubmit should not have been called
     await expect(args.onSubmit).not.toHaveBeenCalled();
@@ -180,8 +180,34 @@ export const SuccessfulSubmission: Story = {
           name: 'Jane Artist',
           email: 'jane@example.com',
           phone: '555-123-4567',
-          defaultCommissionRate: 0.4, // default
+          defaultCommissionRate: undefined, // blank until the split is agreed
           status: 'active', // default
+        })
+      );
+    });
+  },
+};
+
+/**
+ * An artist can be added with just a name, and filled in later
+ */
+export const NameOnly: Story = {
+  args: {
+    open: true,
+    isSubmitting: false,
+    onSubmit: fn().mockResolvedValue(undefined),
+  },
+  play: async ({ args }) => {
+    const canvas = await waitForDialog();
+    await userEvent.type(canvas.getByRole('textbox', { name: /name/i }), 'Robin Ashfield');
+    await userEvent.click(canvas.getByRole('button', { name: /add/i }));
+
+    await waitFor(() => {
+      expect(args.onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Robin Ashfield',
+          email: undefined,
+          defaultCommissionRate: undefined,
         })
       );
     });
@@ -232,7 +258,7 @@ export const EditFormIsPrePopulated: Story = {
     // Commission rate shows as percentage (40)
     const commissionInput = canvas.getByLabelText(/commission rate/i);
     expect(commissionInput).toHaveValue(
-      Math.round(mockArtist.defaultCommissionRate * 100)
+      Math.round((mockArtist.defaultCommissionRate ?? 0) * 100)
     );
   },
 };
@@ -279,16 +305,13 @@ export const CommissionRateHelperText: Story = {
   play: async () => {
     const canvas = await waitForDialog();
 
-    // The helper text contains the full message in one element
-    // Look for text that includes both store and artist percentages
-    await waitFor(() => {
-      const helperText = canvas.getByText(/Store keeps 40%, artist gets 60%/i);
-      expect(helperText).toBeInTheDocument();
-    });
+    // Blank by default: the split is set once agreed
+    expect(
+      canvas.getByText(/Leave blank until the split is agreed/i)
+    ).toBeInTheDocument();
 
-    // Change commission rate to 30%
+    // Set commission rate to 30%
     const commissionInput = canvas.getByLabelText(/commission rate/i);
-    await userEvent.clear(commissionInput);
     await userEvent.type(commissionInput, '30');
 
     // Helper text should update

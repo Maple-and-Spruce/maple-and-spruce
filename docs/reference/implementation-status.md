@@ -48,10 +48,11 @@
 | Product management | Complete | legacy #3 | `libs/firebase/maple-functions/products/` (router); Square-backed writes in `create-product/`, `update-product/` |
 | Category management | Complete | - | `libs/firebase/maple-functions/products/` (router) |
 | Inventory pipeline: drafts out of Square, Make sellable, Etsy decision, listing mode, readiness checklist | In progress | #380 (epic #379) | `libs/ts/domain/src/lib/product-readiness.ts`; `productCatalog/makeProductSellable` |
-| Register codes: artist letter, 3-character codes as Square SKUs, bulk assign, sticker sheet | In progress | #381 (epic #379) | `libs/ts/domain/src/lib/register-code.ts`; `productCatalog/assignRegisterCodes`; `/inventory/stickers` |
+| Register codes: artist letter, 3-character codes as Square SKUs, bulk assign, code checklist for hand-written dot stickers | In progress | #381 (epic #379) | `libs/ts/domain/src/lib/register-code.ts`; `productCatalog/assignRegisterCodes`; `/inventory/codes` |
 | Bulk import from the walkthrough CSV: preview, drafts only, re-import dedupe, split, bulk make-sellable | In progress | #382 (epic #379) | `libs/ts/domain/src/lib/inventory-import.ts`, `product-split.ts`; `products/importProducts`, `products/splitProduct`, `productCatalog/makeProductsSellable`; `/inventory/import` |
 | Inventory pipeline view: stage tabs with counts, Next step column (what a draft needs, Etsy decision, checklist progress), Push to Etsy gated on the checklist | In progress | #383 (epic #379) | `libs/ts/domain/src/lib/product-pipeline.ts`; `products/listEtsyTemplates`; `pushProductToEtsy` refuses an incomplete checklist |
-| Service checkout items (lessons) are not shop stock: sync skips Square services, `Product.kind`, table action, kept out of codes/stickers/make sellable | In progress | #388 (epic #379) | `isShopStock`, `isSquareServiceProductType` in `libs/ts/domain/src/lib/product.ts`; `processCatalogSyncRequest` |
+| Service checkout items (lessons) are not shop stock: sync skips Square services, `Product.kind`, table action, kept out of codes/checklist/make sellable | In progress | #388 (epic #379) | `isShopStock`, `isSquareServiceProductType` in `libs/ts/domain/src/lib/product.ts`; `processCatalogSyncRequest` |
+| Artists with incomplete details: email and commission split optional (a draft needs the split before it can be sold); bulk sell allowed 9 minutes and reloads after an error | In progress | epic #379 | `getSellableGaps` split check; `artistValidation`; `productCatalog` router `timeoutSeconds: 540` |
 
 ## Phase 2 Features (COMPLETE)
 

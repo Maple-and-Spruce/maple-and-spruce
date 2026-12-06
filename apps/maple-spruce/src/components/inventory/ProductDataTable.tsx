@@ -263,7 +263,11 @@ export function ProductDataTable({
               sortable: false,
               filterable: false,
               renderCell: (params: GridRenderCellParams<Product>) => (
-                <ProductNextStep product={params.row} actions={pipeline} />
+                <ProductNextStep
+                  product={params.row}
+                  actions={pipeline}
+                  artist={artistMap.get(params.row.artistId)}
+                />
               ),
             } satisfies GridColDef,
           ]
@@ -346,7 +350,7 @@ export function ProductDataTable({
               params.row.status === 'draft' &&
               !isInSquare(params.row) &&
               (() => {
-                const gaps = getSellableGaps(params.row);
+                const gaps = getSellableGaps(params.row, artistMap.get(params.row.artistId));
                 const busy = sellingIds?.has(params.row.id) ?? false;
                 return (
                   <Tooltip

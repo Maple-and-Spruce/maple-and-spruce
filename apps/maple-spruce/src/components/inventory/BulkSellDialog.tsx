@@ -96,7 +96,9 @@ export function BulkSellDialog({ open, onClose, onSell }: BulkSellDialogProps) {
     } catch (error) {
       setPhase({
         status: 'error',
-        message: errorMessageFor(error, 'Could not make the drafts sellable'),
+        // Some of the batch may have gone through before the answer was lost,
+        // so say where to look rather than implying nothing happened.
+        message: `${errorMessageFor(error, 'Could not make the drafts sellable')}. Some may already be in Square: the inventory list has been reloaded, and opening this again shows what is still waiting.`,
       });
     }
   };

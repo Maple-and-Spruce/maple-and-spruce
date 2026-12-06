@@ -189,7 +189,7 @@ export function parseInventoryCsv(text: string): ParsedImport {
 // ---------------------------------------------------------------------------
 
 export type MakerMatch =
-  | { kind: 'matched'; artist: Pick<Artist, 'id' | 'name'>; certain: boolean }
+  | { kind: 'matched'; artist: ImportArtist; certain: boolean }
   | { kind: 'unknown' }
   | { kind: 'noRecord'; name: string; certain: boolean };
 
@@ -205,7 +205,7 @@ function norm(s: string): string {
  */
 export function matchMaker(
   raw: string,
-  artists: Array<Pick<Artist, 'id' | 'name'>>
+  artists: Array<ImportArtist>
 ): MakerMatch {
   const trimmed = raw.trim();
   const certain = !trimmed.endsWith('?');
@@ -236,11 +236,15 @@ export function matchCategory<C extends { id: string; name: string }>(
 // Preview
 // ---------------------------------------------------------------------------
 
+/** The artist fields the import reads. */
+export type ImportArtist = Pick<Artist, 'id' | 'name' | 'defaultCommissionRate'>;
+
 export type ImportDraftReason =
   | 'noPrice'
   | 'unknownMaker'
   | 'makerNoRecord'
   | 'makerUnconfirmed'
+  | 'makerNoSplit'
   | 'estimatedCount'
   | 'noCount';
 
@@ -249,6 +253,7 @@ export const IMPORT_DRAFT_REASON_LABELS: Record<ImportDraftReason, string> = {
   unknownMaker: 'Maker unknown',
   makerNoRecord: 'Maker has no artist record',
   makerUnconfirmed: 'Maker is a guess',
+  makerNoSplit: "Artist's split not set yet",
   estimatedCount: 'Count is an estimate',
   noCount: 'No count',
 };
@@ -322,7 +327,7 @@ function cleanMaterial(raw: string): string | undefined {
  */
 export function buildImportPreview(
   rows: InventoryImportRow[],
-  artists: Array<Pick<Artist, 'id' | 'name'>>,
+  artists: Array<ImportArtist>,
   categories: Array<{ id: string; name: string }>,
   existingKeys: Set<string>
 ): ImportPreview {
@@ -350,6 +355,9 @@ export function buildImportPreview(
       noRecord.set(maker.name, (noRecord.get(maker.name) ?? 0) + 1);
     }
     if (maker.kind !== 'unknown' && !maker.certain) reasons.push('makerUnconfirmed');
+    if (maker.kind === 'matched' && maker.artist.defaultCommissionRate === undefined) {
+      reasons.push('makerNoSplit');
+    }
     if (row.count === 0) reasons.push('noCount');
     else if (isEstimatedCount(row)) reasons.push('estimatedCount');
 

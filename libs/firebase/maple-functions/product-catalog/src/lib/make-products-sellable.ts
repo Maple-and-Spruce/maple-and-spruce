@@ -18,7 +18,7 @@
  * Admin and clerk, on the productCatalog router.
  */
 import type { FunctionContext } from '@maple/firebase/functions';
-import { ProductRepository } from '@maple/firebase/database';
+import { ArtistRepository, ProductRepository } from '@maple/firebase/database';
 import {
   Square,
   type SquareSecrets,
@@ -39,8 +39,12 @@ export async function makeProductsSellable(
   strings: SquareStrings,
 ): Promise<MakeProductsSellableResponse> {
   const dryRun = data.dryRun === true;
-  const all = await ProductRepository.findAll();
-  const ready = all.filter(isReadyToSell);
+  const [all, artists] = await Promise.all([
+    ProductRepository.findAll(),
+    ArtistRepository.findAll(),
+  ]);
+  const artistById = new Map(artists.map((a) => [a.id, a]));
+  const ready = all.filter((p) => isReadyToSell(p, artistById.get(p.artistId)));
 
   const listed = ready.map((p) => ({ productId: p.id, name: p.squareCache.name }));
   if (dryRun || ready.length === 0) {

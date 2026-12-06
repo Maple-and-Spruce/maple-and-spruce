@@ -1,16 +1,16 @@
 'use client';
 
 /**
- * Register code stickers (#381): print the codes Katie and Nathan type at the
- * register, to stick on the items.
+ * Register code checklist (#381): the codes Katie and Nathan write on dot
+ * stickers and type at the register.
  */
 import Link from 'next/link';
 import { Box, Button, Typography } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import { RegisterStickerSheet } from '../../../../components/inventory';
+import { RegisterCodeChecklist } from '../../../../components/inventory';
 import { useArtists, useProducts } from '../../../../hooks';
 
-export default function RegisterStickersPage() {
+export default function RegisterCodeChecklistPage() {
   const { productsState } = useProducts();
   const { artistsState } = useArtists();
 
@@ -21,10 +21,10 @@ export default function RegisterStickersPage() {
           Inventory
         </Button>
         <Typography variant="h4" component="h1">
-          Register stickers
+          Register code checklist
         </Typography>
       </Box>
-      <RegisterStickerSheet
+      <RegisterCodeChecklist
         productsState={productsState}
         artists={artistsState.status === 'success' ? artistsState.data : []}
       />

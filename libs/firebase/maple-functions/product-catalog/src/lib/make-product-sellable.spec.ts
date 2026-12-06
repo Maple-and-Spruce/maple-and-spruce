@@ -78,7 +78,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.findAll.mockResolvedValue([]);
   mocks.listItems.mockResolvedValue([]);
-  mocks.findArtist.mockResolvedValue({ id: 'artist-1', name: 'Test Artist' });
+  mocks.findArtist.mockResolvedValue({ id: 'artist-1', name: 'Test Artist', defaultCommissionRate: 0.3 });
   mocks.createItem.mockResolvedValue({
     squareItemId: 'SQ-ITEM-9',
     squareCatalogVersion: 7,
@@ -141,7 +141,7 @@ describe('makeProductSellable', () => {
 
   it("gives each variant a register code from the artist's letter (#381)", async () => {
     mocks.findById.mockResolvedValue(draft());
-    mocks.findArtist.mockResolvedValue({ id: 'artist-1', name: 'Test Artist', codeLetter: 'L' });
+    mocks.findArtist.mockResolvedValue({ id: 'artist-1', name: 'Test Artist', codeLetter: 'L', defaultCommissionRate: 0.3 });
 
     await makeProductSellable({ id: 'prod-1' }, ctx, secrets, strings);
 
@@ -155,7 +155,7 @@ describe('makeProductSellable', () => {
     mocks.findById.mockResolvedValue(
       draft({ variants: [{ id: 'v', label: 'Regular', sku: '', priceCents: 500, quantity: 1 }] }),
     );
-    mocks.findArtist.mockResolvedValue({ id: 'artist-1', name: 'Test Artist', codeLetter: 'L' });
+    mocks.findArtist.mockResolvedValue({ id: 'artist-1', name: 'Test Artist', codeLetter: 'L', defaultCommissionRate: 0.3 });
     // Every L code but one is taken: half in Firestore, half in Square.
     const all: string[] = [];
     const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -201,6 +201,16 @@ describe('makeProductSellable', () => {
     ).rejects.toThrow('Missing: A price on every variant');
     expect(mocks.createItem).not.toHaveBeenCalled();
     expect(mocks.markInSquare).not.toHaveBeenCalled();
+  });
+
+  it("refuses a draft whose artist has no split yet, and writes nothing to Square", async () => {
+    mocks.findById.mockResolvedValue(draft());
+    mocks.findArtist.mockResolvedValue({ id: 'artist-1', name: 'New Artist' });
+
+    await expect(
+      makeProductSellable({ id: 'prod-1' }, ctx, secrets, strings),
+    ).rejects.toThrow("Missing: The artist's commission split");
+    expect(mocks.createItem).not.toHaveBeenCalled();
   });
 
   it('refuses a product that is not a draft', async () => {

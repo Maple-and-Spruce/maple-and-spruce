@@ -32,6 +32,7 @@ import {
   type EtsyTemplateIndex,
   type Product,
   type RequestState,
+  type SellableArtist,
 } from '@maple/ts/domain';
 
 export interface PipelineActions {
@@ -120,9 +121,12 @@ function EtsyChecklist({
 export function ProductNextStep({
   product,
   actions,
+  artist,
 }: {
   product: Product;
   actions: PipelineActions;
+  /** The product's artist: a draft is not ready until the split is known. */
+  artist?: SellableArtist;
 }) {
   const stage = getProductStage(product);
   const busy = actions.busyIds?.has(product.id) ?? false;
@@ -140,7 +144,7 @@ export function ProductNextStep({
   let body: ReactNode = null;
   switch (stage) {
     case 'draft': {
-      const gaps = getSellableGaps(product);
+      const gaps = getSellableGaps(product, artist);
       body =
         gaps.length > 0 ? (
           <Typography variant="caption" color="textSecondary">
