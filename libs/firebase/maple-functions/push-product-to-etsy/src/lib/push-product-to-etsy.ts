@@ -23,6 +23,8 @@ import {
   mergeEtsyTemplates,
   getTotalQuantity,
   isInSquare,
+  getEtsyReadiness,
+  etsyMaterialsFor,
 } from '@maple/ts/domain';
 import type { Product, ProductVariant } from '@maple/ts/domain';
 import type {
@@ -161,6 +163,19 @@ export const pushProductToEtsy = Functions.endpoint
 
       const defaults = mergeEtsyTemplates(categoryTemplate, artistTemplate);
 
+      // The same checklist the inventory pipeline shows (#383): the button is
+      // disabled until it is complete, and this refuses what slips past it.
+      const readiness = getEtsyReadiness(product, defaults);
+      if (!readiness.ready) {
+        const missing = readiness.checks
+          .filter((c) => !c.met)
+          .map((c) => c.label.charAt(0).toLowerCase() + c.label.slice(1));
+        return {
+          success: false,
+          error: `Not ready for Etsy yet. Still needs: ${missing.join('; ')}.`,
+        };
+      }
+
       // 4. Map Product -> CreateDraftListingInput
       const firstVariant = product.variants[0];
       const totalQuantity = getTotalQuantity(product);
@@ -185,7 +200,7 @@ export const pushProductToEtsy = Functions.endpoint
         shipping_profile_id: defaults.shippingProfileId,
         shop_section_id: defaults.shopSectionId,
         tags: defaults.tags,
-        materials: defaults.materials,
+        materials: etsyMaterialsFor(product, defaults),
       };
 
       // 5. Create the Etsy client and push the listing

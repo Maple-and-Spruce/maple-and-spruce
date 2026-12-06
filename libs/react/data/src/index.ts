@@ -80,6 +80,7 @@ export {
 } from './lib/useEtsyListings';
 export { useEtsyImport } from './lib/useEtsyImport';
 export { useEtsyPush } from './lib/useEtsyPush';
+export { useEtsyTemplateIndex } from './lib/useEtsyTemplateIndex';
 
 // Phase 5: Sales
 export { useSales, type UseSalesOptions } from './lib/useSales';

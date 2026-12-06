@@ -27,6 +27,7 @@ import {
   needsRegisterCode,
 } from '@maple/ts/domain';
 import { surfaces, borders, radii, shadows } from '@maple/react/theme';
+import { ProductNextStep, type PipelineActions } from './ProductNextStep';
 
 interface ProductDataTableProps {
   productsState: RequestState<Product[]>;
@@ -42,6 +43,13 @@ interface ProductDataTableProps {
   onSplit?: (product: Product) => void;
   /** Optional filtered products - if provided, uses these instead of productsState */
   filteredProducts?: Product[];
+  /**
+   * The pipeline view (#383): adds a Next step column with the stage's quick
+   * actions, in place of the Etsy icon column.
+   */
+  pipeline?: PipelineActions;
+  /** Shown when `filteredProducts` is empty but products exist (a stage tab with none). */
+  emptyMessage?: string;
 }
 
 const statusColors: Record<string, 'success' | 'warning' | 'default'> = {
@@ -60,6 +68,8 @@ export function ProductDataTable({
   sellingIds,
   onSplit,
   filteredProducts,
+  pipeline,
+  emptyMessage,
 }: ProductDataTableProps) {
   const columns: GridColDef[] = useMemo(
     () => [
@@ -112,9 +122,13 @@ export function ProductDataTable({
           const variantCount = params.row.variants?.length ?? 0;
           const showBadge = isMultiVariant(params.row);
           return (
-            <Stack direction="row" spacing={1} sx={{
-              alignItems: 'center'
-            }}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{
+                alignItems: 'center',
+              }}
+            >
               <Typography
                 variant="body2"
                 sx={{
@@ -177,9 +191,12 @@ export function ProductDataTable({
             const min = Math.min(...prices);
             const max = Math.max(...prices);
             return (
-              <Typography variant="body2" sx={{
-                fontWeight: 'medium'
-              }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  fontWeight: 'medium',
+                }}
+              >
                 {min === max
                   ? formatPrice(min)
                   : `${formatPrice(min)} – ${formatPrice(max)}`}
@@ -187,9 +204,12 @@ export function ProductDataTable({
             );
           }
           return (
-            <Typography variant="body2" sx={{
-              fontWeight: 'medium'
-            }}>
+            <Typography
+              variant="body2"
+              sx={{
+                fontWeight: 'medium',
+              }}
+            >
               {formatPrice(params.value as number)}
             </Typography>
           );
@@ -221,27 +241,44 @@ export function ProductDataTable({
           );
         },
       },
-      {
-        field: 'etsy',
-        headerName: 'Etsy',
-        width: 80,
-        sortable: false,
-        valueGetter: (_value, row: Product) => (row.etsyListingId ? 1 : 0),
-        renderCell: (params: GridRenderCellParams<Product>) => (
-          <Tooltip
-            title={
-              params.row.etsyListingId
-                ? 'Listed on Etsy'
-                : 'Not pushed to Etsy yet'
-            }
-          >
-            <StoreIcon
-              fontSize="small"
-              color={params.row.etsyListingId ? 'success' : 'disabled'}
-            />
-          </Tooltip>
-        ),
-      },
+      ...(pipeline
+        ? [
+            {
+              field: 'next',
+              headerName: 'Next step',
+              flex: 1.4,
+              minWidth: 320,
+              sortable: false,
+              filterable: false,
+              renderCell: (params: GridRenderCellParams<Product>) => (
+                <ProductNextStep product={params.row} actions={pipeline} />
+              ),
+            } satisfies GridColDef,
+          ]
+        : [
+            {
+              field: 'etsy',
+              headerName: 'Etsy',
+              width: 80,
+              sortable: false,
+              valueGetter: (_value: unknown, row: Product) =>
+                row.etsyListingId ? 1 : 0,
+              renderCell: (params: GridRenderCellParams<Product>) => (
+                <Tooltip
+                  title={
+                    params.row.etsyListingId
+                      ? 'Listed on Etsy'
+                      : 'Not pushed to Etsy yet'
+                  }
+                >
+                  <StoreIcon
+                    fontSize="small"
+                    color={params.row.etsyListingId ? 'success' : 'disabled'}
+                  />
+                </Tooltip>
+              ),
+            },
+          ]),
       {
         field: 'status',
         headerName: 'Status',
@@ -271,7 +308,8 @@ export function ProductDataTable({
         // yet", so it shows as a dash rather than as noise.
         valueGetter: (_value, row: Product) => {
           const skus = (row.variants ?? []).map((v) => v.sku);
-          if (skus.length === 0 && row.squareCache?.sku) skus.push(row.squareCache.sku);
+          if (skus.length === 0 && row.squareCache?.sku)
+            skus.push(row.squareCache.sku);
           const shown = skus.filter((sku) => !needsRegisterCode(sku));
           return shown.length > 0 ? shown.join(', ') : '—';
         },
@@ -346,7 +384,16 @@ export function ProductDataTable({
         ),
       },
     ],
-    [artistMap, categoryMap, onEdit, onDelete, onMakeSellable, sellingIds, onSplit]
+    [
+      artistMap,
+      categoryMap,
+      onEdit,
+      onDelete,
+      onMakeSellable,
+      sellingIds,
+      onSplit,
+      pipeline,
+    ],
   );
 
   if (productsState.status === 'error') {
@@ -355,10 +402,6 @@ export function ProductDataTable({
         Failed to load products: {productsState.error}
       </Alert>
     );
-  }
-
-  if (productsState.status === 'idle') {
-    return null;
   }
 
   // Use filtered products if provided, otherwise use all products from state
@@ -381,6 +424,19 @@ export function ProductDataTable({
     );
   }
 
+  if (
+    productsState.status === 'success' &&
+    filteredProducts !== undefined &&
+    filteredProducts.length === 0 &&
+    emptyMessage
+  ) {
+    return (
+      <Box sx={{ textAlign: 'center', py: 6, color: 'text.secondary' }}>
+        <Typography>{emptyMessage}</Typography>
+      </Box>
+    );
+  }
+
   return (
     <Paper
       elevation={0}
@@ -396,7 +452,10 @@ export function ProductDataTable({
       <DataGrid
         rows={products}
         columns={columns}
-        loading={productsState.status === 'loading'}
+        // Idle is "not fetched yet", not empty: draw it as loading.
+        loading={
+          productsState.status === 'loading' || productsState.status === 'idle'
+        }
         pageSizeOptions={[10, 25, 50]}
         initialState={{
           pagination: { paginationModel: { pageSize: 25 } },

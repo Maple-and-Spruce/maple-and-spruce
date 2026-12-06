@@ -459,6 +459,8 @@ export type {
 export type {
   GetEtsyTemplatesRequest,
   GetEtsyTemplatesResponse,
+  ListEtsyTemplatesRequest,
+  ListEtsyTemplatesResponse,
   SaveEtsyCategoryTemplateRequest,
   SaveEtsyCategoryTemplateResponse,
   SaveEtsyArtistTemplateRequest,

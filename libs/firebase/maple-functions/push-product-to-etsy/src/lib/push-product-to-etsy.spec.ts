@@ -87,10 +87,13 @@ function makeProduct(overrides: Record<string, unknown> = {}) {
     ],
     squareCache: {
       name: 'Handmade Bowl',
-      description: 'A lovely handmade ceramic bowl',
+      // Long enough for the Etsy checklist (#383).
+      description: 'A lovely handmade ceramic bowl. '.repeat(6),
       imageUrl: 'https://images.example.com/bowl.jpg',
       syncedAt: new Date(),
     },
+    materials: ['stoneware'],
+    dimensions: '6 in across',
     etsyListingId: undefined,
     ...overrides,
   };
@@ -199,7 +202,50 @@ describe('pushProductToEtsy', () => {
     )) as { success: boolean; error: string };
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('taxonomy_id');
+    expect(result.error).toContain('an Etsy category');
+    expect(mocks.createDraftListing).not.toHaveBeenCalled();
+  });
+
+  it('refuses a product whose checklist is incomplete, and says what is missing', async () => {
+    mocks.findById.mockResolvedValue(
+      makeProduct({
+        squareCache: { name: 'Handmade Bowl', description: 'Short', syncedAt: new Date() },
+        dimensions: undefined,
+      })
+    );
+    mocks.getCategoryTemplate.mockResolvedValue({ taxonomyId: 1234, shippingProfileId: 77 });
+    mocks.getArtistTemplate.mockResolvedValue(undefined);
+
+    const result = (await mocks.capturedHandler!(
+      { productId: 'prod-1' },
+      context,
+      secrets,
+      strings
+    )) as { success: boolean; error: string };
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe(
+      'Not ready for Etsy yet. Still needs: a photo; a description of at least 160 characters; size.'
+    );
+    expect(mocks.createDraftListing).not.toHaveBeenCalled();
+  });
+
+  it("lists the product's own materials ahead of the template's", async () => {
+    const product = makeProduct({ materials: ['labradorite'] });
+    mocks.findById.mockResolvedValue(product);
+    mocks.getCategoryTemplate.mockResolvedValue({
+      taxonomyId: 1234,
+      shippingProfileId: 77,
+      materials: ['brass'],
+    });
+    mocks.getArtistTemplate.mockResolvedValue(undefined);
+    mocks.createDraftListing.mockResolvedValue(makeEtsyListing());
+
+    await mocks.capturedHandler!({ productId: 'prod-1' }, context, secrets, strings);
+
+    expect(mocks.createDraftListing).toHaveBeenCalledWith(
+      expect.objectContaining({ materials: ['labradorite'] })
+    );
   });
 
   it('creates a draft listing and updates Firestore on success', async () => {
@@ -207,6 +253,7 @@ describe('pushProductToEtsy', () => {
     mocks.findById.mockResolvedValue(product);
     mocks.getCategoryTemplate.mockResolvedValue({
       taxonomyId: 1234,
+      shippingProfileId: 77,
       tags: ['handmade'],
       whoMade: 'someone_else',
       whenMade: 'made_to_order',
@@ -264,7 +311,7 @@ describe('pushProductToEtsy', () => {
       variantProperties: ['Size'],
     });
     mocks.findById.mockResolvedValue(product);
-    mocks.getCategoryTemplate.mockResolvedValue({ taxonomyId: 1234 });
+    mocks.getCategoryTemplate.mockResolvedValue({ taxonomyId: 1234, shippingProfileId: 77 });
     mocks.getArtistTemplate.mockResolvedValue(undefined);
 
     const listing = makeEtsyListing();
@@ -319,7 +366,7 @@ describe('pushProductToEtsy', () => {
   it('activates the listing when activateAfterPush is true', async () => {
     const product = makeProduct();
     mocks.findById.mockResolvedValue(product);
-    mocks.getCategoryTemplate.mockResolvedValue({ taxonomyId: 1234 });
+    mocks.getCategoryTemplate.mockResolvedValue({ taxonomyId: 1234, shippingProfileId: 77 });
     mocks.getArtistTemplate.mockResolvedValue(undefined);
     mocks.createDraftListing.mockResolvedValue(makeEtsyListing());
     mocks.activateListing.mockResolvedValue({
@@ -352,7 +399,7 @@ describe('pushProductToEtsy', () => {
   it('succeeds even if image upload fails (best-effort)', async () => {
     const product = makeProduct();
     mocks.findById.mockResolvedValue(product);
-    mocks.getCategoryTemplate.mockResolvedValue({ taxonomyId: 1234 });
+    mocks.getCategoryTemplate.mockResolvedValue({ taxonomyId: 1234, shippingProfileId: 77 });
     mocks.getArtistTemplate.mockResolvedValue(undefined);
     mocks.createDraftListing.mockResolvedValue(makeEtsyListing());
 

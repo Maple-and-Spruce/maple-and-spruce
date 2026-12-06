@@ -85,7 +85,8 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
   gated `[Admin, Clerk]`: `products/getProducts`, `products/getProduct`,
   `products/deleteProduct`, `products/importProducts` (#382: walkthrough CSV rows as drafts,
   deduped by `importKey`, at most 500 a call), `products/splitProduct` (#382: a draft not in
-  Square into more specific drafts, carrying the quantity), `products/getCategories`, `products/createCategory`,
+  Square into more specific drafts, carrying the quantity), `products/listEtsyTemplates` (#383:
+  every category and artist Etsy template, so the pipeline shows each Etsy checklist), `products/getCategories`, `products/createCategory`,
   `products/updateCategory`, `products/reorderCategories`, `products/deleteCategory`. The
   product writes that call Square are on the `productCatalog` router in `maple-square`; `uploadCategoryGalleryImage` serves class categories and waits for the
   classes router (#74).

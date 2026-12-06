@@ -7,6 +7,7 @@
  */
 import type { EtsyListingDefaults } from './etsy';
 import { getTotalQuantity, isInSquare, type Product } from './product';
+import { etsyMaterialsFor } from './product-pipeline';
 
 export interface ReadinessCheck {
   key: string;
@@ -97,7 +98,7 @@ export function getEtsyReadiness(
     {
       key: 'materials',
       label: 'Materials',
-      met: (product.materials?.length ?? defaults.materials?.length ?? 0) > 0,
+      met: (etsyMaterialsFor(product, defaults)?.length ?? 0) > 0,
     },
     {
       key: 'dimensions',

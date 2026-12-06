@@ -50,6 +50,7 @@
 | Inventory pipeline: drafts out of Square, Make sellable, Etsy decision, listing mode, readiness checklist | In progress | #380 (epic #379) | `libs/ts/domain/src/lib/product-readiness.ts`; `productCatalog/makeProductSellable` |
 | Register codes: artist letter, 3-character codes as Square SKUs, bulk assign, sticker sheet | In progress | #381 (epic #379) | `libs/ts/domain/src/lib/register-code.ts`; `productCatalog/assignRegisterCodes`; `/inventory/stickers` |
 | Bulk import from the walkthrough CSV: preview, drafts only, re-import dedupe, split, bulk make-sellable | In progress | #382 (epic #379) | `libs/ts/domain/src/lib/inventory-import.ts`, `product-split.ts`; `products/importProducts`, `products/splitProduct`, `productCatalog/makeProductsSellable`; `/inventory/import` |
+| Inventory pipeline view: stage tabs with counts, Next step column (what a draft needs, Etsy decision, checklist progress), Push to Etsy gated on the checklist | In progress | #383 (epic #379) | `libs/ts/domain/src/lib/product-pipeline.ts`; `products/listEtsyTemplates`; `pushProductToEtsy` refuses an incomplete checklist |
 
 ## Phase 2 Features (COMPLETE)
 
