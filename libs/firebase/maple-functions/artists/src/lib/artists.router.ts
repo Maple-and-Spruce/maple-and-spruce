@@ -86,8 +86,10 @@ export const artists = Functions.router('artists', {
     .ensuringUnique<CreateArtistRequest>({
       entity: 'Artist',
       field: 'email',
+      // Email is optional: only a given one has to be unique.
+      when: (data) => !!data.email,
       exists: async (email) =>
-        (await ArtistRepository.findByEmail(email)) !== undefined,
+        !!email && (await ArtistRepository.findByEmail(email)) !== undefined,
     })
     .asRoute<CreateArtistRequest, CreateArtistResponse>(async (data) => {
       await assertCodeLetterAllowed(data.codeLetter);

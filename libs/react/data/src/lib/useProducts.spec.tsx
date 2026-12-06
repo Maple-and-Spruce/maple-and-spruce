@@ -4,11 +4,15 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 
 const mocks = vi.hoisted(() => ({
   routes: {} as Record<string, ReturnType<typeof vi.fn>>,
+  options: {} as Record<string, unknown>,
   callDeduped: vi.fn(),
 }));
 
 vi.mock('firebase/functions', () => ({
-  httpsCallableFromURL: (_functions: unknown, url: string) => mocks.routes[url],
+  httpsCallableFromURL: (_functions: unknown, url: string, options?: unknown) => {
+    mocks.options[url] = options;
+    return mocks.routes[url];
+  },
 }));
 vi.mock('@maple/ts/firebase/firebase-config', () => ({
   getMapleFunctions: () => ({}),
@@ -88,6 +92,23 @@ describe('useProducts', () => {
     const state = result.current.productsState;
     if (state.status !== 'success') throw new Error('expected success');
     expect(state.data).toEqual([{ ...existing, status: 'active' }]);
+  });
+
+  it('reloads the products when a bulk sell fails, since some may have gone through', async () => {
+    mocks.routes['productCatalog/makeProductsSellable'] = vi
+      .fn()
+      .mockRejectedValue(new Error('internal'));
+    const { result } = renderHook(() => useProducts());
+    await waitFor(() => expect(result.current.productsState.status).toBe('success'));
+    expect(mocks.callDeduped).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await expect(result.current.makeProductsSellable(false)).rejects.toThrow('internal');
+    });
+
+    expect(mocks.callDeduped).toHaveBeenCalledTimes(2);
+    // A batch takes minutes: the call waits as long as the router allows.
+    expect(mocks.options['productCatalog/makeProductsSellable']).toEqual({ timeout: 540_000 });
   });
 
   it('deletes through the products router and drops the product', async () => {

@@ -77,6 +77,11 @@ export const recordSale = createRoleFunction<
     product,
     artist.defaultCommissionRate
   );
+  if (commissionRate === undefined) {
+    throwInvalidArgument(
+      `${artist.name} has no commission split yet. Set it on the Artists page before recording a sale.`
+    );
+  }
   const salePriceCents = data.salePriceCents ?? variant.priceCents;
   const salePrice = (salePriceCents * quantitySold) / 100;
   const { commission, artistEarnings } = calculateSaleAmounts(

@@ -64,10 +64,24 @@ export const OnePerItemInStock: Story = {
     // items print nothing.
     expect(canvas.getAllByTestId('register-sticker')).toHaveLength(6);
     expect(canvas.queryByText('L9W')).not.toBeInTheDocument();
-    expect(canvas.getByText('6 stickers, 1 sheet of 30')).toBeInTheDocument();
+    // Small labels by default: code and price, no name.
+    expect(canvas.getByText('6 stickers, 1 sheet of 80')).toBeInTheDocument();
     expect(canvas.getAllByText('M9Q')).toHaveLength(2);
-    expect(canvas.getAllByText('Crochet pumpkin, Small')).toHaveLength(3);
+    expect(canvas.queryByText('Crochet pumpkin, Small')).not.toBeInTheDocument();
     expect(canvas.getByText('$28.00')).toBeInTheDocument();
+  },
+};
+
+/** The larger address labels carry the name as well. */
+export const AddressLabels: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByLabelText('Sticker size'));
+    await userEvent.click(
+      await within(document.body).findByRole('option', { name: /Avery 5160/ }),
+    );
+    expect(canvas.getByText('6 stickers, 1 sheet of 30')).toBeInTheDocument();
+    expect(canvas.getAllByText('Crochet pumpkin, Small')).toHaveLength(3);
   },
 };
 

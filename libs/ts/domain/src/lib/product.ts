@@ -471,8 +471,8 @@ export function generateSku(): string {
  */
 export function getEffectiveCommissionRate(
   product: Pick<Product, 'customCommissionRate'>,
-  artistDefaultRate: number
-): number {
+  artistDefaultRate: number | undefined
+): number | undefined {
   return product.customCommissionRate ?? artistDefaultRate;
 }
 

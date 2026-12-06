@@ -14,10 +14,10 @@ const HEADER =
 const csv = (...lines: string[]) => [HEADER, ...lines].join('\n');
 
 const artists = [
-  { id: 'a-rowan', name: 'Rowan Ashfield' },
-  { id: 'a-katie', name: 'Katie' },
-  { id: 'a-sam1', name: 'Sam Birch' },
-  { id: 'a-sam2', name: 'Sam Cedar' },
+  { id: 'a-rowan', name: 'Rowan Ashfield', defaultCommissionRate: 0.2 },
+  { id: 'a-katie', name: 'Katie', defaultCommissionRate: 0.4 },
+  { id: 'a-sam1', name: 'Sam Birch', defaultCommissionRate: 0.3 },
+  { id: 'a-sam2', name: 'Sam Cedar', defaultCommissionRate: 0.3 },
 ];
 const categories = [
   { id: 'c-ring', name: 'Ring' },
@@ -177,6 +177,17 @@ describe('buildImportPreview', () => {
     });
     expect(byKey('NOREC').outcome).toEqual({ kind: 'draft', reasons: ['makerNoRecord'] });
     expect(byKey('UNKNOWN').outcome).toEqual({ kind: 'draft', reasons: ['unknownMaker'] });
+  });
+
+  it("keeps a row as a draft while its artist's split is not set", () => {
+    const noSplit = artists.map((a) =>
+      a.id === 'a-katie' ? { id: a.id, name: a.name } : a,
+    );
+    const p = buildImportPreview(rows, noSplit, categories, new Set(['f/DONE']));
+    const ready = p.rows.find((r) => r.row.importKey === 'f/READY')!;
+    expect(ready.outcome).toEqual({ kind: 'draft', reasons: ['makerNoSplit'] });
+    // The maker is still chosen, so setting the split is all it needs.
+    expect(ready.product?.artistId).toBe('a-katie');
   });
 
   it('leaves a guessed maker for a person to confirm, with the guess in the notes', () => {

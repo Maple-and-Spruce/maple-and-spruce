@@ -5,6 +5,7 @@
  *
  * @see #379 (inventory pipeline epic), #380
  */
+import type { Artist } from './artist';
 import type { EtsyListingDefaults } from './etsy';
 import {
   getTotalQuantity,
@@ -24,13 +25,26 @@ export interface ReadinessCheck {
 /** The shortest description we would put on Etsy. */
 export const ETSY_MIN_DESCRIPTION_LENGTH = 160;
 
+/** The artist fields the sellable check reads. */
+export type SellableArtist = Pick<Artist, 'defaultCommissionRate'>;
+
 /**
  * What a draft needs before it can be made sellable at the register.
  * An empty list means it is ready.
+ *
+ * `artist` is the product's artist, as loaded. An artist can be added before
+ * the split is agreed, and a piece is not sold until it is: the commission
+ * recorded on the sale would be a guess. Leaving `artist` out counts as not
+ * knowing the split.
  */
 export function getSellableGaps(
-  product: Pick<Product, 'artistId' | 'variants' | 'squareCache' | 'kind'>,
+  product: Pick<
+    Product,
+    'artistId' | 'variants' | 'squareCache' | 'kind' | 'customCommissionRate'
+  >,
+  artist?: SellableArtist,
 ): ReadinessCheck[] {
+  const hasArtist = (product.artistId ?? '').trim().length > 0;
   const checks: ReadinessCheck[] = [
     {
       // A service rung up at the register (a lesson) is not stock to sell.
@@ -46,7 +60,16 @@ export function getSellableGaps(
     {
       key: 'artist',
       label: 'An artist',
-      met: (product.artistId ?? '').trim().length > 0,
+      met: hasArtist,
+    },
+    {
+      key: 'split',
+      label: "The artist's commission split",
+      // Without an artist, "An artist" already says what is missing.
+      met:
+        !hasArtist ||
+        product.customCommissionRate !== undefined ||
+        artist?.defaultCommissionRate !== undefined,
     },
     {
       key: 'price',
@@ -155,12 +178,14 @@ export function isReadyToSell(
     | 'squareCache'
     | 'countVerified'
     | 'kind'
+    | 'customCommissionRate'
   >,
+  artist?: SellableArtist,
 ): boolean {
   return (
     product.status === 'draft' &&
     !isInSquare(product) &&
     product.countVerified !== false &&
-    getSellableGaps(product).length === 0
+    getSellableGaps(product, artist).length === 0
   );
 }

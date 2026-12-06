@@ -35,7 +35,7 @@ const actions = (over: Partial<PipelineActions> = {}): PipelineActions => ({
 });
 
 const story = (product: Product, over: Partial<PipelineActions> = {}) => ({
-  args: { product, actions: actions(over) },
+  args: { product, actions: actions(over), artist: { defaultCommissionRate: 0.3 } },
 });
 
 export const DraftWithGaps: Story = {
@@ -53,6 +53,21 @@ export const DraftReadyButEstimated: Story = {
     expect(canvas.queryByText('Ready to sell')).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole('button', { name: 'Mark counted' }));
     expect(args.actions.onMarkCounted).toHaveBeenCalledWith(mockProductDraftReadyToSell);
+  },
+};
+
+/** An artist added before the split was agreed: their pieces wait for it. */
+export const DraftArtistNoSplit: Story = {
+  ...story({ ...mockProductDraftReadyToSell, countVerified: true }),
+  args: {
+    product: { ...mockProductDraftReadyToSell, countVerified: true },
+    actions: actions(),
+    artist: {},
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(canvas.getByText("Needs the artist's commission split")).toBeInTheDocument();
+    expect(canvas.queryByText('Ready to sell')).not.toBeInTheDocument();
   },
 };
 

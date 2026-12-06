@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   findAll: vi.fn(),
   markInSquare: vi.fn(),
   findArtist: vi.fn(),
+  findAllArtists: vi.fn(),
   createItem: vi.fn(),
   setQuantities: vi.fn(),
   listItems: vi.fn(),
@@ -19,7 +20,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@maple/firebase/database', () => ({
   ProductRepository: { findAll: mocks.findAll, markInSquare: mocks.markInSquare },
-  ArtistRepository: { findById: mocks.findArtist },
+  ArtistRepository: { findById: mocks.findArtist, findAll: mocks.findAllArtists },
 }));
 vi.mock('@maple/firebase/square', () => ({
   Square: class {
@@ -61,6 +62,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.listItems.mockResolvedValue([]);
   mocks.findArtist.mockResolvedValue({ id: 'a-1', name: 'Test Artist', codeLetter: 'L' });
+  mocks.findAllArtists.mockResolvedValue([
+    { id: 'a-1', name: 'Test Artist', codeLetter: 'L', defaultCommissionRate: 0.3 },
+    { id: 'a-nosplit', name: 'New Artist', codeLetter: 'N' },
+  ]);
   mocks.createItem.mockImplementation(async (input: { variants: Array<{ variantId: string; sku: string }> }) => ({
     squareItemId: `SQ-${input.variants[0].variantId}`,
     squareCatalogVersion: 1,
@@ -77,6 +82,10 @@ describe('makeProductsSellable', () => {
     draft('estimated', { countVerified: false }),
     draft('no-price', { variants: [{ id: 'v', label: 'Regular', sku: '', priceCents: 0, quantity: 1 }] }),
     draft('no-artist', { artistId: '' }),
+    // Added before the split was agreed: not sold until it is.
+    draft('no-split', { artistId: 'a-nosplit' }),
+    // Its own split stands in for the artist's.
+    draft('own-split', { artistId: 'a-nosplit', customCommissionRate: 0.25 }),
     draft('active', { status: 'active', squareItemId: 'SQ-OLD' }),
   ];
 
@@ -85,7 +94,10 @@ describe('makeProductsSellable', () => {
 
     const result = await makeProductsSellable({ dryRun: true }, ctx, secrets, strings);
 
-    expect(result.sold).toEqual([{ productId: 'ready', name: 'Item ready' }]);
+    expect(result.sold).toEqual([
+      { productId: 'ready', name: 'Item ready' },
+      { productId: 'own-split', name: 'Item own-split' },
+    ]);
     expect(mocks.createItem).not.toHaveBeenCalled();
     expect(mocks.listItems).not.toHaveBeenCalled();
   });
@@ -95,8 +107,8 @@ describe('makeProductsSellable', () => {
 
     const result = await makeProductsSellable({}, ctx, secrets, strings);
 
-    expect(result.sold.map((s) => s.productId)).toEqual(['ready']);
-    expect(mocks.createItem).toHaveBeenCalledTimes(1);
+    expect(result.sold.map((s) => s.productId)).toEqual(['ready', 'own-split']);
+    expect(mocks.createItem).toHaveBeenCalledTimes(2);
     expect(mocks.setQuantities).toHaveBeenCalledWith([
       { squareVariationId: 'SQV-v-ready', locationId: 'loc-1', quantity: 2 },
     ]);

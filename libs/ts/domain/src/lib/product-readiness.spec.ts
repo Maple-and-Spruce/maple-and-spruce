@@ -54,9 +54,21 @@ describe('isCacheStale', () => {
   });
 });
 
+const withSplit = { defaultCommissionRate: 0.3 };
+
 describe('getSellableGaps', () => {
+  it("needs the artist's split, from the artist or the product", () => {
+    const labels = (gaps: ReturnType<typeof getSellableGaps>) => gaps.map((g) => g.key);
+    expect(labels(getSellableGaps(product(), {}))).toEqual(['split']);
+    // Left out, the artist's split counts as unknown.
+    expect(labels(getSellableGaps(product()))).toEqual(['split']);
+    expect(getSellableGaps(product({ customCommissionRate: 0.25 }), {})).toEqual([]);
+    // No artist at all: "An artist" says it, not a second gap.
+    expect(labels(getSellableGaps(product({ artistId: '' }), {}))).toEqual(['artist']);
+  });
+
   it('is empty for a complete product', () => {
-    expect(getSellableGaps(product())).toEqual([]);
+    expect(getSellableGaps(product(), withSplit)).toEqual([]);
   });
 
   it('names every missing piece', () => {
@@ -74,7 +86,7 @@ describe('getSellableGaps', () => {
   });
 
   it('never lets a service rung up at the register be made sellable', () => {
-    expect(getSellableGaps(product({ kind: 'service' })).map((g) => g.key)).toEqual([
+    expect(getSellableGaps(product({ kind: 'service' }), withSplit).map((g) => g.key)).toEqual([
       'stock',
     ]);
   });
@@ -86,7 +98,8 @@ describe('getSellableGaps', () => {
           { id: 'v1', label: 'Small', sku: 's', priceCents: 500, quantity: 0 },
           { id: 'v2', label: 'Large', sku: 'l', priceCents: 700, quantity: 2 },
         ],
-      })
+      }),
+      withSplit
     );
     expect(gaps).toEqual([]);
   });
@@ -163,8 +176,8 @@ describe('isReadyToSell', () => {
     product({ status: 'draft', squareItemId: '', ...over });
 
   it('takes a complete draft whose count was made by hand', () => {
-    expect(isReadyToSell(draft())).toBe(true);
-    expect(isReadyToSell(draft({ countVerified: true }))).toBe(true);
+    expect(isReadyToSell(draft(), withSplit)).toBe(true);
+    expect(isReadyToSell(draft({ countVerified: true }), withSplit)).toBe(true);
   });
 
   it('leaves an estimated count, a gap, or anything already in Square', () => {

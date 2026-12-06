@@ -50,10 +50,10 @@ export function useProducts() {
     setProductsState({ status: 'loading' });
 
     try {
-      const result = await callDeduped<
-        GetProductsRequest,
-        GetProductsResponse
-      >({ router: 'products', route: 'getProducts' }, {});
+      const result = await callDeduped<GetProductsRequest, GetProductsResponse>(
+        { router: 'products', route: 'getProducts' },
+        {},
+      );
       setProductsState({
         status: 'success',
         data: result.data.products,
@@ -62,8 +62,7 @@ export function useProducts() {
       console.error('Failed to fetch products:', error);
       setProductsState({
         status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch products'),
+        error: errorMessageFor(error, 'Failed to fetch products'),
       });
     }
   }, []);
@@ -89,7 +88,7 @@ export function useProducts() {
 
       return result.data.product;
     },
-    []
+    [],
   );
 
   const updateProduct = useCallback(
@@ -108,14 +107,14 @@ export function useProducts() {
         return {
           ...prev,
           data: prev.data.map((p) =>
-            p.id === result.data.product.id ? result.data.product : p
+            p.id === result.data.product.id ? result.data.product : p,
           ),
         };
       });
 
       return result.data.product;
     },
-    []
+    [],
   );
 
   /** Put a draft in Square so it can be sold at the register (#380). */
@@ -134,14 +133,14 @@ export function useProducts() {
         return {
           ...prev,
           data: prev.data.map((p) =>
-            p.id === result.data.product.id ? result.data.product : p
+            p.id === result.data.product.id ? result.data.product : p,
           ),
         };
       });
 
       return result.data.product;
     },
-    []
+    [],
   );
 
   /**
@@ -162,7 +161,7 @@ export function useProducts() {
       }
       return result.data;
     },
-    [fetchProducts]
+    [fetchProducts],
   );
 
   /**
@@ -172,15 +171,15 @@ export function useProducts() {
   const importProducts = useCallback(
     async (products: ImportProductInput[]): Promise<ImportProductsResponse> => {
       const functions = getMapleFunctions();
-      const call = httpsCallableFromURL<ImportProductsRequest, ImportProductsResponse>(
-        functions,
-        routerCallableUrl('products', 'importProducts')
-      );
+      const call = httpsCallableFromURL<
+        ImportProductsRequest,
+        ImportProductsResponse
+      >(functions, routerCallableUrl('products', 'importProducts'));
       const result = await call({ products });
       if (result.data.created.length > 0) await fetchProducts();
       return result.data;
     },
-    [fetchProducts]
+    [fetchProducts],
   );
 
   /**
@@ -193,27 +192,40 @@ export function useProducts() {
       const call = httpsCallableFromURL<
         MakeProductsSellableRequest,
         MakeProductsSellableResponse
-      >(functions, routerCallableUrl('productCatalog', 'makeProductsSellable'));
-      const result = await call({ dryRun });
-      if (!dryRun && result.data.sold.length > 0) await fetchProducts();
-      return result.data;
+      >(
+        functions,
+        routerCallableUrl('productCatalog', 'makeProductsSellable'),
+        {
+          // Matches the router's 540s: a big batch takes minutes, not seconds.
+          timeout: 540_000,
+        },
+      );
+      if (dryRun) return (await call({ dryRun })).data;
+      try {
+        return (await call({ dryRun })).data;
+      } finally {
+        // Reload even when the call fails: the server may have sold some or
+        // all of the batch before the answer was lost, and the table should
+        // show what is really in Square.
+        await fetchProducts();
+      }
     },
-    [fetchProducts]
+    [fetchProducts],
   );
 
   /** Splits a draft into more specific products, carrying the quantity (#382). */
   const splitProduct = useCallback(
     async (id: string, parts: SplitPart[]): Promise<SplitProductResponse> => {
       const functions = getMapleFunctions();
-      const call = httpsCallableFromURL<SplitProductRequest, SplitProductResponse>(
-        functions,
-        routerCallableUrl('products', 'splitProduct')
-      );
+      const call = httpsCallableFromURL<
+        SplitProductRequest,
+        SplitProductResponse
+      >(functions, routerCallableUrl('products', 'splitProduct'));
       const result = await call({ id, parts });
       await fetchProducts();
       return result.data;
     },
-    [fetchProducts]
+    [fetchProducts],
   );
 
   const deleteProduct = useCallback(async (id: string): Promise<void> => {

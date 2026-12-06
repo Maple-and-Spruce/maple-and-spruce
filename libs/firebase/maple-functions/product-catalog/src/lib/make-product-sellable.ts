@@ -18,7 +18,7 @@ import {
   throwInvalidArgument,
   throwNotFound,
 } from '@maple/firebase/functions';
-import { ProductRepository } from '@maple/firebase/database';
+import { ArtistRepository, ProductRepository } from '@maple/firebase/database';
 import {
   Square,
   type SquareSecrets,
@@ -50,7 +50,10 @@ export async function makeProductSellable(
     throwInvalidArgument(`Only a draft can be made sellable; this one is ${existing.status}.`);
   }
 
-  const gaps = getSellableGaps(existing);
+  const artist = existing.artistId
+    ? await ArtistRepository.findById(existing.artistId)
+    : undefined;
+  const gaps = getSellableGaps(existing, artist);
   if (gaps.length > 0) {
     throwInvalidArgument(
       `Not ready to sell yet. Missing: ${gaps.map((g) => g.label).join(', ')}.`,

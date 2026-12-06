@@ -112,6 +112,13 @@ async function processTransaction(
     product,
     artist.defaultCommissionRate
   );
+  if (commissionRate === undefined) {
+    // Reported in the poll errors, like a missing artist: recording it would
+    // store a guessed split.
+    throw new Error(
+      `Artist ${artist.id} has no commission split; set it before this Etsy sale can be recorded (product ${product.id})`
+    );
+  }
   const salePriceCents = transaction.price.amount;
   const salePrice = (salePriceCents * transaction.quantity) /
     (transaction.price.divisor || 100);
