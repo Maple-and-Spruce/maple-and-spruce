@@ -28,9 +28,12 @@ function docToArtist(
   return {
     id: doc.id,
     name: data.name,
-    email: data.email,
-    phone: data.phone,
-    defaultCommissionRate: data.defaultCommissionRate,
+    // A callable sends an omitted field as null, so an artist added without an
+    // email or split is stored with nulls. Read them back as not set: a null
+    // split must not pass for a 0% one.
+    email: data.email ?? undefined,
+    phone: data.phone ?? undefined,
+    defaultCommissionRate: data.defaultCommissionRate ?? undefined,
     status: data.status,
     notes: data.notes,
     photoUrl: data.photoUrl,

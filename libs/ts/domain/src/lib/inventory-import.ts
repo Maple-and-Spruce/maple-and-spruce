@@ -355,7 +355,7 @@ export function buildImportPreview(
       noRecord.set(maker.name, (noRecord.get(maker.name) ?? 0) + 1);
     }
     if (maker.kind !== 'unknown' && !maker.certain) reasons.push('makerUnconfirmed');
-    if (maker.kind === 'matched' && maker.artist.defaultCommissionRate === undefined) {
+    if (maker.kind === 'matched' && maker.artist.defaultCommissionRate == null) {
       reasons.push('makerNoSplit');
     }
     if (row.count === 0) reasons.push('noCount');

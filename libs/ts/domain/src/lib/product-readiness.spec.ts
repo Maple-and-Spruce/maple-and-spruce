@@ -63,6 +63,14 @@ describe('getSellableGaps', () => {
     // Left out, the artist's split counts as unknown.
     expect(labels(getSellableGaps(product()))).toEqual(['split']);
     expect(getSellableGaps(product({ customCommissionRate: 0.25 }), {})).toEqual([]);
+    // A null that came through a callable is no split at all.
+    const noRate = null as unknown as number;
+    expect(labels(getSellableGaps(product(), { defaultCommissionRate: noRate }))).toEqual([
+      'split',
+    ]);
+    expect(
+      labels(getSellableGaps(product({ customCommissionRate: noRate }), {}))
+    ).toEqual(['split']);
     // No artist at all: "An artist" says it, not a second gap.
     expect(labels(getSellableGaps(product({ artistId: '' }), {}))).toEqual(['artist']);
   });

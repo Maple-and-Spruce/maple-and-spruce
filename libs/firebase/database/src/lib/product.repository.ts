@@ -131,7 +131,8 @@ function docToProduct(
     // Firestore-owned
     artistId: data.artistId,
     categoryId: data.categoryId,
-    customCommissionRate: data.customCommissionRate,
+    // Null (a callable's omitted field) is no override, not a 0% one.
+    customCommissionRate: data.customCommissionRate ?? undefined,
     status: data.status,
     kind: data.kind,
     etsyIntent: data.etsyIntent,

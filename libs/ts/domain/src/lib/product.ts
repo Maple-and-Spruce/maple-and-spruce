@@ -473,7 +473,8 @@ export function getEffectiveCommissionRate(
   product: Pick<Product, 'customCommissionRate'>,
   artistDefaultRate: number | undefined
 ): number | undefined {
-  return product.customCommissionRate ?? artistDefaultRate;
+  // `?? undefined`: a null that slipped through is not a rate.
+  return product.customCommissionRate ?? artistDefaultRate ?? undefined;
 }
 
 /**
