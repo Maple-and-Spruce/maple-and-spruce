@@ -152,10 +152,18 @@ describe('Service items are not shop stock', () => {
       updatedAt: new Date(),
     });
 
-    // Already in Square with no code, as a lesson imported before the sync
-    // learned to skip services would be.
+    // Already in Square with no code and an artist with no letter yet: what
+    // `assignRegisterCodes` used to count under "needs a letter".
+    await setFirestoreDoc('artists', 'artist-no-letter', {
+      name: 'Test Artist Without Letter',
+      email: 'artist-none@example.com',
+      status: 'active',
+      defaultCommissionRate: 0.3,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
     const created = await call<CreateProductRequest, CreateProductResponse>('createProduct', {
-      artistId: 'artist-letter-s',
+      artistId: 'artist-no-letter',
       status: 'active',
       name: 'Test lesson in stock',
       priceCents: 4000,
@@ -168,7 +176,9 @@ describe('Service items are not shop stock', () => {
       'assignRegisterCodes',
       { dryRun: true }
     );
-    expect(before.data!.assigned.some((a) => a.productId === lesson.id)).toBe(true);
+    expect(before.data!.needsLetter).toContainEqual(
+      expect.objectContaining({ artistId: 'artist-no-letter', productCount: 1 })
+    );
 
     const marked = await call<UpdateProductRequest, UpdateProductResponse>('updateProduct', {
       id: lesson.id,
@@ -178,10 +188,12 @@ describe('Service items are not shop stock', () => {
     expect(marked.data!.product.kind).toBe('service');
     expect((await getFirestoreDoc('products', lesson.id))?.['kind']).toBe('service');
 
+    // A letter now would code it; as a service it is left alone, before and after.
     const after = await call<AssignRegisterCodesRequest, AssignRegisterCodesResponse>(
       'assignRegisterCodes',
       { dryRun: true }
     );
+    expect(after.data!.needsLetter.some((n) => n.artistId === 'artist-no-letter')).toBe(false);
     expect(after.data!.assigned.some((a) => a.productId === lesson.id)).toBe(false);
 
     // A complete draft marked a service is refused by Make sellable, which
