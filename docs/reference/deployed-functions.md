@@ -607,7 +607,7 @@ Webflow CMS synchronization. Isolates `webflow-api`.
 - `refreshEtsyShopId` — re-resolves the Etsy shop ID from the API
 
 ### Etsy Push (catalog to Etsy)
-- `pushProductToEtsy` — creates a draft Etsy listing from a Firestore Product, uploads image, sets variant inventory
+- `pushProductToEtsy` — creates a draft Etsy listing from a Firestore Product, uploads image, sets variant inventory. Since #383 it refuses a product whose Etsy checklist (`getEtsyReadiness`) is incomplete, naming what is missing, and lists the product's own materials ahead of the template's
 - `updateEtsyListing` — syncs current product data to an existing Etsy listing (title, description, prices, quantities)
 
 ### Etsy Order Polling
