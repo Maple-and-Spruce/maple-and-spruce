@@ -34,7 +34,7 @@ const statusColors: Record<string, 'success' | 'default'> = {
  * Format commission rate as percentage
  */
 function formatCommission(rate: number | undefined): string {
-  if (rate === undefined) return 'not set yet';
+  if (rate == null) return 'not set yet';
   return `${(rate * 100).toFixed(0)}% store / ${((1 - rate) * 100).toFixed(0)}% artist`;
 }
 

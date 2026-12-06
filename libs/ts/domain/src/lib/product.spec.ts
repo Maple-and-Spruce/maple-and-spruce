@@ -140,6 +140,12 @@ describe('isCacheStale', () => {
 });
 
 describe('getEffectiveCommissionRate', () => {
+  it('treats null as not set, from the product or the artist', () => {
+    const noRate = null as unknown as number;
+    expect(getEffectiveCommissionRate({ customCommissionRate: noRate }, 0.3)).toBe(0.3);
+    expect(getEffectiveCommissionRate({ customCommissionRate: noRate }, noRate)).toBeUndefined();
+  });
+
   it('returns custom rate when set', () => {
     const product = { customCommissionRate: 0.25 };
     const artistDefaultRate = 0.3;

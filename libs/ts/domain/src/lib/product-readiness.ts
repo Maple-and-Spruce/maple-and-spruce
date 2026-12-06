@@ -68,8 +68,8 @@ export function getSellableGaps(
       // Without an artist, "An artist" already says what is missing.
       met:
         !hasArtist ||
-        product.customCommissionRate !== undefined ||
-        artist?.defaultCommissionRate !== undefined,
+        product.customCommissionRate != null ||
+        artist?.defaultCommissionRate != null,
     },
     {
       key: 'price',
