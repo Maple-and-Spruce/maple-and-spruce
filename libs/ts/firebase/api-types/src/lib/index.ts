@@ -71,6 +71,8 @@ export type {
   CreateProductResponse,
   UpdateProductRequest,
   UpdateProductResponse,
+  MakeProductSellableRequest,
+  MakeProductSellableResponse,
   DeleteProductRequest,
   DeleteProductResponse,
   UploadProductImageRequest,

@@ -95,8 +95,30 @@ export interface Product {
    */
   customCommissionRate?: number;
 
-  /** Product lifecycle status */
+  /**
+   * Product lifecycle status. A `draft` made in the portal has no Square item
+   * yet (see {@link isInSquare}), so it cannot be rung up until it is made
+   * sellable.
+   */
   status: ProductStatus;
+
+  /** Whether this product should be listed on Etsy. Absent means undecided. */
+  etsyIntent?: EtsyIntent;
+
+  /** One-of-a-kind piece or a grouped stock of near-identical pieces. Absent means grouped. */
+  listingMode?: ListingMode;
+
+  /**
+   * False when the quantity is an estimate (for example counted from photos)
+   * and still needs a hand count. Absent means verified.
+   */
+  countVerified?: boolean;
+
+  /** Materials, for the Etsy listing (overrides the template's). */
+  materials?: string[];
+
+  /** Size as shown to buyers, for example "18 in chain, 1 in pendant". */
+  dimensions?: string;
 
   createdAt: Date;
   updatedAt: Date;
@@ -117,7 +139,10 @@ export interface Product {
 
   // === EXTERNAL SYSTEM LINKS ===
 
-  /** Square catalog item ID - Required, Square is catalog owner */
+  /**
+   * Square catalog item ID. Empty while the product is a draft that has not
+   * been made sellable: a draft is not in Square, so it cannot be sold.
+   */
   squareItemId: string;
 
   /** @deprecated Use product.variants[].squareVariationId */
@@ -153,6 +178,20 @@ export interface Product {
 
 export type ProductStatus = 'active' | 'draft' | 'discontinued';
 
+/** Whether a product should be listed on Etsy. */
+export type EtsyIntent = 'yes' | 'no' | 'undecided';
+
+/**
+ * `individual`: a one-of-a-kind piece, quantity 1, its own Etsy listing.
+ * `grouped`: near-identical pieces sold en masse, one listing with a quantity.
+ */
+export type ListingMode = 'individual' | 'grouped';
+
+/** Whether the product has a Square catalog item, so it can be sold at the register. */
+export function isInSquare(product: Pick<Product, 'squareItemId'>): boolean {
+  return product.squareItemId !== '' && product.squareItemId !== undefined;
+}
+
 /**
  * How stale is acceptable for cached data (in milliseconds)
  */
@@ -161,7 +200,11 @@ export const CACHE_STALE_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
 /**
  * Check if the Square cache needs refreshing
  */
-export function isCacheStale(product: Pick<Product, 'squareCache'>): boolean {
+export function isCacheStale(
+  product: Pick<Product, 'squareCache' | 'squareItemId'>
+): boolean {
+  // A draft's listing data lives only here: there is nothing to refresh from.
+  if (!isInSquare(product)) return false;
   const age = Date.now() - product.squareCache.syncedAt.getTime();
   return age > CACHE_STALE_THRESHOLD_MS;
 }
@@ -267,6 +310,13 @@ export interface CreateProductInput {
   categoryId?: string;
   customCommissionRate?: number;
 
+  // === Listing workflow (Firestore-owned) ===
+  etsyIntent?: EtsyIntent;
+  listingMode?: ListingMode;
+  countVerified?: boolean;
+  materials?: string[];
+  dimensions?: string;
+
   // Required - will be sent to Square to create catalog item
   name: string;
   description?: string;
@@ -305,6 +355,13 @@ export interface UpdateProductInput {
   categoryId?: string;
   customCommissionRate?: number;
   status?: ProductStatus;
+
+  // === Listing workflow (Firestore-owned) ===
+  etsyIntent?: EtsyIntent;
+  listingMode?: ListingMode;
+  countVerified?: boolean;
+  materials?: string[];
+  dimensions?: string;
 
   // Square-owned (triggers Square API call)
   name?: string;

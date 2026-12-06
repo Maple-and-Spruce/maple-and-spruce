@@ -28,10 +28,14 @@ export const productValidation = staticSuite(
   (data: Partial<CreateProductInput>, field?: string | string[]) => {
     only(field);
 
+    // A draft may still be missing its artist or price: those are what keep
+    // it a draft. Make sellable checks them (getSellableGaps, #380).
+    const isDraft = data.status === 'draft';
+
     // === Firestore-owned fields ===
 
     test('artistId', 'Artist is required', () => {
-      enforce(data.artistId).isNotBlank();
+      if (!isDraft) enforce(data.artistId).isNotBlank();
     });
 
     test('status', 'Status is required', () => {
@@ -82,7 +86,8 @@ export const productValidation = staticSuite(
 
       test('variants', 'Each variant price must be greater than 0', () => {
         for (const v of data.variants!) {
-          enforce(v.priceCents).greaterThan(0);
+          if (isDraft) enforce(v.priceCents).greaterThanOrEquals(0);
+          else enforce(v.priceCents).greaterThan(0);
         }
       });
 
@@ -113,12 +118,13 @@ export const productValidation = staticSuite(
     } else {
       // Legacy single-variant path (priceCents/quantity at top level)
       test('priceCents', 'Price is required', () => {
-        enforce(data.priceCents).isNotNullish();
+        if (!isDraft) enforce(data.priceCents).isNotNullish();
       });
 
       test('priceCents', 'Price must be greater than 0', () => {
         if (data.priceCents !== undefined) {
-          enforce(data.priceCents).greaterThan(0);
+          if (isDraft) enforce(data.priceCents).greaterThanOrEquals(0);
+          else enforce(data.priceCents).greaterThan(0);
         }
       });
 
@@ -145,5 +151,31 @@ export const productValidation = staticSuite(
         }
       });
     }
+
+    // === Listing workflow (#380) ===
+
+    test('etsyIntent', 'Etsy decision must be yes, no, or undecided', () => {
+      if (data.etsyIntent !== undefined) {
+        enforce(data.etsyIntent).inside(['yes', 'no', 'undecided']);
+      }
+    });
+
+    test('listingMode', 'Listing mode must be individual or grouped', () => {
+      if (data.listingMode !== undefined) {
+        enforce(data.listingMode).inside(['individual', 'grouped']);
+      }
+    });
+
+    test('dimensions', 'Size must be 100 characters or fewer', () => {
+      if (data.dimensions !== undefined) {
+        enforce(data.dimensions).shorterThanOrEquals(100);
+      }
+    });
+
+    test('materials', 'Each material must be filled in', () => {
+      for (const m of data.materials ?? []) {
+        enforce(m).isNotBlank();
+      }
+    });
   }
 );

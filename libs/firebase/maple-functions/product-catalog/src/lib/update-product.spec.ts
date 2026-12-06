@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   updateSquareCache: vi.fn(),
   updateVariants: vi.fn(),
   updateCachedQuantity: vi.fn(),
+  updateDraftListing: vi.fn(),
   updateItem: vi.fn(),
   setQuantity: vi.fn(),
   setQuantities: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock('@maple/firebase/database', () => ({
     updateSquareCache: mocks.updateSquareCache,
     updateVariants: mocks.updateVariants,
     updateCachedQuantity: mocks.updateCachedQuantity,
+    updateDraftListing: mocks.updateDraftListing,
   },
 }));
 
@@ -48,6 +50,9 @@ vi.mock('@maple/firebase/square', () => ({
 vi.mock('@maple/firebase/functions', () => ({
   throwNotFound: (entity: string, id: string) => {
     throw new Error(`${entity} not found: ${id}`);
+  },
+  throwInvalidArgument: (message: string) => {
+    throw new Error(message);
   },
   throwValidationError: (errors: Record<string, string[]>) => {
     throw new Error(`Validation failed: ${JSON.stringify(errors)}`);
@@ -198,5 +203,119 @@ describe('updateProduct: other paths', () => {
     await expect(
       updateProduct({ id: 'missing', name: 'X' }, context, secrets, strings),
     ).rejects.toThrow(/Product not found: missing/);
+  });
+});
+
+describe('updateProduct: a draft that is not in Square yet', () => {
+  const draft = () =>
+    makeProduct({
+      status: 'draft',
+      squareItemId: '',
+      squareVariationId: undefined,
+      squareCatalogVersion: undefined,
+      variants: [
+        { id: 'var-1', label: 'Regular', sku: 'prd_test0001', priceCents: 0, quantity: 10 },
+      ],
+    });
+
+  it('keeps name, price and stock in Firestore and never calls Square', async () => {
+    mocks.findById.mockResolvedValue(draft());
+
+    await updateProduct(
+      { id: 'prod-1', name: 'Speckled Mug', priceCents: 4000, quantity: 8 },
+      context,
+      secrets,
+      strings,
+    );
+
+    expect(mocks.updateItem).not.toHaveBeenCalled();
+    expect(mocks.setQuantity).not.toHaveBeenCalled();
+    expect(mocks.setQuantities).not.toHaveBeenCalled();
+    expect(mocks.updateDraftListing).toHaveBeenCalledWith('prod-1', {
+      name: 'Speckled Mug',
+      description: undefined,
+      variants: [
+        { id: 'var-1', label: 'Regular', sku: 'prd_test0001', priceCents: 4000, quantity: 8 },
+      ],
+    });
+  });
+
+  it('keeps variant ids by label when the variants are replaced', async () => {
+    mocks.findById.mockResolvedValue(draft());
+
+    await updateProduct(
+      {
+        id: 'prod-1',
+        variants: [
+          { label: 'Regular', priceCents: 500, quantity: 4 },
+          { label: 'Large', priceCents: 900, quantity: 1 },
+        ],
+      },
+      context,
+      secrets,
+      strings,
+    );
+
+    const sent = mocks.updateDraftListing.mock.calls[0][1].variants;
+    expect(sent[0]).toMatchObject({ id: 'var-1', label: 'Regular', sku: 'prd_test0001' });
+    expect(sent[1].id).toMatch(/^var_/);
+    expect(sent[1]).toMatchObject({ label: 'Large', priceCents: 900, quantity: 1 });
+  });
+
+  it('refuses to make a draft active by editing: that is Make sellable', async () => {
+    mocks.findById.mockResolvedValue(draft());
+
+    await expect(
+      updateProduct({ id: 'prod-1', status: 'active' }, context, secrets, strings),
+    ).rejects.toThrow('Make sellable');
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('saves the listing workflow fields', async () => {
+    mocks.findById.mockResolvedValue(draft());
+
+    await updateProduct(
+      {
+        id: 'prod-1',
+        etsyIntent: 'no',
+        listingMode: 'grouped',
+        countVerified: false,
+      },
+      context,
+      secrets,
+      strings,
+    );
+
+    expect(mocks.updateDraftListing).not.toHaveBeenCalled();
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'prod-1',
+        etsyIntent: 'no',
+        listingMode: 'grouped',
+        countVerified: false,
+      }),
+    );
+  });
+});
+
+describe('updateProduct: listing workflow fields on a product in Square', () => {
+  it('writes them to Firestore without touching Square', async () => {
+    mocks.findById.mockResolvedValue(makeProduct());
+
+    await updateProduct(
+      { id: 'prod-1', etsyIntent: 'yes', dimensions: '4 in tall', materials: ['stoneware'] },
+      context,
+      secrets,
+      strings,
+    );
+
+    expect(mocks.updateItem).not.toHaveBeenCalled();
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        etsyIntent: 'yes',
+        dimensions: '4 in tall',
+        materials: ['stoneware'],
+      }),
+    );
   });
 });

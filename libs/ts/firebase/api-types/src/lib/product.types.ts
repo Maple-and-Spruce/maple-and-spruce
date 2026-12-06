@@ -59,6 +59,19 @@ export interface UpdateProductResponse {
 }
 
 // ============================================================================
+// Make Product Sellable (#380)
+// ============================================================================
+
+/** Put a draft in Square, so it can be rung up at the register. */
+export interface MakeProductSellableRequest {
+  id: string;
+}
+
+export interface MakeProductSellableResponse {
+  product: Product;
+}
+
+// ============================================================================
 // Delete Product
 // ============================================================================
 

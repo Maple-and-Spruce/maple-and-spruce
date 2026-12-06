@@ -47,6 +47,7 @@
 | Square integration | Complete | legacy #69 | `libs/firebase/square/` |
 | Product management | Complete | legacy #3 | `libs/firebase/maple-functions/products/` (router); Square-backed writes in `create-product/`, `update-product/` |
 | Category management | Complete | - | `libs/firebase/maple-functions/products/` (router) |
+| Inventory pipeline: drafts out of Square, Make sellable, Etsy decision, listing mode, readiness checklist | In progress | #380 (epic #379) | `libs/ts/domain/src/lib/product-readiness.ts`; `productCatalog/makeProductSellable` |
 
 ## Phase 2 Features (COMPLETE)
 

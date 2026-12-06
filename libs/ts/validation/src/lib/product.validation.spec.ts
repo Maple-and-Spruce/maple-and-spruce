@@ -446,4 +446,75 @@ describe('productValidation', () => {
       expect(result.hasErrors()).toBe(false);
     });
   });
+
+  describe('drafts (#380)', () => {
+    it('lets a draft have no artist and no price yet', () => {
+      const result = productValidation({
+        status: 'draft',
+        name: 'Striped shawl',
+        quantity: 1,
+      });
+      expect(result.hasErrors()).toBe(false);
+    });
+
+    it('lets a draft variant be priced at zero', () => {
+      const result = productValidation({
+        status: 'draft',
+        name: 'Crochet blanket',
+        variants: [{ label: 'Regular', priceCents: 0, quantity: 2 }],
+      });
+      expect(result.hasErrors()).toBe(false);
+    });
+
+    it('still refuses a negative price on a draft', () => {
+      const result = productValidation({
+        status: 'draft',
+        name: 'Crochet blanket',
+        priceCents: -100,
+        quantity: 1,
+      });
+      expect(result.getErrors('priceCents')).toContain(
+        'Price must be greater than 0'
+      );
+    });
+
+    it('still requires an artist and a price once active', () => {
+      const result = productValidation({ status: 'active', name: 'Mug', quantity: 1 });
+      expect(result.getErrors('artistId')).toContain('Artist is required');
+      expect(result.getErrors('priceCents')).toContain('Price is required');
+    });
+  });
+
+  describe('listing workflow fields', () => {
+    it('accepts the known values', () => {
+      const result = productValidation({
+        ...validProduct,
+        etsyIntent: 'undecided',
+        listingMode: 'individual',
+        dimensions: '18 in cord',
+        materials: ['labradorite'],
+      });
+      expect(result.isValid()).toBe(true);
+    });
+
+    it('refuses an unknown Etsy decision or listing mode', () => {
+      const result = productValidation({
+        ...validProduct,
+        etsyIntent: 'maybe' as never,
+        listingMode: 'bulk' as never,
+      });
+      expect(result.hasErrors('etsyIntent')).toBe(true);
+      expect(result.hasErrors('listingMode')).toBe(true);
+    });
+
+    it('refuses a blank material and an over-long size', () => {
+      const result = productValidation({
+        ...validProduct,
+        materials: ['copper', ' '],
+        dimensions: 'x'.repeat(101),
+      });
+      expect(result.hasErrors('materials')).toBe(true);
+      expect(result.hasErrors('dimensions')).toBe(true);
+    });
+  });
 });

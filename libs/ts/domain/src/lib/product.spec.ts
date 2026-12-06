@@ -71,7 +71,8 @@ describe('isCacheStale', () => {
     const now = new Date();
     vi.setSystemTime(now);
 
-    const product: Pick<Product, 'squareCache'> = {
+    const product: Pick<Product, 'squareCache' | 'squareItemId'> = {
+      squareItemId: 'sq-item-1',
       squareCache: {
         name: 'Test',
         syncedAt: now,
@@ -88,7 +89,8 @@ describe('isCacheStale', () => {
     // Cache synced 4 minutes ago (threshold is 5 minutes)
     const syncedAt = new Date(now.getTime() - 4 * 60 * 1000);
 
-    const product: Pick<Product, 'squareCache'> = {
+    const product: Pick<Product, 'squareCache' | 'squareItemId'> = {
+      squareItemId: 'sq-item-1',
       squareCache: {
         name: 'Test',
         syncedAt,
@@ -105,7 +107,8 @@ describe('isCacheStale', () => {
     // Cache synced 6 minutes ago (threshold is 5 minutes)
     const syncedAt = new Date(now.getTime() - 6 * 60 * 1000);
 
-    const product: Pick<Product, 'squareCache'> = {
+    const product: Pick<Product, 'squareCache' | 'squareItemId'> = {
+      squareItemId: 'sq-item-1',
       squareCache: {
         name: 'Test',
         syncedAt,
@@ -122,7 +125,8 @@ describe('isCacheStale', () => {
     // Cache synced exactly at threshold + 1ms
     const syncedAt = new Date(now.getTime() - CACHE_STALE_THRESHOLD_MS - 1);
 
-    const product: Pick<Product, 'squareCache'> = {
+    const product: Pick<Product, 'squareCache' | 'squareItemId'> = {
+      squareItemId: 'sq-item-1',
       squareCache: {
         name: 'Test',
         syncedAt,
