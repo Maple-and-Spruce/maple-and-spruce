@@ -37,8 +37,10 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { GALLERY_IMAGE_MAX, type GalleryImage, errorMessageFor } from '@maple/ts/domain';
 
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-const MAX_SIZE_BYTES = 5 * 1024 * 1024;
+import {
+  PICKABLE_IMAGE_TYPES,
+  prepareImageForUpload,
+} from '../image-compression';
 
 export interface GalleryEditorProps {
   value: GalleryImage[];
@@ -55,6 +57,8 @@ export interface GalleryEditorProps {
   label?: string;
   /** Validation error from the parent's Vest suite. */
   error?: string;
+  /** Validate + compress a picked file. Overridable for tests. */
+  prepareFile?: typeof prepareImageForUpload;
 }
 
 interface SortableRowProps {
@@ -166,6 +170,7 @@ export function GalleryEditor({
   pickFromPoolDisabled,
   pickFromPoolDisabledHint,
   max = GALLERY_IMAGE_MAX,
+  prepareFile = prepareImageForUpload,
   label = 'Gallery',
   error,
 }: GalleryEditorProps) {
@@ -226,33 +231,30 @@ export function GalleryEditor({
         );
       }
 
-      for (const file of accepted) {
-        if (!ALLOWED_TYPES.includes(file.type)) {
-          setUploadError(
-            `${file.name}: invalid file type. Allowed: JPEG, PNG, WebP, GIF.`
-          );
-          continue;
+      // Accumulate locally: `value` is this render's snapshot, so appending
+      // to it per file would keep only the last of several picked photos.
+      let images = [...(value ?? [])];
+      setIsUploading(true);
+      try {
+        for (const picked of accepted) {
+          const prepared = await prepareFile(picked);
+          if (!prepared.ok) {
+            setUploadError(`${picked.name}: ${prepared.error}`);
+            continue;
+          }
+          try {
+            const url = await onUploadFile(prepared.file);
+            images = [...images, { url, alt: '' }];
+            onChange(images);
+          } catch (uploadErr) {
+            setUploadError(errorMessageFor(uploadErr, 'Image upload failed'));
+          }
         }
-        if (file.size > MAX_SIZE_BYTES) {
-          setUploadError(`${file.name}: file too large (max 5 MB).`);
-          continue;
-        }
-        setIsUploading(true);
-        try {
-          const url = await onUploadFile(file);
-          // Append using current latest snapshot to avoid stale state when
-          // multiple files upload sequentially.
-          onChange([...(value ?? []), { url, alt: '' }]);
-        } catch (uploadErr) {
-          const message =
-            errorMessageFor(uploadErr, 'Image upload failed');
-          setUploadError(message);
-        } finally {
-          setIsUploading(false);
-        }
+      } finally {
+        setIsUploading(false);
       }
     },
-    [max, onChange, onUploadFile, value]
+    [max, onChange, onUploadFile, prepareFile, value]
   );
 
   const handleUploadClick = useCallback(() => {
@@ -295,7 +297,7 @@ export function GalleryEditor({
       <input
         ref={fileInputRef}
         type="file"
-        accept={ALLOWED_TYPES.join(',')}
+        accept={PICKABLE_IMAGE_TYPES.join(',')}
         multiple
         onChange={handleFileSelected}
         style={{ display: 'none' }}
