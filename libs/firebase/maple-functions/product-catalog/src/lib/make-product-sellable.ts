@@ -24,7 +24,7 @@ import {
   type SquareSecrets,
   type SquareStrings,
 } from '@maple/firebase/square';
-import { getSellableGaps, isInSquare } from '@maple/ts/domain';
+import { getSellableGaps, isInSquare, type Product } from '@maple/ts/domain';
 import {
   assertSkusFree,
   codeVariantsForArtist,
@@ -67,8 +67,26 @@ export async function makeProductSellable(
   // Codes are checked and handed out against every SKU in Firestore and
   // Square, before anything is written, so a clash stops the sale cleanly.
   const taken = await loadTakenSkus({ square, excludeProductId: existing.id });
+  const product = await putDraftInSquare(existing, square, taken);
+
+  return { product };
+}
+
+/**
+ * Creates a complete draft's Square item, with codes and stock, and makes it
+ * active. `taken` holds every SKU in use except this draft's own; it gains
+ * the draft's codes, so a caller selling several drafts passes one set.
+ */
+export async function putDraftInSquare(
+  existing: Product,
+  square: Square,
+  taken: Set<string>,
+): Promise<Product> {
   assertSkusFree(existing.variants.map((v) => v.sku), taken);
   const variants = await codeVariantsForArtist(existing.variants, existing.artistId, taken);
+  for (const v of variants) {
+    if (v.sku && !v.sku.startsWith('prd_')) taken.add(v.sku.toUpperCase());
+  }
 
   const catalogResult = await square.catalogService.createItem({
     name: existing.squareCache.name,
@@ -95,7 +113,7 @@ export async function makeProductSellable(
     await square.inventoryService.setQuantities(inventoryEntries);
   }
 
-  const product = await ProductRepository.markInSquare(existing.id, {
+  return ProductRepository.markInSquare(existing.id, {
     squareItemId: catalogResult.squareItemId,
     squareCatalogVersion: catalogResult.squareCatalogVersion,
     squareLocationId: square.locationId,
@@ -103,6 +121,4 @@ export async function makeProductSellable(
     squareVariationId: catalogResult.squareVariationId,
     sku: catalogResult.sku,
   });
-
-  return { product };
 }

@@ -138,6 +138,8 @@ function docToProduct(
     countVerified: data.countVerified,
     materials: data.materials,
     dimensions: data.dimensions,
+    importKey: data.importKey,
+    notes: data.notes,
     createdAt: data.createdAt?.toDate() ?? new Date(),
     updatedAt: data.updatedAt?.toDate() ?? new Date(),
 
@@ -172,6 +174,8 @@ function productToDoc(product: Omit<Product, 'id'>): Record<string, unknown> {
     countVerified: product.countVerified,
     materials: product.materials,
     dimensions: product.dimensions,
+    importKey: product.importKey,
+    notes: product.notes,
     createdAt: product.createdAt,
     updatedAt: product.updatedAt,
 
@@ -346,6 +350,8 @@ export const ProductRepository = {
       countVerified: input.countVerified,
       materials: input.materials,
       dimensions: input.dimensions,
+      importKey: input.importKey,
+      notes: input.notes,
       createdAt: now,
       updatedAt: now,
 
@@ -410,6 +416,7 @@ export const ProductRepository = {
       allowedUpdates.materials = updates.materials;
     if (updates.dimensions !== undefined)
       allowedUpdates.dimensions = updates.dimensions;
+    if (updates.notes !== undefined) allowedUpdates.notes = updates.notes;
 
     await docRef.update({
       ...allowedUpdates,

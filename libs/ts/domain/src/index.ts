@@ -7,6 +7,8 @@ export * from './lib/artist';
 export * from './lib/category';
 export * from './lib/product';
 export * from './lib/product-readiness';
+export * from './lib/inventory-import';
+export * from './lib/product-split';
 export * from './lib/register-code';
 export * from './lib/sale';
 export * from './lib/payout';

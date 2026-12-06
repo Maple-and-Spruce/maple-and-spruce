@@ -51,6 +51,7 @@ vi.mock('@maple/firebase/square', () => ({
 vi.mock('./create-product', () => ({ createProduct: vi.fn() }));
 vi.mock('./update-product', () => ({ updateProduct: vi.fn() }));
 vi.mock('./make-product-sellable', () => ({ makeProductSellable: vi.fn() }));
+vi.mock('./make-products-sellable', () => ({ makeProductsSellable: vi.fn() }));
 vi.mock('./upload-product-image', () => ({ uploadProductImage: vi.fn() }));
 vi.mock('./assign-register-codes', () => ({ assignRegisterCodesToProducts: vi.fn() }));
 
@@ -58,6 +59,7 @@ import { productCatalog } from './product-catalog.router';
 import { createProduct } from './create-product';
 import { updateProduct } from './update-product';
 import { makeProductSellable } from './make-product-sellable';
+import { makeProductsSellable } from './make-products-sellable';
 import { uploadProductImage } from './upload-product-image';
 import { assignRegisterCodesToProducts } from './assign-register-codes';
 
@@ -73,12 +75,13 @@ const handlers: Record<string, unknown> = {
   createProduct,
   updateProduct,
   makeProductSellable,
+  makeProductsSellable,
   uploadProductImage,
   assignRegisterCodes: assignRegisterCodesToProducts,
 };
 
 describe('productCatalog router', () => {
-  it('has exactly these five routes', () => {
+  it('has exactly these six routes', () => {
     expect(Object.keys(routes).sort()).toEqual(Object.keys(handlers).sort());
   });
 

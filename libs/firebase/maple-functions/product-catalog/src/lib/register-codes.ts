@@ -23,6 +23,8 @@ export interface TakenSkuOptions {
   square?: Square;
   /** A product whose own SKUs do not count as taken (the one being edited). */
   excludeProductId?: string;
+  /** Several such products (a batch being sold, each checked as it goes). */
+  excludeProductIds?: Set<string>;
   /** Its Square item, whose variations likewise do not count. */
   excludeSquareItemId?: string;
 }
@@ -38,7 +40,7 @@ export async function loadTakenSkus(
   const products = await ProductRepository.findAll();
   const skus: Array<string | undefined> = [];
   for (const p of products) {
-    if (p.id === options.excludeProductId) continue;
+    if (p.id === options.excludeProductId || options.excludeProductIds?.has(p.id)) continue;
     for (const v of p.variants) skus.push(v.sku);
   }
 

@@ -127,3 +127,19 @@ export function getEtsyReadiness(
   const metCount = checks.filter((c) => c.met).length;
   return { checks, metCount, ready: metCount === checks.length };
 }
+
+/**
+ * A draft that can be made sellable with no one looking at it first (#382):
+ * not in Square yet, nothing missing, and its count was made by hand rather
+ * than estimated. The bulk "make sellable" action takes exactly these.
+ */
+export function isReadyToSell(
+  product: Pick<Product, 'status' | 'squareItemId' | 'artistId' | 'variants' | 'squareCache' | 'countVerified'>
+): boolean {
+  return (
+    product.status === 'draft' &&
+    !isInSquare(product) &&
+    product.countVerified !== false &&
+    getSellableGaps(product).length === 0
+  );
+}

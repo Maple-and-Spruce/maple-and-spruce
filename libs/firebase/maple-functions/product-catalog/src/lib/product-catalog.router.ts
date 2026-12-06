@@ -26,6 +26,8 @@ import type {
   CreateProductResponse,
   MakeProductSellableRequest,
   MakeProductSellableResponse,
+  MakeProductsSellableRequest,
+  MakeProductsSellableResponse,
   UpdateProductRequest,
   UpdateProductResponse,
   UploadProductImageRequest,
@@ -34,6 +36,7 @@ import type {
 import { assignRegisterCodesToProducts } from './assign-register-codes';
 import { createProduct } from './create-product';
 import { makeProductSellable } from './make-product-sellable';
+import { makeProductsSellable } from './make-products-sellable';
 import { updateProduct } from './update-product';
 import { uploadProductImage } from './upload-product-image';
 
@@ -68,6 +71,15 @@ export const productCatalog = Functions.router('productCatalog', {
     .usingStrings(...SQUARE_STRING_NAMES)
     .asRoute<AssignRegisterCodesRequest, AssignRegisterCodesResponse>(
       assignRegisterCodesToProducts,
+    ),
+
+  /** Every draft that is ready to sell goes into Square at once (#382). */
+  makeProductsSellable: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .usingSecrets(...SQUARE_SECRET_NAMES)
+    .usingStrings(...SQUARE_STRING_NAMES)
+    .asRoute<MakeProductsSellableRequest, MakeProductsSellableResponse>(
+      makeProductsSellable,
     ),
 
   /** The product's primary image, stored on Square's CDN. */

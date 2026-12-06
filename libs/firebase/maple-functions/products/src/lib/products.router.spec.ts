@@ -75,6 +75,8 @@ describe('products router (#68)', () => {
     'updateCategory',
     'reorderCategories',
     'deleteCategory',
+    'importProducts',
+    'splitProduct',
   ])('%s is open to admins and the clerk', (route) => {
     expect(routes[route].roles).toEqual(['admin', 'clerk']);
   });

@@ -6,11 +6,15 @@ import { Box, Typography, Button, Snackbar, Alert } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import LabelIcon from '@mui/icons-material/LocalOffer';
 import PrintIcon from '@mui/icons-material/Print';
+import UploadFileIcon from '@mui/icons-material/UploadFile';
+import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
 import type { Product, CreateProductInput, Artist, Category } from '@maple/ts/domain';
 import { errorMessageFor } from '@maple/ts/domain';
 import { DeleteConfirmDialog } from '@maple/react/ui';
 import {
   AssignCodesDialog,
+  BulkSellDialog,
+  SplitProductDialog,
   ProductDataTable,
   ProductFilterToolbar,
   ProductForm,
@@ -27,6 +31,8 @@ export default function InventoryPage() {
     updateProduct,
     makeProductSellable,
     assignRegisterCodes,
+    makeProductsSellable,
+    splitProduct,
     deleteProduct: deleteProductApi,
   } = useProducts();
 
@@ -113,6 +119,10 @@ export default function InventoryPage() {
 
   // Register codes (#381)
   const [isAssignOpen, setIsAssignOpen] = useState(false);
+
+  // Bulk sell and split (#382)
+  const [isBulkSellOpen, setIsBulkSellOpen] = useState(false);
+  const [productToSplit, setProductToSplit] = useState<Product | null>(null);
 
   // Delete dialog state
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
@@ -225,6 +235,16 @@ export default function InventoryPage() {
           >
             Assign register codes
           </Button>
+          <Button component={Link} href="/inventory/import" startIcon={<UploadFileIcon />}>
+            Import CSV
+          </Button>
+          <Button
+            startIcon={<PointOfSaleIcon />}
+            onClick={() => setIsBulkSellOpen(true)}
+            disabled={productsState.status !== 'success'}
+          >
+            Make ready drafts sellable
+          </Button>
           <Button component={Link} href="/inventory/stickers" startIcon={<PrintIcon />}>
             Print stickers
           </Button>
@@ -257,6 +277,7 @@ export default function InventoryPage() {
         onDelete={handleOpenDelete}
         onMakeSellable={handleMakeSellable}
         sellingIds={sellingIds}
+        onSplit={setProductToSplit}
         filteredProducts={filteredProducts}
       />
 
@@ -288,6 +309,18 @@ export default function InventoryPage() {
         open={isAssignOpen}
         onClose={() => setIsAssignOpen(false)}
         onAssign={assignRegisterCodes}
+      />
+
+      <BulkSellDialog
+        open={isBulkSellOpen}
+        onClose={() => setIsBulkSellOpen(false)}
+        onSell={makeProductsSellable}
+      />
+
+      <SplitProductDialog
+        product={productToSplit}
+        onClose={() => setProductToSplit(null)}
+        onSplit={splitProduct}
       />
 
       <DeleteConfirmDialog

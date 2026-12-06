@@ -118,6 +118,29 @@ export const DraftsAwaitingSale: Story = {
   },
 };
 
+/**
+ * Split (#382) is offered only on a draft outside Square with more than one
+ * piece: not on an active product, nor on a one-off draft.
+ */
+export const SplitOnlyOnMultiPieceDrafts: Story = {
+  args: {
+    productsState: {
+      status: 'success',
+      data: [mockProduct, mockProductDraftReadyToSell, mockProductDraftIncomplete],
+    },
+    onSplit: fn(),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText('Crochet Pumpkin, Small');
+    const splits = canvas.getAllByRole('button', { name: 'Split' });
+    await expect(splits).toHaveLength(1);
+    const readyRow = canvas.getByText('Crochet Pumpkin, Small').closest('[role="row"]') as HTMLElement;
+    await userEvent.click(within(readyRow).getByRole('button', { name: 'Split' }));
+    await waitFor(() => expect(args.onSplit).toHaveBeenCalledWith(mockProductDraftReadyToSell));
+  },
+};
+
 /** A Make sellable call in flight disables its button. */
 export const MakingSellable: Story = {
   args: {
