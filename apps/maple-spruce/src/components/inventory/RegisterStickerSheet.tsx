@@ -29,6 +29,7 @@ import { fonts } from '@maple/react/theme';
 import {
   formatPrice,
   isRegisterCode,
+  isShopStock,
   normalizeRegisterCode,
   type Artist,
   type Product,
@@ -47,7 +48,7 @@ export type StickerCopies = 'stock' | 'one';
 
 /**
  * The stickers to print: one per coded variant of every product that is on
- * sale, repeated once per item in stock when `copies` is `stock`.
+ * sale (services rung up at the register get none), repeated once per item in stock when `copies` is `stock`.
  */
 export function buildStickers(
   products: Product[],
@@ -56,6 +57,7 @@ export function buildStickers(
   const out: Sticker[] = [];
   for (const product of products) {
     if (product.status !== 'active') continue;
+    if (!isShopStock(product)) continue;
     if (options.artistId && product.artistId !== options.artistId) continue;
     const multi = product.variants.length > 1;
     for (const v of product.variants) {

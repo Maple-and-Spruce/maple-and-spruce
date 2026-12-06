@@ -6,7 +6,7 @@
  * @see #379 (inventory pipeline epic), #380
  */
 import type { EtsyListingDefaults } from './etsy';
-import { getTotalQuantity, isInSquare, type Product } from './product';
+import { getTotalQuantity, isInSquare, isShopStock, type Product } from './product';
 
 export interface ReadinessCheck {
   key: string;
@@ -23,9 +23,15 @@ export const ETSY_MIN_DESCRIPTION_LENGTH = 160;
  * An empty list means it is ready.
  */
 export function getSellableGaps(
-  product: Pick<Product, 'artistId' | 'variants' | 'squareCache'>
+  product: Pick<Product, 'artistId' | 'variants' | 'squareCache' | 'kind'>
 ): ReadinessCheck[] {
   const checks: ReadinessCheck[] = [
+    {
+      // A service rung up at the register (a lesson) is not stock to sell.
+      key: 'stock',
+      label: 'Shop stock, not a service',
+      met: isShopStock(product),
+    },
     {
       key: 'name',
       label: 'A name',

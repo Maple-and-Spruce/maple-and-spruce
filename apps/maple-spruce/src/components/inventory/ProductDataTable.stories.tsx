@@ -10,7 +10,7 @@ import {
   mockProductDraftReadyToSell,
   mockProductDraftIncomplete,
 } from '@maple/react/storybook-fixtures';
-import type { Artist } from '@maple/ts/domain';
+import type { Artist, Product } from '@maple/ts/domain';
 import type { Category } from '@maple/ts/domain';
 
 // Create maps from arrays
@@ -183,5 +183,64 @@ export const RegisterCodeColumn: Story = {
     await expect(canvas.getByText('M7K, M9Q')).toBeInTheDocument();
     await expect(canvas.queryByText('prd_abc12345')).not.toBeInTheDocument();
     await expect(canvas.getByRole('columnheader', { name: 'Code' })).toBeInTheDocument();
+  },
+};
+
+/** A lesson rung up at the register, imported from Square as a draft with no artist. */
+const lessonService: Product = {
+  ...mockProductDraftIncomplete,
+  id: 'prod-lesson',
+  artistId: '',
+  squareItemId: 'SQ-LESSON',
+  kind: 'service',
+  squareCache: { ...mockProductDraftIncomplete.squareCache, name: 'Fiddle lesson (1 hour)' },
+};
+
+/**
+ * Service or stock: a row can be marked a service rung up at the register (a
+ * lesson), and a service can go back to stock. A service shows as one, and
+ * is never offered Make sellable.
+ */
+export const ServiceItems: Story = {
+  args: {
+    productsState: {
+      status: 'success',
+      data: [mockProductDraftReadyToSell, lessonService],
+    },
+    onMakeSellable: fn(),
+    onToggleService: fn(),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText('Fiddle lesson (1 hour)');
+
+    const stockRow = canvas.getByText('Crochet Pumpkin, Small').closest('[role="row"]') as HTMLElement;
+    const lessonRow = canvas.getByText('Fiddle lesson (1 hour)').closest('[role="row"]') as HTMLElement;
+
+    await expect(within(lessonRow).getByText('service')).toBeInTheDocument();
+    await expect(within(lessonRow).queryByRole('button', { name: 'Make sellable' })).not.toBeInTheDocument();
+    await expect(within(stockRow).getByRole('button', { name: 'Make sellable' })).toBeInTheDocument();
+
+    await userEvent.click(within(stockRow).getByRole('button', { name: 'Not shop stock: a service' }));
+    await waitFor(() =>
+      expect(args.onToggleService).toHaveBeenCalledWith(mockProductDraftReadyToSell)
+    );
+
+    await userEvent.click(within(lessonRow).getByRole('button', { name: 'Back to shop stock' }));
+    await waitFor(() => expect(args.onToggleService).toHaveBeenCalledWith(lessonService));
+  },
+};
+
+/** A service/stock change in flight disables its button. */
+export const ChangingKind: Story = {
+  args: {
+    productsState: { status: 'success', data: [lessonService] },
+    onToggleService: fn(),
+    kindChangingIds: new Set([lessonService.id]),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const button = await canvas.findByRole('button', { name: 'Back to shop stock' });
+    await expect(button).toBeDisabled();
   },
 };

@@ -9,7 +9,7 @@ import PrintIcon from '@mui/icons-material/Print';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
 import type { Product, CreateProductInput, Artist, Category } from '@maple/ts/domain';
-import { errorMessageFor } from '@maple/ts/domain';
+import { errorMessageFor, isShopStock } from '@maple/ts/domain';
 import { DeleteConfirmDialog } from '@maple/react/ui';
 import {
   AssignCodesDialog,
@@ -63,6 +63,11 @@ export default function InventoryPage() {
     if (productsState.status !== 'success') return [];
 
     let result = productsState.data;
+
+    // Services rung up at the register (lessons) are not shop stock.
+    if (!filters.showServices) {
+      result = result.filter(isShopStock);
+    }
 
     // Search filter
     if (filters.search.trim()) {
@@ -187,6 +192,42 @@ export default function InventoryPage() {
     [makeProductSellable]
   );
 
+  // Service or stock: a lesson rung up at the register is not shop inventory
+  const [kindChangingIds, setKindChangingIds] = useState<ReadonlySet<string>>(
+    new Set()
+  );
+
+  const handleToggleService = useCallback(
+    async (product: Product) => {
+      const toService = isShopStock(product);
+      setKindChangingIds((prev) => new Set(prev).add(product.id));
+      try {
+        await updateProduct({
+          id: product.id,
+          kind: toService ? 'service' : 'stock',
+        });
+        setSellNotice({
+          severity: 'success',
+          message: toService
+            ? `${product.squareCache.name} is a service now, so it is hidden from the shop inventory.`
+            : `${product.squareCache.name} is shop stock again.`,
+        });
+      } catch (error) {
+        setSellNotice({
+          severity: 'error',
+          message: errorMessageFor(error, 'Could not change it'),
+        });
+      } finally {
+        setKindChangingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(product.id);
+          return next;
+        });
+      }
+    },
+    [updateProduct]
+  );
+
   const handleOpenDelete = useCallback((product: Product) => {
     setProductToDelete(product);
   }, []);
@@ -213,6 +254,10 @@ export default function InventoryPage() {
 
   const totalCount =
     productsState.status === 'success' ? productsState.data.length : 0;
+  const serviceCount =
+    productsState.status === 'success'
+      ? productsState.data.filter((p) => !isShopStock(p)).length
+      : 0;
 
   return (
     <>
@@ -267,6 +312,7 @@ export default function InventoryPage() {
         }
         totalCount={totalCount}
         filteredCount={filteredProducts.length}
+        serviceCount={serviceCount}
       />
 
       <ProductDataTable
@@ -278,6 +324,8 @@ export default function InventoryPage() {
         onMakeSellable={handleMakeSellable}
         sellingIds={sellingIds}
         onSplit={setProductToSplit}
+        onToggleService={handleToggleService}
+        kindChangingIds={kindChangingIds}
         filteredProducts={filteredProducts}
       />
 

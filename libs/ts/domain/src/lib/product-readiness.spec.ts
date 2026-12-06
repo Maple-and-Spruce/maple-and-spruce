@@ -73,6 +73,12 @@ describe('getSellableGaps', () => {
     expect(gaps).toEqual(['name', 'artist', 'price', 'quantity']);
   });
 
+  it('never lets a service rung up at the register be made sellable', () => {
+    expect(getSellableGaps(product({ kind: 'service' })).map((g) => g.key)).toEqual([
+      'stock',
+    ]);
+  });
+
   it('counts stock across variants', () => {
     const gaps = getSellableGaps(
       product({

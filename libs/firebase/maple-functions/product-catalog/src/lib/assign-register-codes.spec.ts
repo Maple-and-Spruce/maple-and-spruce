@@ -92,6 +92,9 @@ describe('assignRegisterCodes', () => {
       product({ id: 'prod-2', artistId: 'artist-none' }),
       product({ id: 'prod-3', status: 'draft', squareItemId: '' }),
       product({ id: 'prod-4', status: 'discontinued' }),
+      // A lesson rung up at the register: no sticker, so no code, and it is
+      // not counted as waiting for a letter either.
+      product({ id: 'prod-5', artistId: '', kind: 'service' }),
     ];
     mocks.findAllProducts.mockResolvedValue(products);
 

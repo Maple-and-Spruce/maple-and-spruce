@@ -102,6 +102,14 @@ export interface Product {
    */
   status: ProductStatus;
 
+  /**
+   * `service` marks a Square item that is rung up at the register but is not
+   * shop stock: a lesson or a repair (see {@link isShopStock}). Absent means
+   * stock. Kept out of the inventory list, register codes, stickers and
+   * "make sellable".
+   */
+  kind?: ProductKind;
+
   /** Whether this product should be listed on Etsy. Absent means undecided. */
   etsyIntent?: EtsyIntent;
 
@@ -187,6 +195,36 @@ export interface Product {
 }
 
 export type ProductStatus = 'active' | 'draft' | 'discontinued';
+
+/**
+ * `stock`: something on the shelf, made by an artist.
+ * `service`: a quick-to-ring-up register item for a service, such as a
+ * one-hour lesson. It is not inventory.
+ */
+export type ProductKind = 'stock' | 'service';
+
+/** Whether a product is shop stock rather than a service rung up at the register. */
+export function isShopStock(product: Pick<Product, 'kind'>): boolean {
+  return product.kind !== 'service';
+}
+
+/**
+ * Square `product_type`s that are services, not goods. Square marks items made
+ * as appointments services (lessons, repairs) and items from the old Square
+ * Online service type this way. The catalog sync skips them, so they never
+ * become shop drafts.
+ */
+export const SQUARE_SERVICE_PRODUCT_TYPES: readonly string[] = [
+  'APPOINTMENTS_SERVICE',
+  'LEGACY_SQUARE_ONLINE_SERVICE',
+];
+
+/** True when a Square catalog item's `product_type` says it is a service. */
+export function isSquareServiceProductType(
+  productType: string | null | undefined
+): boolean {
+  return !!productType && SQUARE_SERVICE_PRODUCT_TYPES.includes(productType);
+}
 
 /** Whether a product should be listed on Etsy. */
 export type EtsyIntent = 'yes' | 'no' | 'undecided';
@@ -321,6 +359,7 @@ export interface CreateProductInput {
   customCommissionRate?: number;
 
   // === Listing workflow (Firestore-owned) ===
+  kind?: ProductKind;
   etsyIntent?: EtsyIntent;
   listingMode?: ListingMode;
   countVerified?: boolean;
@@ -369,6 +408,7 @@ export interface UpdateProductInput {
   status?: ProductStatus;
 
   // === Listing workflow (Firestore-owned) ===
+  kind?: ProductKind;
   etsyIntent?: EtsyIntent;
   listingMode?: ListingMode;
   countVerified?: boolean;

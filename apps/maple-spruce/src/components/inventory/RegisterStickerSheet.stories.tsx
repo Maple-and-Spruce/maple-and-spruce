@@ -30,6 +30,14 @@ const necklace: Product = {
 
 const uncoded: Product = { ...mockProduct, id: 'prod-uncoded' };
 const draft: Product = { ...necklace, id: 'prod-draft', status: 'draft' };
+/** A lesson rung up at the register: in Square with a code, but not stock. */
+const lesson: Product = {
+  ...necklace,
+  id: 'prod-lesson',
+  kind: 'service',
+  variants: [{ id: 'v-lesson', label: 'Regular', sku: 'L9W', priceCents: 4000, quantity: 1 }],
+  squareCache: { ...mockProduct.squareCache, name: 'Guitar lesson (1 hour)' },
+};
 
 const artists = [
   { ...mockArtists[0], codeLetter: 'L' },
@@ -42,7 +50,7 @@ const meta = {
   parameters: { layout: 'padded' },
   args: {
     artists,
-    productsState: { status: 'success', data: [pumpkin, necklace, uncoded, draft] },
+    productsState: { status: 'success', data: [pumpkin, necklace, uncoded, draft, lesson] },
   },
 } satisfies Meta<typeof RegisterStickerSheet>;
 
@@ -52,8 +60,10 @@ type Story = StoryObj<typeof RegisterStickerSheet>;
 export const OnePerItemInStock: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // 3 small + 2 medium pumpkins + 1 necklace; the uncoded and draft items print nothing.
+    // 3 small + 2 medium pumpkins + 1 necklace; the uncoded, draft and service
+    // items print nothing.
     expect(canvas.getAllByTestId('register-sticker')).toHaveLength(6);
+    expect(canvas.queryByText('L9W')).not.toBeInTheDocument();
     expect(canvas.getByText('6 stickers, 1 sheet of 30')).toBeInTheDocument();
     expect(canvas.getAllByText('M9Q')).toHaveLength(2);
     expect(canvas.getAllByText('Crochet pumpkin, Small')).toHaveLength(3);

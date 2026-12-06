@@ -12,6 +12,8 @@ import {
   findVariantByEtsyProductId,
   isMultiVariant,
   resolveVariants,
+  isShopStock,
+  isSquareServiceProductType,
   CACHE_STALE_THRESHOLD_MS,
 } from './product';
 import type { Product, ProductVariant } from './product';
@@ -383,5 +385,27 @@ describe('resolveVariants', () => {
     expect(result).toEqual([
       { label: 'Regular', priceCents: 2500, quantity: 10 },
     ]);
+  });
+});
+
+describe('isShopStock', () => {
+  it('is stock unless marked a service', () => {
+    expect(isShopStock({})).toBe(true);
+    expect(isShopStock({ kind: 'stock' })).toBe(true);
+    expect(isShopStock({ kind: 'service' })).toBe(false);
+  });
+});
+
+describe('isSquareServiceProductType', () => {
+  it('matches the Square product types that are services', () => {
+    expect(isSquareServiceProductType('APPOINTMENTS_SERVICE')).toBe(true);
+    expect(isSquareServiceProductType('LEGACY_SQUARE_ONLINE_SERVICE')).toBe(true);
+  });
+
+  it('treats goods and a missing type as not a service', () => {
+    expect(isSquareServiceProductType('REGULAR')).toBe(false);
+    expect(isSquareServiceProductType(undefined)).toBe(false);
+    expect(isSquareServiceProductType(null)).toBe(false);
+    expect(isSquareServiceProductType('')).toBe(false);
   });
 });
