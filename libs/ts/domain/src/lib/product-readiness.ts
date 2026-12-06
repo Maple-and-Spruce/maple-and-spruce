@@ -140,7 +140,7 @@ export function getEtsyReadiness(
  * than estimated. The bulk "make sellable" action takes exactly these.
  */
 export function isReadyToSell(
-  product: Pick<Product, 'status' | 'squareItemId' | 'artistId' | 'variants' | 'squareCache' | 'countVerified'>
+  product: Pick<Product, 'status' | 'squareItemId' | 'artistId' | 'variants' | 'squareCache' | 'countVerified' | 'kind'>
 ): boolean {
   return (
     product.status === 'draft' &&

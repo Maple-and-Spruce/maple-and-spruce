@@ -172,4 +172,8 @@ describe('isReadyToSell', () => {
     expect(isReadyToSell(draft({ artistId: '' }))).toBe(false);
     expect(isReadyToSell(product())).toBe(false);
   });
+
+  it('never takes a service rung up at the register, however complete', () => {
+    expect(isReadyToSell(draft({ kind: 'service' }))).toBe(false);
+  });
 });
