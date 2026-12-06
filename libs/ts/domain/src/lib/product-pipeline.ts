@@ -6,7 +6,7 @@
  *
  * A draft is not in Square yet. Once it sells in the store, the Etsy decision
  * moves it on: `yes` makes it a candidate (the checklist decides when it can
- * be pushed), `no` parks it, and undecided leaves it in the store. A product
+ * be pushed), `no` sets it aside, and undecided leaves it in the store. A product
  * with an Etsy listing is on Etsy whatever the decision says. Discontinued
  * products are out of the pipeline.
  *
