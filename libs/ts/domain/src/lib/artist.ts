@@ -31,6 +31,13 @@ export interface Artist extends Payee {
    * Defaults to false (auto-publish enabled).
    */
   preventAutoPublish?: boolean;
+  /**
+   * The letter that starts this artist's register codes (#381): `L` makes
+   * codes like `L7K`. One letter per artist, unique, upper case, never I or O.
+   * Fixed once any of the artist's products carries a code, because the
+   * stickers already printed would stop matching.
+   */
+  codeLetter?: string;
 }
 
 /**

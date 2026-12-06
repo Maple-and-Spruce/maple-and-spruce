@@ -131,3 +131,34 @@ export const MakingSellable: Story = {
     await expect(button).toBeDisabled();
   },
 };
+
+/**
+ * The Code column (#381) shows register codes, every variant's, and a dash
+ * for a product still on an opaque `prd_…` SKU.
+ */
+export const RegisterCodeColumn: Story = {
+  args: {
+    productsState: {
+      status: 'success',
+      data: [
+        mockProduct,
+        {
+          ...mockProduct,
+          id: 'prod-coded',
+          variants: [
+            { id: 'v-s', label: 'Small', sku: 'M7K', priceCents: 500, quantity: 3 },
+            { id: 'v-m', label: 'Medium', sku: 'M9Q', priceCents: 700, quantity: 2 },
+          ],
+          squareCache: { ...mockProduct.squareCache, name: 'Crochet pumpkin' },
+        },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText('Crochet pumpkin');
+    await expect(canvas.getByText('M7K, M9Q')).toBeInTheDocument();
+    await expect(canvas.queryByText('prd_abc12345')).not.toBeInTheDocument();
+    await expect(canvas.getByRole('columnheader', { name: 'Code' })).toBeInTheDocument();
+  },
+};

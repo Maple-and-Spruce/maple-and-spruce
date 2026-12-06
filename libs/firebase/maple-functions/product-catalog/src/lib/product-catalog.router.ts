@@ -20,6 +20,8 @@ import {
   SQUARE_STRING_NAMES,
 } from '@maple/firebase/square';
 import type {
+  AssignRegisterCodesRequest,
+  AssignRegisterCodesResponse,
   CreateProductRequest,
   CreateProductResponse,
   MakeProductSellableRequest,
@@ -29,6 +31,7 @@ import type {
   UploadProductImageRequest,
   UploadProductImageResponse,
 } from '@maple/ts/firebase/api-types';
+import { assignRegisterCodesToProducts } from './assign-register-codes';
 import { createProduct } from './create-product';
 import { makeProductSellable } from './make-product-sellable';
 import { updateProduct } from './update-product';
@@ -56,6 +59,15 @@ export const productCatalog = Functions.router('productCatalog', {
     .usingStrings(...SQUARE_STRING_NAMES)
     .asRoute<MakeProductSellableRequest, MakeProductSellableResponse>(
       makeProductSellable,
+    ),
+
+  /** Register codes for stock already in Square that has none (#381). */
+  assignRegisterCodes: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .usingSecrets(...SQUARE_SECRET_NAMES)
+    .usingStrings(...SQUARE_STRING_NAMES)
+    .asRoute<AssignRegisterCodesRequest, AssignRegisterCodesResponse>(
+      assignRegisterCodesToProducts,
     ),
 
   /** The product's primary image, stored on Square's CDN. */

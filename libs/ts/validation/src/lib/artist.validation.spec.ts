@@ -229,6 +229,23 @@ describe('artistValidation', () => {
     });
   });
 
+  describe('codeLetter', () => {
+    it('is optional', () => {
+      expect(artistValidation(validArtist).hasErrors('codeLetter')).toBe(false);
+    });
+
+    it('accepts one letter in either case', () => {
+      expect(artistValidation({ ...validArtist, codeLetter: 'L' }).hasErrors('codeLetter')).toBe(false);
+      expect(artistValidation({ ...validArtist, codeLetter: 'm' }).hasErrors('codeLetter')).toBe(false);
+    });
+
+    it('refuses I, O, digits and two letters', () => {
+      for (const codeLetter of ['I', 'O', '7', 'LM']) {
+        expect(artistValidation({ ...validArtist, codeLetter }).hasErrors('codeLetter')).toBe(true);
+      }
+    });
+  });
+
   describe('single-field validation', () => {
     it('only validates specified field', () => {
       const invalidData = {

@@ -298,3 +298,72 @@ export const CommissionRateHelperText: Story = {
     });
   },
 };
+
+/**
+ * The register letter (#381) is typed upper case, shows the codes it makes,
+ * and is sent with the artist.
+ */
+export const RegisterLetterSubmitted: Story = {
+  args: {
+    open: true,
+    isSubmitting: false,
+    onSubmit: fn().mockResolvedValue(undefined),
+  },
+  play: async ({ args }) => {
+    const canvas = await waitForDialog();
+
+    await userEvent.type(canvas.getByRole('textbox', { name: /^name/i }), 'Jane Artist');
+    await userEvent.type(canvas.getByLabelText(/email/i), 'jane@example.com');
+    const letter = canvas.getByLabelText(/register letter/i);
+    await userEvent.type(letter, 'lm');
+
+    expect(letter).toHaveValue('L');
+    expect(canvas.getByText(/look like L7K/)).toBeInTheDocument();
+
+    await userEvent.click(canvas.getByRole('button', { name: /add/i }));
+    await waitFor(() => {
+      expect(args.onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Jane Artist', codeLetter: 'L' })
+      );
+    });
+  },
+};
+
+/**
+ * O and I look like 0 and 1 on a sticker, so they cannot be register letters.
+ */
+export const RegisterLetterRefusesO: Story = {
+  args: {
+    open: true,
+    isSubmitting: false,
+    onSubmit: fn().mockResolvedValue(undefined),
+  },
+  play: async ({ args }) => {
+    const canvas = await waitForDialog();
+
+    await userEvent.type(canvas.getByRole('textbox', { name: /^name/i }), 'Jane Artist');
+    await userEvent.type(canvas.getByLabelText(/email/i), 'jane@example.com');
+    await userEvent.type(canvas.getByLabelText(/register letter/i), 'o');
+    await userEvent.click(canvas.getByRole('button', { name: /add/i }));
+
+    expect(
+      await canvas.findByText('Register letter must be one letter, not I or O')
+    ).toBeInTheDocument();
+    expect(args.onSubmit).not.toHaveBeenCalled();
+  },
+};
+
+/**
+ * Editing an artist shows their letter.
+ */
+export const RegisterLetterPrePopulated: Story = {
+  args: {
+    open: true,
+    isSubmitting: false,
+    artist: { ...mockArtist, codeLetter: 'M' },
+  },
+  play: async () => {
+    const canvas = await waitForDialog();
+    expect(canvas.getByLabelText(/register letter/i)).toHaveValue('M');
+  },
+};

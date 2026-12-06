@@ -40,6 +40,12 @@ import {
   type ProductVariant,
 } from '@maple/ts/domain';
 import { productValidation } from '@maple/ts/validation';
+import {
+  assertSkusFree,
+  changesAnySku,
+  loadTakenSkus,
+  tidySku,
+} from './register-codes';
 import type {
   UpdateProductRequest,
   UpdateProductResponse,
@@ -64,6 +70,35 @@ export async function updateProduct(
     if (result.hasErrors()) {
       throwValidationError(result.getErrors());
     }
+  }
+
+  // A SKU typed by hand is a register code someone will print: it must not
+  // answer for another item at the register (#381). Checked only when a SKU
+  // actually changes, since it means reading every SKU in use.
+  if (data.variants && changesAnySku(data.variants, existing.variants)) {
+    const taken = await loadTakenSkus(
+      isInSquare(existing)
+        ? {
+            square: new Square(secrets, strings),
+            excludeProductId: existing.id,
+            excludeSquareItemId: existing.squareItemId,
+          }
+        : { excludeProductId: existing.id },
+    );
+    assertSkusFree(
+      data.variants.map(
+        (v) => v.sku ?? existing.variants.find((ev) => ev.label === v.label)?.sku,
+      ),
+      taken,
+    );
+  }
+  if (data.variants) {
+    data = {
+      ...data,
+      variants: data.variants.map((v) =>
+        v.sku === undefined ? v : { ...v, sku: tidySku(v.sku) },
+      ),
+    };
   }
 
   // Determine what kind of updates we have

@@ -636,6 +636,7 @@ export const ProductRepository = {
         squareVariationId: v.squareVariationId,
         etsyProductId: v.etsyProductId,
       })),
+      'squareCache.sku': variants[0]?.sku ?? '',
       updatedAt: new Date(),
     };
 

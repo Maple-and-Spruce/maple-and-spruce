@@ -770,13 +770,14 @@ export function ProductForm({
                         }}
                       />
                       <TextField
-                        label="SKU"
+                        label="Code"
                         value={row.sku}
                         onChange={(e) =>
                           updateVariant(index, { sku: e.target.value })
                         }
                         size="small"
                         placeholder="auto"
+                        title="Register code. Left blank, it is made from the artist's letter when the product goes on sale."
                         sx={{ width: { xs: '100%', sm: 130 } }}
                       />
                       <Tooltip

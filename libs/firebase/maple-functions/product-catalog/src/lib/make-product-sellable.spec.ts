@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   markInSquare: vi.fn(),
   createItem: vi.fn(),
   setQuantities: vi.fn(),
+  findAll: vi.fn(),
+  findArtist: vi.fn(),
+  listItems: vi.fn(),
 }));
 
 vi.mock('@maple/firebase/database', () => ({
@@ -21,12 +24,14 @@ vi.mock('@maple/firebase/database', () => ({
     findById: mocks.findById,
     update: mocks.update,
     markInSquare: mocks.markInSquare,
+    findAll: mocks.findAll,
   },
+  ArtistRepository: { findById: mocks.findArtist },
 }));
 
 vi.mock('@maple/firebase/square', () => ({
   Square: class {
-    catalogService = { createItem: mocks.createItem };
+    catalogService = { createItem: mocks.createItem, listItems: mocks.listItems };
     inventoryService = { setQuantities: mocks.setQuantities };
     locationId = 'loc-1';
   },
@@ -71,6 +76,9 @@ function draft(over: Partial<Product> = {}): Product {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.findAll.mockResolvedValue([]);
+  mocks.listItems.mockResolvedValue([]);
+  mocks.findArtist.mockResolvedValue({ id: 'artist-1', name: 'Test Artist' });
   mocks.createItem.mockResolvedValue({
     squareItemId: 'SQ-ITEM-9',
     squareCatalogVersion: 7,
@@ -129,6 +137,56 @@ describe('makeProductSellable', () => {
       }),
     );
     expect(product.status).toBe('active');
+  });
+
+  it("gives each variant a register code from the artist's letter (#381)", async () => {
+    mocks.findById.mockResolvedValue(draft());
+    mocks.findArtist.mockResolvedValue({ id: 'artist-1', name: 'Test Artist', codeLetter: 'L' });
+
+    await makeProductSellable({ id: 'prod-1' }, ctx, secrets, strings);
+
+    const sent = mocks.createItem.mock.calls[0][0].variants.map((v: { sku: string }) => v.sku);
+    expect(sent).toHaveLength(2);
+    for (const sku of sent) expect(sku).toMatch(/^L[2-9A-HJ-NP-Z]{2}$/);
+    expect(sent[0]).not.toBe(sent[1]);
+  });
+
+  it('never hands out a code another item already answers to, in Firestore or Square', async () => {
+    mocks.findById.mockResolvedValue(
+      draft({ variants: [{ id: 'v', label: 'Regular', sku: '', priceCents: 500, quantity: 1 }] }),
+    );
+    mocks.findArtist.mockResolvedValue({ id: 'artist-1', name: 'Test Artist', codeLetter: 'L' });
+    // Every L code but one is taken: half in Firestore, half in Square.
+    const all: string[] = [];
+    const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    for (const a of alphabet) for (const b of alphabet) all.push(`L${a}${b}`);
+    const free = all.pop() as string;
+    mocks.findAll.mockResolvedValue([
+      { id: 'other', variants: all.slice(0, 500).map((sku) => ({ sku: sku.toLowerCase() })) },
+    ]);
+    mocks.listItems.mockResolvedValue([
+      {
+        id: 'SQ-OTHER',
+        type: 'ITEM',
+        itemData: { variations: all.slice(500).map((sku) => ({ itemVariationData: { sku } })) },
+      },
+    ]);
+
+    await makeProductSellable({ id: 'prod-1' }, ctx, secrets, strings);
+
+    expect(mocks.createItem.mock.calls[0][0].variants[0].sku).toBe(free);
+  });
+
+  it('refuses a typed SKU another item uses, before writing to Square', async () => {
+    mocks.findById.mockResolvedValue(
+      draft({ variants: [{ id: 'v', label: 'Regular', sku: 'm7k', priceCents: 500, quantity: 1 }] }),
+    );
+    mocks.findAll.mockResolvedValue([{ id: 'other', variants: [{ sku: 'M7K' }] }]);
+
+    await expect(
+      makeProductSellable({ id: 'prod-1' }, ctx, secrets, strings),
+    ).rejects.toThrow('Already in use on another item: M7K');
+    expect(mocks.createItem).not.toHaveBeenCalled();
   });
 
   it('refuses a draft that is missing a price, and writes nothing to Square', async () => {

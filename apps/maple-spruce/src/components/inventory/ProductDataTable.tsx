@@ -23,6 +23,7 @@ import {
   getTotalQuantity,
   isInSquare,
   isMultiVariant,
+  needsRegisterCode,
 } from '@maple/ts/domain';
 import { surfaces, borders, radii, shadows } from '@maple/react/theme';
 
@@ -260,11 +261,15 @@ export function ProductDataTable({
       },
       {
         field: 'sku',
-        headerName: 'SKU',
+        headerName: 'Code',
         width: 130,
+        // The register code(s), #381. An opaque `prd_…` SKU means "no code
+        // yet", so it shows as a dash rather than as noise.
         valueGetter: (_value, row: Product) => {
-          if (isMultiVariant(row)) return '—';
-          return row.variants?.[0]?.sku ?? row.squareCache?.sku ?? '';
+          const skus = (row.variants ?? []).map((v) => v.sku);
+          if (skus.length === 0 && row.squareCache?.sku) skus.push(row.squareCache.sku);
+          const shown = skus.filter((sku) => !needsRegisterCode(sku));
+          return shown.length > 0 ? shown.join(', ') : '—';
         },
       },
       {

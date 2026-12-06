@@ -3,9 +3,10 @@
  *
  * Puts a draft in Square so it can be rung up at the register:
  * 1. Check the draft is complete (getSellableGaps)
- * 2. Create the Square catalog item with every variant
- * 3. Set each variant's stock in Square
- * 4. Record the Square IDs on the product and make it active
+ * 2. Give each variant a register code from its artist's letter (#381)
+ * 3. Create the Square catalog item with every variant
+ * 4. Set each variant's stock in Square
+ * 5. Record the Square IDs on the product and make it active
  *
  * A draft that is already in Square (drafts made before #380 were created in
  * Square on save) only has its status set to active.
@@ -24,6 +25,11 @@ import {
   type SquareStrings,
 } from '@maple/firebase/square';
 import { getSellableGaps, isInSquare } from '@maple/ts/domain';
+import {
+  assertSkusFree,
+  codeVariantsForArtist,
+  loadTakenSkus,
+} from './register-codes';
 import type {
   MakeProductSellableRequest,
   MakeProductSellableResponse,
@@ -58,10 +64,16 @@ export async function makeProductSellable(
 
   const square = new Square(secrets, strings);
 
+  // Codes are checked and handed out against every SKU in Firestore and
+  // Square, before anything is written, so a clash stops the sale cleanly.
+  const taken = await loadTakenSkus({ square, excludeProductId: existing.id });
+  assertSkusFree(existing.variants.map((v) => v.sku), taken);
+  const variants = await codeVariantsForArtist(existing.variants, existing.artistId, taken);
+
   const catalogResult = await square.catalogService.createItem({
     name: existing.squareCache.name,
     description: existing.squareCache.description,
-    variants: existing.variants.map((v) => ({
+    variants: variants.map((v) => ({
       label: v.label,
       priceCents: v.priceCents,
       sku: v.sku || undefined,
@@ -69,7 +81,7 @@ export async function makeProductSellable(
     })),
   });
 
-  const inventoryEntries = existing.variants
+  const inventoryEntries = variants
     .map((v) => ({
       squareVariationId:
         catalogResult.variations.find((r) => r.variantId === v.id)

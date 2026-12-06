@@ -1,12 +1,16 @@
 'use client';
 
 import { useState, useCallback, useMemo } from 'react';
+import Link from 'next/link';
 import { Box, Typography, Button, Snackbar, Alert } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import LabelIcon from '@mui/icons-material/LocalOffer';
+import PrintIcon from '@mui/icons-material/Print';
 import type { Product, CreateProductInput, Artist, Category } from '@maple/ts/domain';
 import { errorMessageFor } from '@maple/ts/domain';
 import { DeleteConfirmDialog } from '@maple/react/ui';
 import {
+  AssignCodesDialog,
   ProductDataTable,
   ProductFilterToolbar,
   ProductForm,
@@ -22,6 +26,7 @@ export default function InventoryPage() {
     createProduct,
     updateProduct,
     makeProductSellable,
+    assignRegisterCodes,
     deleteProduct: deleteProductApi,
   } = useProducts();
 
@@ -58,11 +63,15 @@ export default function InventoryPage() {
       const searchLower = filters.search.toLowerCase();
       result = result.filter((p) => {
         const name = p.squareCache?.name?.toLowerCase() || '';
-        const sku = p.squareCache?.sku?.toLowerCase() || '';
+        // Every variant's SKU, so a register code finds its product.
+        const skus = [p.squareCache?.sku, ...(p.variants ?? []).map((v) => v.sku)]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
         const description = p.squareCache?.description?.toLowerCase() || '';
         return (
           name.includes(searchLower) ||
-          sku.includes(searchLower) ||
+          skus.includes(searchLower) ||
           description.includes(searchLower)
         );
       });
@@ -101,6 +110,9 @@ export default function InventoryPage() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | undefined>();
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Register codes (#381)
+  const [isAssignOpen, setIsAssignOpen] = useState(false);
 
   // Delete dialog state
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
@@ -205,13 +217,25 @@ export default function InventoryPage() {
         <Typography variant="h4" component="h1">
           Inventory
         </Typography>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => handleOpenForm()}
-        >
-          Add Product
-        </Button>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+          <Button
+            startIcon={<LabelIcon />}
+            onClick={() => setIsAssignOpen(true)}
+            disabled={productsState.status !== 'success'}
+          >
+            Assign register codes
+          </Button>
+          <Button component={Link} href="/inventory/stickers" startIcon={<PrintIcon />}>
+            Print stickers
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => handleOpenForm()}
+          >
+            Add Product
+          </Button>
+        </Box>
       </Box>
 
       <ProductFilterToolbar
@@ -258,6 +282,12 @@ export default function InventoryPage() {
           categoriesState.status === 'success' ? categoriesState.data : []
         }
         isSubmitting={isSubmitting}
+      />
+
+      <AssignCodesDialog
+        open={isAssignOpen}
+        onClose={() => setIsAssignOpen(false)}
+        onAssign={assignRegisterCodes}
       />
 
       <DeleteConfirmDialog

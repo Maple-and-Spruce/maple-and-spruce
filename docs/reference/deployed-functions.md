@@ -423,6 +423,10 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   `productCatalog/makeProductSellable` (#380) puts a draft in Square with its price and stock
   and makes it active. Since #380 `createProduct` with `status: 'draft'` writes Firestore only,
   and `updateProduct` on such a draft never calls Square.
+  `productCatalog/assignRegisterCodes` (#381) gives a register code (artist letter + 2
+  characters, stored as the Square variation SKU) to every variant in Square that has none;
+  `dryRun: true` only counts. `createProduct` and `makeProductSellable` code new stock from
+  the artist's `codeLetter`, and every SKU write refuses a code another item already uses.
 
 ### Gift cards (#297)
 - `giftCards` — **domain router** in `maple-square` (ADR-029), every route gated `Admin`
