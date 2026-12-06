@@ -16,6 +16,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import StoreIcon from '@mui/icons-material/Store';
 import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
+import CallSplitIcon from '@mui/icons-material/CallSplit';
 import type { Product, Artist, Category, RequestState } from '@maple/ts/domain';
 import {
   formatPrice,
@@ -37,6 +38,8 @@ interface ProductDataTableProps {
   onMakeSellable?: (product: Product) => void;
   /** Products whose Make sellable call is in flight. */
   sellingIds?: ReadonlySet<string>;
+  /** Split a draft into more specific products (#382). */
+  onSplit?: (product: Product) => void;
   /** Optional filtered products - if provided, uses these instead of productsState */
   filteredProducts?: Product[];
 }
@@ -55,6 +58,7 @@ export function ProductDataTable({
   onDelete,
   onMakeSellable,
   sellingIds,
+  onSplit,
   filteredProducts,
 }: ProductDataTableProps) {
   const columns: GridColDef[] = useMemo(
@@ -275,7 +279,7 @@ export function ProductDataTable({
       {
         field: 'actions',
         headerName: '',
-        width: 130,
+        width: 160,
         sortable: false,
         filterable: false,
         renderCell: (params: GridRenderCellParams<Product>) => (
@@ -308,6 +312,21 @@ export function ProductDataTable({
                   </Tooltip>
                 );
               })()}
+            {onSplit &&
+              params.row.status === 'draft' &&
+              !isInSquare(params.row) &&
+              params.row.variants.length === 1 &&
+              params.row.variants[0].quantity > 1 && (
+                <Tooltip title="Split into more specific products">
+                  <IconButton
+                    onClick={() => onSplit(params.row)}
+                    size="small"
+                    aria-label="Split"
+                  >
+                    <CallSplitIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )}
             <IconButton
               onClick={() => onEdit(params.row)}
               size="small"
@@ -327,7 +346,7 @@ export function ProductDataTable({
         ),
       },
     ],
-    [artistMap, categoryMap, onEdit, onDelete, onMakeSellable, sellingIds]
+    [artistMap, categoryMap, onEdit, onDelete, onMakeSellable, sellingIds, onSplit]
   );
 
   if (productsState.status === 'error') {

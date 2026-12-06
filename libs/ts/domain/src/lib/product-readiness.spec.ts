@@ -3,6 +3,7 @@ import {
   ETSY_MIN_DESCRIPTION_LENGTH,
   getEtsyReadiness,
   getSellableGaps,
+  isReadyToSell,
 } from './product-readiness';
 import { isCacheStale, isInSquare, type Product } from './product';
 
@@ -148,5 +149,21 @@ describe('getEtsyReadiness', () => {
     const r = getEtsyReadiness(grouped, templates);
     expect(r.checks.some((c) => c.key === 'singlePiece')).toBe(false);
     expect(r.ready).toBe(true);
+  });
+});
+
+describe('isReadyToSell', () => {
+  const draft = (over: Partial<Product> = {}) =>
+    product({ status: 'draft', squareItemId: '', ...over });
+
+  it('takes a complete draft whose count was made by hand', () => {
+    expect(isReadyToSell(draft())).toBe(true);
+    expect(isReadyToSell(draft({ countVerified: true }))).toBe(true);
+  });
+
+  it('leaves an estimated count, a gap, or anything already in Square', () => {
+    expect(isReadyToSell(draft({ countVerified: false }))).toBe(false);
+    expect(isReadyToSell(draft({ artistId: '' }))).toBe(false);
+    expect(isReadyToSell(product())).toBe(false);
   });
 });

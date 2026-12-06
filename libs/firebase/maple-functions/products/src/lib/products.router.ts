@@ -30,11 +30,17 @@ import type {
   GetProductResponse,
   GetProductsRequest,
   GetProductsResponse,
+  ImportProductsRequest,
+  ImportProductsResponse,
+  SplitProductRequest,
+  SplitProductResponse,
   ReorderCategoriesRequest,
   ReorderCategoriesResponse,
   UpdateCategoryRequest,
   UpdateCategoryResponse,
 } from '@maple/ts/firebase/api-types';
+import { importProducts } from './import-products';
+import { splitProduct } from './split-product';
 
 export const products = Functions.router('products', {
   /** All products, optionally filtered by artistId or status. */
@@ -73,6 +79,16 @@ export const products = Functions.router('products', {
 
       return { success: true };
     }),
+
+  /** Drafts from the walkthrough CSV, skipping rows already imported (#382). */
+  importProducts: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute<ImportProductsRequest, ImportProductsResponse>(importProducts),
+
+  /** A draft split into finer drafts, carrying the quantity across (#382). */
+  splitProduct: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute<SplitProductRequest, SplitProductResponse>(splitProduct),
 
   /** All categories, in display order. */
   getCategories: Functions.endpoint

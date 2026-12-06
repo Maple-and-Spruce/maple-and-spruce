@@ -83,7 +83,9 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
 ### Products and categories (#68)
 - `products` — **domain router** (ADR-029) for shop inventory in `maple-core`, every route
   gated `[Admin, Clerk]`: `products/getProducts`, `products/getProduct`,
-  `products/deleteProduct`, `products/getCategories`, `products/createCategory`,
+  `products/deleteProduct`, `products/importProducts` (#382: walkthrough CSV rows as drafts,
+  deduped by `importKey`, at most 500 a call), `products/splitProduct` (#382: a draft not in
+  Square into more specific drafts, carrying the quantity), `products/getCategories`, `products/createCategory`,
   `products/updateCategory`, `products/reorderCategories`, `products/deleteCategory`. The
   product writes that call Square are on the `productCatalog` router in `maple-square`; `uploadCategoryGalleryImage` serves class categories and waits for the
   classes router (#74).
@@ -427,6 +429,9 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   characters, stored as the Square variation SKU) to every variant in Square that has none;
   `dryRun: true` only counts. `createProduct` and `makeProductSellable` code new stock from
   the artist's `codeLetter`, and every SKU write refuses a code another item already uses.
+  `productCatalog/makeProductsSellable` (#382) does the same for every draft that is complete
+  and counted by hand (`isReadyToSell`), loading the taken codes once for the batch and
+  reporting each draft Square refuses; `dryRun: true` only lists them.
 
 ### Gift cards (#297)
 - `giftCards` — **domain router** in `maple-square` (ADR-029), every route gated `Admin`

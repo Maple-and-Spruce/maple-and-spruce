@@ -49,6 +49,7 @@
 | Category management | Complete | - | `libs/firebase/maple-functions/products/` (router) |
 | Inventory pipeline: drafts out of Square, Make sellable, Etsy decision, listing mode, readiness checklist | In progress | #380 (epic #379) | `libs/ts/domain/src/lib/product-readiness.ts`; `productCatalog/makeProductSellable` |
 | Register codes: artist letter, 3-character codes as Square SKUs, bulk assign, sticker sheet | In progress | #381 (epic #379) | `libs/ts/domain/src/lib/register-code.ts`; `productCatalog/assignRegisterCodes`; `/inventory/stickers` |
+| Bulk import from the walkthrough CSV: preview, drafts only, re-import dedupe, split, bulk make-sellable | In progress | #382 (epic #379) | `libs/ts/domain/src/lib/inventory-import.ts`, `product-split.ts`; `products/importProducts`, `products/splitProduct`, `productCatalog/makeProductsSellable`; `/inventory/import` |
 
 ## Phase 2 Features (COMPLETE)
 

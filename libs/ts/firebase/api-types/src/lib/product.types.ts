@@ -9,6 +9,8 @@ import type {
   CreateProductInput,
   UpdateProductInput,
   ProductStatus,
+  ImportProductInput,
+  SplitPart,
 } from '@maple/ts/domain';
 
 // ============================================================================
@@ -56,6 +58,57 @@ export interface UpdateProductRequest extends UpdateProductInput {}
 
 export interface UpdateProductResponse {
   product: Product;
+}
+
+// ============================================================================
+// Import Products (#382)
+// ============================================================================
+
+/** The drafts the import page previewed (see `buildImportPreview`). */
+export interface ImportProductsRequest {
+  products: ImportProductInput[];
+}
+
+export interface ImportProductsResponse {
+  created: Product[];
+  /** Import keys a product already carried: not created again. */
+  skipped: string[];
+  invalid: Array<{ importKey: string; name: string; message: string }>;
+}
+
+// ============================================================================
+// Split Product (#382)
+// ============================================================================
+
+/** Take pieces off a draft into new drafts. */
+export interface SplitProductRequest {
+  id: string;
+  parts: SplitPart[];
+}
+
+export interface SplitProductResponse {
+  created: Product[];
+  /** The original with what is left, or null when the parts took it all. */
+  remaining: Product | null;
+}
+
+// ============================================================================
+// Make Products Sellable (#382)
+// ============================================================================
+
+/**
+ * Make every draft that is ready to sell (`isReadyToSell`) sellable at once.
+ * `dryRun` only counts.
+ */
+export interface MakeProductsSellableRequest {
+  dryRun?: boolean;
+}
+
+export interface MakeProductsSellableResponse {
+  dryRun: boolean;
+  /** On a dry run, the drafts that would be made sellable. */
+  sold: Array<{ productId: string; name: string }>;
+  failed: Array<{ productId: string; name: string; message: string }>;
 }
 
 // ============================================================================

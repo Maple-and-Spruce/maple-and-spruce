@@ -26,7 +26,14 @@ import type {
   AssignRegisterCodesResponse,
   DeleteProductRequest,
   DeleteProductResponse,
+  ImportProductsRequest,
+  ImportProductsResponse,
+  MakeProductsSellableRequest,
+  MakeProductsSellableResponse,
+  SplitProductRequest,
+  SplitProductResponse,
 } from '@maple/ts/firebase/api-types';
+import type { ImportProductInput, SplitPart } from '@maple/ts/domain';
 import { errorMessageFor } from '@maple/ts/domain';
 
 /**
@@ -158,6 +165,57 @@ export function useProducts() {
     [fetchProducts]
   );
 
+  /**
+   * Bulk import from the walkthrough CSV (#382). Every row becomes a draft;
+   * nothing reaches Square. Reloads the products when anything was created.
+   */
+  const importProducts = useCallback(
+    async (products: ImportProductInput[]): Promise<ImportProductsResponse> => {
+      const functions = getMapleFunctions();
+      const call = httpsCallableFromURL<ImportProductsRequest, ImportProductsResponse>(
+        functions,
+        routerCallableUrl('products', 'importProducts')
+      );
+      const result = await call({ products });
+      if (result.data.created.length > 0) await fetchProducts();
+      return result.data;
+    },
+    [fetchProducts]
+  );
+
+  /**
+   * Puts every complete, counted draft in Square at once (#382). A dry run only
+   * lists them; a real run reloads the products afterwards.
+   */
+  const makeProductsSellable = useCallback(
+    async (dryRun: boolean): Promise<MakeProductsSellableResponse> => {
+      const functions = getMapleFunctions();
+      const call = httpsCallableFromURL<
+        MakeProductsSellableRequest,
+        MakeProductsSellableResponse
+      >(functions, routerCallableUrl('productCatalog', 'makeProductsSellable'));
+      const result = await call({ dryRun });
+      if (!dryRun && result.data.sold.length > 0) await fetchProducts();
+      return result.data;
+    },
+    [fetchProducts]
+  );
+
+  /** Splits a draft into more specific products, carrying the quantity (#382). */
+  const splitProduct = useCallback(
+    async (id: string, parts: SplitPart[]): Promise<SplitProductResponse> => {
+      const functions = getMapleFunctions();
+      const call = httpsCallableFromURL<SplitProductRequest, SplitProductResponse>(
+        functions,
+        routerCallableUrl('products', 'splitProduct')
+      );
+      const result = await call({ id, parts });
+      await fetchProducts();
+      return result.data;
+    },
+    [fetchProducts]
+  );
+
   const deleteProduct = useCallback(async (id: string): Promise<void> => {
     const functions = getMapleFunctions();
     const del = httpsCallableFromURL<
@@ -189,6 +247,9 @@ export function useProducts() {
     updateProduct,
     makeProductSellable,
     assignRegisterCodes,
+    importProducts,
+    makeProductsSellable,
+    splitProduct,
     deleteProduct,
   };
 }

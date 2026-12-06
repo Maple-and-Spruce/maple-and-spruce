@@ -120,6 +120,16 @@ export interface Product {
   /** Size as shown to buyers, for example "18 in chain, 1 in pendant". */
   dimensions?: string;
 
+  /**
+   * The walkthrough CSV row this product came from (#382), as
+   * `<folder>/<item_id>`. Importing the same file again skips any row whose
+   * key a product already carries. Products split from it keep the key.
+   */
+  importKey?: string;
+
+  /** Internal notes for staff (where it sits, photos, open questions). Never shown to buyers. */
+  notes?: string;
+
   createdAt: Date;
   updatedAt: Date;
 
@@ -316,6 +326,8 @@ export interface CreateProductInput {
   countVerified?: boolean;
   materials?: string[];
   dimensions?: string;
+  importKey?: string;
+  notes?: string;
 
   // Required - will be sent to Square to create catalog item
   name: string;
@@ -362,6 +374,7 @@ export interface UpdateProductInput {
   countVerified?: boolean;
   materials?: string[];
   dimensions?: string;
+  notes?: string;
 
   // Square-owned (triggers Square API call)
   name?: string;
