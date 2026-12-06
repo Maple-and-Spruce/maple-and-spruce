@@ -7,6 +7,7 @@
  * 3. Create the Square catalog item with every variant
  * 4. Set each variant's stock in Square
  * 5. Record the Square IDs on the product and make it active
+ * 6. Give the Square item the identification photo, if there is one
  *
  * A draft that is already in Square (drafts made before #380 were created in
  * Square on save) only has its status set to active.
@@ -30,6 +31,7 @@ import {
   codeVariantsForArtist,
   loadTakenSkus,
 } from './register-codes';
+import { sendIdentificationPhotoToSquare } from './product-photos';
 import type {
   MakeProductSellableRequest,
   MakeProductSellableResponse,
@@ -116,7 +118,7 @@ export async function putDraftInSquare(
     await square.inventoryService.setQuantities(inventoryEntries);
   }
 
-  return ProductRepository.markInSquare(existing.id, {
+  const sold = await ProductRepository.markInSquare(existing.id, {
     squareItemId: catalogResult.squareItemId,
     squareCatalogVersion: catalogResult.squareCatalogVersion,
     squareLocationId: square.locationId,
@@ -124,4 +126,6 @@ export async function putDraftInSquare(
     squareVariationId: catalogResult.squareVariationId,
     sku: catalogResult.sku,
   });
+
+  return sendIdentificationPhotoToSquare(sold, square);
 }

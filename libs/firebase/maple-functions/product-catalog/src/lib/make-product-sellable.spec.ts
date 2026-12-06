@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   findAll: vi.fn(),
   findArtist: vi.fn(),
   listItems: vi.fn(),
+  sendPhoto: vi.fn(),
 }));
 
 vi.mock('@maple/firebase/database', () => ({
@@ -44,6 +45,10 @@ vi.mock('@maple/firebase/functions', () => ({
   throwInvalidArgument: (message: string) => {
     throw new Error(message);
   },
+}));
+
+vi.mock('./product-photos', () => ({
+  sendIdentificationPhotoToSquare: mocks.sendPhoto,
 }));
 
 import { makeProductSellable } from './make-product-sellable';
@@ -89,6 +94,7 @@ beforeEach(() => {
     squareVariationId: 'SQ-VAR-S',
     sku: 'prd_small001',
   });
+  mocks.sendPhoto.mockImplementation(async (p: Product) => p);
   mocks.markInSquare.mockImplementation(async (id: string) => ({
     ...draft(),
     id,
@@ -98,6 +104,16 @@ beforeEach(() => {
 });
 
 describe('makeProductSellable', () => {
+  it("gives the new Square item the draft's identification photo", async () => {
+    mocks.findById.mockResolvedValue(draft());
+
+    const { product } = await makeProductSellable({ id: 'prod-1' }, ctx, secrets, strings);
+
+    expect(mocks.sendPhoto).toHaveBeenCalledTimes(1);
+    expect(mocks.sendPhoto.mock.calls[0][0]).toMatchObject({ squareItemId: 'SQ-ITEM-9' });
+    expect(product.squareItemId).toBe('SQ-ITEM-9');
+  });
+
   it('creates the Square item with every variant, keeping the variant ids', async () => {
     mocks.findById.mockResolvedValue(draft());
 

@@ -651,9 +651,11 @@ export const CreateDraftWithoutMakerOrPrice: Story = {
     await expect(
       canvas.getByText(/Leave blank if the maker is not known yet/)
     ).toBeInTheDocument();
+    // A draft can have its identification photo before it is in Square.
+    await expect(canvas.getByText('Identification photo')).toBeInTheDocument();
     await expect(
-      canvas.getByText(/Photos are stored in Square/)
-    ).toBeInTheDocument();
+      canvas.queryByText(/Photos are stored in Square/)
+    ).not.toBeInTheDocument();
 
     await userEvent.click(canvas.getByRole('button', { name: /^add$/i }));
 

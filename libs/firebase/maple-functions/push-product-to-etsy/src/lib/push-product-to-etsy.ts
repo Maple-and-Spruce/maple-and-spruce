@@ -25,6 +25,7 @@ import {
   isInSquare,
   getEtsyReadiness,
   etsyMaterialsFor,
+  etsyImageUrls,
 } from '@maple/ts/domain';
 import type { Product, ProductVariant } from '@maple/ts/domain';
 import type {
@@ -214,23 +215,23 @@ export const pushProductToEtsy = Functions.endpoint
       const listing = await client.listings.createDraftListing(listingInput);
       const etsyListingId = String(listing.listing_id);
 
-      // 6. Upload image if available (best-effort)
-      const imageUrl = product.squareCache.imageUrl;
-      if (imageUrl) {
+      // 6. Upload the listing photos, in order (best-effort). Never the
+      // identification photo: a shelf crop is not a picture to sell from.
+      const imageUrls = etsyImageUrls(product);
+      for (const [index, imageUrl] of imageUrls.entries()) {
         const downloaded = await downloadImage(imageUrl);
-        if (downloaded) {
-          try {
-            const ext =
-              downloaded.contentType.split('/')[1]?.split(';')[0] ?? 'jpg';
-            await client.listings.uploadListingImage(
-              listing.listing_id,
-              downloaded.buffer,
-              `product.${ext}`,
-              downloaded.contentType
-            );
-          } catch (err) {
-            console.warn('Failed to upload image to Etsy:', err);
-          }
+        if (!downloaded) continue;
+        try {
+          const ext =
+            downloaded.contentType.split('/')[1]?.split(';')[0] ?? 'jpg';
+          await client.listings.uploadListingImage(
+            listing.listing_id,
+            downloaded.buffer,
+            `product-${index + 1}.${ext}`,
+            downloaded.contentType
+          );
+        } catch (err) {
+          console.warn('Failed to upload image to Etsy:', err);
         }
       }
 

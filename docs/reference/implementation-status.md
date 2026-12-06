@@ -53,6 +53,7 @@
 | Inventory pipeline view: stage tabs with counts, Next step column (what a draft needs, Etsy decision, checklist progress), Push to Etsy gated on the checklist | In progress | #383 (epic #379) | `libs/ts/domain/src/lib/product-pipeline.ts`; `products/listEtsyTemplates`; `pushProductToEtsy` refuses an incomplete checklist |
 | Service checkout items (lessons) are not shop stock: sync skips Square services, `Product.kind`, table action, kept out of codes/checklist/make sellable | In progress | #388 (epic #379) | `isShopStock`, `isSquareServiceProductType` in `libs/ts/domain/src/lib/product.ts`; `processCatalogSyncRequest` |
 | Artists with incomplete details: email and commission split optional (a draft needs the split before it can be sold); bulk sell allowed 9 minutes and reloads after an error | In progress | epic #379 | `getSellableGaps` split check; `artistValidation`; `productCatalog` router `timeoutSeconds: 540` |
+| Product photos: an identification photo (portal, Square register tile, allowed on drafts) apart from listing photos (Etsy, later the website); walkthrough crops matched to imported products in bulk | In progress | epic #379 | `libs/ts/domain/src/lib/product-photos.ts`, `walkthrough-photos.ts`; `productCatalog/uploadProductPhoto`, `removeProductPhoto`; `/inventory/photos` |
 
 ## Phase 2 Features (COMPLETE)
 

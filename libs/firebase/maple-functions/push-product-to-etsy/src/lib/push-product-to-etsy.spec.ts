@@ -418,4 +418,44 @@ describe('pushProductToEtsy', () => {
 
     expect(result.success).toBe(true);
   });
+
+  it('uploads the listing photos in order, never the identification photo', async () => {
+    const product = makeProduct({
+      identificationPhoto: {
+        url: 'https://storage.example.com/shelf-crop.jpg',
+        storagePath: 'products/prod-1/identification/a.jpg',
+      },
+      listingPhotos: [
+        { url: 'https://storage.example.com/front.jpg', storagePath: 'products/prod-1/listing/1.jpg' },
+        { url: 'https://storage.example.com/back.jpg', storagePath: 'products/prod-1/listing/2.jpg' },
+      ],
+    });
+    mocks.getCategoryTemplate.mockResolvedValue({ taxonomyId: 1234, shippingProfileId: 77 });
+    mocks.getArtistTemplate.mockResolvedValue(undefined);
+    mocks.createDraftListing.mockResolvedValue(makeEtsyListing());
+    mocks.findById
+      .mockResolvedValueOnce(product)
+      .mockResolvedValueOnce({ ...product, etsyListingId: '98765' });
+
+    const fetched: string[] = [];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      fetched.push(String(url));
+      return new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { 'content-type': 'image/jpeg' },
+      });
+    });
+
+    try {
+      await mocks.capturedHandler!({ productId: 'prod-1' }, context, secrets, strings);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+
+    expect(fetched).toEqual([
+      'https://storage.example.com/front.jpg',
+      'https://storage.example.com/back.jpg',
+    ]);
+    expect(mocks.uploadListingImage).toHaveBeenCalledTimes(2);
+  });
 });

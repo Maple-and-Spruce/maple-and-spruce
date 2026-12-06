@@ -10,6 +10,7 @@
  * - squareCache contains cached Square data for fast reads
  * - variants[] contains per-variant data (price, quantity, SKU, external IDs)
  */
+import { FieldValue } from 'firebase-admin/firestore';
 import { db } from './utilities/database.config';
 import type {
   Product,
@@ -20,6 +21,7 @@ import type {
   UpdateProductInput,
   ProductStatus,
   SquareProductResult,
+  ProductPhoto,
 } from '@maple/ts/domain';
 import {
   isCacheStale,
@@ -142,6 +144,8 @@ function docToProduct(
     dimensions: data.dimensions,
     importKey: data.importKey,
     notes: data.notes,
+    identificationPhoto: data.identificationPhoto ?? undefined,
+    listingPhotos: data.listingPhotos ?? undefined,
     createdAt: data.createdAt?.toDate() ?? new Date(),
     updatedAt: data.updatedAt?.toDate() ?? new Date(),
 
@@ -435,6 +439,37 @@ export const ProductRepository = {
       throw new Error(`Product ${id} not found after update`);
     }
 
+    return product;
+  },
+
+  /**
+   * Set a product's photos (see product-photos.ts). Only the kinds passed
+   * change: `identificationPhoto: null` removes it, `listingPhotos` replaces
+   * the whole list. Kept apart from `update` so a client cannot point a
+   * product at any URL it likes; only the photo routes write these.
+   */
+  async setPhotos(
+    id: string,
+    photos: {
+      identificationPhoto?: ProductPhoto | null;
+      listingPhotos?: ProductPhoto[];
+    },
+  ): Promise<Product> {
+    const docRef = db.collection(COLLECTION).doc(id);
+    const changes: Record<string, unknown> = { updatedAt: new Date() };
+    if (photos.identificationPhoto !== undefined) {
+      changes['identificationPhoto'] =
+        photos.identificationPhoto ?? FieldValue.delete();
+    }
+    if (photos.listingPhotos !== undefined) {
+      changes['listingPhotos'] = photos.listingPhotos;
+    }
+    await docRef.update(changes);
+
+    const product = docToProduct(await docRef.get());
+    if (!product) {
+      throw new Error(`Product ${id} not found after setPhotos`);
+    }
     return product;
   },
 

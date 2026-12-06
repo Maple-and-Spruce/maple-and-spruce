@@ -24,9 +24,17 @@ import type {
   CreateProductResponse,
   MakeProductSellableRequest,
   MakeProductSellableResponse,
+  RemoveProductPhotoRequest,
+  RemoveProductPhotoResponse,
   UpdateProductRequest,
   UpdateProductResponse,
+  UploadProductPhotoRequest,
+  UploadProductPhotoResponse,
 } from '@maple/ts/firebase/api-types';
+
+// A one-pixel PNG.
+const PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
 const SQUARE_MOCK = EMULATOR_CONFIG.squareMockServerUrl;
 
@@ -135,6 +143,89 @@ describe('Drafts stay out of Square until made sellable', () => {
       data,
       idToken: adminUser.idToken,
     });
+
+  const uploadPhoto = (data: UploadProductPhotoRequest) =>
+    callFunction<UploadProductPhotoRequest, UploadProductPhotoResponse>({
+      functionName: 'productCatalog/uploadProductPhoto',
+      data,
+      idToken: adminUser.idToken,
+    });
+
+  const removePhoto = (data: RemoveProductPhotoRequest) =>
+    callFunction<RemoveProductPhotoRequest, RemoveProductPhotoResponse>({
+      functionName: 'productCatalog/removeProductPhoto',
+      data,
+      idToken: adminUser.idToken,
+    });
+
+  const imageUploads = async () =>
+    (await squareCalls()).filter((r) => r.path.startsWith('/v2/catalog/images'));
+
+  it("keeps a draft's identification photo out of Square until it is sellable, then makes it Square's image", async () => {
+    const created = await createProduct({
+      artistId: 'artist-int-1',
+      status: 'draft',
+      name: 'Leaf mug',
+      priceCents: 4000,
+      quantity: 1,
+      countVerified: true,
+    });
+    const draftId = created.data!.product.id;
+
+    const uploaded = await uploadPhoto({
+      productId: draftId,
+      kind: 'identification',
+      imageBase64: PNG,
+      contentType: 'image/png',
+      source: 'walkthrough',
+    });
+    expect(uploaded.error).toBeUndefined();
+    expect(uploaded.status).toBe(200);
+    const photo = uploaded.data!.photo;
+    expect(photo.storagePath).toMatch(new RegExp(`^products/${draftId}/identification/`));
+    expect(await squareCalls()).toEqual([]);
+
+    // The file is really there, behind its token URL.
+    const file = await fetch(photo.url.replace('https://firebasestorage.googleapis.com', `http://${process.env['FIREBASE_STORAGE_EMULATOR_HOST'] ?? '127.0.0.1:9199'}`));
+    expect(file.status).toBe(200);
+
+    const stored = await getFirestoreDoc('products', draftId);
+    expect(stored!['identificationPhoto']).toMatchObject({
+      storagePath: photo.storagePath,
+      source: 'walkthrough',
+    });
+
+    const sold = await makeSellable({ id: draftId });
+    expect(sold.status).toBe(200);
+    expect(await imageUploads()).toHaveLength(1);
+    expect(sold.data!.product.squareCache.imageUrl).toMatch(/square-mock\.example\.com/);
+  });
+
+  it('never sends listing photos to Square, and removes one on request', async () => {
+    const created = await createProduct({
+      artistId: 'artist-int-1',
+      status: 'draft',
+      name: 'Teal cowl',
+      priceCents: 3000,
+      quantity: 1,
+      countVerified: true,
+    });
+    const id = created.data!.product.id;
+    await makeSellable({ id });
+    await fetch(`${SQUARE_MOCK}/_mock/reset`, { method: 'POST' });
+
+    const first = await uploadPhoto({ productId: id, kind: 'listing', imageBase64: PNG, contentType: 'image/png' });
+    const second = await uploadPhoto({ productId: id, kind: 'listing', imageBase64: PNG, contentType: 'image/png' });
+    expect(second.data!.product.listingPhotos).toHaveLength(2);
+    expect(await imageUploads()).toEqual([]);
+
+    const removed = await removePhoto({ productId: id, storagePath: first.data!.photo.storagePath });
+    expect(removed.status).toBe(200);
+    const stored = await getFirestoreDoc('products', id);
+    expect((stored!['listingPhotos'] as Array<{ storagePath: string }>).map((p) => p.storagePath)).toEqual([
+      second.data!.photo.storagePath,
+    ]);
+  });
 
   it('saves a draft without a maker or price, and writes nothing to Square', async () => {
     const created = await createProduct({

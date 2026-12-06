@@ -8,6 +8,7 @@ import LabelIcon from '@mui/icons-material/LocalOffer';
 import ChecklistIcon from '@mui/icons-material/Checklist';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
+import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary';
 import type {
   Product,
   CreateProductInput,
@@ -429,6 +430,13 @@ export default function InventoryPage() {
             startIcon={<ChecklistIcon />}
           >
             Code checklist
+          </Button>
+          <Button
+            component={Link}
+            href="/inventory/photos"
+            startIcon={<PhotoLibraryIcon />}
+          >
+            Walkthrough photos
           </Button>
           <Button
             variant="contained"

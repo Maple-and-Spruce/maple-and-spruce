@@ -51,10 +51,16 @@ import type {
   Artist,
   Category,
 } from '@maple/ts/domain';
-import { toCents, errorMessageFor, isInSquare } from '@maple/ts/domain';
+import {
+  toCents,
+  errorMessageFor,
+  isInSquare,
+  identifyingImageUrl,
+} from '@maple/ts/domain';
+import { ListingPhotos } from './ListingPhotos';
 import type {
-  UploadProductImageRequest,
-  UploadProductImageResponse,
+  UploadProductPhotoRequest,
+  UploadProductPhotoResponse,
 } from '@maple/ts/firebase/api-types';
 import { ImageUpload, type ImageUploadState } from '@maple/react/ui';
 import { ProductEtsySection } from './ProductEtsySection';
@@ -185,11 +191,6 @@ export function ProductForm({
   const isDraftOutsideSquare =
     !!product && product.status === 'draft' && !isInSquare(product);
 
-  /** Saving now would leave the product out of Square, so there is nowhere to store a photo. */
-  const willBeOutsideSquare = isEdit
-    ? isDraftOutsideSquare
-    : status.value === 'draft';
-
   // ============================================================
   // VALIDATION - Computed signals that auto-track dependencies
   // ============================================================
@@ -304,10 +305,11 @@ export function ProductForm({
         }
 
         // Set image state
-        if (product.squareCache.imageUrl) {
+        const shownImageUrl = identifyingImageUrl(product);
+        if (shownImageUrl) {
           imageUploadState.value = {
             status: 'success',
-            url: product.squareCache.imageUrl,
+            url: shownImageUrl,
           };
         } else {
           imageUploadState.value = { status: 'idle' };
@@ -362,28 +364,26 @@ export function ProductForm({
   }, []);
 
   /**
-   * Upload image to Square via Firebase function
+   * Upload the identification photo. It is stored with the product, so a
+   * draft can have one; once the product is in Square it is Square's image too.
    */
   const uploadImage = async (file: File, productId: string): Promise<string> => {
     const functions = getMapleFunctions();
     const upload = httpsCallableFromURL<
-      UploadProductImageRequest,
-      UploadProductImageResponse
-    >(functions, routerCallableUrl('productCatalog', 'uploadProductImage'));
+      UploadProductPhotoRequest,
+      UploadProductPhotoResponse
+    >(functions, routerCallableUrl('productCatalog', 'uploadProductPhoto'));
 
     const imageBase64 = await readFileAsBase64(file);
 
     const result = await upload({
       productId,
+      kind: 'identification',
       imageBase64,
       contentType: file.type,
     });
 
-    if (!result.data.success) {
-      throw new Error('Image upload failed');
-    }
-
-    return result.data.imageUrl;
+    return result.data.photo.url;
   };
 
   const handleSwitchToMulti = useCallback(() => {
@@ -520,7 +520,7 @@ export function ProductForm({
       const result = await onSubmit(input);
 
       // Handle image upload for NEW products (after creation)
-      if (!isEdit && pendingImageFile.value && result && isInSquare(result)) {
+      if (!isEdit && pendingImageFile.value && result) {
         submissionPhase.value = 'uploading-image';
         imageUploadState.value = {
           status: 'uploading',
@@ -947,20 +947,23 @@ export function ProductForm({
               htmlInput: { step: 1, min: 0, max: 100 }
             }} />
 
-          {/* Image Upload - photos are stored in Square, so not for a draft outside it */}
-          {willBeOutsideSquare ? (
-            <Typography variant="body2" color="textSecondary">
-              Photos are stored in Square, so add one once this is sellable.
-            </Typography>
-          ) : (
+          {/* Identification photo: which piece is this? Square shows it at the register. */}
+          <Box>
             <ImageUpload
               state={imageUploadState.value}
               onFileSelected={handleImageSelected}
               onRemove={handleImageRemove}
-              existingImageUrl={product?.squareCache.imageUrl}
-              label="Product Image"
+              existingImageUrl={product ? identifyingImageUrl(product) : undefined}
+              label="Identification photo"
             />
-          )}
+            <Typography variant="caption" color="textSecondary">
+              To tell which piece this is. Shown at the register in Square, so a
+              quick photo on the shelf is fine. Not used on Etsy.
+            </Typography>
+          </Box>
+
+          {/* Listing photos: the good ones, for Etsy and the website. Needs a saved product. */}
+          {isEdit && product && <ListingPhotos product={product} />}
 
           {/* Etsy push controls — edit mode only, since it needs a saved product */}
           {isEdit && product && <ProductEtsySection product={product} />}

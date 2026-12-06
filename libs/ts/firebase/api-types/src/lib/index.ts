@@ -86,6 +86,10 @@ export type {
   DeleteProductResponse,
   UploadProductImageRequest,
   UploadProductImageResponse,
+  UploadProductPhotoRequest,
+  UploadProductPhotoResponse,
+  RemoveProductPhotoRequest,
+  RemoveProductPhotoResponse,
   SyncEtsyProductsRequest,
   SyncEtsyProductsResponse,
 } from './product.types';

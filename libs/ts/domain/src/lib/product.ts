@@ -6,8 +6,9 @@
  * - To an artist (consignment relationship)
  * - With business rules (commission rates)
  *
- * Square owns: name, description, price, quantity, SKU, images
- * Firestore owns: artist relationship, commission rates, status
+ * Square owns: name, description, price, quantity, SKU, its item image
+ * Firestore owns: artist relationship, commission rates, status, photos
+ * (see product-photos.ts)
  *
  * Products support multiple variants (e.g. size, color). Most products
  * have a single "Regular" variant. Each variant maps 1:1 to a Square
@@ -17,6 +18,7 @@
  * @see ADR-011 for sync strategy details
  */
 import type { EtsyCache } from './etsy';
+import type { ProductPhoto } from './product-photos';
 
 /**
  * A product variant (e.g. size, color).
@@ -137,6 +139,15 @@ export interface Product {
 
   /** Internal notes for staff (where it sits, photos, open questions). Never shown to buyers. */
   notes?: string;
+
+  /**
+   * The photo that says which piece this is, for the register and the portal.
+   * Sent to Square as the item's image when the product is in Square.
+   */
+  identificationPhoto?: ProductPhoto;
+
+  /** Photos taken to sell the piece, for Etsy and the website. Never sent to Square. */
+  listingPhotos?: ProductPhoto[];
 
   createdAt: Date;
   updatedAt: Date;

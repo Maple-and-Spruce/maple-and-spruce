@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { Product, CreateProductInput, SquareProductResult } from '@maple/ts/domain';
+import type {
+  Product,
+  CreateProductInput,
+  SquareProductResult,
+  ProductPhoto,
+} from '@maple/ts/domain';
 
 // Mock the database config module
 vi.mock('./utilities/database.config', () => ({
@@ -517,5 +522,62 @@ describe('ProductRepository', () => {
       expect(results[1].categoryId).toBe('cat-002');
       expect(results[2].categoryId).toBeUndefined();
     });
+  });
+});
+
+describe('ProductRepository photos', () => {
+  const baseDoc = {
+    artistId: 'artist-123',
+    status: 'draft',
+    createdAt: { toDate: () => new Date('2024-01-01') },
+    updatedAt: { toDate: () => new Date('2024-01-02') },
+    squareItemId: '',
+    squareCache: { name: 'Teal cowl', syncedAt: { toDate: () => new Date('2024-01-02') } },
+  };
+  const idPhoto: ProductPhoto = {
+    url: 'https://firebasestorage.example.com/id.jpg',
+    storagePath: 'products/prod-001/identification/a.jpg',
+    source: 'walkthrough',
+  };
+
+  function mockDoc(data: Record<string, unknown>) {
+    const update = vi.fn().mockResolvedValue(undefined);
+    const get = vi.fn().mockResolvedValue({ exists: true, id: 'prod-001', data: () => data });
+    vi.mocked(db.collection).mockReturnValue({
+      doc: vi.fn().mockReturnValue({ get, update }),
+    } as never);
+    return { update };
+  }
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('reads both kinds of photo back', async () => {
+    mockDoc({ ...baseDoc, identificationPhoto: idPhoto, listingPhotos: [idPhoto] });
+    const product = await ProductRepository.findById('prod-001');
+    expect(product?.identificationPhoto).toEqual(idPhoto);
+    expect(product?.listingPhotos).toEqual([idPhoto]);
+  });
+
+  it('reads a null photo (a callable omission) as none', async () => {
+    mockDoc({ ...baseDoc, identificationPhoto: null, listingPhotos: null });
+    const product = await ProductRepository.findById('prod-001');
+    expect(product?.identificationPhoto).toBeUndefined();
+    expect(product?.listingPhotos).toBeUndefined();
+  });
+
+  it('writes only the kind it is given', async () => {
+    const { update } = mockDoc({ ...baseDoc, identificationPhoto: idPhoto });
+    await ProductRepository.setPhotos('prod-001', { identificationPhoto: idPhoto });
+    const written = update.mock.calls[0][0];
+    expect(written.identificationPhoto).toEqual(idPhoto);
+    expect(written).not.toHaveProperty('listingPhotos');
+  });
+
+  it('deletes the identification photo field when given null', async () => {
+    const { update } = mockDoc(baseDoc);
+    await ProductRepository.setPhotos('prod-001', { identificationPhoto: null });
+    const written = update.mock.calls[0][0];
+    expect(written.identificationPhoto).toBeDefined();
+    expect(written.identificationPhoto).not.toEqual(idPhoto);
   });
 });

@@ -37,6 +37,7 @@ import {
   normalizeRegisterCode,
   type Artist,
   type Product,
+  identifyingImageUrl,
   type RequestState,
 } from '@maple/ts/domain';
 
@@ -49,6 +50,8 @@ export interface CodeChecklistRow {
   priceCents: number;
   /** Dots to write: one per piece in stock. */
   dots: number;
+  /** A picture to tell which piece the dots go on. */
+  imageUrl?: string;
 }
 
 /**
@@ -75,6 +78,7 @@ export function buildCodeChecklist(
         artistId: product.artistId,
         priceCents: v.priceCents,
         dots: Math.max(v.quantity, 0),
+        imageUrl: identifyingImageUrl(product),
       });
     }
   }
@@ -230,7 +234,19 @@ export function RegisterCodeChecklist({ productsState, artists }: RegisterCodeCh
                   >
                     {r.code}
                   </TableCell>
-                  <TableCell>{r.name}</TableCell>
+                  <TableCell>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      {r.imageUrl ? (
+                        <Box
+                          component="img"
+                          src={r.imageUrl}
+                          alt=""
+                          sx={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 0.5, flexShrink: 0 }}
+                        />
+                      ) : null}
+                      {r.name}
+                    </Box>
+                  </TableCell>
                   <TableCell>{artistName.get(r.artistId) ?? ''}</TableCell>
                   <TableCell align="right">{formatPrice(r.priceCents)}</TableCell>
                   <TableCell align="right">{r.dots}</TableCell>
