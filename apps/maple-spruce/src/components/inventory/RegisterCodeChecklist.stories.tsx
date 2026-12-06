@@ -2,11 +2,11 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { expect, within, userEvent } from 'storybook/test';
 import type { Product } from '@maple/ts/domain';
 import { mockArtists, mockProduct } from '@maple/react/storybook-fixtures';
-import { RegisterStickerSheet } from './RegisterStickerSheet';
+import { RegisterCodeChecklist } from './RegisterCodeChecklist';
 
 /**
- * Register code stickers (#381): one per item in stock by default, or one per
- * code; only active products with a code print.
+ * Register code checklist (#381): one row per code to write on dot stickers,
+ * with how many dots; only active shop stock with a code is listed.
  */
 
 const pumpkin: Product = {
@@ -45,59 +45,56 @@ const artists = [
 ];
 
 const meta = {
-  component: RegisterStickerSheet,
-  title: 'Inventory/RegisterStickerSheet',
+  component: RegisterCodeChecklist,
+  title: 'Inventory/RegisterCodeChecklist',
   parameters: { layout: 'padded' },
   args: {
     artists,
     productsState: { status: 'success', data: [pumpkin, necklace, uncoded, draft, lesson] },
   },
-} satisfies Meta<typeof RegisterStickerSheet>;
+} satisfies Meta<typeof RegisterCodeChecklist>;
 
 export default meta;
-type Story = StoryObj<typeof RegisterStickerSheet>;
+type Story = StoryObj<typeof RegisterCodeChecklist>;
 
-export const OnePerItemInStock: Story = {
+/** The body rows' text, cell by cell. */
+function bodyRows(canvasElement: HTMLElement): string[][] {
+  const table = within(canvasElement).getByRole('table', { name: 'Register code checklist' });
+  return within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => within(row).getAllByRole('cell').map((c) => c.textContent ?? ''));
+}
+
+export const EveryCode: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // 3 small + 2 medium pumpkins + 1 necklace; the uncoded, draft and service
-    // items print nothing.
-    expect(canvas.getAllByTestId('register-sticker')).toHaveLength(6);
+    // The uncoded, draft and service items are left off.
+    const rows = bodyRows(canvasElement);
+    expect(rows.map((r) => r[1])).toEqual(['L4T', 'M7K', 'M9Q']);
     expect(canvas.queryByText('L9W')).not.toBeInTheDocument();
-    // Small labels by default: code and price, no name.
-    expect(canvas.getByText('6 stickers, 1 sheet of 80')).toBeInTheDocument();
-    expect(canvas.getAllByText('M9Q')).toHaveLength(2);
-    expect(canvas.queryByText('Crochet pumpkin, Small')).not.toBeInTheDocument();
-    expect(canvas.getByText('$28.00')).toBeInTheDocument();
+    // Code, item, artist, price, dots to write.
+    expect(rows[1].slice(1)).toEqual([
+      'M7K',
+      'Crochet pumpkin, Small',
+      artists[1].name,
+      '$5.00',
+      '3',
+    ]);
+    expect(canvas.getByText('3 codes, 6 dots to write')).toBeInTheDocument();
+    expect(canvas.getByRole('button', { name: 'Print' })).toBeEnabled();
   },
 };
 
-/** The larger address labels carry the name as well. */
-export const AddressLabels: Story = {
+export const OneArtist: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByLabelText('Sticker size'));
-    await userEvent.click(
-      await within(document.body).findByRole('option', { name: /Avery 5160/ }),
-    );
-    expect(canvas.getByText('6 stickers, 1 sheet of 30')).toBeInTheDocument();
-    expect(canvas.getAllByText('Crochet pumpkin, Small')).toHaveLength(3);
-  },
-};
-
-export const OnePerCodeForOneArtist: Story = {
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole('button', { name: 'One per code' }));
-    expect(canvas.getAllByTestId('register-sticker')).toHaveLength(3);
-
     await userEvent.click(canvas.getByLabelText('Artist'));
     await userEvent.click(
       await within(document.body).findByRole('option', { name: `${artists[1].name} (M)` }),
     );
-    const codes = canvas.getAllByTestId('register-sticker').map((el) => el.textContent);
-    expect(codes).toHaveLength(2);
-    expect(codes.every((t) => t?.startsWith('M'))).toBe(true);
+    expect(bodyRows(canvasElement).map((r) => r[1])).toEqual(['M7K', 'M9Q']);
+    expect(canvas.getByText('2 codes, 5 dots to write')).toBeInTheDocument();
   },
 };
 
@@ -105,7 +102,7 @@ export const NoCodesYet: Story = {
   args: { productsState: { status: 'success', data: [uncoded] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    expect(canvas.getByText(/No stickers to print/)).toBeInTheDocument();
+    expect(canvas.getByText(/No register codes yet/)).toBeInTheDocument();
     expect(canvas.getByRole('button', { name: 'Print' })).toBeDisabled();
   },
 };
@@ -114,8 +111,8 @@ export const Loading: Story = {
   args: { productsState: { status: 'loading' } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    expect(canvas.getByLabelText('Loading stickers')).toHaveAttribute('aria-busy', 'true');
-    expect(canvas.queryByText(/No stickers to print/)).not.toBeInTheDocument();
+    expect(canvas.getByLabelText('Loading register codes')).toHaveAttribute('aria-busy', 'true');
+    expect(canvas.queryByText(/No register codes yet/)).not.toBeInTheDocument();
   },
 };
 
@@ -123,7 +120,9 @@ export const LoadFailed: Story = {
   args: { productsState: { status: 'error', error: 'offline' } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    expect(canvas.getByText('Could not load the products for stickers.')).toBeInTheDocument();
-    expect(canvas.queryByText(/No stickers to print/)).not.toBeInTheDocument();
+    expect(
+      canvas.getByText('Could not load the products for the code checklist.'),
+    ).toBeInTheDocument();
+    expect(canvas.queryByText(/No register codes yet/)).not.toBeInTheDocument();
   },
 };

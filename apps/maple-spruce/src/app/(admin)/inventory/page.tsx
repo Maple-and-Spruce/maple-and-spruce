@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Box, Typography, Button, Snackbar, Alert } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import LabelIcon from '@mui/icons-material/LocalOffer';
-import PrintIcon from '@mui/icons-material/Print';
+import ChecklistIcon from '@mui/icons-material/Checklist';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
 import type {
@@ -425,10 +425,10 @@ export default function InventoryPage() {
           </Button>
           <Button
             component={Link}
-            href="/inventory/stickers"
-            startIcon={<PrintIcon />}
+            href="/inventory/codes"
+            startIcon={<ChecklistIcon />}
           >
-            Print stickers
+            Code checklist
           </Button>
           <Button
             variant="contained"
