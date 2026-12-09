@@ -11,7 +11,10 @@ function draft(id: string, name: string, importKey: string, over: Partial<Produc
     id,
     importKey,
     identificationPhoto: undefined,
-    squareCache: { ...mockProductDraft.squareCache, name },
+    // Walkthrough drafts are not in Square yet, so they have no Square image.
+    squareItemId: '',
+    squareVariationId: undefined,
+    squareCache: { ...mockProductDraft.squareCache, name, imageUrl: undefined },
     ...over,
   };
 }
