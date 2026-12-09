@@ -147,8 +147,8 @@ export interface UpdateListingInput {
   shop_section_id?: number;
   tags?: string[];
   materials?: string[];
-  /** Set to 'active' to publish a draft, or 'draft' to unpublish */
-  state?: 'active' | 'draft';
+  /** 'active' publishes a draft, 'draft' unpublishes, 'inactive' takes a live listing off sale */
+  state?: 'active' | 'draft' | 'inactive';
   return_policy_id?: number;
   processing_min?: number;
   processing_max?: number;

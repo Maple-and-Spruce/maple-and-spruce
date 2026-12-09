@@ -54,6 +54,7 @@
 | Service checkout items (lessons) are not shop stock: sync skips Square services, `Product.kind`, table action, kept out of codes/checklist/make sellable | In progress | #388 (epic #379) | `isShopStock`, `isSquareServiceProductType` in `libs/ts/domain/src/lib/product.ts`; `processCatalogSyncRequest` |
 | Artists with incomplete details: email and commission split optional (a draft needs the split before it can be sold); bulk sell allowed 9 minutes and reloads after an error | In progress | epic #379 | `getSellableGaps` split check; `artistValidation`; `productCatalog` router `timeoutSeconds: 540` |
 | Product photos: an identification photo (portal, Square register tile, allowed on drafts) apart from listing photos (Etsy, later the website); walkthrough crops matched to imported products in bulk | In progress | epic #379 | `libs/ts/domain/src/lib/product-photos.ts`, `walkthrough-photos.ts`; `productCatalog/uploadProductPhoto`, `removeProductPhoto`; `/inventory/photos` |
+| Etsy ↔ Square ↔ admin quantity sync: shop sale lowers the Etsy listing (any variant), Etsy sale lowers Square, scheduled order poll, sold out → listing inactive | In progress | epic #379 | `syncProductInventoryToEtsy`, `syncEtsySaleToSquare`, `pollEtsyOrdersScheduled`; `squareWebhook` matches `squareVariationIds` |
 
 ## Phase 2 Features (COMPLETE)
 

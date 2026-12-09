@@ -33,6 +33,7 @@ import {
 } from '@maple/firebase/database';
 import { FirebaseProject } from '@maple/firebase/functions';
 import {
+  findVariantBySquareId,
   isSquareRefundRecorded,
   isSquareRefundUnambiguous,
   type CraftClubMemberStatus,
@@ -112,7 +113,23 @@ export async function handleCatalogUpdate(): Promise<{
 /**
  * Handle inventory.count.updated webhook
  *
- * Fired when inventory quantity changes in Square (sale, adjustment, etc.)
+ * Fired when inventory quantity changes in Square (an in-person sale, a
+ * dashboard adjustment, or our own write from an Etsy sale). Each count names
+ * a variation; the product is found by any of its variants
+ * (`findBySquareVariationId`, one indexed query per count) and THAT variant's
+ * quantity is set to Square's count. Square is the source of truth for counts
+ * (ADR-010).
+ *
+ * The write is what carries a shop sale on to Etsy: `syncProductInventoryToEtsy`
+ * fires on the product's quantity change and pushes it to the linked listing.
+ *
+ * Echo guard: a count equal to the stored quantity writes nothing. That is
+ * what ends the loop when the count is Square echoing a change we made (an
+ * Etsy sale decremented Square, and Firestore already holds the new number),
+ * so no product write happens and nothing is pushed to Etsy again.
+ *
+ * Only IN_STOCK counts are quantities. Square also reports other states (SOLD,
+ * WASTE...) for the same variation, which are not what is on the shelf.
  *
  * Payload structure:
  * {
@@ -147,33 +164,72 @@ export async function handleInventoryUpdate(
     };
   }
 
-  // Process each inventory count update
-  const products = await ProductRepository.findAll();
   const results: string[] = [];
+  let updated = 0;
 
   for (const count of inventoryCounts) {
-    if (!count.catalog_object_id) {
+    const variationId = count.catalog_object_id;
+    if (!variationId) {
       results.push('skipped (no catalog_object_id)');
       continue;
     }
 
-    // Find the product by variation ID
-    const product = products.find(
-      (p) => p.squareVariationId === count.catalog_object_id
-    );
-
-    if (!product) {
-      results.push(`skipped variation ${count.catalog_object_id} (not tracked)`);
+    if (count.state && count.state !== 'IN_STOCK') {
+      results.push(`skipped variation ${variationId} (state ${count.state})`);
       continue;
     }
 
     const newQuantity = parseInt(count.quantity || '0', 10);
-    await ProductRepository.updateCachedQuantity(product.id, newQuantity);
-    results.push(`${product.id}: ${newQuantity}`);
+    if (!Number.isFinite(newQuantity)) {
+      results.push(`skipped variation ${variationId} (quantity ${count.quantity})`);
+      continue;
+    }
+
+    const product = await ProductRepository.findBySquareVariationId(variationId);
+    if (!product) {
+      results.push(`skipped variation ${variationId} (not tracked)`);
+      continue;
+    }
+
+    if (
+      product.squareLocationId &&
+      count.location_id &&
+      product.squareLocationId !== count.location_id
+    ) {
+      results.push(
+        `skipped variation ${variationId} (location ${count.location_id})`
+      );
+      continue;
+    }
+
+    // A legacy doc found by its top-level id may predate per-variant ids;
+    // then the first variant is the one it named.
+    const variant =
+      findVariantBySquareId(product, variationId) ??
+      (product.squareVariationId === variationId
+        ? product.variants[0]
+        : undefined);
+    if (!variant) {
+      results.push(`skipped variation ${variationId} (no variant on ${product.id})`);
+      continue;
+    }
+
+    if (variant.quantity === newQuantity) {
+      results.push(`${product.id}/${variant.id}: already ${newQuantity}`);
+      continue;
+    }
+
+    await ProductRepository.updateVariantQuantity(
+      product.id,
+      variant.id,
+      newQuantity
+    );
+    updated++;
+    results.push(`${product.id}/${variant.id}: ${variant.quantity} -> ${newQuantity}`);
   }
 
   return {
-    action: 'updated',
+    action: updated > 0 ? 'updated' : 'skipped',
     details: `Inventory updates: ${results.join(', ')}`,
   };
 }

@@ -28,9 +28,36 @@ import {
   generateVariantId,
   generateSku,
   resolveVariants,
+  squareVariationIdsOf,
 } from '@maple/ts/domain';
 
 const COLLECTION = 'products';
+
+/**
+ * The stored shape of a product's variants, plus `squareVariationIds`: every
+ * variant's Square variation id, flattened so the Square inventory webhook can
+ * find a product with one `array-contains` query instead of reading the whole
+ * collection. Firestore cannot query a field inside an array of objects, so
+ * this denormalised list is written alongside `variants` on every variant
+ * write. Not part of the Product entity; `docToProduct` does not read it.
+ */
+function variantDocFields(variants: ProductVariant[]): {
+  variants: Record<string, unknown>[];
+  squareVariationIds: string[];
+} {
+  return {
+    variants: variants.map((v) => ({
+      id: v.id,
+      label: v.label,
+      sku: v.sku,
+      priceCents: v.priceCents,
+      quantity: v.quantity,
+      squareVariationId: v.squareVariationId,
+      etsyProductId: v.etsyProductId,
+    })),
+    squareVariationIds: squareVariationIdsOf(variants),
+  };
+}
 
 /**
  * Convert Firestore document to Product.
@@ -187,15 +214,7 @@ function productToDoc(product: Omit<Product, 'id'>): Record<string, unknown> {
     updatedAt: product.updatedAt,
 
     // Variants
-    variants: product.variants.map((v) => ({
-      id: v.id,
-      label: v.label,
-      sku: v.sku,
-      priceCents: v.priceCents,
-      quantity: v.quantity,
-      squareVariationId: v.squareVariationId,
-      etsyProductId: v.etsyProductId,
-    })),
+    ...variantDocFields(product.variants),
     variantProperties: product.variantProperties,
 
     // External links (item-level)
@@ -289,6 +308,36 @@ export const ProductRepository = {
     }
 
     return docToProduct(snapshot.docs[0]);
+  },
+
+  /**
+   * Find the product that has a variant with this Square variation id.
+   *
+   * Reads `squareVariationIds` (see `variantDocFields`), so it finds every
+   * variant of a multi-variant product. A product written before that field
+   * existed falls back to the legacy top-level `squareVariationId`, which only
+   * ever named the first variant; `tools/backfill-product-square-variation-ids.ts`
+   * fills the field in for those. Both are single-field queries: no composite
+   * index.
+   */
+  async findBySquareVariationId(
+    squareVariationId: string
+  ): Promise<Product | undefined> {
+    const byList = await db
+      .collection(COLLECTION)
+      .where('squareVariationIds', 'array-contains', squareVariationId)
+      .limit(1)
+      .get();
+    if (!byList.empty) {
+      return docToProduct(byList.docs[0]);
+    }
+
+    const byLegacy = await db
+      .collection(COLLECTION)
+      .where('squareVariationId', '==', squareVariationId)
+      .limit(1)
+      .get();
+    return byLegacy.empty ? undefined : docToProduct(byLegacy.docs[0]);
   },
 
   /**
@@ -504,15 +553,7 @@ export const ProductRepository = {
       squareCatalogVersion: squareResult.squareCatalogVersion,
       squareLocationId: squareResult.squareLocationId,
       squareVariationId: variants[0]?.squareVariationId,
-      variants: variants.map((v) => ({
-        id: v.id,
-        label: v.label,
-        sku: v.sku,
-        priceCents: v.priceCents,
-        quantity: v.quantity,
-        squareVariationId: v.squareVariationId,
-        etsyProductId: v.etsyProductId,
-      })),
+      ...variantDocFields(variants),
       'squareCache.syncedAt': now,
       'squareCache.sku': variants[0]?.sku,
       updatedAt: now,
@@ -610,15 +651,7 @@ export const ProductRepository = {
     );
 
     await docRef.update({
-      variants: updatedVariants.map((v) => ({
-        id: v.id,
-        label: v.label,
-        sku: v.sku,
-        priceCents: v.priceCents,
-        quantity: v.quantity,
-        squareVariationId: v.squareVariationId,
-        etsyProductId: v.etsyProductId,
-      })),
+      ...variantDocFields(updatedVariants),
       'squareCache.syncedAt': new Date(),
       updatedAt: new Date(),
     });
@@ -650,15 +683,7 @@ export const ProductRepository = {
     });
 
     await docRef.update({
-      variants: updatedVariants.map((v) => ({
-        id: v.id,
-        label: v.label,
-        sku: v.sku,
-        priceCents: v.priceCents,
-        quantity: v.quantity,
-        squareVariationId: v.squareVariationId,
-        etsyProductId: v.etsyProductId,
-      })),
+      ...variantDocFields(updatedVariants),
       'squareCache.syncedAt': new Date(),
       updatedAt: new Date(),
     });
@@ -674,15 +699,7 @@ export const ProductRepository = {
   ): Promise<void> {
     const docRef = db.collection(COLLECTION).doc(id);
     const updateData: Record<string, unknown> = {
-      variants: variants.map((v) => ({
-        id: v.id,
-        label: v.label,
-        sku: v.sku,
-        priceCents: v.priceCents,
-        quantity: v.quantity,
-        squareVariationId: v.squareVariationId,
-        etsyProductId: v.etsyProductId,
-      })),
+      ...variantDocFields(variants),
       'squareCache.sku': variants[0]?.sku ?? '',
       updatedAt: new Date(),
     };

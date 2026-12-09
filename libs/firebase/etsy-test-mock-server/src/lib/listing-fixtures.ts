@@ -44,6 +44,13 @@ export function getListings(): MockListingSeed[] {
   return [...listings];
 }
 
+export function setListingState(
+  id: number,
+  state: MockListingSeed['state']
+): void {
+  listings = listings.map((l) => (l.listing_id === id ? { ...l, state } : l));
+}
+
 export function getListingById(id: number): MockListingSeed | undefined {
   return listings.find((l) => l.listing_id === id);
 }

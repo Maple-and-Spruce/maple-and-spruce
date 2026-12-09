@@ -9,6 +9,7 @@ import {
   getTotalQuantity,
   findVariant,
   findVariantBySquareId,
+  squareVariationIdsOf,
   findVariantByEtsyProductId,
   isMultiVariant,
   resolveVariants,
@@ -413,5 +414,22 @@ describe('isSquareServiceProductType', () => {
     expect(isSquareServiceProductType(undefined)).toBe(false);
     expect(isSquareServiceProductType(null)).toBe(false);
     expect(isSquareServiceProductType('')).toBe(false);
+  });
+});
+
+describe('squareVariationIdsOf', () => {
+  it('lists every variant\'s Square variation id once, in order', () => {
+    expect(
+      squareVariationIdsOf([
+        { squareVariationId: 'SQ_B' },
+        { squareVariationId: undefined },
+        { squareVariationId: 'SQ_A' },
+        { squareVariationId: 'SQ_B' },
+      ])
+    ).toEqual(['SQ_B', 'SQ_A']);
+  });
+
+  it('is empty for a draft with no Square variations', () => {
+    expect(squareVariationIdsOf([{ squareVariationId: undefined }])).toEqual([]);
   });
 });

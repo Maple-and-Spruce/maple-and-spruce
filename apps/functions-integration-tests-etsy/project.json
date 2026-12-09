@@ -14,6 +14,12 @@
     "firebase-maple-functions-etsy-auth-callback",
     "firebase-maple-functions-get-etsy-connection-status",
     "firebase-maple-functions-refresh-etsy-shop-id",
+    "firebase-maple-functions-poll-etsy-orders",
+    "firebase-maple-functions-sync-inventory-to-etsy",
+    "firebase-maple-functions-sync-product-inventory-to-etsy",
+    "firebase-maple-functions-sync-etsy-sale-to-square",
+    "firebase-maple-functions-square-webhook",
+    "firebase-square-test-mock-server",
     "firebase-integration-test-utils",
     "firebase-etsy-test-mock-server"
   ],

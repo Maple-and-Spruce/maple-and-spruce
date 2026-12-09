@@ -16,3 +16,4 @@ export {
   setShopId,
   resetOAuthState,
 } from './lib/routes/etsy-oauth';
+export { type MockReceiptSeed } from './lib/routes/etsy-inventory';

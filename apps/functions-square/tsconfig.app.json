@@ -11,6 +11,7 @@
     "../../libs/firebase/maple-functions/gift-cards/**/*.ts",
     "../../libs/firebase/maple-functions/process-catalog-sync-request/**/*.ts",
     "../../libs/firebase/maple-functions/process-pos-sale/**/*.ts",
+    "../../libs/firebase/maple-functions/sync-etsy-sale-to-square/**/*.ts",
     "../../libs/firebase/maple-functions/create-registration/**/*.ts",
     "../../libs/firebase/maple-functions/create-registration-checkout-link/**/*.ts",
     "../../libs/firebase/maple-functions/cancel-registration/**/*.ts",

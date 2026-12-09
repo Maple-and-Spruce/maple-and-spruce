@@ -47,6 +47,7 @@ never fires schedules, and the suites drive the logic through the twins below.
 | `releaseStaleRegistrationHolds` | `npx tsx tools/release-stale-registration-holds.ts` (dry run), then `--execute` |
 | `expireAgreementRequests` | none; dev agreement requests just stay open past expiry |
 | `expirePastClassPages` | none; it was already a no-op in dev |
+| `pollEtsyOrdersScheduled` | `pollEtsyOrders` (admin callable, `maple-sync`): `{"data":{}}`, or `{"data":{"forceFullSync":true}}` to re-read every receipt |
 
 An admin callable without a UI button can be called with an admin's ID token. Sign in to the
 dev admin app, copy the `Authorization: Bearer …` value from any callable request in the
@@ -617,7 +618,21 @@ Webflow CMS synchronization. Isolates `webflow-api`.
 - `updateEtsyListing` — syncs current product data to an existing Etsy listing (title, description, prices, quantities)
 
 ### Etsy Order Polling
-- `pollEtsyOrders` — polls Etsy Receipts API for new sales, creates Sale records + InventoryMovements, decrements variant quantities
+- `pollEtsyOrdersScheduled` — every 15 minutes (prod only): runs the order poll below
+- `pollEtsyOrders` — admin callable; polls Etsy Receipts API for new sales, creates Sale records + InventoryMovements, decrements variant quantities. The dev path for the scheduled poll
 
 ### Cross-Channel Inventory Sync
-- `syncInventoryToEtsy` — pushes current Firestore product quantities to the linked Etsy listing
+For a product with an `etsyListingId`, Etsy, Square and the admin app move together:
+
+| Change | Path |
+|---|---|
+| In-person sale (or Square count edit) | `squareWebhook` `inventory.count.updated` → variant quantity (any variant, via `squareVariationIds`) → `syncProductInventoryToEtsy` → Etsy listing |
+| Etsy sale | `pollEtsyOrdersScheduled` → sale + variant quantity → `syncEtsySaleToSquare` → Square ADJUSTMENT (idempotency key `etsy-sale-<saleId>`) |
+| Admin edit of a quantity | `syncProductInventoryToEtsy` → Etsy listing |
+
+No loop: the webhook writes nothing when Square's count equals the stored quantity (Square echoing our own adjustment), and `syncProductInventoryToEtsy` acts only on a change in some variant's quantity, so its own `etsyCache.syncedAt` stamp ends there. A listing whose stock reaches 0 is set `inactive` on Etsy; restocking does not re-activate it.
+
+- `syncProductInventoryToEtsy` — `products/{id}` trigger (`maple-sync`): pushes a linked product's quantities to Etsy when one changes
+- `syncEtsySaleToSquare` — `sales/{id}` create trigger (`maple-square`): takes an Etsy sale off the Square variation's stock
+- `syncInventoryToEtsy` — admin callable: re-pushes one product's quantities to its listing by hand
+- `tools/backfill-product-square-variation-ids.ts` — one-off: fills `squareVariationIds` on products written before the field (until it runs, the webhook only sees their first variant)

@@ -37,6 +37,8 @@ export { processCatalogSyncRequest } from '@maple/firebase/maple-functions/proce
 // order/payment/customer, dedups against web orders, and creates a
 // source:'pos' registration per class line item.
 export { processPosSale } from '@maple/firebase/maple-functions/process-pos-sale';
+// Etsy sale → Square stock (sales/{id} trigger)
+export { syncEtsySaleToSquare } from '@maple/firebase/maple-functions/sync-etsy-sale-to-square';
 
 // Registration operations (Square payments)
 export { createRegistration } from '@maple/firebase/maple-functions/create-registration';
