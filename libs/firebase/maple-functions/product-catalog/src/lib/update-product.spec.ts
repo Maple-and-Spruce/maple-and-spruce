@@ -324,6 +324,19 @@ describe('updateProduct: listing workflow fields on a product in Square', () => 
       }),
     );
   });
+
+  it('accepts a save with Size left blank, which the callable sends as null', async () => {
+    mocks.findById.mockResolvedValue(makeProduct());
+
+    await expect(
+      updateProduct(
+        { id: 'prod-1', quantity: 9, dimensions: null } as never,
+        context,
+        secrets,
+        strings,
+      ),
+    ).resolves.toBeDefined();
+  });
 });
 
 describe('updateProduct: register codes typed by hand (#381)', () => {

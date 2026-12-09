@@ -510,6 +510,20 @@ describe('productValidation', () => {
       expect(result.hasErrors('listingMode')).toBe(true);
     });
 
+    it('treats optional fields sent as null (a blank form field over a callable) as unset', () => {
+      const result = productValidation(
+        {
+          ...validProduct,
+          dimensions: null,
+          kind: null,
+          etsyIntent: null,
+          listingMode: null,
+        } as never,
+        ['dimensions', 'kind', 'etsyIntent', 'listingMode'],
+      );
+      expect(result.hasErrors()).toBe(false);
+    });
+
     it('refuses a blank material and an over-long size', () => {
       const result = productValidation({
         ...validProduct,
