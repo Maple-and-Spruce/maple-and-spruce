@@ -433,6 +433,12 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   `productCatalog/makeProductsSellable` (#382) does the same for every draft that is complete
   and counted by hand (`isReadyToSell`), loading the taken codes once for the batch and
   reporting each draft Square refuses; `dryRun: true` only lists them.
+  `productCatalog/uploadProductPhoto` stores an **identification** photo (one per product,
+  replaced on upload) or a **listing** photo (up to 10) in Storage under `products/{id}/`, with
+  a download-token URL. An identification photo becomes the Square item's image when the
+  product is in Square, and `makeProductSellable` sends a draft's one on along with the item;
+  listing photos never go to Square and are what Etsy gets. `productCatalog/removeProductPhoto`
+  takes one off and deletes its file (Square keeps its image).
 
 ### Gift cards (#297)
 - `giftCards` — **domain router** in `maple-square` (ADR-029), every route gated `Admin`

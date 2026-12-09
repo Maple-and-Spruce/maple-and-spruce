@@ -30,13 +30,18 @@ import type {
   MakeProductsSellableResponse,
   UpdateProductRequest,
   UpdateProductResponse,
+  RemoveProductPhotoRequest,
+  RemoveProductPhotoResponse,
   UploadProductImageRequest,
   UploadProductImageResponse,
+  UploadProductPhotoRequest,
+  UploadProductPhotoResponse,
 } from '@maple/ts/firebase/api-types';
 import { assignRegisterCodesToProducts } from './assign-register-codes';
 import { createProduct } from './create-product';
 import { makeProductSellable } from './make-product-sellable';
 import { makeProductsSellable } from './make-products-sellable';
+import { removeProductPhoto, uploadProductPhoto } from './product-photos';
 import { updateProduct } from './update-product';
 import { uploadProductImage } from './upload-product-image';
 
@@ -91,6 +96,27 @@ export const productCatalog = Functions.router(
       .usingStrings(...SQUARE_STRING_NAMES)
       .asRoute<UploadProductImageRequest, UploadProductImageResponse>(
         uploadProductImage,
+      ),
+
+    /**
+     * An identification photo (Storage, and Square's image when in Square) or a
+     * listing photo (Storage only, for Etsy and the site).
+     */
+    uploadProductPhoto: Functions.endpoint
+      .requiringRole([Role.Admin, Role.Clerk])
+      .usingSecrets(...SQUARE_SECRET_NAMES)
+      .usingStrings(...SQUARE_STRING_NAMES)
+      .asRoute<UploadProductPhotoRequest, UploadProductPhotoResponse>(
+        uploadProductPhoto,
+      ),
+
+    /** Takes one photo off a product and deletes its file. Square keeps its image. */
+    removeProductPhoto: Functions.endpoint
+      .requiringRole([Role.Admin, Role.Clerk])
+      .usingSecrets(...SQUARE_SECRET_NAMES)
+      .usingStrings(...SQUARE_STRING_NAMES)
+      .asRoute<RemoveProductPhotoRequest, RemoveProductPhotoResponse>(
+        removeProductPhoto,
       ),
   },
   {

@@ -26,6 +26,7 @@ import {
   getTotalQuantity,
   isInSquare,
   isMultiVariant,
+  identifyingImageUrl,
   isShopStock,
   needsRegisterCode,
 } from '@maple/ts/domain';
@@ -92,7 +93,7 @@ export function ProductDataTable({
         sortable: false,
         filterable: false,
         renderCell: (params: GridRenderCellParams<Product>) => {
-          const imageUrl = params.row.squareCache?.imageUrl;
+          const imageUrl = identifyingImageUrl(params.row);
           return imageUrl ? (
             <Box
               component="img"

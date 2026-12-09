@@ -11,6 +11,9 @@ import type {
   ProductStatus,
   ImportProductInput,
   SplitPart,
+  ProductPhoto,
+  ProductPhotoKind,
+  ProductPhotoSource,
 } from '@maple/ts/domain';
 
 // ============================================================================
@@ -187,6 +190,35 @@ export interface UploadProductImageResponse {
   imageUrl: string;
   /** Square image ID */
   squareImageId: string;
+}
+
+// ============================================================================
+// Product photos (identification for Square, listing for Etsy and the site)
+// ============================================================================
+
+export interface UploadProductPhotoRequest {
+  productId: string;
+  kind: ProductPhotoKind;
+  /** Base64-encoded JPEG, PNG or GIF */
+  imageBase64: string;
+  contentType: string;
+  /** `walkthrough` for a crop from the shop walkthrough photos; default `upload`. */
+  source?: ProductPhotoSource;
+}
+
+export interface UploadProductPhotoResponse {
+  product: Product;
+  photo: ProductPhoto;
+}
+
+export interface RemoveProductPhotoRequest {
+  productId: string;
+  /** The photo's `storagePath`, which names it uniquely. */
+  storagePath: string;
+}
+
+export interface RemoveProductPhotoResponse {
+  product: Product;
 }
 
 // ============================================================================

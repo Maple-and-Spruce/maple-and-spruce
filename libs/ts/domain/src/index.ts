@@ -6,6 +6,8 @@ export * from './lib/gallery-image';
 export * from './lib/artist';
 export * from './lib/category';
 export * from './lib/product';
+export * from './lib/product-photos';
+export * from './lib/walkthrough-photos';
 export * from './lib/product-readiness';
 export * from './lib/inventory-import';
 export * from './lib/product-split';

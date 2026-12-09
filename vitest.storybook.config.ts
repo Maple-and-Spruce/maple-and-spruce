@@ -65,6 +65,10 @@ export default defineConfig({
       '@mui/icons-material/Cancel',
       '@mui/icons-material/CreditCard',
       '@mui/icons-material/Delete',
+      // Product photos: listing photos + walkthrough crops.
+      '@mui/icons-material/AddPhotoAlternate',
+      '@mui/icons-material/CloudUpload',
+      '@mui/icons-material/FolderOpen',
       '@mui/icons-material/Edit',
       '@mui/icons-material/Event',
       '@mui/icons-material/MonetizationOn',

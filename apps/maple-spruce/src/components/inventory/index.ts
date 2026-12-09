@@ -6,6 +6,8 @@ export { ProductFilterToolbar, defaultFilters } from './ProductFilterToolbar';
 export type { ProductFilters } from './ProductFilterToolbar';
 export { AssignCodesDialog } from './AssignCodesDialog';
 export { RegisterCodeChecklist, buildCodeChecklist } from './RegisterCodeChecklist';
+export { WalkthroughPhotoImport } from './WalkthroughPhotoImport';
+export { ListingPhotos } from './ListingPhotos';
 export { BulkSellDialog } from './BulkSellDialog';
 export { SplitProductDialog } from './SplitProductDialog';
 export { InventoryImport } from './InventoryImport';
