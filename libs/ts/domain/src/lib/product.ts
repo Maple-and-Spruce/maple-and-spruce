@@ -293,6 +293,23 @@ export function findVariant(
 }
 
 /**
+ * Every Square variation id on a product's variants, de-duplicated, in
+ * variant order. Stored on the product doc as `squareVariationIds` so the
+ * Square inventory webhook can find a product by any of its variations.
+ */
+export function squareVariationIdsOf(
+  variants: ReadonlyArray<Pick<ProductVariant, 'squareVariationId'>>
+): string[] {
+  const ids: string[] = [];
+  for (const v of variants) {
+    if (v.squareVariationId && !ids.includes(v.squareVariationId)) {
+      ids.push(v.squareVariationId);
+    }
+  }
+  return ids;
+}
+
+/**
  * Find a variant by Square variation ID
  */
 export function findVariantBySquareId(

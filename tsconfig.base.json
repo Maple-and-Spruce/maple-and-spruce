@@ -481,6 +481,15 @@
       "@maple/firebase/maple-functions/sync-inventory-to-etsy": [
         "libs/firebase/maple-functions/sync-inventory-to-etsy/src/index.ts"
       ],
+      "@maple/firebase/maple-functions/sync-product-inventory-to-etsy": [
+        "libs/firebase/maple-functions/sync-product-inventory-to-etsy/src/index.ts"
+      ],
+      "@maple/firebase/maple-functions/poll-etsy-orders-scheduled": [
+        "libs/firebase/maple-functions/poll-etsy-orders-scheduled/src/index.ts"
+      ],
+      "@maple/firebase/maple-functions/sync-etsy-sale-to-square": [
+        "libs/firebase/maple-functions/sync-etsy-sale-to-square/src/index.ts"
+      ],
       "@maple/firebase/maple-functions/sync-inventory-to-square": [
         "libs/firebase/maple-functions/sync-inventory-to-square/src/index.ts"
       ],

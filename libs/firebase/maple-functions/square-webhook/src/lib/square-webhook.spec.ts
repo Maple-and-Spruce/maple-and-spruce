@@ -16,9 +16,9 @@ import {
 // Define mocks using vi.hoisted
 const mocks = vi.hoisted(() => {
   return {
-    findAll: vi.fn(),
+    findBySquareVariationId: vi.fn(),
+    updateVariantQuantity: vi.fn(),
     findBySquareItemId: vi.fn(),
-    updateCachedQuantity: vi.fn(),
     updateSquareCache: vi.fn(),
     createProduct: vi.fn(),
     findBySquareInvoiceId: vi.fn(),
@@ -38,9 +38,9 @@ const mocks = vi.hoisted(() => {
 // Mock ProductRepository + InvoiceRepository + CatalogSyncRequestRepository
 vi.mock('@maple/firebase/database', () => ({
   ProductRepository: {
-    findAll: mocks.findAll,
+    findBySquareVariationId: mocks.findBySquareVariationId,
+    updateVariantQuantity: mocks.updateVariantQuantity,
     findBySquareItemId: mocks.findBySquareItemId,
-    updateCachedQuantity: mocks.updateCachedQuantity,
     updateSquareCache: mocks.updateSquareCache,
     create: mocks.createProduct,
   },
@@ -225,60 +225,6 @@ describe('Square Webhook - Inventory Handler', () => {
     });
   });
 
-  describe('product lookup by variation ID', () => {
-    it('finds product by squareVariationId', async () => {
-      const mockProducts = [
-        {
-          id: 'prod-001',
-          squareItemId: 'ITEM_001',
-          squareVariationId: 'VAR_001',
-        },
-        {
-          id: 'prod-002',
-          squareItemId: 'ITEM_002',
-          squareVariationId: 'VAR_002',
-        },
-      ];
-
-      mocks.findAll.mockResolvedValue(mockProducts);
-
-      const products = await mocks.findAll();
-      const product = products.find(
-        (p: { squareVariationId: string }) => p.squareVariationId === 'VAR_001'
-      );
-
-      expect(product).toBeDefined();
-      expect(product.id).toBe('prod-001');
-    });
-
-    it('returns undefined when variation ID not found', async () => {
-      const mockProducts = [
-        {
-          id: 'prod-001',
-          squareVariationId: 'VAR_001',
-        },
-      ];
-
-      mocks.findAll.mockResolvedValue(mockProducts);
-
-      const products = await mocks.findAll();
-      const product = products.find(
-        (p: { squareVariationId: string }) => p.squareVariationId === 'VAR_NONEXISTENT'
-      );
-
-      expect(product).toBeUndefined();
-    });
-  });
-
-  describe('quantity update', () => {
-    it('calls updateCachedQuantity with correct parameters', async () => {
-      mocks.updateCachedQuantity.mockResolvedValue(undefined);
-
-      await mocks.updateCachedQuantity('prod-001', 9);
-
-      expect(mocks.updateCachedQuantity).toHaveBeenCalledWith('prod-001', 9);
-    });
-  });
 });
 
 describe('Square Webhook - invoice.payment_made handler', () => {
@@ -443,42 +389,111 @@ describe('Square Webhook - handleInventoryUpdate', () => {
     },
   });
 
-  it('updates cached quantity for each tracked variation', async () => {
-    mocks.findAll.mockResolvedValue([
-      {
-        id: 'prod-001',
-        squareItemId: 'ITEM_001',
-        squareVariationId: 'VAR_A',
-      },
-      {
-        id: 'prod-002',
-        squareItemId: 'ITEM_002',
-        squareVariationId: 'VAR_B',
-      },
-    ]);
-    mocks.updateCachedQuantity.mockResolvedValue(undefined);
+  const product = (overrides: Record<string, unknown> = {}) => ({
+    id: 'prod-001',
+    squareItemId: 'ITEM_001',
+    squareVariationId: 'VAR_A',
+    squareLocationId: 'LOC_1',
+    variants: [
+      { id: 'var-a', label: 'Small', quantity: 3, squareVariationId: 'VAR_A' },
+      { id: 'var-b', label: 'Large', quantity: 4, squareVariationId: 'VAR_B' },
+    ],
+    ...overrides,
+  });
+
+  it('updates the matching variant of a multi-variant product, not the first', async () => {
+    mocks.findBySquareVariationId.mockResolvedValue(product());
 
     const { handleInventoryUpdate } = await import('./square-webhook');
     const result = await handleInventoryUpdate(
+      makeInventoryEvent([
+        { catalog_object_id: 'VAR_B', quantity: '2', state: 'IN_STOCK', location_id: 'LOC_1' },
+      ])
+    );
+
+    expect(mocks.findBySquareVariationId).toHaveBeenCalledWith('VAR_B');
+    expect(mocks.updateVariantQuantity).toHaveBeenCalledTimes(1);
+    expect(mocks.updateVariantQuantity).toHaveBeenCalledWith('prod-001', 'var-b', 2);
+    expect(result.action).toBe('updated');
+  });
+
+  it('updates each tracked variation in one event', async () => {
+    mocks.findBySquareVariationId.mockImplementation(async (id: string) =>
+      id === 'VAR_A' || id === 'VAR_B' ? product() : undefined
+    );
+
+    const { handleInventoryUpdate } = await import('./square-webhook');
+    await handleInventoryUpdate(
       makeInventoryEvent([
         { catalog_object_id: 'VAR_A', quantity: '5', state: 'IN_STOCK' },
         { catalog_object_id: 'VAR_B', quantity: '9', state: 'IN_STOCK' },
       ])
     );
 
-    expect(mocks.updateCachedQuantity).toHaveBeenCalledWith('prod-001', 5);
-    expect(mocks.updateCachedQuantity).toHaveBeenCalledWith('prod-002', 9);
-    expect(result.action).toBe('updated');
+    expect(mocks.updateVariantQuantity).toHaveBeenCalledWith('prod-001', 'var-a', 5);
+    expect(mocks.updateVariantQuantity).toHaveBeenCalledWith('prod-001', 'var-b', 9);
+  });
+
+  it('writes nothing when the count equals the stored quantity (echo of our own write)', async () => {
+    mocks.findBySquareVariationId.mockResolvedValue(product());
+
+    const { handleInventoryUpdate } = await import('./square-webhook');
+    const result = await handleInventoryUpdate(
+      makeInventoryEvent([
+        { catalog_object_id: 'VAR_B', quantity: '4', state: 'IN_STOCK' },
+      ])
+    );
+
+    expect(mocks.updateVariantQuantity).not.toHaveBeenCalled();
+    expect(result.action).toBe('skipped');
+    expect(result.details).toMatch(/already 4/);
+  });
+
+  it('ignores counts that are not IN_STOCK', async () => {
+    const { handleInventoryUpdate } = await import('./square-webhook');
+    const result = await handleInventoryUpdate(
+      makeInventoryEvent([
+        { catalog_object_id: 'VAR_B', quantity: '1', state: 'SOLD' },
+      ])
+    );
+
+    expect(mocks.findBySquareVariationId).not.toHaveBeenCalled();
+    expect(mocks.updateVariantQuantity).not.toHaveBeenCalled();
+    expect(result.details).toMatch(/state SOLD/);
+  });
+
+  it('ignores a count at another location', async () => {
+    mocks.findBySquareVariationId.mockResolvedValue(product());
+
+    const { handleInventoryUpdate } = await import('./square-webhook');
+    const result = await handleInventoryUpdate(
+      makeInventoryEvent([
+        { catalog_object_id: 'VAR_B', quantity: '1', state: 'IN_STOCK', location_id: 'LOC_OTHER' },
+      ])
+    );
+
+    expect(mocks.updateVariantQuantity).not.toHaveBeenCalled();
+    expect(result.details).toMatch(/location LOC_OTHER/);
+  });
+
+  it('falls back to the first variant for a legacy doc found by its top-level id', async () => {
+    mocks.findBySquareVariationId.mockResolvedValue(
+      product({
+        squareVariationId: 'VAR_LEGACY',
+        variants: [{ id: 'var-1', label: 'Default', quantity: 2 }],
+      })
+    );
+
+    const { handleInventoryUpdate } = await import('./square-webhook');
+    await handleInventoryUpdate(
+      makeInventoryEvent([{ catalog_object_id: 'VAR_LEGACY', quantity: '1' }])
+    );
+
+    expect(mocks.updateVariantQuantity).toHaveBeenCalledWith('prod-001', 'var-1', 1);
   });
 
   it('skips variations that we do not track (no product match)', async () => {
-    mocks.findAll.mockResolvedValue([
-      {
-        id: 'prod-001',
-        squareItemId: 'ITEM_001',
-        squareVariationId: 'VAR_A',
-      },
-    ]);
+    mocks.findBySquareVariationId.mockResolvedValue(undefined);
 
     const { handleInventoryUpdate } = await import('./square-webhook');
     const result = await handleInventoryUpdate(
@@ -487,19 +502,17 @@ describe('Square Webhook - handleInventoryUpdate', () => {
       ])
     );
 
-    expect(mocks.updateCachedQuantity).not.toHaveBeenCalled();
+    expect(mocks.updateVariantQuantity).not.toHaveBeenCalled();
     expect(result.details).toMatch(/not tracked/);
   });
 
   it('skips counts with no catalog_object_id', async () => {
-    mocks.findAll.mockResolvedValue([]);
-
     const { handleInventoryUpdate } = await import('./square-webhook');
     const result = await handleInventoryUpdate(
       makeInventoryEvent([{ quantity: '5' }])
     );
 
-    expect(mocks.updateCachedQuantity).not.toHaveBeenCalled();
+    expect(mocks.updateVariantQuantity).not.toHaveBeenCalled();
     expect(result.details).toMatch(/no catalog_object_id/);
   });
 
@@ -531,16 +544,14 @@ describe('Square Webhook - handleInventoryUpdate', () => {
   });
 
   it('defaults missing quantity to 0', async () => {
-    mocks.findAll.mockResolvedValue([
-      { id: 'prod-1', squareVariationId: 'VAR_A' },
-    ]);
+    mocks.findBySquareVariationId.mockResolvedValue(product());
 
     const { handleInventoryUpdate } = await import('./square-webhook');
     await handleInventoryUpdate(
       makeInventoryEvent([{ catalog_object_id: 'VAR_A' }])
     );
 
-    expect(mocks.updateCachedQuantity).toHaveBeenCalledWith('prod-1', 0);
+    expect(mocks.updateVariantQuantity).toHaveBeenCalledWith('prod-001', 'var-a', 0);
   });
 });
 

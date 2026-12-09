@@ -100,3 +100,54 @@ describe('InventoryService.setQuantity', () => {
     expect(call.changes[0].physicalCount.quantity).toBe('7');
   });
 });
+
+describe('InventoryService.adjustQuantity', () => {
+  let client: MockClient;
+  let service: InventoryService;
+
+  beforeEach(() => {
+    client = makeMockClient();
+    service = new InventoryService(client as unknown as SquareClient);
+  });
+
+  it('moves a sale from IN_STOCK to SOLD with the caller\'s idempotency key', async () => {
+    await service.adjustQuantity({
+      squareVariationId: 'SQ-VAR-1',
+      locationId: 'LOC-1',
+      quantityChange: -2,
+      idempotencyKey: 'etsy-sale-sale-1',
+    });
+
+    const call = client.inventory.batchCreateChanges.mock.calls[0][0];
+    expect(call.idempotencyKey).toBe('etsy-sale-sale-1');
+    expect(call.changes[0]).toMatchObject({
+      type: 'ADJUSTMENT',
+      adjustment: {
+        catalogObjectId: 'SQ-VAR-1',
+        quantity: '2',
+        fromState: 'IN_STOCK',
+        toState: 'SOLD',
+      },
+    });
+  });
+
+  it('falls back to a timestamped key when none is given', async () => {
+    await service.adjustQuantity({
+      squareVariationId: 'SQ-VAR-1',
+      locationId: 'LOC-1',
+      quantityChange: 1,
+    });
+
+    const call = client.inventory.batchCreateChanges.mock.calls[0][0];
+    expect(call.idempotencyKey).toMatch(/^adjust-SQ-VAR-1-LOC-1-\d+$/);
+  });
+
+  it('does nothing for a zero change', async () => {
+    await service.adjustQuantity({
+      squareVariationId: 'SQ-VAR-1',
+      locationId: 'LOC-1',
+      quantityChange: 0,
+    });
+    expect(client.inventory.batchCreateChanges).not.toHaveBeenCalled();
+  });
+});
