@@ -13,12 +13,22 @@ import type { Payee, PayeeStatus } from './payee';
 /**
  * Artist entity - implements Payee interface with consignment-specific fields.
  */
-export interface Artist extends Payee {
+export interface Artist extends Omit<Payee, 'email'> {
+  /**
+   * Optional, like an instructor's: an artist can be added with just a name
+   * and filled in as the studio learns more, so the portal can be adopted a
+   * piece at a time.
+   */
+  email?: string;
   /**
    * Default commission rate as decimal (e.g., 0.40 = 40% to store, 60% to artist).
    * Can be overridden at the product level.
+   *
+   * Optional until the split is agreed. A product whose artist has no split
+   * (and no override of its own) cannot be made sellable or have a sale
+   * recorded, because the commission would be a guess.
    */
-  defaultCommissionRate: number;
+  defaultCommissionRate?: number;
   /**
    * Webflow CMS item ID.
    * Set after syncing to Webflow, used for updates/deletes.
@@ -31,6 +41,13 @@ export interface Artist extends Payee {
    * Defaults to false (auto-publish enabled).
    */
   preventAutoPublish?: boolean;
+  /**
+   * The letter that starts this artist's register codes (#381): `L` makes
+   * codes like `L7K`. One letter per artist, unique, upper case, never I or O.
+   * Fixed once any of the artist's products carries a code, because the
+   * stickers already printed would stop matching.
+   */
+  codeLetter?: string;
 }
 
 /**

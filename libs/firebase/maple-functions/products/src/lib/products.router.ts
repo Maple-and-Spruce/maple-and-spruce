@@ -14,6 +14,7 @@
 import { Functions, Role, throwNotFound } from '@maple/firebase/functions';
 import {
   CategoryRepository,
+  EtsyTemplateRepository,
   ProductRepository,
 } from '@maple/firebase/database';
 import { categoryValidation } from '@maple/ts/validation';
@@ -30,11 +31,19 @@ import type {
   GetProductResponse,
   GetProductsRequest,
   GetProductsResponse,
+  ImportProductsRequest,
+  ImportProductsResponse,
+  ListEtsyTemplatesRequest,
+  ListEtsyTemplatesResponse,
+  SplitProductRequest,
+  SplitProductResponse,
   ReorderCategoriesRequest,
   ReorderCategoriesResponse,
   UpdateCategoryRequest,
   UpdateCategoryResponse,
 } from '@maple/ts/firebase/api-types';
+import { importProducts } from './import-products';
+import { splitProduct } from './split-product';
 
 export const products = Functions.router('products', {
   /** All products, optionally filtered by artistId or status. */
@@ -72,6 +81,30 @@ export const products = Functions.router('products', {
       await ProductRepository.delete(data.id);
 
       return { success: true };
+    }),
+
+  /** Drafts from the walkthrough CSV, skipping rows already imported (#382). */
+  importProducts: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute<ImportProductsRequest, ImportProductsResponse>(importProducts),
+
+  /** A draft split into finer drafts, carrying the quantity across (#382). */
+  splitProduct: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute<SplitProductRequest, SplitProductResponse>(splitProduct),
+
+  /**
+   * Every category and artist Etsy template (#383), so the pipeline can show
+   * each product's Etsy checklist without a call per row. Read only.
+   */
+  listEtsyTemplates: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute<ListEtsyTemplatesRequest, ListEtsyTemplatesResponse>(async () => {
+      const [categoryTemplates, artistTemplates] = await Promise.all([
+        EtsyTemplateRepository.getAllCategoryTemplates(),
+        EtsyTemplateRepository.getAllArtistTemplates(),
+      ]);
+      return { categoryTemplates, artistTemplates };
     }),
 
   /** All categories, in display order. */

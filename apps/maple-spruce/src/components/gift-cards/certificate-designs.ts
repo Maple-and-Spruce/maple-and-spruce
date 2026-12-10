@@ -77,3 +77,18 @@ export function certificateHeadline(input: {
     ? `$${dollars.toLocaleString('en-US')}`
     : `$${dollars.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
+
+/**
+ * The big line on a card a buyer prints from their email (#371): "$50", or
+ * for a class card just its type ("Pottery"), the short headline the gift
+ * card email uses, since "Gift Card" sits right under it.
+ */
+export function printableGiftCardHeadline(input: {
+  kind: 'amount' | 'class';
+  valueCents: number;
+  className?: string;
+}): string {
+  const className = input.className?.trim();
+  if (input.kind === 'class' && className) return className;
+  return certificateHeadline({ kind: 'amount', valueCents: input.valueCents });
+}

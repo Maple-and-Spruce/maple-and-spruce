@@ -13,7 +13,10 @@ vi.mock('firebase/functions', () => ({
   connectFunctionsEmulator: vi.fn(),
 }));
 
-import { RECAPTCHA_ENTERPRISE_SITE_KEY } from './firebase-init';
+import {
+  APP_CHECK_ENFORCED,
+  RECAPTCHA_ENTERPRISE_SITE_KEY,
+} from './firebase-init';
 
 /**
  * Enforcing App Check (ADR-037) while the widgets have no site key would
@@ -36,6 +39,18 @@ describe('App Check configuration', () => {
       if (appCheckMode(envFile) === 'enforce') {
         expect(RECAPTCHA_ENTERPRISE_SITE_KEY[project]).not.toBe('');
       }
-    }
+    },
   );
+
+  // The widget steers buyers to the hosted checkout only where a missing
+  // token is refused. Out of step, it either sends dev's E2E to the hosted
+  // page (every card test fails) or leaves prod buyers to be refused at pay.
+  it.each([
+    ['.env.prod', 'prod'],
+    ['.env.dev', 'dev'],
+  ] as const)('the widget knows whether %s enforces', (envFile, project) => {
+    expect(APP_CHECK_ENFORCED[project]).toBe(
+      appCheckMode(envFile) === 'enforce',
+    );
+  });
 });

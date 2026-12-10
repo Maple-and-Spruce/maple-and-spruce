@@ -6,6 +6,45 @@
 
 ## Current Status
 
+### Etsy, Square and the admin app keep quantities in step (2026-12-09)
+
+- **Why:** a December reconciliation found Etsy listings for pieces already sold in the shop (an
+  Etsy order had to be cancelled), and an Etsy sale that never reached Square. Nothing ran the
+  sync code: the webhook matched only a product's first variation, the Etsy push and the order
+  poll were admin callables nothing called.
+- **Shop sale → Etsy:** `squareWebhook` finds the product by any variant
+  (`ProductRepository.findBySquareVariationId`, the new `squareVariationIds` field, one indexed
+  query instead of reading every product) and sets that variant. The new `products/{id}` trigger
+  `syncProductInventoryToEtsy` pushes a linked product's changed quantities to Etsy. Sold out →
+  listing set `inactive`; a sold-out variant's offering is disabled.
+- **Etsy sale → Square:** `pollEtsyOrdersScheduled` runs the poll every 15 minutes (prod only;
+  `pollEtsyOrders` stays the dev path). The new `sales/{id}` trigger `syncEtsySaleToSquare`
+  (maple-square, so maple-sync stays free of the Square SDK) adjusts Square, keyed by sale id.
+- **No loop:** the webhook skips a count equal to the stored quantity; the Etsy trigger acts only
+  on a variant quantity change.
+- **Tests:** unit for each piece; integration `etsy-inventory-sync.spec.ts` (Square + Etsy mocks)
+  covers shop sale → Etsy, sell-out → inactive, Etsy receipt → Square + admin, and no echo.
+- **After merge:** run `tools/backfill-product-square-variation-ids.ts --project maple-and-spruce`
+  (dry run, then `--execute`). Until then the webhook still sees only first variants of products
+  untouched since. Square counts for Etsy-linked pieces need the separate hand fix first, or the
+  next shop sale will push a stale count to Etsy.
+
+### Families the bot check turns away still get registered (2026-12-04)
+
+- **Why:** a family in Facebook's built-in browser was refused by App Check twice at pay, was
+  told to refresh, and left. Nothing was charged. See ADR-037 "Refused families".
+- **Checked on open:** the class widget asks for an App Check token on mount; without one, the form
+  leads with Square's hosted checkout instead of a pay button that would be refused. A refusal at
+  pay (the check passed but the server still said no) offers the same hosted checkout.
+- **Blocked reCAPTCHA no longer hangs the widget:** the token wait is capped at 5s, so callables go
+  out without a token instead of waiting forever.
+- **Apple Pay:** the popup waits for the class page's answer instead of saying "Payment
+  authorized"; `apple_pay_step` GA events; registrations store `paymentMethod`.
+- **Alert:** prod policy "Real customer refused by App Check (ADR-037)".
+- **Tests:** unit (classification, provider bound, preflight), Storybook play tests for both sides
+  of Apple Pay and every refused/unverified path, and a registration e2e that blocks reCAPTCHA.
+- **After merge:** accept the library update in the Webflow Designer and publish the site.
+
 ### Registration history, and refunds after cancelling (2026-11-30)
 
 - **Why:** staff cancelled a registration without a refund, then decided to refund it. The portal

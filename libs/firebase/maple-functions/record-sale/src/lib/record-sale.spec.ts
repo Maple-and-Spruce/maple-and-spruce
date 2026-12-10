@@ -234,6 +234,16 @@ describe('recordSale', () => {
     expect(mocks.saleCreate).not.toHaveBeenCalled();
   });
 
+  it("refuses a sale while the artist's split is not set, and records nothing", async () => {
+    mocks.productFindById.mockResolvedValue(mockProduct);
+    mocks.artistFindById.mockResolvedValue({ id: 'artist-1', name: 'New Artist' });
+
+    await expect(handler({ productId: 'product-1' })).rejects.toThrow(
+      /has no commission split yet/
+    );
+    expect(mocks.saleCreate).not.toHaveBeenCalled();
+  });
+
   it('throws when productId is missing', async () => {
     await expect(handler({})).rejects.toThrow(/Product ID is required/);
   });

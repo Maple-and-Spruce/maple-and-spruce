@@ -23,8 +23,10 @@ import {
   SQUARE_STRING_NAMES,
 } from '@maple/firebase/square';
 import {
+  allocateRefundParts,
   canRefundRegistration,
   formatCentsAsDollars,
+  refundAmountError,
   refundableAmountCents,
   registrationRefundParts,
   type CreateRegistrationActivityInput,
@@ -59,6 +61,15 @@ export const cancelRegistration = Functions.endpoint
           'Choose either a refund or already refunded in Square, not both'
         );
       }
+      if (data.refundCents !== undefined && !data.refund) {
+        throwInvalidArgument('A refund amount needs a refund');
+      }
+      if (
+        data.refundCents !== undefined &&
+        typeof data.refundCents !== 'number'
+      ) {
+        throwInvalidArgument('refundCents must be a number');
+      }
 
       // Look up the registration
       const registration = await RegistrationRepository.findById(data.id);
@@ -73,6 +84,20 @@ export const cancelRegistration = Functions.endpoint
       if (registration.status === 'cancelled') {
         await assertCancelledCanBeSettled(registration, data);
       }
+
+      // A refund amount below what is left makes this a partial refund. The
+      // registration is still cancelled; what is left can go back later.
+      const leftCents = refundableAmountCents(registration);
+      if (data.refundCents !== undefined && leftCents > 0) {
+        const problem = refundAmountError(data.refundCents, leftCents);
+        if (problem) throwInvalidArgument(problem);
+      }
+      const partialCents =
+        data.refund &&
+        data.refundCents !== undefined &&
+        data.refundCents < leftCents
+          ? data.refundCents
+          : undefined;
 
       const record = (
         activity: Omit<
@@ -123,9 +148,26 @@ export const cancelRegistration = Functions.endpoint
         const result = await refundGiftCardRegistration(
           square,
           registration,
-          record
+          record,
+          partialCents
         );
         const refundedAt = new Date();
+        if (partialCents !== undefined) {
+          const updated = await RegistrationRepository.update({
+            id: data.id,
+            status: 'cancelled',
+            lastRefundAt: refundedAt,
+            refundedAmountCents: result.refundedAmountCents,
+            squareRefundIds: result.squareRefundIds,
+          });
+          await record({
+            type: 'refunded',
+            toStatus: 'cancelled',
+            amountCents: partialCents,
+            squareRefundIds: result.refundIds,
+          });
+          return { registration: updated, refundId: result.refundIds[0] };
+        }
         const updated = await RegistrationRepository.update({
           id: data.id,
           status: 'refunded',
@@ -160,7 +202,7 @@ export const cancelRegistration = Functions.endpoint
         );
 
         // Part of it may already have gone back from the Square dashboard.
-        const amountCents = refundableAmountCents(registration);
+        const amountCents = partialCents ?? leftCents;
         try {
           const refundResult = await square.paymentsService.refundPayment({
             paymentId: registration.squarePaymentId,
@@ -183,17 +225,21 @@ export const cancelRegistration = Functions.endpoint
       // one after. The id also goes in `squareRefundIds`, so Square's
       // `refund.*` webhook for this same refund is recognised as already
       // counted rather than added a second time.
+      //
+      // A partial refund leaves it `cancelled` with no `refundedAt`: the seat
+      // is given up but the registration is not refunded, so the rest can
+      // still go back, and payouts do not treat it as fully refunded.
       const refunded = Boolean(data.refund && refundId);
+      const fullyRefunded = refunded && partialCents === undefined;
       const refundedAt = new Date();
       const updated = await RegistrationRepository.update({
         id: data.id,
-        status: refunded ? 'refunded' : 'cancelled',
+        status: fullyRefunded ? 'refunded' : 'cancelled',
         ...(refunded &&
           refundId && {
-            refundedAt,
+            ...(fullyRefunded && { refundedAt, squareRefundId: refundId }),
             lastRefundAt: refundedAt,
             refundedAmountCents,
-            squareRefundId: refundId,
             squareRefundIds: [...(registration.squareRefundIds ?? []), refundId],
           }),
       });
@@ -201,7 +247,7 @@ export const cancelRegistration = Functions.endpoint
       if (refunded && refundId) {
         await record({
           type: 'refunded',
-          toStatus: 'refunded',
+          toStatus: fullyRefunded ? 'refunded' : 'cancelled',
           amountCents: refundedNowCents,
           squareRefundIds: [refundId],
         });
@@ -282,7 +328,9 @@ async function refundGiftCardRegistration(
       CreateRegistrationActivityInput,
       'type' | 'amountCents' | 'squareRefundIds' | 'error'
     >
-  ) => Promise<void>
+  ) => Promise<void>,
+  /** Refund only this much, card first. Omit to refund everything. */
+  partialCents?: number
 ): Promise<{
   refundIds: string[];
   squareRefundIds: string[];
@@ -293,12 +341,22 @@ async function refundGiftCardRegistration(
   const refundIds: string[] = [];
   let refundedAmountCents = registration.refundedAmountCents ?? 0;
 
-  for (const part of registrationRefundParts(registration)) {
+  const parts =
+    partialCents === undefined
+      ? registrationRefundParts(registration)
+      : allocateRefundParts(registrationRefundParts(registration), partialCents);
+  for (const part of parts) {
     try {
       const refund = await square.paymentsService.refundPayment({
         paymentId: part.paymentId,
         amountCents: part.amountCents,
-        idempotencyKey: `refund-${registration.id}-${part.kind}`,
+        // A full refund's key is stable, so a retry after a partial failure
+        // gets the same refunds back. A partial one is not repeatable that
+        // way: a second, later partial refund of the same amount is real.
+        idempotencyKey:
+          partialCents === undefined
+            ? `refund-${registration.id}-${part.kind}`
+            : `refund-${registration.id}-${part.kind}-${part.amountCents}-${Date.now()}`,
         reason: 'Registration cancelled by admin',
       });
       refundIds.push(refund.refundId);

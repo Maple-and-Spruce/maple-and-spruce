@@ -16,9 +16,11 @@
  * `getGiftCardBuyer` and `searchGiftCardsByCustomer` read customers from
  * Square (#332).
  *
- * `purchaseGiftCard` is the one public route (#300): the Webflow buy page
- * sells a card through it. It is gated the way every public widget payment is
+ * `purchaseGiftCard` is a public route (#300): the Webflow buy page sells a
+ * card through it. It is gated the way every public widget payment is
  * (ADR-037): App Check enforced, and throttled per IP and per buyer email.
+ * `getPrintableGiftCard` is public too (#371): the printable certificate page
+ * a buyer opens from their email. The emailed link is its key.
  *
  * Each route spells its gate and secrets out in full:
  * `tools/check-callable-roles.ts` reads `requiringRole` off the AST and cannot
@@ -37,6 +39,8 @@ import {
 import type {
   GetCertificateBatchRequest,
   GetCertificateBatchResponse,
+  GetPrintableGiftCardRequest,
+  GetPrintableGiftCardResponse,
   GetGiftCardBuyerRequest,
   GetGiftCardBuyerResponse,
   ReplaceGiftCardRequest,
@@ -69,6 +73,7 @@ import {
 } from './gift-cards.handlers';
 import { previewGiftCardForClass } from './preview-gift-card-for-class';
 import { purchaseGiftCard } from './purchase-gift-card';
+import { getPrintableGiftCard } from './gift-card-print-link';
 import {
   getCertificateBatch,
   printGiftCertificates,
@@ -222,6 +227,25 @@ export const giftCards = Functions.router('giftCards', {
     .withAppCheck('enforce')
     .throttling('purchaseGiftCard', paymentThrottles('buyerEmail'))
     .usingSecrets(...SQUARE_SECRET_NAMES)
-    .usingStrings(...SQUARE_STRING_NAMES, 'ADMIN_ALERT_EMAIL')
+    .usingStrings(...SQUARE_STRING_NAMES, 'ADMIN_ALERT_EMAIL', 'ALLOWED_ORIGINS')
     .asRoute<PurchaseGiftCardRequest, PurchaseGiftCardResponse>(purchaseGiftCard),
+
+  /**
+   * Public (#371): a card bought online, with its code, for the printable
+   * certificate page the buyer opens from their email. The secret link is the
+   * key (only its hash is stored; see gift-card-print-link.ts).
+   *
+   * App Check is `monitor`, not `enforce`: the page is on the admin app, which
+   * does not run App Check, and a buyer must be able to open it from any
+   * browser. Throttled per IP like a code lookup. Logged with the card id
+   * only, never the link or the code.
+   */
+  getPrintableGiftCard: Functions.endpoint
+    .withAppCheck('monitor')
+    .throttling('getPrintableGiftCard', codeLookupThrottles())
+    .usingSecrets(...SQUARE_SECRET_NAMES)
+    .usingStrings(...SQUARE_STRING_NAMES)
+    .asRoute<GetPrintableGiftCardRequest, GetPrintableGiftCardResponse>(
+      getPrintableGiftCard
+    ),
 });

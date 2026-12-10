@@ -28,9 +28,12 @@ function docToArtist(
   return {
     id: doc.id,
     name: data.name,
-    email: data.email,
-    phone: data.phone,
-    defaultCommissionRate: data.defaultCommissionRate,
+    // A callable sends an omitted field as null, so an artist added without an
+    // email or split is stored with nulls. Read them back as not set: a null
+    // split must not pass for a 0% one.
+    email: data.email ?? undefined,
+    phone: data.phone ?? undefined,
+    defaultCommissionRate: data.defaultCommissionRate ?? undefined,
     status: data.status,
     notes: data.notes,
     photoUrl: data.photoUrl,
@@ -39,6 +42,7 @@ function docToArtist(
     // legacy #843 — so the "don't auto-publish" checkbox read back unticked, and the
     // next save silently re-enabled publishing.
     preventAutoPublish: data.preventAutoPublish,
+    codeLetter: data.codeLetter,
     payoutMethod: data.payoutMethod,
     payoutDetails: data.payoutDetails,
     createdAt: data.createdAt?.toDate() ?? new Date(),
@@ -83,6 +87,24 @@ export const ArtistRepository = {
     const snapshot = await db
       .collection(COLLECTION)
       .where('email', '==', email)
+      .limit(1)
+      .get();
+
+    if (snapshot.empty) {
+      return undefined;
+    }
+
+    return docToArtist(snapshot.docs[0]);
+  },
+
+  /**
+   * Find the artist whose register codes start with `letter` (#381).
+   * Letters are stored upper case, so the lookup upper-cases too.
+   */
+  async findByCodeLetter(letter: string): Promise<Artist | undefined> {
+    const snapshot = await db
+      .collection(COLLECTION)
+      .where('codeLetter', '==', letter.trim().toUpperCase())
       .limit(1)
       .get();
 

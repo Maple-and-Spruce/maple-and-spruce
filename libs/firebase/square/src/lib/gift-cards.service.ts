@@ -67,6 +67,18 @@ export class GiftCardsService {
   }
 
   /**
+   * The card's full code and its state, in one read, for a page that must not
+   * print a card Square has turned off (#371). Same care as `getGiftCardCode`.
+   */
+  async getGiftCardCodeAndState(
+    id: string
+  ): Promise<{ code: string; state: GiftCardState } | undefined> {
+    const card = await this.retrieve(id);
+    if (!card?.gan) return undefined;
+    return { code: card.gan, state: STATES[card.state ?? ''] ?? 'pending' };
+  }
+
+  /**
    * The Square customers linked to a card (#332). Square links a customer
    * when a card is sold to one at the register or saved to their profile.
    */

@@ -25,6 +25,8 @@ export interface ProductFilters {
   artistIds: string[];
   statuses: ProductStatus[];
   inStockOnly: boolean;
+  /** Services rung up at the register (lessons) are hidden unless this is on. */
+  showServices: boolean;
 }
 
 export const defaultFilters: ProductFilters = {
@@ -33,6 +35,7 @@ export const defaultFilters: ProductFilters = {
   artistIds: [],
   statuses: [],
   inStockOnly: false,
+  showServices: false,
 };
 
 interface ProductFilterToolbarProps {
@@ -42,6 +45,8 @@ interface ProductFilterToolbarProps {
   categories: Category[];
   totalCount: number;
   filteredCount: number;
+  /** How many products are services, shown beside the switch that reveals them. */
+  serviceCount?: number;
 }
 
 const statusOptions: { value: ProductStatus; label: string }[] = [
@@ -57,6 +62,7 @@ export function ProductFilterToolbar({
   categories,
   totalCount,
   filteredCount,
+  serviceCount = 0,
 }: ProductFilterToolbarProps) {
   const activeArtists = useMemo(
     () => artists.filter((a) => a.status === 'active'),
@@ -69,7 +75,8 @@ export function ProductFilterToolbar({
       filters.categoryIds.length > 0 ||
       filters.artistIds.length > 0 ||
       filters.statuses.length > 0 ||
-      filters.inStockOnly
+      filters.inStockOnly ||
+      filters.showServices
     );
   }, [filters]);
 
@@ -105,6 +112,10 @@ export function ProductFilterToolbar({
 
   const handleInStockChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     onFiltersChange({ ...filters, inStockOnly: e.target.checked });
+  };
+
+  const handleShowServicesChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    onFiltersChange({ ...filters, showServices: e.target.checked });
   };
 
   const handleClearFilters = () => {
@@ -232,6 +243,20 @@ export function ProductFilterToolbar({
           label="In Stock Only"
           sx={{ ml: 1 }}
         />
+
+        {/* Services rung up at the register (lessons) are not shop stock */}
+        {(serviceCount > 0 || filters.showServices) && (
+          <FormControlLabel
+            control={
+              <Switch
+                checked={filters.showServices}
+                onChange={handleShowServicesChange}
+                size="small"
+              />
+            }
+            label={`Show services (${serviceCount})`}
+          />
+        )}
 
         {/* Clear Filters */}
         {hasActiveFilters && (

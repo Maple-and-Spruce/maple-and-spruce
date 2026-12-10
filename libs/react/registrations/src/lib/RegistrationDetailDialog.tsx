@@ -13,13 +13,17 @@ import {
   Divider,
   Alert,
   FormControlLabel,
+  InputAdornment,
   Radio,
   RadioGroup,
   TextField,
 } from '@mui/material';
 import {
   formatPrivateHourStart,
+  halfRefundCents,
+  parseDollarsToCents,
   hasOpenRefundReview,
+  refundAmountError,
   refundableAmountCents,
   refundedInSquareAmountCents,
   type Registration,
@@ -38,12 +42,14 @@ interface RegistrationDetailDialogProps {
   historyState: RequestState<RegistrationActivity[]>;
   /**
    * `refundedInSquare`: the money already went back in the Square dashboard,
-   * so record the refund without refunding again.
+   * so record the refund without refunding again. `refundCents`: refund
+   * only this much (a half or other partial refund); absent for a full one.
    */
   onCancel: (
     id: string,
     refund: boolean,
-    refundedInSquare?: boolean
+    refundedInSquare?: boolean,
+    refundCents?: number
   ) => Promise<{ registration: Registration; refundId?: string }>;
   /**
    * Save staff's own note. The customer's note is read-only: it stays as
@@ -61,6 +67,45 @@ function formatCents(cents: number): string {
 
 /** What cancelling does about the money. */
 type RefundChoice = 'refund' | 'refunded-in-square' | 'none';
+
+/** How much of what is left to give back. */
+type RefundAmountChoice = 'full' | 'half' | 'other';
+
+/**
+ * The refund amount staff picked, in cents (undefined: everything left), and
+ * whether it can be sent. `error` explains an amount typed in that cannot.
+ */
+function chosenRefundAmount(
+  registration: Registration,
+  choice: RefundAmountChoice,
+  typed: string
+): { cents: number | undefined; ready: boolean; error?: string } {
+  if (choice === 'full') return { cents: undefined, ready: true };
+  if (choice === 'half') {
+    return { cents: halfRefundCents(registration), ready: true };
+  }
+  if (typed.trim() === '') return { cents: undefined, ready: false };
+  const cents = parseDollarsToCents(typed);
+  const error = Number.isNaN(cents)
+    ? 'Enter an amount like 39.75'
+    : refundAmountError(cents, refundableAmountCents(registration));
+  return { cents, ready: error === undefined, error };
+}
+
+/** What the confirm box asks, and what has gone back already. */
+function confirmPrompt(
+  registration: Registration,
+  refundingCancelled: boolean
+): string {
+  if (!refundingCancelled) {
+    return 'Are you sure you want to cancel this registration?';
+  }
+  const refunded = registration.refundedAmountCents ?? 0;
+  if (refunded > 0) {
+    return `This registration is cancelled. ${formatCents(refunded)} of ${formatCents(registration.pricePaidCents)} has been refunded.`;
+  }
+  return 'This registration is cancelled but was not refunded.';
+}
 
 /** A flagged Square refund means the money probably already went back. */
 function defaultRefundChoice(registration: Registration | null): RefundChoice {
@@ -111,6 +156,8 @@ export function RegistrationDetailDialog({
   const [refundChoice, setRefundChoice] = useState<RefundChoice>(
     defaultRefundChoice(registration)
   );
+  const [amountChoice, setAmountChoice] = useState<RefundAmountChoice>('full');
+  const [otherAmount, setOtherAmount] = useState('');
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancelSuccess, setCancelSuccess] = useState<string | null>(null);
@@ -128,6 +175,8 @@ export function RegistrationDetailDialog({
   // default, not the last one's choice.
   useEffect(() => {
     setRefundChoice(defaultRefundChoice(registration));
+    setAmountChoice('full');
+    setOtherAmount('');
     setStaffNotesDraft(registration?.staffNotes ?? '');
     setStaffNotesSave({ status: 'idle' });
     setShowCancelConfirm(false);
@@ -149,6 +198,17 @@ export function RegistrationDetailDialog({
     ? { idle: 'Confirm Refund', busy: 'Refunding...' }
     : { idle: 'Confirm Cancel', busy: 'Cancelling...' };
   const reviewPending = hasOpenRefundReview(registration);
+  const leftCents = refundableAmountCents(registration);
+
+  const issuingRefund = hasPayment && refundChoice === 'refund';
+  const amount = issuingRefund
+    ? chosenRefundAmount(registration, amountChoice, otherAmount)
+    : { cents: undefined, ready: true };
+  // Typing in everything that is left is just a full refund.
+  const refundCents =
+    amount.cents !== undefined && amount.cents < leftCents
+      ? amount.cents
+      : undefined;
 
   const savedStaffNotes = registration.staffNotes ?? '';
   const staffNotesChanged = staffNotesDraft.trim() !== savedStaffNotes.trim();
@@ -175,13 +235,18 @@ export function RegistrationDetailDialog({
       const alreadyRefunded = hasPayment && refundChoice === 'refunded-in-square';
       const result = await onCancel(
         registration.id,
-        hasPayment && refundChoice === 'refund',
-        alreadyRefunded
+        issuingRefund,
+        alreadyRefunded,
+        ...(refundCents !== undefined ? [refundCents] : [])
       );
       let message = canRefundCancelled
         ? 'Refund recorded'
         : 'Registration cancelled';
-      if (result.refundId) {
+      if (result.refundId && refundCents !== undefined) {
+        message = canRefundCancelled
+          ? `Refund of ${formatCents(refundCents)} issued (${result.refundId})`
+          : `Registration cancelled and ${formatCents(refundCents)} refunded (${result.refundId})`;
+      } else if (result.refundId) {
         message = canRefundCancelled
           ? `Refund issued (${result.refundId})`
           : `Registration cancelled and refund issued (${result.refundId})`;
@@ -459,9 +524,7 @@ export function RegistrationDetailDialog({
                   }}
                 >
                   <Typography variant="body2" gutterBottom>
-                    {canRefundCancelled
-                      ? 'This registration is cancelled but was not refunded.'
-                      : 'Are you sure you want to cancel this registration?'}
+                    {confirmPrompt(registration, canRefundCancelled)}
                   </Typography>
                   {hasPayment && (
                     <RadioGroup
@@ -474,8 +537,61 @@ export function RegistrationDetailDialog({
                       <FormControlLabel
                         value="refund"
                         control={<Radio size="small" />}
-                        label={`Issue refund of ${formatCents(refundableAmountCents(registration))}`}
+                        label="Issue a refund"
                       />
+                      {refundChoice === 'refund' && (
+                        <Box sx={{ pl: 4 }}>
+                          <RadioGroup
+                            aria-label="Refund amount"
+                            value={amountChoice}
+                            onChange={(e) =>
+                              setAmountChoice(
+                                e.target.value as RefundAmountChoice
+                              )
+                            }
+                          >
+                            <FormControlLabel
+                              value="full"
+                              control={<Radio size="small" />}
+                              label={`Full: ${formatCents(leftCents)}`}
+                            />
+                            <FormControlLabel
+                              value="half"
+                              control={<Radio size="small" />}
+                              label={`Half: ${formatCents(halfRefundCents(registration))}`}
+                            />
+                            <FormControlLabel
+                              value="other"
+                              control={<Radio size="small" />}
+                              label="Other amount"
+                            />
+                          </RadioGroup>
+                          {amountChoice === 'other' && (
+                            <TextField
+                              label="Refund amount"
+                              size="small"
+                              value={otherAmount}
+                              onChange={(e) => setOtherAmount(e.target.value)}
+                              error={amount.error !== undefined}
+                              helperText={
+                                amount.error ??
+                                `Up to ${formatCents(leftCents)}`
+                              }
+                              sx={{ mt: 1, maxWidth: 200 }}
+                              slotProps={{
+                                input: {
+                                  startAdornment: (
+                                    <InputAdornment position="start">
+                                      $
+                                    </InputAdornment>
+                                  ),
+                                },
+                                htmlInput: { inputMode: 'decimal' },
+                              }}
+                            />
+                          )}
+                        </Box>
+                      )}
                       <FormControlLabel
                         value="refunded-in-square"
                         control={<Radio size="small" />}
@@ -495,7 +611,7 @@ export function RegistrationDetailDialog({
                       color="error"
                       variant="contained"
                       onClick={handleCancel}
-                      disabled={isCancelling}
+                      disabled={isCancelling || !amount.ready}
                       size="small"
                     >
                       {isCancelling ? confirmLabels.busy : confirmLabels.idle}

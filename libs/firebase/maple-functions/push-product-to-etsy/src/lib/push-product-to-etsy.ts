@@ -19,7 +19,14 @@ import {
   type EtsyWhoMade,
   type EtsyWhenMade,
 } from '@maple/firebase/etsy';
-import { mergeEtsyTemplates, getTotalQuantity } from '@maple/ts/domain';
+import {
+  mergeEtsyTemplates,
+  getTotalQuantity,
+  isInSquare,
+  getEtsyReadiness,
+  etsyMaterialsFor,
+  etsyImageUrls,
+} from '@maple/ts/domain';
 import type { Product, ProductVariant } from '@maple/ts/domain';
 import type {
   PushProductToEtsyRequest,
@@ -132,6 +139,12 @@ export const pushProductToEtsy = Functions.endpoint
           error: 'Product must have at least one variant',
         };
       }
+      if (!isInSquare(product)) {
+        return {
+          success: false,
+          error: 'Make this draft sellable before putting it on Etsy.',
+        };
+      }
       if (product.etsyListingId) {
         return {
           success: false,
@@ -150,6 +163,19 @@ export const pushProductToEtsy = Functions.endpoint
       ]);
 
       const defaults = mergeEtsyTemplates(categoryTemplate, artistTemplate);
+
+      // The same checklist the inventory pipeline shows (#383): the button is
+      // disabled until it is complete, and this refuses what slips past it.
+      const readiness = getEtsyReadiness(product, defaults);
+      if (!readiness.ready) {
+        const missing = readiness.checks
+          .filter((c) => !c.met)
+          .map((c) => c.label.charAt(0).toLowerCase() + c.label.slice(1));
+        return {
+          success: false,
+          error: `Not ready for Etsy yet. Still needs: ${missing.join('; ')}.`,
+        };
+      }
 
       // 4. Map Product -> CreateDraftListingInput
       const firstVariant = product.variants[0];
@@ -175,7 +201,7 @@ export const pushProductToEtsy = Functions.endpoint
         shipping_profile_id: defaults.shippingProfileId,
         shop_section_id: defaults.shopSectionId,
         tags: defaults.tags,
-        materials: defaults.materials,
+        materials: etsyMaterialsFor(product, defaults),
       };
 
       // 5. Create the Etsy client and push the listing
@@ -189,23 +215,23 @@ export const pushProductToEtsy = Functions.endpoint
       const listing = await client.listings.createDraftListing(listingInput);
       const etsyListingId = String(listing.listing_id);
 
-      // 6. Upload image if available (best-effort)
-      const imageUrl = product.squareCache.imageUrl;
-      if (imageUrl) {
+      // 6. Upload the listing photos, in order (best-effort). Never the
+      // identification photo: a shelf crop is not a picture to sell from.
+      const imageUrls = etsyImageUrls(product);
+      for (const [index, imageUrl] of imageUrls.entries()) {
         const downloaded = await downloadImage(imageUrl);
-        if (downloaded) {
-          try {
-            const ext =
-              downloaded.contentType.split('/')[1]?.split(';')[0] ?? 'jpg';
-            await client.listings.uploadListingImage(
-              listing.listing_id,
-              downloaded.buffer,
-              `product.${ext}`,
-              downloaded.contentType
-            );
-          } catch (err) {
-            console.warn('Failed to upload image to Etsy:', err);
-          }
+        if (!downloaded) continue;
+        try {
+          const ext =
+            downloaded.contentType.split('/')[1]?.split(';')[0] ?? 'jpg';
+          await client.listings.uploadListingImage(
+            listing.listing_id,
+            downloaded.buffer,
+            `product-${index + 1}.${ext}`,
+            downloaded.contentType
+          );
+        } catch (err) {
+          console.warn('Failed to upload image to Etsy:', err);
         }
       }
 

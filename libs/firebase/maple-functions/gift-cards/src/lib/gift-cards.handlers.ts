@@ -98,8 +98,11 @@ async function readPurchase(
         await ClassCategoryRepository.findById(purchase.classCategoryId)
       )?.name;
     }
+    // The print link's hash is a credential check, not something to show.
+    const shown = { ...purchase };
+    delete shown.printLinkHash;
     return {
-      ...purchase,
+      ...shown,
       createdAt: purchase.createdAt.toISOString(),
       classCategoryName,
     };

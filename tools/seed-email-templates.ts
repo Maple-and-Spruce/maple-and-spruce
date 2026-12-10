@@ -7,12 +7,17 @@
  * Usage:
  *   npx tsx tools/seed-email-templates.ts          # seeds dev project
  *   npx tsx tools/seed-email-templates.ts --prod    # seeds prod project
+ *   npx tsx tools/seed-email-templates.ts --only=gift-card,gift-card-purchase-confirmation
  */
 
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
 const isProd = process.argv.includes('--prod');
+
+/** `--only=a,b` loads just those templates and leaves the rest as they are. */
+const onlyArg = process.argv.find((arg) => arg.startsWith('--only='));
+const only = onlyArg?.slice('--only='.length).split(',').filter(Boolean);
 
 const projectId = isProd ? 'maple-and-spruce' : 'maple-and-spruce-dev';
 
@@ -1472,10 +1477,68 @@ const mtFirstClass48hHtml = mtLayout(
 // The email that carries a gift card's code. Sent by `giftCards/purchaseGiftCard`
 // to whoever the buyer chose: the recipient, or the buyer to print. The code
 // arrives already grouped in fours. Customer copy: no em dashes.
+//
+// A buyer printing it gets `printUrl` (#371): a secret link to the card drawn
+// on the certificate printed in the shop, to print or save as a PDF. The card
+// in the email stays as the fallback, and is all there is without `printUrl`.
 // ---------------------------------------------------------------------------
 
 const giftCardSubject =
   '{{#if forBuyer}}Your Maple & Spruce gift card{{else}}{{buyerName}} sent you a Maple & Spruce gift card{{/if}}';
+
+/** The printed certificate's artwork, also on the website's gift card page. */
+const GIFT_CARD_ART_URL =
+  'https://cdn.prod.website-files.com/691a5d6c07ba1bf4714e826f/6b0f55c36978b9991bc0ecce_gift-card-leaves.png';
+
+/** The gift card page's look, on top of the shared styles. */
+const giftCardStyles = `
+  .gc-content { padding: 32px 24px; color: #55524A; font-size: 16px; line-height: 1.6; }
+  .gc-content h2 { color: #4A3728; font-size: 26px; line-height: 1.25; margin: 0 0 16px; }
+  .gc-content h3 { color: #4A3728; font-size: 19px; margin: 32px 0 8px; }
+  .gc-button { display: inline-block; background-color: #56664A; color: #ffffff; font-family: Archivo, Arial, sans-serif; font-size: 16px; font-weight: bold; text-decoration: none; padding: 15px 28px; border-radius: 999px; }
+  .gc-foot { background-color: #F6F4EE; padding: 24px; text-align: center; color: #55524A; font-size: 14px; line-height: 1.5; }
+  @media print {
+    body { background-color: #ffffff !important; }
+    .gc-no-print { display: none !important; }
+    .gc-content { padding: 0 !important; }
+    table { page-break-inside: avoid; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+`;
+
+/** The shared top of the gift card emails. */
+const giftCardHeader = `
+  <div class="gc-no-print" style="background-color: #F6F4EE; padding: 24px; text-align: center; border-bottom: 1px solid #E4E1D6;">
+    <span style="color: #56664A; font-size: 22px; font-weight: bold;">Maple &amp; Spruce Folk Arts</span>
+  </div>`;
+
+/** The shared foot of the gift card emails. */
+const giftCardFooter = `
+  <div class="gc-foot gc-no-print">
+    <strong style="color: #4A3728;">Maple &amp; Spruce Folk Arts</strong><br>
+    688 Beulah Rd, Morgantown, WV<br>
+    <a href="mailto:katie@mapleandsprucefolkarts.com" style="color: #56664A;">katie@mapleandsprucefolkarts.com</a> | <a href="tel:+13043144506" style="color: #56664A;">304-314-4506</a><br>
+    <a href="https://mapleandsprucefolkarts.com" style="color: #56664A;">mapleandsprucefolkarts.com</a>
+  </div>`;
+
+/** The card itself: artwork, value, message and code. Prints on its own. */
+const giftCardCertificate = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #E5E7DF; border-radius: 14px; margin: 24px 0;">
+      <tr>
+        <td align="center" style="padding: 28px 20px; color: #413023;">
+          <img src="${GIFT_CARD_ART_URL}" alt="Hands placing stained glass leaves" width="170" style="display: block; width: 170px; max-width: 60%; height: auto; border: 0; margin: 0 auto 16px;">
+          <p style="margin: 0; font-size: {{#if isClass}}28px{{else}}34px{{/if}}; line-height: 1.2; font-weight: bold;">{{#if headline}}{{headline}}{{else}}{{description}}{{/if}}</p>
+          <p style="margin: 0 0 8px; font-size: 24px; line-height: 1.3; font-weight: bold;">{{#if isClass}}Class Gift Card{{else}}Gift Card{{/if}}</p>
+          {{#if recipientName}}<p style="margin: 0; font-size: 16px;">For {{recipientName}}</p>{{/if}}
+          {{#if giftFor}}<p style="margin: 0; font-size: 16px;">For {{giftFor}}</p>{{/if}}
+          <p style="margin: 0; font-size: 16px;">From {{buyerName}}</p>
+          {{#if message}}<p style="margin: 16px 0 0; font-size: 17px; line-height: 1.5; font-style: italic; white-space: pre-line;">{{message}}</p>{{/if}}
+          <p style="margin: 20px 0 8px; font-size: 14px; color: #546346;">Gift card code</p>
+          <p style="margin: 0;"><span style="display: inline-block; background-color: #ffffff; border: 2px dashed #56664A; color: #4A3728; font-family: 'Courier New', monospace; font-size: 22px; font-weight: bold; letter-spacing: 2px; padding: 12px 18px; border-radius: 6px;">{{code}}</span></p>
+          <p style="margin: 16px 0 0; font-size: 14px; color: #546346;">Good for classes and handmade goods at Maple &amp; Spruce. It never expires.</p>
+        </td>
+      </tr>
+    </table>`;
 
 const giftCardHtml = `<!DOCTYPE html>
 <html lang="en">
@@ -1483,69 +1546,48 @@ const giftCardHtml = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Your Maple &amp; Spruce gift card</title>
-<style>${styles}</style>
+<style>${styles}${giftCardStyles}</style>
 </head>
 <body>
-<div class="wrapper">
-  <div class="header">
-    <h1>Maple &amp; Spruce Folk Arts</h1>
-  </div>
-  <div class="content">
+<div class="wrapper">${giftCardHeader}
+  <div class="gc-content">
+    <div class="gc-no-print">
     {{#if forBuyer}}
     <h2>Your gift card is ready</h2>
     <p>Hi {{buyerName}},</p>
-    <p>Thank you! Here is the gift card you bought{{#if giftFor}} for {{giftFor}}{{/if}}. Print this email or write the code on a card to give it.</p>
+    {{#if printUrl}}
+    <p>Thank you! Your gift card{{#if giftFor}} for {{giftFor}}{{/if}} is ready to print on the same certificate we print in the shop. Open it, then print it or save it as a PDF.</p>
+    <p class="gc-no-print" style="text-align: center; margin: 24px 0;"><a class="gc-button" href="{{printUrl}}" style="color: #ffffff;">Print your gift certificate</a></p>
+    <p>Anyone with this link can see the code, so keep this email to yourself. You can also print this email, or write the code below on a card.</p>
     {{else}}
-    <h2>You have a gift card</h2>
+    <p>Thank you! Here is the gift card you bought{{#if giftFor}} for {{giftFor}}{{/if}}. Print this email and tuck it in an envelope, or write the code on a card.</p>
+    {{/if}}
+    {{else}}
+    <h2>{{buyerName}} sent you a gift card!</h2>
     <p>{{#if recipientName}}Hi {{recipientName}},{{else}}Hello,{{/if}}</p>
-    <p>{{buyerName}} sent you a gift card to Maple &amp; Spruce Folk Arts.</p>
+    <p>You can use it for a class or for something handmade in our shop.</p>
     {{/if}}
-
-    <table class="detail-table">
-      <tr>
-        <td class="label">Gift card for</td>
-        <td>{{description}}</td>
-      </tr>
-      <tr>
-        <td class="label">From</td>
-        <td>{{buyerName}}</td>
-      </tr>
-    </table>
-
-    {{#if message}}
-    <div class="highlight-box">
-      <p style="margin: 0; white-space: pre-line;">{{message}}</p>
-      <p style="margin: 8px 0 0;">{{buyerName}}</p>
     </div>
-    {{/if}}
+${giftCardCertificate}
 
-    <p style="text-align: center; margin: 24px 0 8px;">Gift card code</p>
-    <p style="text-align: center; margin: 0 0 24px;">
-      <span style="display: inline-block; background-color: #ffffff; border: 2px dashed #6B7B5E; color: #4A3728; font-family: 'Courier New', monospace; font-size: 22px; font-weight: bold; letter-spacing: 2px; padding: 12px 20px; border-radius: 4px;">{{code}}</span>
-    </p>
-
-    <h3 style="color: #4A3728; font-size: 18px; margin: 24px 0 8px;">How to use it</h3>
+    <h3>How to use it</h3>
     <ul>
+      <li>For a class: choose one at mapleandsprucefolkarts.com/upcoming-classes and enter the code at checkout.</li>
       <li>In the shop: show this email or the code at the register.</li>
-      <li>Classes: call or email us and we will book you in. Paying for classes online with the code is coming soon.</li>
       {{#if isClass}}<li>It pays for one class of this type. Any money left over spends like a regular gift card.</li>{{/if}}
-      <li>It never expires.</li>
+      <li>It can't be used for Music Together, which is a separate business.</li>
     </ul>
 
+    <p class="gc-no-print" style="text-align: center; margin: 28px 0;"><a class="gc-button" href="https://mapleandsprucefolkarts.com/upcoming-classes" style="color: #ffffff;">See upcoming classes</a></p>
+
     {{#if forBuyer}}
-    <p>Keep the code safe: it works like cash.</p>
+    <p class="gc-no-print">Keep the code safe: it works like cash.</p>
     {{/if}}
 
-    <p>Questions? Reach us at
-      <a href="mailto:katie@mapleandsprucefolkarts.com" style="color: #6B7B5E;">katie@mapleandsprucefolkarts.com</a>
-      or <a href="tel:+13043144506" style="color: #6B7B5E;">304-314-4506</a>.</p>
-  </div>
-  <div class="footer">
-    <strong style="color: #4A3728;">Maple &amp; Spruce Folk Arts</strong><br>
-    Morgantown, WV<br>
-    <a href="mailto:katie@mapleandsprucefolkarts.com">katie@mapleandsprucefolkarts.com</a> | <a href="tel:+13043144506">304-314-4506</a><br>
-    <a href="https://mapleandsprucefolkarts.com">mapleandsprucefolkarts.com</a>
-  </div>
+    <p class="gc-no-print">Questions? Reach us at
+      <a href="mailto:katie@mapleandsprucefolkarts.com" style="color: #56664A;">katie@mapleandsprucefolkarts.com</a>
+      or <a href="tel:+13043144506" style="color: #56664A;">304-314-4506</a>.</p>
+  </div>${giftCardFooter}
 </div>
 </body>
 </html>`;
@@ -1566,14 +1608,11 @@ const giftCardPurchaseConfirmationHtml = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Gift card sent</title>
-<style>${styles}</style>
+<style>${styles}${giftCardStyles}</style>
 </head>
 <body>
-<div class="wrapper">
-  <div class="header">
-    <h1>Maple &amp; Spruce Folk Arts</h1>
-  </div>
-  <div class="content">
+<div class="wrapper">${giftCardHeader}
+  <div class="gc-content">
     <h2>Your gift card is on its way</h2>
     <p>Hi {{buyerName}},</p>
     <p>Thank you! We emailed your gift card to {{#if recipientName}}{{recipientName}} at {{/if}}{{recipientEmail}}.</p>
@@ -1599,15 +1638,9 @@ const giftCardPurchaseConfirmationHtml = `<!DOCTYPE html>
     {{/if}}
 
     <p>If it does not arrive, ask them to check their spam folder, or reach us at
-      <a href="mailto:katie@mapleandsprucefolkarts.com" style="color: #6B7B5E;">katie@mapleandsprucefolkarts.com</a>
-      or <a href="tel:+13043144506" style="color: #6B7B5E;">304-314-4506</a> and we will resend it.</p>
-  </div>
-  <div class="footer">
-    <strong style="color: #4A3728;">Maple &amp; Spruce Folk Arts</strong><br>
-    Morgantown, WV<br>
-    <a href="mailto:katie@mapleandsprucefolkarts.com">katie@mapleandsprucefolkarts.com</a> | <a href="tel:+13043144506">304-314-4506</a><br>
-    <a href="https://mapleandsprucefolkarts.com">mapleandsprucefolkarts.com</a>
-  </div>
+      <a href="mailto:katie@mapleandsprucefolkarts.com" style="color: #56664A;">katie@mapleandsprucefolkarts.com</a>
+      or <a href="tel:+13043144506" style="color: #56664A;">304-314-4506</a> and we will resend it.</p>
+  </div>${giftCardFooter}
 </div>
 </body>
 </html>`;
@@ -1752,7 +1785,13 @@ const templates: Record<string, EmailTemplate> = {
 async function seed(): Promise<void> {
   const collection = db.collection('email-templates');
 
+  const unknown = only?.filter((id) => !(id in templates)) ?? [];
+  if (unknown.length > 0) {
+    throw new Error(`No such template: ${unknown.join(', ')}`);
+  }
+
   for (const [id, template] of Object.entries(templates)) {
+    if (only && !only.includes(id)) continue;
     await collection.doc(id).set(template);
     console.log(`  ✓ ${id}`);
   }

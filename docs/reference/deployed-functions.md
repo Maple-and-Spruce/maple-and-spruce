@@ -47,6 +47,7 @@ never fires schedules, and the suites drive the logic through the twins below.
 | `releaseStaleRegistrationHolds` | `npx tsx tools/release-stale-registration-holds.ts` (dry run), then `--execute` |
 | `expireAgreementRequests` | none; dev agreement requests just stay open past expiry |
 | `expirePastClassPages` | none; it was already a no-op in dev |
+| `pollEtsyOrdersScheduled` | `pollEtsyOrders` (admin callable, `maple-sync`): `{"data":{}}`, or `{"data":{"forceFullSync":true}}` to re-read every receipt |
 
 An admin callable without a UI button can be called with an admin's ID token. Sign in to the
 dev admin app, copy the `Authorization: Bearer …` value from any callable request in the
@@ -83,7 +84,10 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
 ### Products and categories (#68)
 - `products` — **domain router** (ADR-029) for shop inventory in `maple-core`, every route
   gated `[Admin, Clerk]`: `products/getProducts`, `products/getProduct`,
-  `products/deleteProduct`, `products/getCategories`, `products/createCategory`,
+  `products/deleteProduct`, `products/importProducts` (#382: walkthrough CSV rows as drafts,
+  deduped by `importKey`, at most 500 a call), `products/splitProduct` (#382: a draft not in
+  Square into more specific drafts, carrying the quantity), `products/listEtsyTemplates` (#383:
+  every category and artist Etsy template, so the pipeline shows each Etsy checklist), `products/getCategories`, `products/createCategory`,
   `products/updateCategory`, `products/reorderCategories`, `products/deleteCategory`. The
   product writes that call Square are on the `productCatalog` router in `maple-square`; `uploadCategoryGalleryImage` serves class categories and waits for the
   classes router (#74).
@@ -420,6 +424,22 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   `productCatalog/createProduct`, `productCatalog/updateProduct`,
   `productCatalog/uploadProductImage`. The three per-endpoint originals were removed from the
   code in #68 and are deleted from each project by hand.
+  `productCatalog/makeProductSellable` (#380) puts a draft in Square with its price and stock
+  and makes it active. Since #380 `createProduct` with `status: 'draft'` writes Firestore only,
+  and `updateProduct` on such a draft never calls Square.
+  `productCatalog/assignRegisterCodes` (#381) gives a register code (artist letter + 2
+  characters, stored as the Square variation SKU) to every variant in Square that has none;
+  `dryRun: true` only counts. `createProduct` and `makeProductSellable` code new stock from
+  the artist's `codeLetter`, and every SKU write refuses a code another item already uses.
+  `productCatalog/makeProductsSellable` (#382) does the same for every draft that is complete
+  and counted by hand (`isReadyToSell`), loading the taken codes once for the batch and
+  reporting each draft Square refuses; `dryRun: true` only lists them.
+  `productCatalog/uploadProductPhoto` stores an **identification** photo (one per product,
+  replaced on upload) or a **listing** photo (up to 10) in Storage under `products/{id}/`, with
+  a download-token URL. An identification photo becomes the Square item's image when the
+  product is in Square, and `makeProductSellable` sends a draft's one on along with the item;
+  listing photos never go to Square and are what Etsy gets. `productCatalog/removeProductPhoto`
+  takes one off and deletes its file (Square keeps its image).
 
 ### Gift cards (#297)
 - `giftCards` — **domain router** in `maple-square` (ADR-029), every route gated `Admin`
@@ -449,7 +469,14 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   payment, the payment is refunded (`gift_card_purchase_refunded`); if the refund fails too,
   `gift_card_refund_failed` is logged and `gift-card-refund-needed` goes to
   `ADMIN_ALERT_EMAIL`. Every Square idempotency key is derived from the browser's key. The
-  full code is only ever in the gift email. See `docs/guides/gift-cards.md`.
+  full code is only ever in the gift email. See `docs/guides/gift-cards.md`. Also reads
+  `ALLOWED_ORIGINS` for the buyer's printable certificate link (#371).
+- `giftCards/getPrintableGiftCard` (#371) — a **public** route (allowlisted in
+  `tools/check-callable-roles.ts`) for the `/gift-card#<token>` page a buyer opens from the
+  `gift-card` email. App Check `monitor` (the admin app has no App Check),
+  `codeLookupThrottles()`, Square secrets + strings. Checks the token's secret against
+  `printLinkHash` on the card's record, refuses a closed card, and returns the card's kind,
+  value, class type and full code (read live from Square, never stored or logged).
 - `giftCards/markClassCertificate` (#310) — admin only. Makes an **active** card that has no
   `giftCardPurchases` record (in practice, one sold at the register) a class certificate:
   writes `giftCardPurchases/{giftCardId}` with `kind: 'class'`, `source: 'register'`, the
@@ -587,11 +614,25 @@ Webflow CMS synchronization. Isolates `webflow-api`.
 - `refreshEtsyShopId` — re-resolves the Etsy shop ID from the API
 
 ### Etsy Push (catalog to Etsy)
-- `pushProductToEtsy` — creates a draft Etsy listing from a Firestore Product, uploads image, sets variant inventory
+- `pushProductToEtsy` — creates a draft Etsy listing from a Firestore Product, uploads image, sets variant inventory. Since #383 it refuses a product whose Etsy checklist (`getEtsyReadiness`) is incomplete, naming what is missing, and lists the product's own materials ahead of the template's
 - `updateEtsyListing` — syncs current product data to an existing Etsy listing (title, description, prices, quantities)
 
 ### Etsy Order Polling
-- `pollEtsyOrders` — polls Etsy Receipts API for new sales, creates Sale records + InventoryMovements, decrements variant quantities
+- `pollEtsyOrdersScheduled` — every 15 minutes (prod only): runs the order poll below
+- `pollEtsyOrders` — admin callable; polls Etsy Receipts API for new sales, creates Sale records + InventoryMovements, decrements variant quantities. The dev path for the scheduled poll
 
 ### Cross-Channel Inventory Sync
-- `syncInventoryToEtsy` — pushes current Firestore product quantities to the linked Etsy listing
+For a product with an `etsyListingId`, Etsy, Square and the admin app move together:
+
+| Change | Path |
+|---|---|
+| In-person sale (or Square count edit) | `squareWebhook` `inventory.count.updated` → variant quantity (any variant, via `squareVariationIds`) → `syncProductInventoryToEtsy` → Etsy listing |
+| Etsy sale | `pollEtsyOrdersScheduled` → sale + variant quantity → `syncEtsySaleToSquare` → Square ADJUSTMENT (idempotency key `etsy-sale-<saleId>`) |
+| Admin edit of a quantity | `syncProductInventoryToEtsy` → Etsy listing |
+
+No loop: the webhook writes nothing when Square's count equals the stored quantity (Square echoing our own adjustment), and `syncProductInventoryToEtsy` acts only on a change in some variant's quantity, so its own `etsyCache.syncedAt` stamp ends there. A listing whose stock reaches 0 is set `inactive` on Etsy; restocking does not re-activate it.
+
+- `syncProductInventoryToEtsy` — `products/{id}` trigger (`maple-sync`): pushes a linked product's quantities to Etsy when one changes
+- `syncEtsySaleToSquare` — `sales/{id}` create trigger (`maple-square`): takes an Etsy sale off the Square variation's stock
+- `syncInventoryToEtsy` — admin callable: re-pushes one product's quantities to its listing by hand
+- `tools/backfill-product-square-variation-ids.ts` — one-off: fills `squareVariationIds` on products written before the field (until it runs, the webhook only sees their first variant)

@@ -9,7 +9,7 @@ export { useMyDay } from './lib/useMyDay';
 export { useStudioDay } from './lib/useStudioDay';
 export { useInbox } from './lib/useInbox';
 export { useBusinessPaymentConfig } from './lib/useBusinessPaymentConfig';
-export { useGiftCards, useCertificateBatch } from './lib/useGiftCards';
+export { useGiftCards, useCertificateBatch, usePrintableGiftCard } from './lib/useGiftCards';
 export { useGiftCardSettings } from './lib/useGiftCardSettings';
 export { useSyncConflictSummary } from './lib/useSyncConflictSummary';
 export { usePosLessonAttributions } from './lib/usePosLessonAttributions';
@@ -80,6 +80,7 @@ export {
 } from './lib/useEtsyListings';
 export { useEtsyImport } from './lib/useEtsyImport';
 export { useEtsyPush } from './lib/useEtsyPush';
+export { useEtsyTemplateIndex } from './lib/useEtsyTemplateIndex';
 
 // Phase 5: Sales
 export { useSales, type UseSalesOptions } from './lib/useSales';

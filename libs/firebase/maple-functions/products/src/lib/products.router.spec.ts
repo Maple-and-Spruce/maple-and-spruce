@@ -16,6 +16,10 @@ const mocks = vi.hoisted(() => ({
     reorderAll: vi.fn(),
     countProductsWithCategory: vi.fn(),
   },
+  etsyTemplates: {
+    getAllCategoryTemplates: vi.fn(),
+    getAllArtistTemplates: vi.fn(),
+  },
 }));
 
 vi.mock('@maple/firebase/functions', () => {
@@ -48,6 +52,7 @@ vi.mock('@maple/firebase/functions', () => {
 vi.mock('@maple/firebase/database', () => ({
   ProductRepository: mocks.products,
   CategoryRepository: mocks.categories,
+  EtsyTemplateRepository: mocks.etsyTemplates,
 }));
 
 import { products } from './products.router';
@@ -75,6 +80,9 @@ describe('products router (#68)', () => {
     'updateCategory',
     'reorderCategories',
     'deleteCategory',
+    'importProducts',
+    'listEtsyTemplates',
+    'splitProduct',
   ])('%s is open to admins and the clerk', (route) => {
     expect(routes[route].roles).toEqual(['admin', 'clerk']);
   });
@@ -256,6 +264,15 @@ describe('products router (#68)', () => {
         routes['deleteCategory'].handler({ id: 'cat-1' }, {})
       ).resolves.toEqual({ success: true });
       expect(mocks.categories.delete).toHaveBeenCalledWith('cat-1');
+    });
+  });
+
+  it('listEtsyTemplates returns every category and artist template', async () => {
+    mocks.etsyTemplates.getAllCategoryTemplates.mockResolvedValue([{ id: 'cat-1' }]);
+    mocks.etsyTemplates.getAllArtistTemplates.mockResolvedValue([{ id: 'artist-1' }]);
+    await expect(routes['listEtsyTemplates'].handler({}, {})).resolves.toEqual({
+      categoryTemplates: [{ id: 'cat-1' }],
+      artistTemplates: [{ id: 'artist-1' }],
     });
   });
 });

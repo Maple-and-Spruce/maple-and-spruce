@@ -5,6 +5,17 @@
  * For each paid/completed receipt, creates Sale records, InventoryMovements,
  * and decrements product variant quantities.
  *
+ * What follows from a recorded sale happens in triggers, so it also follows
+ * when this is run by hand:
+ * - `syncEtsySaleToSquare` (sales/{id}) takes the same quantity off the Square
+ *   variation, so the shop register stops offering a piece sold online;
+ * - `syncProductInventoryToEtsy` (products/{id}) sees the decrement and pushes
+ *   it to the listing, which Etsy has already done itself: a no-op there.
+ *
+ * `runPollEtsyOrders` is the work. It runs on a schedule in prod
+ * (`pollEtsyOrdersScheduled`, its own library) and by hand through this admin
+ * callable, the dev path (scheduled functions deploy to prod only).
+ *
  * Admin callable. Input: { forceFullSync?: boolean }
  * Lives in the maple-sync codebase (Etsy API dependency).
  */
@@ -25,8 +36,11 @@ import {
 } from '@maple/ts/domain';
 import { db } from '@maple/firebase/database';
 
-const ETSY_SECRET_NAMES = ['ETSY_API_KEY', 'ETSY_SHARED_SECRET'] as const;
-const ETSY_STRING_NAMES = ['ETSY_REDIRECT_URI'] as const;
+export const ETSY_SECRET_NAMES = ['ETSY_API_KEY', 'ETSY_SHARED_SECRET'] as const;
+export const ETSY_STRING_NAMES = ['ETSY_REDIRECT_URI'] as const;
+
+export type PollEtsySecrets = Record<(typeof ETSY_SECRET_NAMES)[number], string>;
+export type PollEtsyStrings = Record<(typeof ETSY_STRING_NAMES)[number], string>;
 
 const POLL_CURSOR_DOC = '_config/etsy-poll-cursor';
 
@@ -34,7 +48,7 @@ interface PollEtsyOrdersRequest {
   forceFullSync?: boolean;
 }
 
-interface PollEtsyOrdersResponse {
+export interface PollEtsyOrdersResponse {
   processed: number;
   skipped: number;
   errors: string[];
@@ -112,6 +126,13 @@ async function processTransaction(
     product,
     artist.defaultCommissionRate
   );
+  if (commissionRate === undefined) {
+    // Reported in the poll errors, like a missing artist: recording it would
+    // store a guessed split.
+    throw new Error(
+      `Artist ${artist.id} has no commission split; set it before this Etsy sale can be recorded (product ${product.id})`
+    );
+  }
   const salePriceCents = transaction.price.amount;
   const salePrice = (salePriceCents * transaction.quantity) /
     (transaction.price.divisor || 100);
@@ -159,79 +180,93 @@ async function processTransaction(
   return 'processed';
 }
 
+/**
+ * Poll Etsy for new receipts and record each paid sale once.
+ *
+ * Shared by the admin callable and the scheduled twin.
+ */
+export async function runPollEtsyOrders(
+  secrets: PollEtsySecrets,
+  strings: PollEtsyStrings,
+  options: { forceFullSync?: boolean } = {}
+): Promise<PollEtsyOrdersResponse> {
+  let processed = 0;
+  let skipped = 0;
+  const errors: string[] = [];
+
+  // 1. Read last poll cursor
+  const lastPollTimestamp = options.forceFullSync
+    ? 0
+    : await getLastPollTimestamp();
+
+  // 2. Create Etsy client and get shop ID
+  const client = new EtsyClient({
+    apiKey: secrets.ETSY_API_KEY,
+    sharedSecret: secrets.ETSY_SHARED_SECRET,
+    tokenStorage: FirestoreTokenStorage,
+    redirectUri: strings.ETSY_REDIRECT_URI,
+  });
+
+  const tokens = await FirestoreTokenStorage.getTokens();
+  if (!tokens?.shopId) {
+    return { processed: 0, skipped: 0, errors: ['No Etsy shop ID configured'] };
+  }
+
+  const shopId = Number(tokens.shopId);
+
+  // 3. Fetch receipts since last poll
+  const receipts = await client.receipts.getShopReceipts(shopId, {
+    minCreated: lastPollTimestamp > 0 ? lastPollTimestamp : undefined,
+    limit: 100,
+  });
+
+  // 4. Process each receipt
+  let latestTimestamp = lastPollTimestamp;
+
+  for (const receipt of receipts) {
+    // Only process paid/completed receipts
+    const status = receipt.status.toLowerCase();
+    if (!status.includes('paid') && !status.includes('completed')) {
+      continue;
+    }
+
+    for (const transaction of receipt.transactions) {
+      try {
+        const result = await processTransaction(receipt, transaction);
+        if (result === 'processed') {
+          processed++;
+        } else {
+          skipped++;
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        errors.push(
+          `Receipt ${receipt.receipt_id}, tx ${transaction.transaction_id}: ${message}`
+        );
+      }
+    }
+
+    // Track latest timestamp for cursor update
+    if (receipt.create_timestamp > latestTimestamp) {
+      latestTimestamp = receipt.create_timestamp;
+    }
+  }
+
+  // 5. Update poll cursor
+  if (latestTimestamp > lastPollTimestamp) {
+    await updatePollCursor(latestTimestamp);
+  }
+
+  return { processed, skipped, errors };
+}
+
 export const pollEtsyOrders = Functions.endpoint
   .usingSecrets(...ETSY_SECRET_NAMES)
   .usingStrings(...ETSY_STRING_NAMES)
   .requiringRole(Role.Admin)
   .handle<PollEtsyOrdersRequest, PollEtsyOrdersResponse>(
-    async (data, _context, secrets, strings) => {
-      let processed = 0;
-      let skipped = 0;
-      const errors: string[] = [];
-
-      // 1. Read last poll cursor
-      const lastPollTimestamp = data.forceFullSync
-        ? 0
-        : await getLastPollTimestamp();
-
-      // 2. Create Etsy client and get shop ID
-      const client = new EtsyClient({
-        apiKey: secrets.ETSY_API_KEY,
-        sharedSecret: secrets.ETSY_SHARED_SECRET,
-        tokenStorage: FirestoreTokenStorage,
-        redirectUri: strings.ETSY_REDIRECT_URI,
-      });
-
-      const tokens = await FirestoreTokenStorage.getTokens();
-      if (!tokens?.shopId) {
-        return { processed: 0, skipped: 0, errors: ['No Etsy shop ID configured'] };
-      }
-
-      const shopId = Number(tokens.shopId);
-
-      // 3. Fetch receipts since last poll
-      const receipts = await client.receipts.getShopReceipts(shopId, {
-        minCreated: lastPollTimestamp > 0 ? lastPollTimestamp : undefined,
-        limit: 100,
-      });
-
-      // 4. Process each receipt
-      let latestTimestamp = lastPollTimestamp;
-
-      for (const receipt of receipts) {
-        // Only process paid/completed receipts
-        const status = receipt.status.toLowerCase();
-        if (!status.includes('paid') && !status.includes('completed')) {
-          continue;
-        }
-
-        for (const transaction of receipt.transactions) {
-          try {
-            const result = await processTransaction(receipt, transaction);
-            if (result === 'processed') {
-              processed++;
-            } else {
-              skipped++;
-            }
-          } catch (err) {
-            const message = err instanceof Error ? err.message : String(err);
-            errors.push(
-              `Receipt ${receipt.receipt_id}, tx ${transaction.transaction_id}: ${message}`
-            );
-          }
-        }
-
-        // Track latest timestamp for cursor update
-        if (receipt.create_timestamp > latestTimestamp) {
-          latestTimestamp = receipt.create_timestamp;
-        }
-      }
-
-      // 5. Update poll cursor
-      if (latestTimestamp > lastPollTimestamp) {
-        await updatePollCursor(latestTimestamp);
-      }
-
-      return { processed, skipped, errors };
-    }
+    async (data, _context, secrets, strings) =>
+      runPollEtsyOrders(secrets, strings, {
+        forceFullSync: data.forceFullSync,
+      })
   );

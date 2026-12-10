@@ -11,6 +11,7 @@ import type {
   RegistrationSource,
   Attendee,
   RegistrationActivity,
+  CheckoutPaymentMethod,
 } from '@maple/ts/domain';
 import type { InlineAgreementSigningData } from './agreement.types';
 import type { MetaAttributionPayload } from './meta-attribution.types';
@@ -68,6 +69,13 @@ export interface CancelRegistrationRequest {
   id: string;
   /** Issue a refund via Square */
   refund?: boolean;
+  /**
+   * With `refund`: how much to give back, in cents (tax-inclusive), when it is
+   * less than everything left. A partial refund still cancels the
+   * registration, and what is left can be refunded later. Omit for a full
+   * refund. Must be a whole number between 1 and what is left to refund.
+   */
+  refundCents?: number;
   /**
    * The money already went back in the Square dashboard: mark the
    * registration refunded without calling Square. Settles a refund flagged
@@ -158,6 +166,11 @@ export interface CreateRegistrationRequest {
    * the card's balance from Square; no amount is taken from the browser.
    */
   giftCardNonce?: string;
+  /**
+   * How the buyer paid (card form, Apple Pay, Google Pay, or a gift card
+   * covering it all). Advisory, for reporting; stored on the registration.
+   */
+  paymentMethod?: CheckoutPaymentMethod;
   /** Signed agreement data for required-at-checkout agreements */
   agreements?: InlineAgreementSigningData[];
   /**

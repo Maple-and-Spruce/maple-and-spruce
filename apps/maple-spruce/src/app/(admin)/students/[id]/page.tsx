@@ -48,8 +48,6 @@ import {
 } from '@maple/ts/domain';
 import type {
   CreateInvoiceInput,
-  CreateLessonInput,
-  CreateLessonSeriesInput,
   CreateStudentInput,
   Invoice,
   Lesson,
@@ -72,6 +70,8 @@ import {
   PushLessonsBackDialog,
   type LessonActionHandlers,
   ScheduleLessonDialog,
+  type ScheduleSingleInput,
+  type ScheduleSeriesInput,
   StandingScheduleCard,
   StandingScheduleDialog,
   UpcomingLessonsCard,
@@ -984,10 +984,14 @@ export default function StudentDetailPage() {
         instructors={instructors}
         blocks={blocks}
         defaultDurationMinutes={defaultDurationFor(student)}
-        onCreateSingle={async (input: CreateLessonInput) => {
+        standingSchedule={activeSchedule}
+        bookedAt={lessons
+          .filter((l) => l.status !== 'cancelled')
+          .map((l) => l.scheduledAt)}
+        onCreateSingle={async (input: ScheduleSingleInput) => {
           await createLesson(input);
         }}
-        onCreateSeries={async (input: CreateLessonSeriesInput) => {
+        onCreateSeries={async (input: ScheduleSeriesInput) => {
           await createLessonSeries(input);
         }}
         isSubmitting={isSubmitting}

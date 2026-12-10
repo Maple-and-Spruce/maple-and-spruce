@@ -42,7 +42,7 @@ export interface SyncFailure {
   /** The Cloud Function that failed, e.g. `syncClassToWebflow`. */
   source: string;
   /** Where the data was going. */
-  destination: 'Webflow' | 'Square';
+  destination: 'Webflow' | 'Square' | 'Etsy';
   /** What failed to sync, as the studio would say it: `class`, `MT demo`. */
   entityType: string;
   /** Firestore document id of the record. */

@@ -8,6 +8,7 @@
  * - POST /v2/refunds (refund payment)
  * - POST /v2/catalog/batch-upsert (create/update catalog items)
  * - GET /v2/catalog/object/:objectId (get catalog item, as last upserted)
+ * - GET /v2/catalog/list (every stored object of the requested types)
  * - DELETE /v2/catalog/object/:objectId (delete catalog item)
  * - POST /v2/catalog/images (upload catalog image)
  * - POST /v2/inventory/changes/batch-create (set/adjust inventory)
@@ -476,6 +477,20 @@ export function registerSquareRoutes(server: SquareMockServer): void {
         id_mappings: mappings,
       },
     };
+  });
+
+  // List catalog objects. Serves what batch-upsert stored, filtered by the
+  // comma-separated `types`, in one page (the mock never holds enough to
+  // paginate). Items carry their variations nested, as Square's list does.
+  server.get('/v2/catalog/list', (req) => {
+    const types = (req.query['types'] ?? '')
+      .split(',')
+      .map((t) => t.trim().toUpperCase())
+      .filter(Boolean);
+    const objects = [...catalogObjects.values()].filter(
+      (o) => types.length === 0 || types.includes(o['type'] as string),
+    );
+    return { status: 200, body: { objects } };
   });
 
   // Get catalog object. Anything written through batch-upsert is served back

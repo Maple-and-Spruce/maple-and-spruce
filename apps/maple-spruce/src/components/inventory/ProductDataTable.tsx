@@ -15,9 +15,23 @@ import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import StoreIcon from '@mui/icons-material/Store';
+import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
+import CallSplitIcon from '@mui/icons-material/CallSplit';
+import MiscellaneousServicesIcon from '@mui/icons-material/MiscellaneousServices';
+import Inventory2Icon from '@mui/icons-material/Inventory2';
 import type { Product, Artist, Category, RequestState } from '@maple/ts/domain';
-import { formatPrice, getTotalQuantity, isMultiVariant } from '@maple/ts/domain';
+import {
+  formatPrice,
+  getSellableGaps,
+  getTotalQuantity,
+  isInSquare,
+  isMultiVariant,
+  identifyingImageUrl,
+  isShopStock,
+  needsRegisterCode,
+} from '@maple/ts/domain';
 import { surfaces, borders, radii, shadows } from '@maple/react/theme';
+import { ProductNextStep, type PipelineActions } from './ProductNextStep';
 
 interface ProductDataTableProps {
   productsState: RequestState<Product[]>;
@@ -25,8 +39,28 @@ interface ProductDataTableProps {
   categoryMap: Map<string, Category>;
   onEdit: (product: Product) => void;
   onDelete: (product: Product) => void;
+  /** Put a draft in Square. Shown only on drafts that are not in Square yet (#380). */
+  onMakeSellable?: (product: Product) => void;
+  /** Products whose Make sellable call is in flight. */
+  sellingIds?: ReadonlySet<string>;
+  /** Split a draft into more specific products (#382). */
+  onSplit?: (product: Product) => void;
+  /**
+   * Mark a product a service rung up at the register (a lesson), so it leaves
+   * the shop, or put a service back as stock.
+   */
+  onToggleService?: (product: Product) => void;
+  /** Products whose service/stock change is in flight. */
+  kindChangingIds?: ReadonlySet<string>;
   /** Optional filtered products - if provided, uses these instead of productsState */
   filteredProducts?: Product[];
+  /**
+   * The pipeline view (#383): adds a Next step column with the stage's quick
+   * actions, in place of the Etsy icon column.
+   */
+  pipeline?: PipelineActions;
+  /** Shown when `filteredProducts` is empty but products exist (a stage tab with none). */
+  emptyMessage?: string;
 }
 
 const statusColors: Record<string, 'success' | 'warning' | 'default'> = {
@@ -41,7 +75,14 @@ export function ProductDataTable({
   categoryMap,
   onEdit,
   onDelete,
+  onMakeSellable,
+  sellingIds,
+  onSplit,
+  onToggleService,
+  kindChangingIds,
   filteredProducts,
+  pipeline,
+  emptyMessage,
 }: ProductDataTableProps) {
   const columns: GridColDef[] = useMemo(
     () => [
@@ -52,7 +93,7 @@ export function ProductDataTable({
         sortable: false,
         filterable: false,
         renderCell: (params: GridRenderCellParams<Product>) => {
-          const imageUrl = params.row.squareCache?.imageUrl;
+          const imageUrl = identifyingImageUrl(params.row);
           return imageUrl ? (
             <Box
               component="img"
@@ -94,9 +135,13 @@ export function ProductDataTable({
           const variantCount = params.row.variants?.length ?? 0;
           const showBadge = isMultiVariant(params.row);
           return (
-            <Stack direction="row" spacing={1} sx={{
-              alignItems: 'center'
-            }}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{
+                alignItems: 'center',
+              }}
+            >
               <Typography
                 variant="body2"
                 sx={{
@@ -159,9 +204,12 @@ export function ProductDataTable({
             const min = Math.min(...prices);
             const max = Math.max(...prices);
             return (
-              <Typography variant="body2" sx={{
-                fontWeight: 'medium'
-              }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  fontWeight: 'medium',
+                }}
+              >
                 {min === max
                   ? formatPrice(min)
                   : `${formatPrice(min)} – ${formatPrice(max)}`}
@@ -169,9 +217,12 @@ export function ProductDataTable({
             );
           }
           return (
-            <Typography variant="body2" sx={{
-              fontWeight: 'medium'
-            }}>
+            <Typography
+              variant="body2"
+              sx={{
+                fontWeight: 'medium',
+              }}
+            >
               {formatPrice(params.value as number)}
             </Typography>
           );
@@ -186,68 +237,190 @@ export function ProductDataTable({
           row.variants?.length
             ? getTotalQuantity(row)
             : row.squareCache?.quantity || 0,
-        renderCell: (params: GridRenderCellParams) => {
+        renderCell: (params: GridRenderCellParams<Product>) => {
           const qty = params.value as number;
-          return (
+          const chip = (
             <Chip
-              label={qty}
+              label={params.row.countVerified === false ? `~${qty}` : qty}
               size="small"
               color={qty === 0 ? 'error' : qty <= 5 ? 'warning' : 'default'}
               variant="outlined"
             />
           );
+          return params.row.countVerified === false ? (
+            <Tooltip title="Estimated: count by hand">{chip}</Tooltip>
+          ) : (
+            chip
+          );
         },
       },
-      {
-        field: 'etsy',
-        headerName: 'Etsy',
-        width: 80,
-        sortable: false,
-        valueGetter: (_value, row: Product) => (row.etsyListingId ? 1 : 0),
-        renderCell: (params: GridRenderCellParams<Product>) => (
-          <Tooltip
-            title={
-              params.row.etsyListingId
-                ? 'Listed on Etsy'
-                : 'Not pushed to Etsy yet'
-            }
-          >
-            <StoreIcon
-              fontSize="small"
-              color={params.row.etsyListingId ? 'success' : 'disabled'}
-            />
-          </Tooltip>
-        ),
-      },
+      ...(pipeline
+        ? [
+            {
+              field: 'next',
+              headerName: 'Next step',
+              flex: 1.4,
+              minWidth: 320,
+              sortable: false,
+              filterable: false,
+              renderCell: (params: GridRenderCellParams<Product>) => (
+                <ProductNextStep
+                  product={params.row}
+                  actions={pipeline}
+                  artist={artistMap.get(params.row.artistId)}
+                />
+              ),
+            } satisfies GridColDef,
+          ]
+        : [
+            {
+              field: 'etsy',
+              headerName: 'Etsy',
+              width: 80,
+              sortable: false,
+              valueGetter: (_value: unknown, row: Product) =>
+                row.etsyListingId ? 1 : 0,
+              renderCell: (params: GridRenderCellParams<Product>) => (
+                <Tooltip
+                  title={
+                    params.row.etsyListingId
+                      ? 'Listed on Etsy'
+                      : 'Not pushed to Etsy yet'
+                  }
+                >
+                  <StoreIcon
+                    fontSize="small"
+                    color={params.row.etsyListingId ? 'success' : 'disabled'}
+                  />
+                </Tooltip>
+              ),
+            },
+          ]),
       {
         field: 'status',
         headerName: 'Status',
         width: 120,
-        renderCell: (params: GridRenderCellParams<Product>) => (
-          <Chip
-            label={params.row.status}
-            size="small"
-            color={statusColors[params.row.status] || 'default'}
-          />
-        ),
+        renderCell: (params: GridRenderCellParams<Product>) => {
+          if (!isShopStock(params.row)) {
+            return (
+              <Tooltip title="Rung up at the register, not shop stock">
+                <Chip label="service" size="small" variant="outlined" />
+              </Tooltip>
+            );
+          }
+          const chip = (
+            <Chip
+              label={params.row.status}
+              size="small"
+              color={statusColors[params.row.status] || 'default'}
+            />
+          );
+          return params.row.status === 'draft' && !isInSquare(params.row) ? (
+            <Tooltip title="Not in Square yet, so it cannot be sold">
+              {chip}
+            </Tooltip>
+          ) : (
+            chip
+          );
+        },
       },
       {
         field: 'sku',
-        headerName: 'SKU',
+        headerName: 'Code',
         width: 130,
+        // The register code(s), #381. An opaque `prd_…` SKU means "no code
+        // yet", so it shows as a dash rather than as noise.
         valueGetter: (_value, row: Product) => {
-          if (isMultiVariant(row)) return '—';
-          return row.variants?.[0]?.sku ?? row.squareCache?.sku ?? '';
+          const skus = (row.variants ?? []).map((v) => v.sku);
+          if (skus.length === 0 && row.squareCache?.sku)
+            skus.push(row.squareCache.sku);
+          const shown = skus.filter((sku) => !needsRegisterCode(sku));
+          return shown.length > 0 ? shown.join(', ') : '—';
         },
       },
       {
         field: 'actions',
         headerName: '',
-        width: 100,
+        width: 190,
         sortable: false,
         filterable: false,
         renderCell: (params: GridRenderCellParams<Product>) => (
           <Box sx={{ display: 'flex', gap: 0.5 }}>
+            {onMakeSellable &&
+              isShopStock(params.row) &&
+              params.row.status === 'draft' &&
+              !isInSquare(params.row) &&
+              (() => {
+                const gaps = getSellableGaps(params.row, artistMap.get(params.row.artistId));
+                const busy = sellingIds?.has(params.row.id) ?? false;
+                return (
+                  <Tooltip
+                    title={
+                      gaps.length > 0
+                        ? `Needs: ${gaps.map((g) => g.label.toLowerCase()).join(', ')}`
+                        : 'Make sellable: put it in Square'
+                    }
+                  >
+                    <span>
+                      <IconButton
+                        onClick={() => onMakeSellable(params.row)}
+                        size="small"
+                        aria-label="Make sellable"
+                        color="primary"
+                        disabled={gaps.length > 0 || busy}
+                      >
+                        <PointOfSaleIcon fontSize="small" />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                );
+              })()}
+            {onSplit &&
+              params.row.status === 'draft' &&
+              !isInSquare(params.row) &&
+              params.row.variants.length === 1 &&
+              params.row.variants[0].quantity > 1 && (
+                <Tooltip title="Split into more specific products">
+                  <IconButton
+                    onClick={() => onSplit(params.row)}
+                    size="small"
+                    aria-label="Split"
+                  >
+                    <CallSplitIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )}
+            {onToggleService &&
+              (() => {
+                const service = !isShopStock(params.row);
+                const label = service
+                  ? 'Back to shop stock'
+                  : 'Not shop stock: a service';
+                return (
+                  <Tooltip
+                    title={
+                      service
+                        ? 'Back to shop stock'
+                        : 'Not shop stock: a service rung up at the register, such as a lesson'
+                    }
+                  >
+                    <span>
+                      <IconButton
+                        onClick={() => onToggleService(params.row)}
+                        size="small"
+                        aria-label={label}
+                        disabled={kindChangingIds?.has(params.row.id) ?? false}
+                      >
+                        {service ? (
+                          <Inventory2Icon fontSize="small" />
+                        ) : (
+                          <MiscellaneousServicesIcon fontSize="small" />
+                        )}
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                );
+              })()}
             <IconButton
               onClick={() => onEdit(params.row)}
               size="small"
@@ -267,7 +440,18 @@ export function ProductDataTable({
         ),
       },
     ],
-    [artistMap, categoryMap, onEdit, onDelete]
+    [
+      artistMap,
+      categoryMap,
+      onEdit,
+      onDelete,
+      onMakeSellable,
+      sellingIds,
+      onSplit,
+      pipeline,
+      onToggleService,
+      kindChangingIds,
+    ],
   );
 
   if (productsState.status === 'error') {
@@ -276,10 +460,6 @@ export function ProductDataTable({
         Failed to load products: {productsState.error}
       </Alert>
     );
-  }
-
-  if (productsState.status === 'idle') {
-    return null;
   }
 
   // Use filtered products if provided, otherwise use all products from state
@@ -302,6 +482,19 @@ export function ProductDataTable({
     );
   }
 
+  if (
+    productsState.status === 'success' &&
+    filteredProducts !== undefined &&
+    filteredProducts.length === 0 &&
+    emptyMessage
+  ) {
+    return (
+      <Box sx={{ textAlign: 'center', py: 6, color: 'text.secondary' }}>
+        <Typography>{emptyMessage}</Typography>
+      </Box>
+    );
+  }
+
   return (
     <Paper
       elevation={0}
@@ -317,7 +510,10 @@ export function ProductDataTable({
       <DataGrid
         rows={products}
         columns={columns}
-        loading={productsState.status === 'loading'}
+        // Idle is "not fetched yet", not empty: draw it as loading.
+        loading={
+          productsState.status === 'loading' || productsState.status === 'idle'
+        }
         pageSizeOptions={[10, 25, 50]}
         initialState={{
           pagination: { paginationModel: { pageSize: 25 } },

@@ -38,7 +38,13 @@ export function useEtsyPush() {
           PushProductToEtsyResponse
         >(functions, 'pushProductToEtsy');
         const result = await push({ productId, activateAfterPush });
-        setPushState({ status: 'success', data: result.data });
+        // A refusal (e.g. the Etsy checklist is incomplete, #383) comes back
+        // as `success: false` with a reason; show it as the error it is.
+        setPushState(
+          result.data.success
+            ? { status: 'success', data: result.data }
+            : { status: 'error', error: result.data.error ?? 'Etsy refused the listing' }
+        );
         return result.data;
       } catch (error) {
         const message =
@@ -60,7 +66,11 @@ export function useEtsyPush() {
           UpdateEtsyListingResponse
         >(functions, 'updateEtsyListing');
         const result = await update({ productId });
-        setUpdateState({ status: 'success', data: result.data });
+        setUpdateState(
+          result.data.success
+            ? { status: 'success', data: result.data }
+            : { status: 'error', error: result.data.error ?? 'Etsy refused the update' }
+        );
         return result.data;
       } catch (error) {
         const message =

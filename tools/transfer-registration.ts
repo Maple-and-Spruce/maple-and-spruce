@@ -13,6 +13,8 @@
  *      from the source (customer, Square payment, confirmation number,
  *      attribution) so refunds and reconciliation still resolve to a real
  *      payment and the conversion trigger dedups instead of double-counting.
+ *      The transfer is recorded in `staffNotes` on both registrations, never
+ *      in the customer's `notes`, which are emailed to the instructor.
  *   3. Queues a custom "your spot is reserved" confirmation email — no
  *      price line, since the customer's payment situation is unusual
  *      (split across transactions / invoice still outstanding).
@@ -26,6 +28,7 @@
  */
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { appendStaffNote } from './registration-staff-notes-core';
 
 const isProd = process.argv.includes('--prod');
 const apply = process.argv.includes('--apply');
@@ -161,7 +164,9 @@ async function main(): Promise<void> {
 
   batch.update(fromRef, {
     status: 'cancelled',
-    notes: source.notes ? `${source.notes}\n\n${transferOut}` : transferOut,
+    // Staff-only. `notes` is the customer's own text and is emailed to the
+    // instructor and the studio, so the transfer record never goes there.
+    staffNotes: appendStaffNote(source.staffNotes as string, transferOut),
     updatedAt: now,
   });
 
@@ -175,7 +180,7 @@ async function main(): Promise<void> {
     ...source,
     classId: toClassId,
     status: 'confirmed',
-    notes: source.notes ? `${source.notes}\n\n${transferIn}` : transferIn,
+    staffNotes: appendStaffNote(source.staffNotes as string, transferIn),
     createdAt: now,
     updatedAt: now,
   };

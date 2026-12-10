@@ -42,3 +42,5 @@ export { updateEtsyListing } from '@maple/firebase/maple-functions/update-etsy-l
 // Etsy order polling + inventory sync
 export { pollEtsyOrders } from '@maple/firebase/maple-functions/poll-etsy-orders';
 export { syncInventoryToEtsy } from '@maple/firebase/maple-functions/sync-inventory-to-etsy';
+export { syncProductInventoryToEtsy } from '@maple/firebase/maple-functions/sync-product-inventory-to-etsy';
+export { pollEtsyOrdersScheduled } from '@maple/firebase/maple-functions/poll-etsy-orders-scheduled';

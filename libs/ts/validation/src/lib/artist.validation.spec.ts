@@ -57,13 +57,14 @@ describe('artistValidation', () => {
   });
 
   describe('email field', () => {
-    it('fails when email is missing', () => {
-      const result = artistValidation({
-        ...validArtist,
-        email: '',
-      });
-      expect(result.isValid()).toBe(false);
-      expect(result.getErrors('email')).toContain('Email is required');
+    it('passes when email is left out, so an artist can be added by name', () => {
+      expect(artistValidation({ ...validArtist, email: '' }).hasErrors()).toBe(false);
+      expect(artistValidation({ ...validArtist, email: undefined }).hasErrors()).toBe(false);
+    });
+
+    it('passes with only a name and status', () => {
+      const result = artistValidation({ name: 'Robin Ashfield', status: 'active' });
+      expect(result.hasErrors()).toBe(false);
     });
 
     it('fails when email format is invalid', () => {
@@ -72,7 +73,7 @@ describe('artistValidation', () => {
         email: 'not-an-email',
       });
       expect(result.isValid()).toBe(false);
-      expect(result.getErrors('email')).toContain('Email must be valid');
+      expect(result.getErrors('email')).toContain('Email must be valid if provided');
     });
 
     it('fails for email without domain', () => {
@@ -139,15 +140,12 @@ describe('artistValidation', () => {
   });
 
   describe('defaultCommissionRate field', () => {
-    it('fails when commission rate is missing', () => {
+    it('passes when the split is not agreed yet', () => {
       const result = artistValidation({
         ...validArtist,
         defaultCommissionRate: undefined,
       });
-      expect(result.isValid()).toBe(false);
-      expect(result.getErrors('defaultCommissionRate')).toContain(
-        'Commission rate is required'
-      );
+      expect(result.hasErrors('defaultCommissionRate')).toBe(false);
     });
 
     it('fails when commission rate is negative', () => {
@@ -226,6 +224,23 @@ describe('artistValidation', () => {
         status: 'inactive',
       });
       expect(result.hasErrors('status')).toBe(false);
+    });
+  });
+
+  describe('codeLetter', () => {
+    it('is optional', () => {
+      expect(artistValidation(validArtist).hasErrors('codeLetter')).toBe(false);
+    });
+
+    it('accepts one letter in either case', () => {
+      expect(artistValidation({ ...validArtist, codeLetter: 'L' }).hasErrors('codeLetter')).toBe(false);
+      expect(artistValidation({ ...validArtist, codeLetter: 'm' }).hasErrors('codeLetter')).toBe(false);
+    });
+
+    it('refuses I, O, digits and two letters', () => {
+      for (const codeLetter of ['I', 'O', '7', 'LM']) {
+        expect(artistValidation({ ...validArtist, codeLetter }).hasErrors('codeLetter')).toBe(true);
+      }
     });
   });
 

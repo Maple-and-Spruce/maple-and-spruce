@@ -28,10 +28,14 @@ export const productValidation = staticSuite(
   (data: Partial<CreateProductInput>, field?: string | string[]) => {
     only(field);
 
+    // A draft may still be missing its artist or price: those are what keep
+    // it a draft. Make sellable checks them (getSellableGaps, #380).
+    const isDraft = data.status === 'draft';
+
     // === Firestore-owned fields ===
 
     test('artistId', 'Artist is required', () => {
-      enforce(data.artistId).isNotBlank();
+      if (!isDraft) enforce(data.artistId).isNotBlank();
     });
 
     test('status', 'Status is required', () => {
@@ -82,7 +86,8 @@ export const productValidation = staticSuite(
 
       test('variants', 'Each variant price must be greater than 0', () => {
         for (const v of data.variants!) {
-          enforce(v.priceCents).greaterThan(0);
+          if (isDraft) enforce(v.priceCents).greaterThanOrEquals(0);
+          else enforce(v.priceCents).greaterThan(0);
         }
       });
 
@@ -113,17 +118,18 @@ export const productValidation = staticSuite(
     } else {
       // Legacy single-variant path (priceCents/quantity at top level)
       test('priceCents', 'Price is required', () => {
-        enforce(data.priceCents).isNotNullish();
+        if (!isDraft) enforce(data.priceCents).isNotNullish();
       });
 
       test('priceCents', 'Price must be greater than 0', () => {
-        if (data.priceCents !== undefined) {
-          enforce(data.priceCents).greaterThan(0);
+        if (data.priceCents != null) {
+          if (isDraft) enforce(data.priceCents).greaterThanOrEquals(0);
+          else enforce(data.priceCents).greaterThan(0);
         }
       });
 
       test('priceCents', 'Price cannot exceed $100,000', () => {
-        if (data.priceCents !== undefined) {
+        if (data.priceCents != null) {
           // 100000 dollars = 10000000 cents
           enforce(data.priceCents).lessThanOrEquals(10000000);
         }
@@ -134,16 +140,51 @@ export const productValidation = staticSuite(
       });
 
       test('quantity', 'Quantity must be 0 or greater', () => {
-        if (data.quantity !== undefined) {
+        if (data.quantity != null) {
           enforce(data.quantity).greaterThanOrEquals(0);
         }
       });
 
       test('quantity', 'Quantity must be a whole number', () => {
-        if (data.quantity !== undefined) {
+        if (data.quantity != null) {
           enforce(data.quantity).condition((val) => Number.isInteger(val));
         }
       });
     }
+
+    // === Listing workflow (#380) ===
+    // Optional fields are checked with `!= null`: a callable sends a field the
+    // form left blank as null, and `null !== undefined` would run the check on
+    // it ("Size must be 100 characters or fewer" refused every save).
+
+    test('kind', 'Kind must be stock or service', () => {
+      if (data.kind != null) {
+        enforce(data.kind).inside(['stock', 'service']);
+      }
+    });
+
+    test('etsyIntent', 'Etsy decision must be yes, no, or undecided', () => {
+      if (data.etsyIntent != null) {
+        enforce(data.etsyIntent).inside(['yes', 'no', 'undecided']);
+      }
+    });
+
+    test('listingMode', 'Listing mode must be individual or grouped', () => {
+      if (data.listingMode != null) {
+        enforce(data.listingMode).inside(['individual', 'grouped']);
+      }
+    });
+
+    test('dimensions', 'Size must be 100 characters or fewer', () => {
+      if (data.dimensions != null) {
+        enforce(data.dimensions).shorterThanOrEquals(100);
+      }
+    });
+
+    test('materials', 'Each material must be filled in', () => {
+      for (const m of data.materials ?? []) {
+        enforce(m).isNotBlank();
+      }
+    });
   }
 );

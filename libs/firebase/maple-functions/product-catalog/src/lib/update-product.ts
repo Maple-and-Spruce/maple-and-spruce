@@ -15,9 +15,14 @@
  *
  * Supports both multi-variant (data.variants[]) and legacy single-variant
  * (data.priceCents / data.quantity) update paths.
+ *
+ * A draft with no Square item keeps its listing data in Firestore only, so
+ * its edits skip Square. It becomes `active` only through `makeSellable`,
+ * which creates the Square item (#380).
  */
 import {
   type FunctionContext,
+  throwInvalidArgument,
   throwNotFound,
   throwValidationError,
 } from '@maple/firebase/functions';
@@ -28,7 +33,19 @@ import {
   type SquareStrings,
 } from '@maple/firebase/square';
 import type { UpdateCatalogVariationInput } from '@maple/firebase/square';
+import {
+  generateVariantId,
+  isInSquare,
+  type Product,
+  type ProductVariant,
+} from '@maple/ts/domain';
 import { productValidation } from '@maple/ts/validation';
+import {
+  assertSkusFree,
+  changesAnySku,
+  loadTakenSkus,
+  tidySku,
+} from './register-codes';
 import type {
   UpdateProductRequest,
   UpdateProductResponse,
@@ -55,7 +72,42 @@ export async function updateProduct(
     }
   }
 
+  // A SKU typed by hand is a register code someone will print: it must not
+  // answer for another item at the register (#381). Checked only when a SKU
+  // actually changes, since it means reading every SKU in use.
+  if (data.variants && changesAnySku(data.variants, existing.variants)) {
+    const taken = await loadTakenSkus(
+      isInSquare(existing)
+        ? {
+            square: new Square(secrets, strings),
+            excludeProductId: existing.id,
+            excludeSquareItemId: existing.squareItemId,
+          }
+        : { excludeProductId: existing.id },
+    );
+    assertSkusFree(
+      data.variants.map(
+        (v) => v.sku ?? existing.variants.find((ev) => ev.label === v.label)?.sku,
+      ),
+      taken,
+    );
+  }
+  if (data.variants) {
+    data = {
+      ...data,
+      variants: data.variants.map((v) =>
+        v.sku === undefined ? v : { ...v, sku: tidySku(v.sku) },
+      ),
+    };
+  }
+
   // Determine what kind of updates we have
+  // Only a draft lives outside Square. Any other status without a Square item
+  // is broken data, refused below as before.
+  if (existing.status === 'draft' && !isInSquare(existing)) {
+    return updateDraft(existing, data);
+  }
+
   const hasItemLevelUpdates =
     data.name !== undefined || data.description !== undefined;
 
@@ -202,6 +254,78 @@ export async function updateProduct(
     categoryId: data.categoryId,
     customCommissionRate: data.customCommissionRate,
     status: data.status,
+    kind: data.kind,
+    etsyIntent: data.etsyIntent,
+    listingMode: data.listingMode,
+    countVerified: data.countVerified,
+    materials: data.materials,
+    dimensions: data.dimensions,
+  });
+
+  return { product };
+}
+
+/**
+ * Edit a draft that is not in Square yet: everything is a Firestore write.
+ */
+async function updateDraft(
+  existing: Product,
+  data: UpdateProductRequest,
+): Promise<UpdateProductResponse> {
+  if (data.status === 'active') {
+    throwInvalidArgument(
+      'A draft goes on sale through Make sellable, which puts it in Square.',
+    );
+  }
+
+  let variants: ProductVariant[] | undefined;
+  if (data.variants !== undefined && data.variants.length > 0) {
+    variants = data.variants.map((v) => {
+      const match = existing.variants.find((ev) => ev.label === v.label);
+      return {
+        id: match?.id ?? generateVariantId(),
+        label: v.label,
+        sku: v.sku ?? match?.sku ?? '',
+        priceCents: v.priceCents,
+        quantity: v.quantity,
+      };
+    });
+  } else if (data.priceCents !== undefined || data.quantity !== undefined) {
+    variants = existing.variants.map((v, i) =>
+      i === 0
+        ? {
+            ...v,
+            priceCents: data.priceCents ?? v.priceCents,
+            quantity: data.quantity ?? v.quantity,
+          }
+        : v,
+    );
+  }
+
+  if (
+    data.name !== undefined ||
+    data.description !== undefined ||
+    variants !== undefined
+  ) {
+    await ProductRepository.updateDraftListing(existing.id, {
+      name: data.name,
+      description: data.description,
+      variants,
+    });
+  }
+
+  const product = await ProductRepository.update({
+    id: data.id,
+    artistId: data.artistId,
+    categoryId: data.categoryId,
+    customCommissionRate: data.customCommissionRate,
+    status: data.status,
+    kind: data.kind,
+    etsyIntent: data.etsyIntent,
+    listingMode: data.listingMode,
+    countVerified: data.countVerified,
+    materials: data.materials,
+    dimensions: data.dimensions,
   });
 
   return { product };
