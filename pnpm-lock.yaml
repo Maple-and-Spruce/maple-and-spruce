@@ -358,14 +358,14 @@ importers:
         specifier: ^5.0.5
         version: 5.0.5(@vitest/browser@5.0.5)(vitest@5.0.5)
       '@webflow/data-types':
-        specifier: ^2.8.0
-        version: 2.8.0
+        specifier: ^2.12.0
+        version: 2.12.0
       '@webflow/emotion-utils':
-        specifier: ^2.8.0
-        version: 2.8.0(@emotion/cache@11.14.0)(@emotion/react@11.14.0(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1))(@emotion/server@11.11.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.12.0
+        version: 2.12.0(@emotion/cache@11.14.0)(@emotion/react@11.14.0(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1))(@emotion/server@11.11.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@webflow/react':
-        specifier: ^2.8.0
-        version: 2.8.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.12.0
+        version: 2.12.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@webflow/webflow-cli':
         specifier: ^2.18.0
         version: 2.18.0(@babel/core@7.29.7(supports-color@8.1.1))(@swc/core@1.16.20(@swc/helpers@0.5.23))(@swc/helpers@0.5.23)(@types/node@24.19.2)(esbuild@0.28.2)(lightningcss@1.33.0)(supports-color@8.1.1)(typescript@6.0.3)
@@ -4249,14 +4249,11 @@ packages:
   '@webflow/cosmic-deploy-contract@2.0.0':
     resolution: {integrity: sha512-Z+IZ6mQLAzQn2mp85TAY9pDgUwDzWZOP+N5FfAF8lKJio81UfDtmog4A+SHOeMd34curA0C05xgj4ab8qao9wA==}
 
-  '@webflow/data-types@2.11.0':
-    resolution: {integrity: sha512-qVPWO2vluOBsko63Mjywr8glm5BPjC4ofW6Fa7Uw8M/kOnjfMrAakXxTXStXGbiyWLCjZGD6f8NMzdXKk83HPg==}
+  '@webflow/data-types@2.12.0':
+    resolution: {integrity: sha512-LSgFJpjpl+44064vvxVmETUwMEpzc4b7pPMHVUy7OUkcSJ2GtnHdGtL0Rds+U5/WYbF4PQn3ErCPW9ZxFIBGDA==}
 
-  '@webflow/data-types@2.8.0':
-    resolution: {integrity: sha512-pHil+O+WmrXUhtWuXSSmzucIc3YIQd3SOaV24txeZ/u36m9BCCdO4IWzyOB2NNvrB1eQKS7ytyX8XMI6NO2TJQ==}
-
-  '@webflow/emotion-utils@2.8.0':
-    resolution: {integrity: sha512-+oUZ77uChcQkrK1yWplm+1dhxwhPuluF43xP31AA0L4CgwNI4j4zoWC2U6rZKnLDrFD5zXAoVtfr3jmhcBRNZg==}
+  '@webflow/emotion-utils@2.12.0':
+    resolution: {integrity: sha512-bVmwHicYqP5TuPZH8fOwskLKgXAI3vu/3+6Yt4Ha5RIiXGJcskMTY5RuggKEqI8Tx5TM7mjWfNuoKkyj1A0yGA==}
     peerDependencies:
       '@emotion/cache': '>=11'
       '@emotion/react': '>=11'
@@ -4264,11 +4261,11 @@ packages:
       react: '>=18 <20'
       react-dom: '>=18 <20'
 
-  '@webflow/functions@2.8.0':
-    resolution: {integrity: sha512-yHobK1UcyaEoTPK67zFsQctU2RJOi4rgJ/l1Yh4HHgSlBXpDd+lVDDRUZAhrjn3P4peLLWEclz4LmZZtgBq8NA==}
+  '@webflow/functions@2.12.0':
+    resolution: {integrity: sha512-xZJeRpr+tuO9xLfP7fZpQnqRaJcfuQ31Fkp9AJFZFLVzKOQOWK3v57xSQXqDcuq5nomvdf9NjjE7UiCyDF4haw==}
 
-  '@webflow/react@2.8.0':
-    resolution: {integrity: sha512-w2kimaOwsZqDSaUdD7OovIyjfliqte/EVwqpWmZ7xHWjQW1aRytbTwCeYvoGPURe0aW5oYAabA3DZ2O1S9hZIg==}
+  '@webflow/react@2.12.0':
+    resolution: {integrity: sha512-YGGiWgs+S0ykXlBggR+Hz8O2GPfo+q1AtDWJKoIGs7f5YBeARTPh1ERdRR3q0C1QCAH0VOt/8otCnbFd7Fs4JA==}
     peerDependencies:
       react: '>=18 <20'
       react-dom: '>=18 <20'
@@ -13481,34 +13478,32 @@ snapshots:
       semver: 7.8.5
       zod: 4.6.7
 
-  '@webflow/data-types@2.11.0': {}
+  '@webflow/data-types@2.12.0': {}
 
-  '@webflow/data-types@2.8.0': {}
-
-  '@webflow/emotion-utils@2.8.0(@emotion/cache@11.14.0)(@emotion/react@11.14.0(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1))(@emotion/server@11.11.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@webflow/emotion-utils@2.12.0(@emotion/cache@11.14.0)(@emotion/react@11.14.0(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1))(@emotion/server@11.11.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@emotion/cache': 11.14.0
       '@emotion/react': 11.14.0(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1)
       '@emotion/server': 11.11.0
-      '@webflow/data-types': 2.8.0
-      '@webflow/react': 2.8.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@webflow/data-types': 2.12.0
+      '@webflow/react': 2.12.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@webflow/functions@2.8.0':
+  '@webflow/functions@2.12.0':
     dependencies:
-      '@webflow/data-types': 2.8.0
+      '@webflow/data-types': 2.12.0
 
-  '@webflow/react@2.8.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@webflow/react@2.12.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@webflow/data-types': 2.8.0
-      '@webflow/functions': 2.8.0
+      '@webflow/data-types': 2.12.0
+      '@webflow/functions': 2.12.0
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
   '@webflow/variables@2.11.0':
     dependencies:
-      '@webflow/data-types': 2.11.0
+      '@webflow/data-types': 2.12.0
       postcss: 8.5.31
       postcss-value-parser: 4.2.0
       tinycolor2: 1.4.0
@@ -13527,7 +13522,7 @@ snapshots:
       '@rspack/core': 1.7.12(@swc/helpers@0.5.23)
       '@webflow/cloud-app': 1.0.0
       '@webflow/cosmic-deploy-contract': 1.1.0
-      '@webflow/data-types': 2.11.0
+      '@webflow/data-types': 2.12.0
       '@webflow/variables': 2.11.0
       ajv: 8.20.0
       archiver: 5.3.2
