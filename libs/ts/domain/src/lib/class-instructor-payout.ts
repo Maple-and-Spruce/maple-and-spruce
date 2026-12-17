@@ -15,7 +15,9 @@
  *   payable once it has ended. A class running Oct 28 and Nov 4 earns half
  *   after each session.
  * - A registration earns a share whenever M&S kept the money: `confirmed`,
- *   `no-show`, or `cancelled` without a refund.
+ *   `no-show`, or `cancelled` after a payment that was not refunded. A
+ *   `cancelled` registration with no `squarePaymentId` never paid (a declined
+ *   card, an abandoned hosted-checkout hold) and earns nothing.
  * - A refund before the statement is marked paid means void and regenerate
  *   (the statement reads as stale). A refund after it is paid comes off the
  *   next statement as a negative adjustment.
@@ -196,14 +198,23 @@ export function isPayoutDay(value: unknown): value is string {
 
 // ── Money ─────────────────────────────────────────────────────────────
 
-/** Whether M&S kept this registration's money, and so owes the instructor a share. */
+/**
+ * Whether M&S kept this registration's money, and so owes the instructor a share.
+ *
+ * `cancelled` covers two different things. A paid registration cancelled
+ * without a refund kept its money. But checkout also leaves a `cancelled`
+ * registration behind when the card is declined or a hold is abandoned, and
+ * nothing was collected for those. Every path that takes a payment (card, gift
+ * card, hosted checkout, POS) records `squarePaymentId`, so its absence is
+ * what marks a cancellation that never paid.
+ */
 export function registrationEarnsInstructorShare(registration: Registration): boolean {
   switch (registration.status) {
     case 'confirmed':
     case 'no-show':
       return true;
     case 'cancelled':
-      return !registration.refundedAt;
+      return Boolean(registration.squarePaymentId) && !registration.refundedAt;
     default:
       return false;
   }
