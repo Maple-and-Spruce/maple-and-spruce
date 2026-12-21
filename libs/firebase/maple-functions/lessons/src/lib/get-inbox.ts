@@ -30,6 +30,7 @@ import {
   RegistrationRepository,
   SyncConflictRepository,
 } from '@maple/firebase/database';
+import { loadWaitlistFollowUps } from '@maple/firebase/maple-functions/class-waitlist';
 import { collectNeedsAttention } from '@maple/firebase/maple-functions/get-needs-attention';
 import {
   buildInboxItems,
@@ -80,6 +81,7 @@ export async function getInbox(): Promise<GetInboxResponse> {
     recentRegistrations,
     recentMusicTogetherRegistrations,
     requestedCancellations,
+    waitlistFollowUps,
   ] = await Promise.all([
     // The whole studio: the inbox is admin-only.
     collectNeedsAttention(undefined, now),
@@ -108,6 +110,7 @@ export async function getInbox(): Promise<GetInboxResponse> {
     RegistrationRepository.findWithCancellationRequestSince(
       new Date(now.getTime() - INBOX_REFUND_LOOKBACK_DAYS * 86_400_000)
     ),
+    loadWaitlistFollowUps(now),
   ]);
   const partialRefunds = refundedRegistrations.filter(hasOpenPartialRefund);
   const refundReviews = flaggedRefunds.filter(hasOpenRefundReview);
@@ -191,6 +194,7 @@ export async function getInbox(): Promise<GetInboxResponse> {
     notedRegistrations,
     notedMusicTogetherRegistrations,
     sectionNames,
+    waitlistFollowUps,
   });
 
   const dismissals = await InboxDismissalRepository.findByKeys(

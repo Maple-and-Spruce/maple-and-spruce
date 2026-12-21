@@ -237,7 +237,11 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
 - `addToClassWaitlist` _(public; idempotent email signup stored under `classes/{id}/waitlist/{emailKey}`)_
 - `getClassWaitlist` _(admin; returns a class's waitlist entries ordered earliest-signup-first plus a count; powers the portal roster's Waitlist section)_
 - `getClassWaitlistCounts` _(admin; `classId -> count` map for every class via a `waitlist` collection-group scan, filtered to `classes` parents; powers the classes-list Waitlist column)_
-- `notifyWaitlistOnSpotOpen` _(Firestore trigger on `registrations/{id}`; on active → inactive transition or delete, queues `class-spot-available` mail to every waitlist email then clears the subcollection)_
+- `notifyWaitlistOnSpotOpen` _(Firestore trigger on `registrations/{id}`; on active → inactive transition or delete, queues `class-spot-available` mail to every waitlist email then stamps them `notifiedAt`; the signups are kept for the follow-up)_
+- `classWaitlist` _(router; following up with past waitlisters, see `docs/guides/waitlist-follow-up.md`)_
+  - `classWaitlist/getWaitlistFollowUps` _(admin + clerk; who to tell about which open classes, by category)_
+  - `classWaitlist/sendWaitlistFollowUp` _(admin; emails the ticked people once each)_
+  - `classWaitlist/optOutOfWaitlistEmails` _(public; the email's "Stop these emails" link)_
 - `classCatalogFeed` _(public RSS 2.0 feed at `/catalog/classes.xml`; consumed by Meta Commerce Manager + Google Merchant Center; 15-min cache)_
 
 ### Music Together — cross-section interest list (legacy #602)

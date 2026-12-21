@@ -6,6 +6,15 @@
 
 ## Current Status
 
+### Waitlist follow-up (2026-12-21)
+
+- **Why:** 32 signups were sitting on past waitlists, most with an open class in the same category,
+  and an open-spot email deleted the list. Nobody was ever told about the next class.
+- Signups now survive the open-spot email (`notifiedAt`), the Inbox flags matches, and Katie sends
+  one email per signup from Classes → Waitlist follow-up. New `classWaitlist` router (+1 function).
+- **After merge:** load the email template in dev and prod (`docs/guides/waitlist-follow-up.md`),
+  then accept the Webflow library update for the new waitlist wording.
+
 ### Dependency refresh (2026-12-21)
 
 - Every package is at its latest release except the ones below. The lockfile was re-resolved from

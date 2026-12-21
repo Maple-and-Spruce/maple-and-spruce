@@ -116,6 +116,8 @@ export { deleteMusicTogetherDemo } from '@maple/firebase/maple-functions/delete-
 export { addToClassWaitlist } from '@maple/firebase/maple-functions/add-to-class-waitlist';
 export { getClassWaitlist } from '@maple/firebase/maple-functions/get-class-waitlist';
 export { getClassWaitlistCounts } from '@maple/firebase/maple-functions/get-class-waitlist-counts';
+// Waitlist follow-up: review, send, and the public opt-out (ADR-029 router).
+export { classWaitlist } from '@maple/firebase/maple-functions/class-waitlist';
 export { notifyWaitlistOnSpotOpen } from '@maple/firebase/maple-functions/notify-waitlist-on-spot-open';
 
 // Public class catalog feed (RSS 2.0 for Meta Commerce Manager + Google Merchant Center)

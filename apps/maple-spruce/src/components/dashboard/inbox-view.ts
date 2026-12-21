@@ -58,6 +58,7 @@ export function inboxTone(kind: InboxItemKind): InboxTone {
   switch (kind) {
     case 'lesson-inquiry':
     case 'lesson-inquiries-older':
+    case 'waitlist-follow-up':
       return 'inquiry';
     case 'charge-failed':
     case 'invoice-sync-failed':

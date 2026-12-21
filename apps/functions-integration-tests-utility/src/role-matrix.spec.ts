@@ -68,6 +68,7 @@ const CASES: MatrixCase[] = [
   { as: 'stephanie', functionName: 'lessons/getLessons', expect: 403 },
   { as: 'stephanie', functionName: 'lessons/getStudioDay', expect: 403 },
   { as: 'stephanie', functionName: 'lessons/getInbox', expect: 403 },
+  { as: 'stephanie', functionName: 'classWaitlist/getWaitlistFollowUps', expect: 403 },
   { as: 'stephanie', functionName: 'people/listUsers', expect: 403 },
   { as: 'stephanie', functionName: 'instructors/getInstructors', expect: 403 },
   { as: 'stephanie', functionName: 'createClass', expect: 403 },
@@ -84,6 +85,14 @@ const CASES: MatrixCase[] = [
   { as: 'nathan', functionName: 'getClasses', expect: 200 },
   { as: 'nathan', functionName: 'getRegistrations', expect: 200 },
   { as: 'nathan', functionName: 'getClassWaitlistCounts', expect: 200 },
+  { as: 'nathan', functionName: 'classWaitlist/getWaitlistFollowUps', expect: 200 },
+  // Marketing email to customers: admin only.
+  {
+    as: 'nathan',
+    functionName: 'classWaitlist/sendWaitlistFollowUp',
+    data: { categoryId: 'irrelevant', emails: ['robin@example.com'] },
+    expect: 403,
+  },
   { as: 'nathan', functionName: 'lessons/getLessons', expect: 200 },
   // Every teacher's day (#235) is the studio's view: a lesson teacher who is
   // also a clerk still sees only their own (getMyDayLessons).

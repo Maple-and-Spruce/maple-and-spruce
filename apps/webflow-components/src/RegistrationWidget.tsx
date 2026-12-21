@@ -218,13 +218,15 @@ function SoldOutPanel({
       */}
       <Box>
         <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
-          Spots are first-come, first-served — we email everyone on the list.
+          If a spot opens, we email everyone on the list and it goes to whoever
+          registers first. We may also email you once about similar classes
+          with open spots.
         </Typography>
 
         {waitlistState.status === 'success' ? (
           <Alert severity="success">
             {waitlistState.alreadyOnList
-              ? "You're already on the list — we'll email you if a spot opens."
+              ? "You're already on the list. We'll email you if a spot opens."
               : "You're on the list. We'll email you if a spot opens."}
           </Alert>
         ) : (

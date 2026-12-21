@@ -219,6 +219,12 @@ export type {
   GetClassWaitlistResponse,
   GetClassWaitlistCountsRequest,
   GetClassWaitlistCountsResponse,
+  GetWaitlistFollowUpsRequest,
+  GetWaitlistFollowUpsResponse,
+  SendWaitlistFollowUpRequest,
+  SendWaitlistFollowUpResponse,
+  OptOutOfWaitlistEmailsRequest,
+  OptOutOfWaitlistEmailsResponse,
 } from './class-waitlist.types';
 
 // Phase 3c: Discount types

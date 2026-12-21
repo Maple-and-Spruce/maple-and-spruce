@@ -31,6 +31,7 @@ export {
   ClassWaitlistRepository,
   emailKey,
 } from './lib/class-waitlist.repository';
+export { EmailOptOutRepository } from './lib/email-opt-out.repository';
 export { GiftCardPurchaseRepository } from './lib/gift-card-purchase.repository';
 export { GiftCardSettingsRepository } from './lib/gift-card-settings.repository';
 

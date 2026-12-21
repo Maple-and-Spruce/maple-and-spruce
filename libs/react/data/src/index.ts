@@ -123,6 +123,10 @@ export {
 export { useRegistrationHistory } from './lib/useRegistrationHistory';
 export { useClassWaitlist } from './lib/useClassWaitlist';
 export { useClassWaitlistCounts } from './lib/useClassWaitlistCounts';
+export {
+  useEmailOptOut,
+  useWaitlistFollowUps,
+} from './lib/useWaitlistFollowUps';
 
 // User & role administration
 export { useUsers } from './lib/useUsers';

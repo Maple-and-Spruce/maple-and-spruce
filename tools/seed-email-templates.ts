@@ -645,6 +645,62 @@ const classSpotAvailableHtml = `<!DOCTYPE html>
 </html>`;
 
 // ---------------------------------------------------------------------------
+// Template: waitlist-follow-up
+//
+// Tells someone who joined a class waitlist about open classes in the same
+// category. Katie sends it from the portal. The words come from
+// `waitlistFollowUpEmail` in the domain library, so the portal's preview and
+// the email cannot drift apart; this only lays them out. It is marketing, so
+// it carries the studio's street address and a working opt-out link.
+// ---------------------------------------------------------------------------
+
+const waitlistFollowUpSubject = '{{{subject}}}';
+
+const waitlistFollowUpHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Open Classes</title>
+<style>${styles}</style>
+</head>
+<body>
+<div class="wrapper">
+  <div class="header">
+    <h1>Maple &amp; Spruce Folk Arts</h1>
+  </div>
+  <div class="content">
+    <h2>{{heading}}</h2>
+    <p>{{intro}}</p>
+
+    {{#each offers}}
+    <div class="highlight-box">
+      <strong style="color: #4A3728;">{{this.name}}</strong><br>
+      {{this.when}}<br>
+      {{this.price}}
+      <p style="margin: 12px 0 0;">
+        <a href="{{this.url}}" style="display: inline-block; background-color: #56664A; color: #ffffff; padding: 10px 24px; text-decoration: none; border-radius: 4px; font-weight: bold;">See the class</a>
+      </p>
+    </div>
+    {{/each}}
+
+    <p>{{closing}}</p>
+    <p>Questions? Write to
+      <a href="mailto:katie@mapleandsprucefolkarts.com" style="color: #56664A;">katie@mapleandsprucefolkarts.com</a>
+      or call <a href="tel:+13043144506" style="color: #56664A;">304-314-4506</a>.</p>
+  </div>
+  <div class="footer">
+    <strong style="color: #4A3728;">Maple &amp; Spruce Folk Arts</strong><br>
+    688 Beulah Rd, Morgantown, WV 26508<br>
+    <a href="https://mapleandsprucefolkarts.com">mapleandsprucefolkarts.com</a>
+    <p style="margin: 16px 0 0;">{{reason}}<br>
+      <a href="{{optOutUrl}}">Stop these emails</a></p>
+  </div>
+</div>
+</body>
+</html>`;
+
+// ---------------------------------------------------------------------------
 // Template: agreement-signing-request
 // ---------------------------------------------------------------------------
 
@@ -1707,6 +1763,10 @@ const templates: Record<string, EmailTemplate> = {
   'class-spot-available': {
     subject: classSpotAvailableSubject,
     html: classSpotAvailableHtml,
+  },
+  'waitlist-follow-up': {
+    subject: waitlistFollowUpSubject,
+    html: waitlistFollowUpHtml,
   },
   'agreement-signing-request': {
     subject: agreementSigningRequestSubject,
