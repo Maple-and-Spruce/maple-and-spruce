@@ -610,7 +610,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
 
       - name: Restore node_modules cache
         uses: actions/cache/restore@v4
@@ -811,7 +811,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
 
       - name: Restore node_modules cache
         uses: actions/cache/restore@v4
@@ -981,7 +981,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
 
       - name: Restore node_modules cache
         uses: actions/cache/restore@v4
@@ -1134,7 +1134,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
 
       - name: Restore node_modules cache
         if: steps.gate.outputs.enabled == 'true'
@@ -1270,7 +1270,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
 
       - name: Restore node_modules cache
         uses: actions/cache/restore@v4

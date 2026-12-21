@@ -17,7 +17,7 @@
 #   ./tools/run-portal-e2e.sh --debug    # Playwright debug mode
 #
 # Port isolation: respects EMULATOR_PORT_OFFSET so parallel worktrees don't
-# collide. Prerequisites: Java 21+, pnpm.
+# collide. Prerequisites: Java 25+, pnpm.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

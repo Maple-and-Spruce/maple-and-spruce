@@ -122,7 +122,7 @@ Integration tests run against the Firebase local emulator suite. Emulator ports 
 | Functions | 5001 | Cloud Function execution |
 | Emulator UI | 4000 | Web dashboard |
 
-**Prerequisites**: Java 21+ (required by Firestore emulator)
+**Prerequisites**: Java 25+ (required by Firestore emulator)
 
 **Key configuration**: `libs/firebase/database/src/lib/utilities/database.config.ts` sets `preferRest: !useEmulator`. The Firestore REST transport tries OAuth authentication which fails against the emulator — gRPC (the default when `preferRest` is false) works correctly with the emulator.
 
