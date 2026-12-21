@@ -18,7 +18,9 @@ import {
   type ListedClasses,
 } from './site';
 
-const CTA_TEXT = /^(Save my seat|Reserve my seat|Join the waitlist)$/;
+// "Reserve your slot" is a private-hours class, where a group books one hour.
+const CTA_TEXT =
+  /^(Save my seat|Reserve my seat|Reserve your slot|Join the waitlist)$/;
 // The checkout form for an open class, the waitlist form for a full one.
 const WIDGET_READY = /Your Information|Join waitlist|first-come, first-served/i;
 // Cold-starting callables make the widget slow on the first hit of the day.
@@ -67,11 +69,13 @@ for (const { kind, pick } of KINDS) {
         const facts = page.locator('.cpx-facts');
         await expect(facts).toBeVisible();
         // Date: a weekday or month name, or "N sessions"; time: "6:00" or
-        // the "Times vary" wording.
+        // the "Times vary" wording, or "Choose your hour" for private hours.
         await expect(facts).toContainText(
           /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)|sessions/,
         );
-        await expect(facts).toContainText(/\d{1,2}:\d{2}|Times vary/);
+        await expect(facts).toContainText(
+          /\d{1,2}:\d{2}|Times vary|Choose your hour/,
+        );
 
         const cta = page.locator('.cls-register-btn');
         await expect(cta).toHaveAttribute('href', '#register');
@@ -130,7 +134,9 @@ test.describe('class page: started class', () => {
   test('CTA points back to the listing', async ({ page, baseURL }) => {
     await skipUnlessRedesigned(page, baseURL);
     await expect(page.locator('body')).toHaveClass(/(^|\s)cpx-closed(\s|$)/);
-    const cta = page.locator('.cls-register-btn');
+    // Once the last session has ended the page becomes a "Past class" record:
+    // it adds its own button and hides the template's, which stays in the DOM.
+    const cta = page.locator('.cls-register-btn:visible');
     await expect(cta).toHaveAttribute('href', '/upcoming-classes');
     await expect(cta).toHaveText('See upcoming classes');
     await expectNoHorizontalOverflow(page);
