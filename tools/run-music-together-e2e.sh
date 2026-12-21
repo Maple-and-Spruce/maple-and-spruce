@@ -27,7 +27,7 @@
 # Port isolation: respects EMULATOR_PORT_OFFSET (source .env.worktree) so
 # parallel worktrees never collide.
 #
-# Prerequisites: Java 21+, pnpm, network access (for Square tokenize).
+# Prerequisites: Java 25+, pnpm, network access (for Square tokenize).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

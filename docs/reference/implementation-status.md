@@ -571,7 +571,7 @@ Square foundation is complete. Ready for Product Management integration.
 | Integration test utilities | Complete | Auth, Firestore, HTTP client helpers for emulator |
 | calculateRegistrationCost tests | Complete | 24 tests covering all discount types, validation, eligibility |
 | Artist CRUD starter tests | Complete | Auth guards + CRUD lifecycle |
-| Integration tests in CI | Complete | Separate job with Java 21 + Firebase emulators |
+| Integration tests in CI | Complete | Separate job with Java 25 + Firebase emulators |
 | Firebase emulator config | Complete | Auth (9099), Firestore (8080) added to `firebase.json` |
 | Vercel deployment | Pending | `storybook.maple-and-spruce.com` |
 

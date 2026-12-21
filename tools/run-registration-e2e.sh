@@ -16,7 +16,7 @@
 # Port isolation: respects EMULATOR_PORT_OFFSET (source .env.worktree)
 # so parallel worktrees never collide.
 #
-# Prerequisites: Java 21+, pnpm, the four function codebases built (the
+# Prerequisites: Java 25+, pnpm, the four function codebases built (the
 # script invokes `nx run-many` to make sure dist is fresh).
 #
 set -euo pipefail
