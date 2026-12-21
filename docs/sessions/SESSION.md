@@ -9,7 +9,7 @@
 ### Dependency refresh (2026-12-21)
 
 - Every package is at its latest release except the ones below. The lockfile was re-resolved from
-  scratch: audit went from 29 findings (22 high) to 4 moderate, and six overrides are gone.
+  scratch: audit went from 29 findings (22 high) to 4 moderate, and five overrides are gone.
 - **firebase-tools 16 needs Java 25** for the emulators. CI uses 25; a local Java 21 no longer
   runs the integration or E2E scripts.
 - **`square` is pinned to exactly 46.0.0.** 46.1 moves the Square API version to 2026-11-18, where
