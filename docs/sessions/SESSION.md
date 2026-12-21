@@ -6,6 +6,18 @@
 
 ## Current Status
 
+### Dependency refresh (2026-12-21)
+
+- Every package is at its latest release except the ones below. The lockfile was re-resolved from
+  scratch: audit went from 29 findings (22 high) to 4 moderate, and six overrides are gone.
+- **firebase-tools 16 needs Java 25** for the emulators. CI uses 25; a local Java 21 no longer
+  runs the integration or E2E scripts.
+- **`square` is pinned to exactly 46.0.0.** 46.1 moves the Square API version to 2026-11-18, where
+  payment links accept ACH bank transfers and collect a phone number by default. The hosted
+  checkout fallback (`checkout.service.ts`) sets neither, so decide on both before bumping.
+- **Held by peer ranges:** TypeScript 7 (typescript-eslint, Nx), Babel 8 (Nx), Storybook 11
+  (`@nx/storybook` needs <11). `@types/node` stays on 24 to match the Functions runtime.
+
 ### Etsy, Square and the admin app keep quantities in step (2026-12-09)
 
 - **Why:** a December reconciliation found Etsy listings for pieces already sold in the shop (an
