@@ -1,5 +1,6 @@
 /**
- * Minimal MailerLite e-commerce client.
+ * Minimal MailerLite client: e-commerce orders, and who has unsubscribed
+ * (`findUnmailableEmails`, at the end).
  *
  * Sends orders to a MailerLite "custom" shop so campaign and automation reports
  * show the sales they earned. MailerLite credits an order to an email when the
@@ -210,4 +211,63 @@ export async function tryRecordOrder(
     });
     return false;
   }
+}
+
+/** What reading subscribers needs: no shop. */
+export type MailerLiteConnection = Omit<MailerLiteConfig, 'shopId'>;
+
+/** Statuses that mean "do not send this person marketing". */
+const UNMAILABLE_STATUSES = ['unsubscribed', 'junk', 'bounced'];
+
+/** Pages of 1000. Far past this list; stops a cursor that never ends. */
+const MAX_SUBSCRIBER_PAGES = 20;
+
+/**
+ * Every address that unsubscribed, reported us as spam, or bounced, in lower
+ * case. Throws when MailerLite cannot say, including when there is more than
+ * was read: a caller about to send must not take a partial list for a whole one.
+ *
+ * @see https://developers.mailerlite.com/api/subscribers#list-all-subscribers
+ */
+export async function findUnmailableEmails(
+  config: MailerLiteConnection,
+): Promise<Set<string>> {
+  const found = new Set<string>();
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_SUBSCRIBER_PAGES; page++) {
+    const query = new URLSearchParams({
+      'filter[status]': UNMAILABLE_STATUSES.join(','),
+      limit: '1000',
+      ...(cursor ? { cursor } : {}),
+    });
+    const response = await fetch(`${config.baseUrl}/api/subscribers?${query}`, {
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(
+        config.timeoutMs ?? DEFAULT_MAILERLITE_TIMEOUT_MS,
+      ),
+    });
+    if (!response.ok) {
+      const body = await response.text().catch(() => '');
+      throw new MailerLiteError(response.status, body);
+    }
+    const result = (await response.json()) as {
+      data?: Array<{ email: string; status: string }>;
+      meta?: { next_cursor?: string | null };
+    };
+    if (!Array.isArray(result.data)) {
+      throw new Error('MailerLite: unexpected subscribers response');
+    }
+    for (const subscriber of result.data) {
+      // Checked here too, so an ignored filter cannot suppress everyone.
+      if (UNMAILABLE_STATUSES.includes(subscriber.status)) {
+        found.add(subscriber.email.trim().toLowerCase());
+      }
+    }
+    cursor = result.meta?.next_cursor ?? undefined;
+    if (!cursor) return found;
+  }
+  throw new Error('MailerLite: too many subscriber pages');
 }

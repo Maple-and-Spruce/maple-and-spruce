@@ -57,7 +57,9 @@ export class MailerLiteMockServer {
   private orders = new Map<string, StoredOrder>();
   /** MailerLite ids of products by `${shopId}/${resource_id}`. */
   private products = new Map<string, string>();
-  /** When set, every shop route answers with this status. */
+  /** Subscribers a test has added, for the list route. */
+  private subscribers: Array<{ email: string; status: string }> = [];
+  /** When set, every route answers with this status. */
   failureStatus: number | null = null;
 
   get requests(): readonly RecordedRequest[] {
@@ -72,6 +74,7 @@ export class MailerLiteMockServer {
     this._requests = [];
     this.orders.clear();
     this.products.clear();
+    this.subscribers = [];
     this.failureStatus = null;
   }
 
@@ -110,6 +113,11 @@ export class MailerLiteMockServer {
           return send(200, { ok: true, failureStatus: this.failureStatus });
         }
 
+        if (method === 'POST' && path === '/_mock/subscribers') {
+          this.subscribers = body as typeof this.subscribers;
+          return send(200, { ok: true });
+        }
+
         this._requests.push({
           method,
           path,
@@ -120,7 +128,8 @@ export class MailerLiteMockServer {
         });
 
         const match = SHOP_PATH.exec(path);
-        if (!match) {
+        const isSubscribers = path === '/api/subscribers' && method === 'GET';
+        if (!match && !isSubscribers) {
           return send(404, {
             error: 'MailerLite mock server: no route matched',
             method,
@@ -133,6 +142,18 @@ export class MailerLiteMockServer {
         if (this.failureStatus) {
           return send(this.failureStatus, {
             message: 'simulated MailerLite failure',
+          });
+        }
+
+        // GET /api/subscribers, shaped as in the API reference.
+        if (!match) {
+          const statuses = query['filter[status]']?.split(',');
+          return send(200, {
+            data: this.subscribers.filter(
+              (s) => !statuses || statuses.includes(s.status),
+            ),
+            links: { first: null, last: null, prev: null, next: null },
+            meta: { per_page: 1000, next_cursor: null, prev_cursor: null },
           });
         }
 

@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   template: vi.fn(),
 }));
 
-vi.mock('./load-waitlist-follow-ups', () => ({ loadWaitlistFollowUps: mocks.load }));
+vi.mock('./load-mailable-follow-ups', () => ({ loadMailableFollowUps: mocks.load }));
 vi.mock('@maple/firebase/database', () => ({
   ClassWaitlistRepository: { claimFollowUp: mocks.claim, releaseFollowUp: mocks.release },
   EmailOptOutRepository: { createLinkToken: mocks.createLinkToken },
@@ -27,6 +27,7 @@ vi.mock('@maple/firebase/functions', () => ({
 
 import { sendWaitlistFollowUp } from './send-waitlist-follow-up';
 
+const ML = { baseUrl: 'https://ml.test', apiKey: 'k' };
 const PORTAL = 'https://portal.example.com';
 const person = (email: string) => ({
   email,
@@ -52,7 +53,7 @@ beforeEach(() => {
 });
 
 const send = (emails: string[], categoryId = 'studio') =>
-  sendWaitlistFollowUp({ categoryId, emails }, PORTAL);
+  sendWaitlistFollowUp({ categoryId, emails }, PORTAL, ML);
 
 describe('sendWaitlistFollowUp', () => {
   it('emails only the ticked people, with an opt-out link', async () => {
@@ -76,6 +77,13 @@ describe('sendWaitlistFollowUp', () => {
       failed: 0,
     });
     expect(await send(['robin@example.com'], 'other')).toEqual({ sent: 0, skipped: 1, failed: 0 });
+  });
+
+  it('insists on the MailerLite check, and emails nobody when it fails', async () => {
+    mocks.load.mockRejectedValue(new Error('MailerLite down'));
+    await expect(send(['robin@example.com'])).rejects.toThrow('MailerLite down');
+    expect(mocks.load).toHaveBeenCalledWith(ML, { requireMailerLite: true }, expect.any(Date));
+    expect(mocks.claim).not.toHaveBeenCalled();
   });
 
   it('skips someone another send has claimed', async () => {
@@ -107,7 +115,7 @@ describe('sendWaitlistFollowUp', () => {
   it('refuses to send with nobody chosen or without an opt-out address', async () => {
     await expect(send([])).rejects.toThrow('Choose at least one person');
     await expect(
-      sendWaitlistFollowUp({ categoryId: 'studio', emails: ['robin@example.com'] }, undefined)
+      sendWaitlistFollowUp({ categoryId: 'studio', emails: ['robin@example.com'] }, undefined, ML)
     ).rejects.toThrow('ADMIN_PORTAL_URL');
     expect(mocks.claim).not.toHaveBeenCalled();
   });

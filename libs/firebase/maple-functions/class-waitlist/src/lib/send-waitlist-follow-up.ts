@@ -20,12 +20,13 @@ import {
   throwFailedPrecondition,
   throwInvalidArgument,
 } from '@maple/firebase/functions';
+import type { MailerLiteConnection } from '@maple/firebase/mailerlite';
 import { normalizeEmail, waitlistFollowUpEmail } from '@maple/ts/domain';
 import type {
   SendWaitlistFollowUpRequest,
   SendWaitlistFollowUpResponse,
 } from '@maple/ts/firebase/api-types';
-import { loadWaitlistFollowUps } from './load-waitlist-follow-ups';
+import { loadMailableFollowUps } from './load-mailable-follow-ups';
 
 /** The admin app page behind the email's opt-out link. Public: no sign-in. */
 export const EMAIL_OPT_OUT_PATH = '/email-opt-out';
@@ -35,6 +36,7 @@ const TEMPLATE = 'waitlist-follow-up';
 export async function sendWaitlistFollowUp(
   data: SendWaitlistFollowUpRequest,
   portalUrl: string | undefined,
+  mailerLite: MailerLiteConnection,
   now: Date = new Date()
 ): Promise<SendWaitlistFollowUpResponse> {
   if (!data?.categoryId) throwInvalidArgument('Category is required');
@@ -58,7 +60,11 @@ export async function sendWaitlistFollowUp(
   }
 
   const wanted = new Set(data.emails.map(normalizeEmail));
-  const followUps = await loadWaitlistFollowUps(now);
+  const followUps = await loadMailableFollowUps(
+    mailerLite,
+    { requireMailerLite: true },
+    now
+  );
   const followUp = followUps.find((f) => f.categoryId === data.categoryId);
   const people = (followUp?.people ?? []).filter((p) =>
     wanted.has(normalizeEmail(p.email))

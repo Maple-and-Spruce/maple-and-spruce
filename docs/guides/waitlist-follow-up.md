@@ -30,8 +30,10 @@ The rules are `buildWaitlistFollowUps` in `libs/ts/domain/src/lib/waitlist-follo
 - It is marketing, so it carries the street address and a "Stop these emails" link to
   `/email-opt-out` on the portal's domain. Opt-outs are in `emailOptOuts`.
 - Class links carry `utm_source=waitlist` and `utm_campaign=waitlist_follow_up`.
-- MailerLite unsubscribes are **not** checked. Someone who left the newsletter and also joined a
-  waitlist can be listed.
+- Anyone who unsubscribed, bounced or reported spam in MailerLite is left out. Opening the page and
+  sending both check. A match is copied to `emailOptOuts`, which also takes them off the Inbox
+  count, and stays there even if they rejoin the newsletter later.
+- If MailerLite cannot be reached the page still lists people, but Send refuses.
 
 ## Go live
 

@@ -3,12 +3,13 @@
  *
  * "Stop these emails" for the occasional emails the portal itself sends about
  * other classes (the waitlist follow-up). Newsletter unsubscribes live in
- * MailerLite, and booking emails (confirmations, reminders) are not affected.
+ * MailerLite and are copied here when they turn up on a waitlist. Booking emails (confirmations, reminders) are not affected.
  *
  * - `emailOptOutLinks/{sha256(token)}`: one per email sent, naming the address
  *   its link opts out. Only the hash of the token is stored. Links do not
  *   expire: an opt-out link in an old email has to keep working.
- * - `emailOptOuts/{address}`: who opted out, keyed by normalized address.
+ * - `emailOptOuts/{address}`: who opted out, and where, keyed by normalized
+ *   address.
  */
 import { createHash, randomBytes } from 'crypto';
 import { normalizeEmail } from '@maple/ts/domain';
@@ -45,11 +46,23 @@ export const EmailOptOutRepository = {
     const link = await getDb().collection(LINKS).doc(hashToken(token)).get();
     const email = link.data()?.['email'] as string | undefined;
     if (!email) return false;
-    await getDb()
-      .collection(OPT_OUTS)
-      .doc(optOutId(email))
-      .set({ email, optedOutAt: new Date() });
+    await EmailOptOutRepository.optOut([email], 'link');
     return true;
+  },
+
+  /** Record that these addresses want no more of these emails. */
+  async optOut(
+    emails: ReadonlyArray<string>,
+    source: 'link' | 'mailerlite'
+  ): Promise<void> {
+    await Promise.all(
+      emails.map((email) =>
+        getDb()
+          .collection(OPT_OUTS)
+          .doc(optOutId(email))
+          .set({ email: normalizeEmail(email), source, optedOutAt: new Date() })
+      )
+    );
   },
 
   /** Which of these addresses have opted out, normalized. */

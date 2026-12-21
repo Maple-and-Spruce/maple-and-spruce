@@ -9,6 +9,7 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import {
   ADMIN_USER,
+  EMULATOR_CONFIG,
   callFunction,
   clearAuthEmulator,
   clearFirestoreEmulator,
@@ -70,6 +71,14 @@ async function call<R>(route: string, data: unknown, idToken?: string) {
   return callFunction<unknown, R>({ functionName: `classWaitlist/${route}`, data, idToken });
 }
 
+async function mailerLiteMock(path: string, body: unknown): Promise<void> {
+  const res = await fetch(`${EMULATOR_CONFIG.mailerLiteMockServerUrl}/_mock/${path}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+  expect(res.status).toBe(200);
+}
+
 describe('waitlist follow-up', () => {
   let admin: TestUser;
 
@@ -80,6 +89,7 @@ describe('waitlist follow-up', () => {
 
   beforeEach(async () => {
     await clearFirestoreEmulator();
+    await mailerLiteMock('reset', {});
     await setFirestoreDoc('admins', admin.uid, {
       userId: admin.uid,
       email: admin.email,
@@ -157,5 +167,31 @@ describe('waitlist follow-up', () => {
       data: { classId: 'full-class', email: ROBIN },
     });
     expect((await list())[0].people.map((p) => p.email)).toEqual([SAM]);
+  });
+
+  it('leaves out newsletter unsubscribes, and sends nothing when it cannot check', async () => {
+    await setFirestoreDoc('classes', 'january', klass('January Studio', 30, 'january-studio'));
+    const send = () =>
+      call<SendWaitlistFollowUpResponse>(
+        'sendWaitlistFollowUp',
+        { categoryId: 'cat-studio', emails: [ROBIN, SAM] },
+        admin.idToken
+      );
+
+    // MailerLite down: the page still lists people, the send refuses.
+    await mailerLiteMock('failure-status', { status: 500 });
+    expect((await list())[0].people).toHaveLength(2);
+    expect((await send()).status).toBe(400);
+    expect(await mail('waitlist-follow-up')).toEqual([]);
+
+    // Back up, and Robin has unsubscribed from the newsletter.
+    await mailerLiteMock('failure-status', {});
+    await mailerLiteMock('subscribers', [
+      { email: ROBIN, status: 'unsubscribed' },
+      { email: SAM, status: 'active' },
+    ]);
+    expect((await list())[0].people.map((p) => p.email)).toEqual([SAM]);
+    expect((await send()).data).toEqual({ sent: 1, skipped: 1, failed: 0 });
+    expect((await mail('waitlist-follow-up')).map((m) => m.to)).toEqual([SAM]);
   });
 });

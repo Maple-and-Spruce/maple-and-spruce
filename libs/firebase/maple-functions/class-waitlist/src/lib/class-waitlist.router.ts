@@ -25,24 +25,41 @@ import type {
   SendWaitlistFollowUpRequest,
   SendWaitlistFollowUpResponse,
 } from '@maple/ts/firebase/api-types';
-import { loadWaitlistFollowUps } from './load-waitlist-follow-ups';
+import { loadMailableFollowUps } from './load-mailable-follow-ups';
 import { sendWaitlistFollowUp } from './send-waitlist-follow-up';
 
 export const classWaitlist = Functions.router('classWaitlist', {
-  /** Who to tell about which open classes, by category. */
+  /**
+   * Who to tell about which open classes, by category. Still answers when
+   * MailerLite is down; the send checks again and is the one that must know.
+   */
   getWaitlistFollowUps: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
+    .usingSecrets('MAILERLITE_API_KEY')
+    .usingStrings('MAILERLITE_BASE_URL')
     .asRoute<GetWaitlistFollowUpsRequest, GetWaitlistFollowUpsResponse>(
-      async () => ({ followUps: await loadWaitlistFollowUps() })
+      async (_data, _context, secrets, strings) => ({
+        followUps: await loadMailableFollowUps(
+          {
+            baseUrl: strings.MAILERLITE_BASE_URL,
+            apiKey: secrets.MAILERLITE_API_KEY,
+          },
+          { requireMailerLite: false }
+        ),
+      })
     ),
 
   /** Email the ticked people in one category. Admin only: it is marketing. */
   sendWaitlistFollowUp: Functions.endpoint
     .requiringRole([Role.Admin])
-    .usingStrings('ADMIN_PORTAL_URL')
+    .usingSecrets('MAILERLITE_API_KEY')
+    .usingStrings('ADMIN_PORTAL_URL', 'MAILERLITE_BASE_URL')
     .asRoute<SendWaitlistFollowUpRequest, SendWaitlistFollowUpResponse>(
-      async (data, _context, _secrets, strings) =>
-        sendWaitlistFollowUp(data, strings.ADMIN_PORTAL_URL)
+      async (data, _context, secrets, strings) =>
+        sendWaitlistFollowUp(data, strings.ADMIN_PORTAL_URL, {
+          baseUrl: strings.MAILERLITE_BASE_URL,
+          apiKey: secrets.MAILERLITE_API_KEY,
+        })
     ),
 
   /**
