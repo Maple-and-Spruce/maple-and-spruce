@@ -19,6 +19,15 @@ import { useActionState, useRequestState } from './use-request-state';
 
 const LIST_KEY = [...SYNC_CONFLICTS_KEY, 'list'];
 
+/** Callables serialise Dates to ISO strings; bring them back. */
+function hydrate(conflict: SyncConflict): SyncConflict {
+  return {
+    ...conflict,
+    detectedAt: new Date(conflict.detectedAt),
+    resolvedAt: conflict.resolvedAt ? new Date(conflict.resolvedAt) : undefined,
+  };
+}
+
 /**
  * Sync conflicts between our products and Square or Etsy: the list, the
  * counts, looking for new ones and resolving them.
@@ -36,7 +45,7 @@ export function useSyncConflicts() {
         await callFunction<GetSyncConflictsRequest, GetSyncConflictsResponse>(
           'getSyncConflicts', {}
         )
-      ).conflicts,
+      ).conflicts.map(hydrate),
     // Square's webhook and the scheduled checks add conflicts on their own.
     staleTime: 0,
   });
@@ -47,10 +56,11 @@ export function useSyncConflicts() {
       resolution: SyncResolution,
       notes?: string
     ): Promise<SyncConflict> => {
-      const { conflict } = await callFunction<
+      const response = await callFunction<
         ResolveSyncConflictRequest,
         ResolveSyncConflictResponse
       >('resolveSyncConflict', { conflictId, resolution, notes });
+      const conflict = hydrate(response.conflict);
       cachedList<SyncConflict>(queryClient, LIST_KEY, SYNC_CONFLICTS_KEY).replace(conflict);
       // Resolving can rewrite the product from Square.
       void refreshProducts();

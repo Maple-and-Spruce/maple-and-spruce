@@ -8,191 +8,197 @@
  * importable.
  */
 import { useMemo } from 'react';
-import {
-  Box,
-  Chip,
-  Typography,
-} from '@mui/material';
-import {
-  DataGrid,
-  type GridColDef,
-  type GridRenderCellParams,
-  type GridRowId,
-  type GridRowSelectionModel,
-  type GridRowParams,
-} from '@mui/x-data-grid';
+import { Alert, Box, Checkbox, Chip, Typography } from '@mui/material';
+import type { RequestState } from '@maple/ts/domain';
 import type { EtsyListingWithSyncInfo } from '@maple/ts/firebase/api-types';
+import { DataTable, type DataTableColumn } from '@maple/react/ui/data-table';
+
+export type EtsyListingId = EtsyListingWithSyncInfo['listing']['listing_id'];
 
 export interface EtsyImportTableProps {
-  rows: EtsyListingWithSyncInfo[];
+  listingsState: RequestState<EtsyListingWithSyncInfo[]>;
   /** Ids of the selected listings. */
-  selection: GridRowId[];
-  onSelectionChange: (selection: GridRowId[]) => void;
-  loading?: boolean;
+  selection: EtsyListingId[];
+  onSelectionChange: (selection: EtsyListingId[]) => void;
   /** Hide rows where imported===true. Default: true. */
   hideImported?: boolean;
 }
 
-function formatEtsyPrice(
-  price: EtsyListingWithSyncInfo['listing']['price']
-): string {
-  if (!price || !price.divisor) return '—';
-  const dollars = price.amount / price.divisor;
+function etsyDollars({ listing: { price } }: EtsyListingWithSyncInfo): number | undefined {
+  return price?.divisor ? price.amount / price.divisor : undefined;
+}
+
+function formatEtsyPrice(row: EtsyListingWithSyncInfo): string {
+  const dollars = etsyDollars(row);
+  if (dollars === undefined) return '—';
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
-    currency: price.currency_code ?? 'USD',
+    currency: row.listing.price?.currency_code ?? 'USD',
   }).format(dollars);
 }
 
+function ListingImage({ listing }: Pick<EtsyListingWithSyncInfo, 'listing'>) {
+  const src = listing.images?.[0]?.url_170x135;
+  if (src) {
+    return (
+      <Box
+        component="img"
+        src={src}
+        alt={listing.title}
+        sx={{ display: 'block', width: 40, height: 40, objectFit: 'cover', borderRadius: 1 }}
+      />
+    );
+  }
+  return (
+    <Box
+      sx={{
+        width: 40,
+        height: 40,
+        bgcolor: 'grey.200',
+        borderRadius: 1,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Typography variant="caption" color="textSecondary">
+        —
+      </Typography>
+    </Box>
+  );
+}
+
 export function EtsyImportTable({
-  rows,
+  listingsState,
   selection,
   onSelectionChange,
-  loading = false,
   hideImported = true,
 }: EtsyImportTableProps) {
-  const visibleRows = useMemo(
-    () => (hideImported ? rows.filter((r) => !r.imported) : rows),
-    [rows, hideImported]
+  const rowsState = useMemo<RequestState<EtsyListingWithSyncInfo[]>>(
+    () =>
+      listingsState.status === 'success' && hideImported
+        ? { status: 'success', data: listingsState.data.filter((r) => !r.imported) }
+        : listingsState,
+    [listingsState, hideImported]
   );
 
-  const columns: GridColDef<EtsyListingWithSyncInfo>[] = useMemo(
-    () => [
+  const columns = useMemo<DataTableColumn<EtsyListingWithSyncInfo>[]>(() => {
+    const selected = new Set(selection);
+    // Every listing that can be imported, on every page: "select all" is how
+    // a whole shop gets brought in.
+    const importable =
+      rowsState.status === 'success'
+        ? rowsState.data.filter((r) => !r.imported).map((r) => r.listing.listing_id)
+        : [];
+    const tickedCount = importable.filter((id) => selected.has(id)).length;
+    const allTicked = importable.length > 0 && tickedCount === importable.length;
+
+    return [
       {
-        field: 'image',
-        headerName: '',
-        width: 60,
-        sortable: false,
-        filterable: false,
-        renderCell: (
-          params: GridRenderCellParams<EtsyListingWithSyncInfo>
-        ) => {
-          const img = params.row.listing.images?.[0]?.url_170x135;
-          return img ? (
-            <Box
-              component="img"
-              src={img}
-              alt={params.row.listing.title}
-              sx={{
-                width: 40,
-                height: 40,
-                objectFit: 'cover',
-                borderRadius: 1,
-              }}
+        id: 'select',
+        header: 'Select',
+        size: 60,
+        enableSorting: false,
+        meta: {
+          headerContent: (
+            <Checkbox
+              size="small"
+              sx={{ m: -1 }}
+              checked={allTicked}
+              indeterminate={tickedCount > 0 && !allTicked}
+              disabled={importable.length === 0}
+              onChange={() => onSelectionChange(allTicked ? [] : importable)}
+              slotProps={{ input: { 'aria-label': 'Select all listings' } }}
             />
-          ) : (
-            <Box
-              sx={{
-                width: 40,
-                height: 40,
-                bgcolor: 'grey.200',
-                borderRadius: 1,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Typography variant="caption" color="textSecondary">
-                —
-              </Typography>
-            </Box>
+          ),
+        },
+        cell: ({ row: { original } }) => {
+          const id = original.listing.listing_id;
+          return (
+            <Checkbox
+              size="small"
+              sx={{ m: -1 }}
+              checked={selected.has(id)}
+              disabled={original.imported}
+              onChange={() =>
+                onSelectionChange(
+                  selected.has(id) ? selection.filter((other) => other !== id) : [...selection, id]
+                )
+              }
+              slotProps={{ input: { 'aria-label': `Select ${original.listing.title}` } }}
+            />
           );
         },
       },
       {
-        field: 'title',
-        headerName: 'Title',
-        flex: 1,
-        minWidth: 220,
-        valueGetter: (_value, row) => row.listing.title,
+        id: 'image',
+        header: 'Photo',
+        size: 80,
+        enableSorting: false,
+        meta: { hideHeader: true },
+        cell: ({ row }) => <ListingImage listing={row.original.listing} />,
       },
       {
-        field: 'price',
-        headerName: 'Price',
-        width: 100,
-        valueGetter: (_value, row) => formatEtsyPrice(row.listing.price),
+        id: 'title',
+        header: 'Title',
+        accessorFn: (row) => row.listing.title,
+        size: 300,
       },
       {
-        field: 'quantity',
-        headerName: 'Qty',
-        width: 70,
-        valueGetter: (_value, row) => row.listing.quantity,
+        id: 'price',
+        header: 'Price',
+        accessorFn: (row) => etsyDollars(row) ?? -1,
+        size: 110,
+        cell: ({ row }) => formatEtsyPrice(row.original),
       },
       {
-        field: 'variants',
-        headerName: 'Variants',
-        width: 110,
-        renderCell: (
-          params: GridRenderCellParams<EtsyListingWithSyncInfo>
-        ) =>
-          params.row.variantCount <= 1 ? (
+        id: 'quantity',
+        header: 'Qty',
+        accessorFn: (row) => row.listing.quantity,
+        size: 90,
+      },
+      {
+        accessorKey: 'variantCount',
+        header: 'Variants',
+        size: 130,
+        cell: ({ row: { original } }) =>
+          original.variantCount <= 1 ? (
             <Chip size="small" label="Simple" variant="outlined" />
           ) : (
-            <Chip
-              size="small"
-              label={`${params.row.variantCount} variants`}
-              color="info"
-            />
+            <Chip size="small" label={`${original.variantCount} variants`} color="info" />
           ),
       },
       {
-        field: 'status',
-        headerName: 'Status',
-        width: 130,
-        renderCell: (
-          params: GridRenderCellParams<EtsyListingWithSyncInfo>
-        ) => {
-          if (params.row.imported) {
-            return <Chip size="small" label="Imported" color="success" />;
-          }
-          return <Chip size="small" label="Available" variant="outlined" />;
-        },
+        id: 'status',
+        header: 'Status',
+        accessorFn: (row) => (row.imported ? 'Imported' : 'Available'),
+        size: 130,
+        cell: ({ row }) =>
+          row.original.imported ? (
+            <Chip size="small" label="Imported" color="success" />
+          ) : (
+            <Chip size="small" label="Available" variant="outlined" />
+          ),
       },
-    ],
-    []
-  );
+    ];
+  }, [rowsState, selection, onSelectionChange]);
 
-  const isRowSelectable = (params: GridRowParams<EtsyListingWithSyncInfo>) =>
-    !params.row.imported;
-
-  const rowSelectionModel = useMemo<GridRowSelectionModel>(
-    () => ({ type: 'include', ids: new Set(selection) }),
-    [selection]
-  );
-
-  // "Select all" can arrive as { type: 'exclude', ids }: every row except
-  // `ids`. Resolve it against the rows on screen that can be selected, so
-  // callers always get the listings that are actually ticked.
-  const handleRowSelectionModelChange = (model: GridRowSelectionModel) => {
-    if (model.type === 'include') {
-      onSelectionChange([...model.ids]);
-      return;
-    }
-    onSelectionChange(
-      visibleRows
-        .filter((row) => !row.imported)
-        .map((row) => row.listing.listing_id)
-        .filter((id) => !model.ids.has(id))
-    );
-  };
+  if (listingsState.status === 'error') {
+    return <Alert severity="error">Failed to fetch Etsy listings: {listingsState.error}</Alert>;
+  }
 
   return (
-    <DataGrid
-      autoHeight
-      rows={visibleRows}
+    <DataTable
+      label="Etsy listings"
+      rowsState={rowsState}
       columns={columns}
-      getRowId={(row) => row.listing.listing_id}
-      loading={loading}
-      checkboxSelection
-      disableRowSelectionOnClick
-      isRowSelectable={isRowSelectable}
-      rowSelectionModel={rowSelectionModel}
-      onRowSelectionModelChange={handleRowSelectionModelChange}
-      initialState={{
-        pagination: { paginationModel: { pageSize: 25 } },
-        sorting: { sortModel: [{ field: 'title', sort: 'asc' }] },
-      }}
-      pageSizeOptions={[25, 50, 100]}
+      getRowId={(row) => String(row.listing.listing_id)}
+      initialSort={{ id: 'title', desc: false }}
+      emptyMessage={
+        listingsState.status === 'success' && listingsState.data.length > 0
+          ? 'Every listing is already imported.'
+          : 'No active listings on Etsy.'
+      }
     />
   );
 }

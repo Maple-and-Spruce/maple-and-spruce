@@ -38,20 +38,22 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('sync conflicts', () => {
-  let stored: { id: string; status: string }[];
+  // As it arrives: a callable turns every Date into a string.
+  const detectedAt = '2026-06-02T15:30:00.000Z';
+  let stored: { id: string; status: string; detectedAt: string; resolvedAt?: string }[];
   beforeEach(() => {
-    stored = [{ id: 'c-1', status: 'pending' }];
+    stored = [{ id: 'c-1', status: 'pending', detectedAt }];
     mocks.routes = {
       getSyncConflicts: answer(() => ({ conflicts: stored })),
       getSyncConflictSummary: answer(() => ({
         summary: { pending: stored.filter((c) => c.status === 'pending').length },
       })),
       resolveSyncConflict: answer(() => {
-        stored = [{ id: 'c-1', status: 'resolved' }];
+        stored = [{ id: 'c-1', status: 'resolved', detectedAt, resolvedAt: detectedAt }];
         return { conflict: stored[0] };
       }),
       detectSyncConflicts: answer(() => {
-        stored = [...stored, { id: 'c-2', status: 'pending' }];
+        stored = [...stored, { id: 'c-2', status: 'pending', detectedAt }];
         return { detected: 1, updated: 0, conflicts: [] };
       }),
     };
@@ -64,8 +66,23 @@ describe('sync conflicts', () => {
     await act(() => result.current.page.resolveConflict('c-1', 'ignore' as never));
     await waitFor(() => expect(dataOf(result.current.nav.summaryState)).toEqual({ pending: 0 }));
     await waitFor(() =>
-      expect(dataOf(result.current.page.conflictsState)).toEqual([{ id: 'c-1', status: 'resolved' }])
+      expect(dataOf(result.current.page.conflictsState)).toEqual([
+        {
+          id: 'c-1',
+          status: 'resolved',
+          detectedAt: new Date(detectedAt),
+          resolvedAt: new Date(detectedAt),
+        },
+      ])
     );
+  });
+
+  it('brings the detected time back as a date, or the page shows none', async () => {
+    const { result } = render(() => useSyncConflicts());
+    await waitFor(() => expect(result.current.conflictsState.status).toBe('success'));
+    expect(dataOf(result.current.conflictsState)).toMatchObject([
+      { detectedAt: new Date(detectedAt), resolvedAt: undefined },
+    ]);
   });
 
   it('looking for new ones shows them beside the old, and says how many', async () => {
