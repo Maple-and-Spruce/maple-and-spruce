@@ -27,7 +27,7 @@ import {
   getMapleFunctions,
   routerCallableUrl,
 } from '@maple/ts/firebase/firebase-config';
-import { useRefreshProducts } from '@maple/react/data';
+import { useRefreshProducts } from '@maple/react/data/refresh-products';
 import {
   errorMessageFor,
   matchWalkthroughPhotos,

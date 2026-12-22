@@ -21,7 +21,10 @@
   like artists. `cachedList` holds the add/replace/remove edits they all repeated.
 - `useRefreshProducts` is called by everything else that changes products: sales, photos, Etsy
   import and push, resolved sync conflicts.
-- **Next batch:** classes, waitlists, calendar, rooms.
+- **Batch 2:** classes, waitlists, calendar, rooms. Calendar and rooms always refresh on opening, and a
+  booking check never shows an earlier answer. The three room hooks share `useRoomWindows`.
+- **Left:** registrations, gift cards, Craft Club; Music Together; lessons and students; Etsy,
+  agreements, users; invoices, billing, payouts. Money batches wait for David's review.
 
 ### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
 

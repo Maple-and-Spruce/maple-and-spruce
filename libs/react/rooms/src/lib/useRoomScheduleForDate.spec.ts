@@ -15,6 +15,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, route: string) => `${router}/${route}`,
 }));
 
+import { queryWrapper } from '@maple/react/data/testing';
 import { useRoomScheduleForDate } from './useRoomScheduleForDate';
 
 afterEach(() => vi.clearAllMocks());
@@ -22,7 +23,9 @@ beforeEach(() => vi.clearAllMocks());
 
 describe('useRoomScheduleForDate', () => {
   it('stays idle and issues no request when date is null', async () => {
-    const { result } = renderHook(() => useRoomScheduleForDate('spruce', null));
+    const { result } = renderHook(() => useRoomScheduleForDate('spruce', null), {
+      wrapper: queryWrapper().wrapper,
+    });
     expect(result.current.roomScheduleState.status).toBe('idle');
     expect(callable).not.toHaveBeenCalled();
   });
@@ -51,9 +54,9 @@ describe('useRoomScheduleForDate', () => {
       },
     });
 
-    const { result } = renderHook(() =>
-      useRoomScheduleForDate('spruce', new Date('2026-06-21T15:00:00Z')),
-    );
+    const { result } = renderHook(() => useRoomScheduleForDate('spruce', new Date('2026-06-21T15:00:00Z')), {
+      wrapper: queryWrapper().wrapper,
+    });
 
     await waitFor(() =>
       expect(result.current.roomScheduleState.status).toBe('success'),
@@ -71,9 +74,9 @@ describe('useRoomScheduleForDate', () => {
 
   it('surfaces an error state when the callable rejects', async () => {
     callable.mockRejectedValue(new Error('boom'));
-    const { result } = renderHook(() =>
-      useRoomScheduleForDate('spruce', new Date('2026-06-21T15:00:00Z')),
-    );
+    const { result } = renderHook(() => useRoomScheduleForDate('spruce', new Date('2026-06-21T15:00:00Z')), {
+      wrapper: queryWrapper().wrapper,
+    });
     await waitFor(() =>
       expect(result.current.roomScheduleState.status).toBe('error'),
     );
@@ -82,9 +85,9 @@ describe('useRoomScheduleForDate', () => {
   it('reads the room schedule from the calendar router', async () => {
     callable.mockResolvedValue({ data: { windows: [] } });
     urls.length = 0;
-    renderHook(() =>
-      useRoomScheduleForDate('spruce', new Date('2026-06-21T16:00:00Z')),
-    );
+    renderHook(() => useRoomScheduleForDate('spruce', new Date('2026-06-21T16:00:00Z')), {
+      wrapper: queryWrapper().wrapper,
+    });
     await waitFor(() => expect(callable).toHaveBeenCalled());
     expect(urls).toContain('calendar/getRoomSchedule');
   });

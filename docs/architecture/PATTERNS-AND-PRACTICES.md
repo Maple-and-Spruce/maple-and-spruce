@@ -185,6 +185,10 @@ reference; the other hooks move over in #411. Write new hooks this way.
 - **A write in another domain must refresh this one too.** Pages used to refetch when opened, which
   hid this. Anything that changes a product outside `useProducts` (a sale, a photo, Etsy, a sync
   conflict) calls `useRefreshProducts()`; add one like it per domain, with a spec for each caller.
+- **`staleTime: 0` when nothing here can know it changed,** such as calendar events, which the server
+  adds after a class or lesson is saved. The page shows what it has and always refreshes on opening.
+- **`gcTime: 0` as well when an old answer would mislead,** such as whether a room is free
+  (`useRoomWindows({ forBooking: true })`). It shows loading until the new answer arrives.
 - **Sort and filter in `select`,** not in the write, so order does not change when a refresh lands.
 - **Filters go in the key:** `['lessons', { studentId }]`.
 - **The cache belongs to one user.** It is emptied on sign-out and replaced when the user changes.
@@ -198,6 +202,9 @@ const query = useQuery({
 });
 const artistsState = useRequestState(query, 'Failed to fetch artists');
 ```
+
+- **Components with stories import from a narrow entry,** such as `@maple/react/data/room-schedule`,
+  not `@maple/react/data`, which loads every data hook into each story and lowers measured coverage.
 
 Specs render with `queryWrapper()` (`lib/testing/query-wrapper.tsx`) and wait for the result with
 `waitFor`, since updates reach React a tick later. Storybook wraps every story in an empty cache. The Webflow widgets do not use this library.
