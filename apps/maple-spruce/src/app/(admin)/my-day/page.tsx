@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import {
   addLocalDays,
+  errorMessageFor,
   startOfLocalWeek,
   type ManualInvoicePaymentSource,
 } from '@maple/ts/domain';
@@ -27,6 +28,7 @@ export default function MyWeekPage() {
     lessonId: string;
     action: MyDayCardAction;
   } | null>(null);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [weekOffset, setWeekOffset] = useState(0);
 
   const weekStart = useMemo(
@@ -41,8 +43,13 @@ export default function MyWeekPage() {
     source: ManualInvoicePaymentSource,
   ) => {
     setPending({ lessonId, action: source });
+    setPaymentError(null);
     try {
       await recordPayment(invoiceId, source);
+    } catch (err) {
+      setPaymentError(
+        errorMessageFor(err, 'something went wrong. Reload to check.'),
+      );
     } finally {
       setPending(null);
     }
@@ -58,6 +65,7 @@ export default function MyWeekPage() {
       onThisWeek={() => setWeekOffset(0)}
       onRecordPayment={handleRecordPayment}
       pending={pending}
+      paymentError={paymentError}
     />
   );
 }

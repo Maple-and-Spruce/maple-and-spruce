@@ -7,13 +7,9 @@
  * `rankCardsForStudent` in the domain, so the same rules run here and on the
  * server that validates the choice.
  */
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
-import type { RequestState, SquareCardOnFile, Student } from '@maple/ts/domain';
+import { useCallback, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { SquareCardOnFile, Student } from '@maple/ts/domain';
 import type {
   GetSquareCardCandidatesRequest,
   GetSquareCardCandidatesResponse,
@@ -21,6 +17,10 @@ import type {
   UpdateStudentSquareCardResponse,
 } from '@maple/ts/firebase/api-types';
 import { errorMessageFor } from '@maple/ts/domain';
+import { callRoute } from './call-route';
+import { useConfirmedRequestState } from './use-request-state';
+
+const CARDS_KEY = ['squareCardCandidates'];
 
 export interface SquareCardCandidates {
   cards: SquareCardOnFile[];
@@ -28,39 +28,21 @@ export interface SquareCardCandidates {
 }
 
 export function useSquareCardCandidates() {
-  const [cardsState, setCardsState] = useState<
-    RequestState<SquareCardCandidates>
-  >({ status: 'idle' });
+  const queryClient = useQueryClient();
   const [isSaving, setIsSaving] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
-
-  const fetchCards = useCallback(async () => {
-    setCardsState({ status: 'loading' });
-    try {
-      const fn = httpsCallableFromURL<
+  const query = useQuery({
+    queryKey: CARDS_KEY,
+    queryFn: async (): Promise<SquareCardCandidates> => {
+      const { cards, linkedTo } = await callRoute<
         GetSquareCardCandidatesRequest,
         GetSquareCardCandidatesResponse
-      >(getMapleFunctions(), routerCallableUrl('lessonPayments', 'getSquareCardCandidates'));
-      const result = await fn({});
-      setCardsState({
-        status: 'success',
-        data: {
-          cards: result.data.cards ?? [],
-          linkedTo: result.data.linkedTo ?? {},
-        },
-      });
-    } catch (error) {
-      setCardsState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Could not read the cards on file in Square'),
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchCards();
-  }, [fetchCards]);
+      >('lessonPayments', 'getSquareCardCandidates', {});
+      return { cards: cards ?? [], linkedTo: linkedTo ?? {} };
+    },
+    // Cards are saved in the Square app.
+    staleTime: 0,
+  });
 
   /** Attach a card, or pass null to detach. Returns the updated student. */
   const setStudentCard = useCallback(
@@ -71,14 +53,13 @@ export function useSquareCardCandidates() {
       setIsSaving(true);
       setLinkError(null);
       try {
-        const fn = httpsCallableFromURL<
+        const { student } = await callRoute<
           UpdateStudentSquareCardRequest,
           UpdateStudentSquareCardResponse
-        >(getMapleFunctions(), routerCallableUrl('lessonPayments', 'updateStudentSquareCard'));
-        const result = await fn({ studentId, squareCardId });
+        >('lessonPayments', 'updateStudentSquareCard', { studentId, squareCardId });
         // Refresh so "already linked to" is right for the next student.
-        await fetchCards();
-        return result.data.student;
+        await queryClient.invalidateQueries({ queryKey: CARDS_KEY });
+        return student;
       } catch (error) {
         setLinkError(
           errorMessageFor(error, 'Could not link that card')
@@ -88,8 +69,14 @@ export function useSquareCardCandidates() {
         setIsSaving(false);
       }
     },
-    [fetchCards]
+    [queryClient]
   );
 
-  return { cardsState, isSaving, linkError, setStudentCard, refetch: fetchCards };
+  return {
+    // Confirmed: linking the wrong family's card charges the wrong family.
+    cardsState: useConfirmedRequestState(query, 'Could not read the cards on file in Square'),
+    isSaving,
+    linkError,
+    setStudentCard,
+  };
 }
