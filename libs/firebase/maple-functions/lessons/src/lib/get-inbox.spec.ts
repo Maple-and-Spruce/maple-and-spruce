@@ -23,6 +23,11 @@ const mocks = vi.hoisted(() => ({
   findCreatedSince: vi.fn(),
   findMtCreatedSince: vi.fn(),
   findSection: vi.fn(),
+  loadWaitlistFollowUps: vi.fn(),
+}));
+
+vi.mock('@maple/firebase/maple-functions/class-waitlist', () => ({
+  loadWaitlistFollowUps: mocks.loadWaitlistFollowUps,
 }));
 
 vi.mock('@maple/firebase/database', () => ({
@@ -142,6 +147,7 @@ beforeEach(() => {
   mocks.findCreatedSince.mockResolvedValue([]);
   mocks.findMtCreatedSince.mockResolvedValue([]);
   mocks.findSection.mockResolvedValue(undefined);
+  mocks.loadWaitlistFollowUps.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -192,6 +198,26 @@ describe('getInbox', () => {
       'agreement-unsigned',
       'lesson-unbilled',
     ]);
+  });
+
+  it('lists a category with waitlisters to tell about open classes', async () => {
+    mocks.loadWaitlistFollowUps.mockResolvedValue([
+      {
+        categoryId: 'cat-1',
+        categoryName: 'Stained Glass Studio Series',
+        people: [{ email: 'robin@example.com' }, { email: 'olive@example.com' }],
+        openClasses: [{ classId: 'cls-1' }],
+        latestSignupAt: '2026-10-01T12:00:00.000Z',
+        latestClassAt: '2026-10-10T12:00:00.000Z',
+      },
+    ]);
+    const { items } = await getInbox();
+    expect(items.find((i) => i.kind === 'waitlist-follow-up')).toMatchObject({
+      title: 'Stained Glass Studio Series',
+      detail: '2 from the waitlist to tell about 1 open class',
+      href: '/classes/waitlist-follow-up',
+      occurredAt: '2026-10-10T12:00:00.000Z',
+    });
   });
 
   it('includes an uncleared contract instructor teaching soon', async () => {

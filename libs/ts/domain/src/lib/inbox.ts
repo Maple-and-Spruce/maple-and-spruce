@@ -29,6 +29,8 @@
  *    family gave on a Music Together one, made within
  *    `INBOX_NOTE_LOOKBACK_DAYS`; it leaves when someone marks it done or the
  *    registration is cancelled
+ *  - a class category with past waitlisters to tell about its open classes,
+ *    one row each; it leaves once they are emailed or the classes fill
  *
  * "Mark done" hides an item for everyone. It is keyed on the item's `key`,
  * which starts with the kind and names the record **and** the state that made
@@ -52,6 +54,8 @@ import {
   formatFreeCancellationDeadline,
   hasOpenCancellationRequest,
 } from './free-cancellation';
+import { WAITLIST_FOLLOW_UP_PATH } from './waitlist-follow-up';
+import type { WaitlistFollowUp } from './waitlist-follow-up';
 import { zonedDateKey } from './schedule-format';
 import {
   describeMissingReadiness,
@@ -73,6 +77,7 @@ export type InboxItemKind =
   | 'instructor-not-ready'
   | 'class-under-minimum'
   | 'registration-note'
+  | 'waitlist-follow-up'
   | NeedsAttentionKind;
 
 /**
@@ -95,6 +100,7 @@ export const INBOX_KIND_LABELS: Record<InboxItemKind, string> = {
   'instructor-not-ready': 'Not cleared',
   'class-under-minimum': 'Under minimum',
   'registration-note': 'Note',
+  'waitlist-follow-up': 'Waitlist',
   'lesson-unbilled': 'Not billed',
   'invoice-overdue': 'Overdue',
   'invoice-sync-failed': 'Not sent',
@@ -305,6 +311,8 @@ export interface InboxSources {
   >;
   /** Music Together section names, by id. */
   sectionNames: ReadonlyMap<string, string>;
+  /** Categories with waitlisters to email (`buildWaitlistFollowUps`). */
+  waitlistFollowUps: ReadonlyArray<WaitlistFollowUp>;
   /** Shop timezone for day words and clock times. */
   timeZone?: string;
 }
@@ -845,6 +853,27 @@ function cancellationRequestItems(
   return items;
 }
 
+function waitlistFollowUpItems(sources: InboxSources): InboxItem[] {
+  return sources.waitlistFollowUps.map((f) => {
+    const people = f.people.length;
+    const open = f.openClasses.length;
+    const signupAt = Date.parse(f.latestSignupAt);
+    const classAt = Date.parse(f.latestClassAt);
+    return {
+      // "Mark done" holds until someone new signs up or a new class is
+      // published: neither date moves back when people book or classes fill.
+      key: `waitlist-follow-up:${f.categoryId}:${signupAt}:${classAt}`,
+      kind: 'waitlist-follow-up' as const,
+      title: f.categoryName,
+      detail: `${people} from the waitlist to tell about ${open} open ${open === 1 ? 'class' : 'classes'}`,
+      href: WAITLIST_FOLLOW_UP_PATH,
+      actionLabel: 'Review',
+      occurredAt: new Date(Math.max(signupAt, classAt)).toISOString(),
+      urgent: false,
+    };
+  });
+}
+
 /**
  * Sort rank: failed charges, then agreements for a class within 48 hours,
  * uncleared instructors teaching within a week and classes under their
@@ -889,6 +918,7 @@ export function buildInboxItems(sources: InboxSources): InboxItem[] {
     ...refundReviewItems(sources),
     ...registrationNoteItems(sources),
     ...cancellationRequestItems(sources, tz),
+    ...waitlistFollowUpItems(sources),
   ]);
 }
 

@@ -90,6 +90,11 @@ const PUBLIC_ALLOWLIST = new Set<string>([
   'addMusicTogetherInterest',
   'addMusicTogetherDemoRsvp',
   'addToClassWaitlist',
+  // "Stop these emails" in the waitlist follow-up. Customers have no login; the
+  // emailed link carries a 192-bit secret whose hash names one address, and all
+  // it can do is stop emails to that address. App Check monitor (the page is on
+  // the admin app, which has no App Check), throttled per IP.
+  'classWaitlist/optOutOfWaitlistEmails',
   'addToMusicTogetherWaitlist',
   'createCraftClubSubscription',
   'cancelCraftClubSubscription',

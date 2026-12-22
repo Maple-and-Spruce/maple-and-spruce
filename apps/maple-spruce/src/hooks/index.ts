@@ -24,6 +24,8 @@ export {
   useRegistrationHistory,
   useClassWaitlist,
   useClassWaitlistCounts,
+  useEmailOptOut,
+  useWaitlistFollowUps,
   useCalendarEvents,
   useArtistPayouts,
   useAgreementTemplates,

@@ -41,6 +41,7 @@ export * from './lib/customer-facing-message';
 export * from './lib/repeat-registration';
 export * from './lib/music-together-repeat-signup';
 export * from './lib/class-waitlist';
+export * from './lib/waitlist-follow-up';
 
 // Phase 4: Music Lessons
 export * from './lib/student';

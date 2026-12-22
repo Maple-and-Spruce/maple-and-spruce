@@ -7,9 +7,10 @@
  * "a spot opened" and broadcast-email everyone who joined the waitlist
  * for that class.
  *
- * After the broadcast we clear the waitlist subcollection — per product
- * decision, signup is one-shot. If a customer still wants in after
- * missing the link, they can re-sign up.
+ * Whoever is emailed is stamped `notifiedAt`: signup is one-shot, so the next
+ * cancellation does not email them again, and if they miss the spot they can
+ * join again. The signup itself is kept, because it still says what kind of
+ * class they want (see `waitlist-follow-up.ts` in the domain library).
  *
  * Deployed to us-east4 via CI/CD pipeline.
  */
@@ -123,22 +124,23 @@ export const notifyWaitlistOnSpotOpen = onDocumentWritten(
     ]);
 
     if (waitlistEntries.length === 0) return;
-    if (!classEntity || classEntity.status !== 'published') {
-      // Class is gone or no longer public — clear the waitlist so the data
-      // doesn't linger forever, but don't email out a dead link.
+    if (!classEntity) {
+      // Class is gone: Firestore keeps a deleted document's subcollections,
+      // so remove the waitlist here.
       await ClassWaitlistRepository.clearByClassId(classId);
       return;
     }
+    // Cancelled or unpublished: no page to send people to. They stay on the
+    // list, so they hear about it if the class comes back.
+    if (classEntity.status !== 'published') return;
 
     const publishable = asPublishable(classEntity);
     if (!publishable) {
       // Published class with no sessions can happen briefly for drafts that
-      // were toggled to published before dates were set. Clear the waitlist
-      // rather than emailing a date-less link.
-      console.warn('Published class has no sessions, clearing waitlist', {
+      // were toggled to published before dates were set. Nothing to announce.
+      console.warn('Published class has no sessions, not notifying waitlist', {
         classId,
       });
-      await ClassWaitlistRepository.clearByClassId(classId);
       return;
     }
 
@@ -152,7 +154,7 @@ export const notifyWaitlistOnSpotOpen = onDocumentWritten(
     // that has already started can't be booked, so nobody is emailed.
     let recipients = waitlistEntries;
     let classDate: string;
-    let notifiedIds: string[] | null = null;
+    let notifiedIds = waitlistEntries.map((e) => e.id);
     if (isPrivateHoursClass(publishable)) {
       const held = beforeData?.['slotStart'];
       const heldDate: Date | undefined = held?.toDate?.() ?? held;
@@ -199,12 +201,6 @@ export const notifyWaitlistOnSpotOpen = onDocumentWritten(
       notified: recipients.length,
     });
 
-    // Clear the waitlist so the next cancellation doesn't re-notify the
-    // same people. They can re-sign up if they still want in.
-    if (notifiedIds) {
-      await ClassWaitlistRepository.deleteEntries(classId, notifiedIds);
-    } else {
-      await ClassWaitlistRepository.clearByClassId(classId);
-    }
+    await ClassWaitlistRepository.markNotified(classId, notifiedIds, new Date());
   }
 );

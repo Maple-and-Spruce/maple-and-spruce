@@ -12,7 +12,7 @@ import { errorMessageFor } from '@maple/ts/domain';
 /**
  * Hook for reading a class's waitlist (admin). Returns the entries as a
  * RequestState plus the server-reported count. No mutations — the class
- * waitlist is cleared automatically when a spot opens.
+ * waitlist empties by itself when a spot opens and everyone is emailed.
  *
  * Pass `undefined`/empty `classId` to stay idle (e.g. before the route param
  * resolves) rather than firing a doomed request.

@@ -3,6 +3,7 @@ import {
   buildOrderBody,
   buildProductBody,
   createOrUpdateOrder,
+  findUnmailableEmails,
   MailerLiteError,
   tryRecordOrder,
   type MailerLiteConfig,
@@ -175,5 +176,52 @@ describe('requests', () => {
     await expect(
       tryRecordOrder(config, [product], order, silent),
     ).resolves.toBe(false);
+  });
+});
+
+describe('findUnmailableEmails', () => {
+  const connection = { baseUrl: 'https://ml.test', apiKey: 'test-key' };
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reads every page and ignores anyone still active', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          data: [
+            { email: 'Robin@Example.com', status: 'unsubscribed' },
+            { email: 'olive@example.com', status: 'active' },
+          ],
+          meta: { next_cursor: 'abc' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          data: [{ email: 'sam@example.com', status: 'junk' }],
+          meta: { next_cursor: null },
+        }),
+      );
+    expect(await findUnmailableEmails(connection)).toEqual(
+      new Set(['robin@example.com', 'sam@example.com']),
+    );
+    const first = new URL(fetchMock.mock.calls[0][0]);
+    expect(first.pathname).toBe('/api/subscribers');
+    expect(first.searchParams.get('filter[status]')).toBe('unsubscribed,junk,bounced');
+    expect(new URL(fetchMock.mock.calls[1][0]).searchParams.get('cursor')).toBe('abc');
+  });
+
+  it('throws rather than answer with a partial list', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(500, { message: 'no' }));
+    await expect(findUnmailableEmails(connection)).rejects.toThrow(MailerLiteError);
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, {}));
+    await expect(findUnmailableEmails(connection)).rejects.toThrow('unexpected');
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(200, { data: [], meta: { next_cursor: 'again' } }),
+    );
+    await expect(findUnmailableEmails(connection)).rejects.toThrow('too many');
   });
 });

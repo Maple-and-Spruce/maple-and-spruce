@@ -181,6 +181,17 @@ A class can be booked as private hours: one group per hour, a flat price per gro
 | 4. Waitlist by hour | **In Review** | Waitlist per hour; when an hour reopens, everyone waiting on it is emailed |
 | 5. Start times per date | **In Review** | Class form switch "Use different start times for each date"; each date keeps its own hours, and editing loads them back per date |
 
+### Waitlist follow-up (In Review)
+
+Past waitlisters are matched with open classes in the same category; Katie reviews and sends one
+email per signup from the portal. See `docs/guides/waitlist-follow-up.md`.
+
+| Feature | Status | Location |
+|---------|--------|----------|
+| Matching rules and email wording | **In Review** | `libs/ts/domain/src/lib/waitlist-follow-up.ts` |
+| Review, send, opt-out | **In Review** | `libs/firebase/maple-functions/class-waitlist/` |
+| Inbox row, review page, opt-out page | **In Review** | `apps/maple-spruce/src/components/waitlist-follow-up/` |
+
 ### Free cancellation date (In Review)
 
 Airbnb-style "Free cancellation until <date>" for class registrations, two weeks before the
