@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react';
-import { fn } from 'storybook/test';
+import { expect, fn, userEvent, within } from 'storybook/test';
 import { ClassTable } from './ClassTable';
 import {
   mockClasses,
@@ -79,5 +79,43 @@ export const ErrorState: Story = {
       status: 'error',
       error: 'Failed to load classes from the server.',
     } as RequestState<Class[]>,
+  },
+};
+
+/** Soonest class first. Each row's buttons act on the class in that row. */
+export const RowActions: Story = {
+  args: {
+    classesState: {
+      status: 'success',
+      data: [mockClassDraft, mockClass],
+    } as RequestState<Class[]>,
+  },
+  play: async ({ canvas, args }) => {
+    await expect(canvas.getByRole('columnheader', { name: 'Dates' })).toHaveAttribute(
+      'aria-sort',
+      'ascending'
+    );
+    const row = canvas.getByText(mockClassDraft.name).closest('tr') as HTMLElement;
+    for (const [button, handler] of [
+      ['View Roster', args.onViewRoster],
+      ['Edit', args.onEdit],
+      ['Copy class', args.onDuplicate],
+      ['Delete', args.onDelete],
+    ] as const) {
+      await userEvent.click(within(row).getByRole('button', { name: button }));
+      await expect(handler).toHaveBeenCalledTimes(1);
+      await expect(handler).toHaveBeenCalledWith(mockClassDraft);
+    }
+  },
+};
+
+/** A copy in progress cannot be started twice. */
+export const Duplicating: Story = {
+  args: {
+    classesState: { status: 'success', data: [mockClass] } as RequestState<Class[]>,
+    duplicatingClassId: mockClass.id,
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button', { name: 'Copy class' })).toBeDisabled();
   },
 };

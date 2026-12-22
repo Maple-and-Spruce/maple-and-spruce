@@ -744,7 +744,7 @@ export function ArtistCard({ artist, onClick }: ArtistCardProps) {
 ### Data Tables: `DataTable`
 
 Tables use `DataTable` from `@maple/react/ui/data-table`: TanStack Table for sorting, pages and pinning, drawn
-with MUI (#412). Tables still on MUI X `DataGrid` move when they are next touched (#88).
+with MUI (#412). It is the only table library: Material React Table and MUI X `DataGrid` are gone (#88).
 
 ```tsx
 import { DataTable, type DataTableColumn } from '@maple/react/ui/data-table';
@@ -773,6 +773,9 @@ const columns: DataTableColumn<Row>[] = [
 - **Sort on a number** (`dateMs`, `amountCents`) and format it in `cell`.
 - **`cell` is a plain function, not a component,** so a re-render never closes a menu open in a row.
   Return a component if you need hooks.
+- **Tick boxes** are a column of their own, with the tick-all box in `meta.headerContent`. See
+  `EtsyImportTable`.
+- **Allow for padding in `size`:** 32px of it is not usable. A 40px photo needs 76.
 - **Hide history behind a switch** in `toolbar` by filtering the rows you pass in.
 
 ### Webflow Code Components: `shadowDomEmotionDecorator`
