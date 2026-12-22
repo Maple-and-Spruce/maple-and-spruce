@@ -25,8 +25,10 @@
   booking check never shows an earlier answer. The three room hooks share `useRoomWindows`.
 - **Batch 3:** Etsy, agreements, users, sync conflicts. The nav badge and the conflicts page share one
   count. Signed agreements are never kept once closed.
-- **Left:** registrations, gift cards, Craft Club; Music Together; lessons and students; invoices,
-  billing, payouts. Money batches wait for David's review.
+- **Batch 4:** Music Together sections, semesters, interest, demos, RSVPs. The roster hook is held
+  back: it refunds and waives installments, so it goes with the money batches.
+- **Left:** lessons and students; then money: registrations, gift cards, Craft Club, the Music
+  Together roster, invoices, billing, payouts. Money batches wait for David's review.
 
 ### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
 

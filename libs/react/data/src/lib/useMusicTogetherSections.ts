@@ -1,15 +1,14 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallable } from 'firebase/functions';
-import { getMapleFunctions } from '@maple/ts/firebase/firebase-config';
-import { callDeduped } from './call-deduped';
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { cachedListIn } from './cached-list';
+import { callFunction } from './call-route';
 import { hydrateMusicTogetherSection as hydrateSection } from './hydrate-music-together';
 import type {
   MusicTogetherSection,
   CreateMusicTogetherSectionInput,
   UpdateMusicTogetherSectionInput,
-  RequestState,
 } from '@maple/ts/domain';
 import type {
   GetMusicTogetherSectionsRequest,
@@ -22,13 +21,14 @@ import type {
   DuplicateMusicTogetherSectionRequest,
   DuplicateMusicTogetherSectionResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { RequestStateUtil } from '@maple/ts/domain';
+import { MT_SECTIONS_KEY } from './music-together-keys';
+import { useRequestState } from './use-request-state';
 
 export interface UseMusicTogetherSectionsFilters {
   /** Optionally scope to a single semester. */
   semesterId?: string;
 }
-
 
 function firstSessionMs(section: MusicTogetherSection): number {
   return section.sessions?.[0]
@@ -36,127 +36,82 @@ function firstSessionMs(section: MusicTogetherSection): number {
     : 0;
 }
 
-/**
- * Hook for managing Music Together section CRUD in the admin app.
- */
+const NO_COUNTS: Record<string, MusicTogetherSectionCounts> = {};
+
+/** Music Together sections, soonest first, and the calls that change them. */
 export function useMusicTogetherSections(
   filters?: UseMusicTogetherSectionsFilters
 ) {
-  const [sectionsState, setSectionsState] = useState<
-    RequestState<MusicTogetherSection[]>
-  >({ status: 'idle' });
-  // Per-section registration counts (families + children), keyed by section id.
-  const [countsBySection, setCountsBySection] = useState<
-    Record<string, MusicTogetherSectionCounts>
-  >({});
-
-  const fetchSections = useCallback(async () => {
-    setSectionsState({ status: 'loading' });
-    try {
-      const result = await callDeduped<
+  const semesterId = filters?.semesterId;
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: [...MT_SECTIONS_KEY, 'list', { semesterId }],
+    queryFn: async () => {
+      const { sections, counts } = await callFunction<
         GetMusicTogetherSectionsRequest,
         GetMusicTogetherSectionsResponse
-      >('getMusicTogetherSections', { semesterId: filters?.semesterId });
-      setSectionsState({
-        status: 'success',
-        data: result.data.sections
-          .map(hydrateSection)
-          .sort((a, b) => firstSessionMs(a) - firstSessionMs(b)),
-      });
-      setCountsBySection(result.data.counts ?? {});
-    } catch (error) {
-      console.error('Failed to fetch Music Together sections:', error);
-      setSectionsState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch sections'),
-      });
-    }
-  }, [filters?.semesterId]);
-
-  const createSection = useCallback(
-    async (
-      input: CreateMusicTogetherSectionInput
-    ): Promise<MusicTogetherSection> => {
-      const functions = getMapleFunctions();
-      const create = httpsCallable<
-        CreateMusicTogetherSectionRequest,
-        CreateMusicTogetherSectionResponse
-      >(functions, 'createMusicTogetherSection');
-      const result = await create(input);
-      const section = hydrateSection(result.data.section);
-      setSectionsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        return {
-          ...prev,
-          data: [...prev.data, section].sort(
-            (a, b) => firstSessionMs(a) - firstSessionMs(b)
-          ),
-        };
-      });
-      return section;
+      >('getMusicTogetherSections', { semesterId });
+      return { sections: sections.map(hydrateSection), counts: counts ?? {} };
     },
-    []
-  );
+    // Families register on the public page, which changes the counts.
+    staleTime: 0,
+  });
+  const pageState = useRequestState(query, 'Failed to fetch sections');
 
-  const updateSection = useCallback(
-    async (
-      input: UpdateMusicTogetherSectionInput
-    ): Promise<MusicTogetherSection> => {
-      const functions = getMapleFunctions();
-      const update = httpsCallable<
-        UpdateMusicTogetherSectionRequest,
-        UpdateMusicTogetherSectionResponse
-      >(functions, 'updateMusicTogetherSection');
-      const result = await update(input);
-      const section = hydrateSection(result.data.section);
-      setSectionsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        return {
-          ...prev,
-          data: prev.data
-            .map((s) => (s.id === section.id ? section : s))
-            .sort((a, b) => firstSessionMs(a) - firstSessionMs(b)),
-        };
-      });
-      return section;
-    },
-    []
-  );
-
-  const duplicateSection = useCallback(
-    async (sourceSectionId: string): Promise<MusicTogetherSection> => {
-      const functions = getMapleFunctions();
-      const duplicate = httpsCallable<
-        DuplicateMusicTogetherSectionRequest,
-        DuplicateMusicTogetherSectionResponse
-      >(functions, 'duplicateMusicTogetherSection');
-      const result = await duplicate({ sourceSectionId });
-      const section = hydrateSection(result.data.section);
-      setSectionsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        return {
-          ...prev,
-          data: [...prev.data, section].sort(
-            (a, b) => firstSessionMs(a) - firstSessionMs(b)
-          ),
-        };
-      });
-      return section;
-    },
-    []
-  );
-
-  useEffect(() => {
-    fetchSections();
-  }, [fetchSections]);
+  const writes = useMemo(() => {
+    const list = cachedListIn<MusicTogetherSection, 'sections'>(
+      queryClient,
+      [...MT_SECTIONS_KEY, 'list', { semesterId }],
+      'sections',
+      MT_SECTIONS_KEY
+    );
+    return {
+      createSection: async (
+        input: CreateMusicTogetherSectionInput
+      ): Promise<MusicTogetherSection> => {
+        const result = await callFunction<
+          CreateMusicTogetherSectionRequest,
+          CreateMusicTogetherSectionResponse
+        >('createMusicTogetherSection', input);
+        const section = hydrateSection(result.section);
+        list.add(section);
+        return section;
+      },
+      updateSection: async (
+        input: UpdateMusicTogetherSectionInput
+      ): Promise<MusicTogetherSection> => {
+        const result = await callFunction<
+          UpdateMusicTogetherSectionRequest,
+          UpdateMusicTogetherSectionResponse
+        >('updateMusicTogetherSection', input);
+        const section = hydrateSection(result.section);
+        list.replace(section);
+        return section;
+      },
+      duplicateSection: async (
+        sourceSectionId: string
+      ): Promise<MusicTogetherSection> => {
+        const result = await callFunction<
+          DuplicateMusicTogetherSectionRequest,
+          DuplicateMusicTogetherSectionResponse
+        >('duplicateMusicTogetherSection', { sourceSectionId });
+        const section = hydrateSection(result.section);
+        list.add(section);
+        return section;
+      },
+    };
+  }, [queryClient, semesterId]);
 
   return {
-    sectionsState,
-    countsBySection,
-    fetchSections,
-    createSection,
-    updateSection,
-    duplicateSection,
+    sectionsState: useMemo(
+      () =>
+        RequestStateUtil.map(pageState, ({ sections }) =>
+          [...sections].sort((a, b) => firstSessionMs(a) - firstSessionMs(b))
+        ),
+      [pageState]
+    ),
+    /** Registration counts (families + children), keyed by section id. */
+    countsBySection: pageState.status === 'success' ? pageState.data.counts : NO_COUNTS,
+    ...writes,
   };
 }
