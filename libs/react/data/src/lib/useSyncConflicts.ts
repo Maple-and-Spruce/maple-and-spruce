@@ -20,6 +20,7 @@ import type {
   DetectSyncConflictsResponse,
 } from '@maple/ts/firebase/api-types';
 import { errorMessageFor } from '@maple/ts/domain';
+import { useRefreshProducts } from './useProducts';
 
 /**
  * Hook for managing sync conflict detection and resolution
@@ -110,6 +111,7 @@ export function useSyncConflicts() {
   /**
    * Resolve a sync conflict
    */
+  const refreshProducts = useRefreshProducts();
   const resolveConflict = useCallback(
     async (
       conflictId: string,
@@ -141,10 +143,12 @@ export function useSyncConflicts() {
 
       // Refresh summary since counts changed
       fetchSummary();
+      // Resolving can rewrite the product from Square.
+      void refreshProducts();
 
       return result.data.conflict;
     },
-    [fetchSummary]
+    [fetchSummary, refreshProducts]
   );
 
   /**

@@ -14,32 +14,37 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
 }));
 
+import { queryWrapper } from './testing/query-wrapper';
 import { useInstructors } from './useInstructors';
 
 const olive = { id: 'i-2', name: 'Olive Thompson', status: 'active' };
 const robin = { id: 'i-1', name: 'Robin Ashfield', status: 'active' };
 
+let stored = [olive];
+
 describe('useInstructors', () => {
   beforeEach(() => {
+    stored = [olive];
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mocks.routes = {
-      'instructors/getInstructors': vi
-        .fn()
-        .mockResolvedValue({ data: { instructors: [olive] } }),
-      'instructors/createInstructor': vi
-        .fn()
-        .mockResolvedValue({ data: { instructor: robin } }),
-      'instructors/updateInstructor': vi.fn().mockResolvedValue({
-        data: { instructor: { ...olive, name: 'Olive Thompson-Reyes' } },
+      'instructors/getInstructors': vi.fn(async () => ({ data: { instructors: stored } })),
+      'instructors/createInstructor': vi.fn(async () => {
+        stored = [robin, ...stored];
+        return { data: { instructor: robin } };
       }),
-      'instructors/deleteInstructor': vi
-        .fn()
-        .mockResolvedValue({ data: { success: true } }),
+      'instructors/updateInstructor': vi.fn(async () => {
+        stored = [{ ...olive, name: 'Olive Thompson-Reyes' }];
+        return { data: { instructor: stored[0] } };
+      }),
+      'instructors/deleteInstructor': vi.fn(async () => {
+        stored = [];
+        return { data: { success: true } };
+      }),
     };
   });
 
   async function loaded() {
-    const hook = renderHook(() => useInstructors());
+    const hook = renderHook(() => useInstructors(), { wrapper: queryWrapper().wrapper });
     await waitFor(() =>
       expect(hook.result.current.instructorsState.status).toBe('success')
     );
@@ -61,9 +66,9 @@ describe('useInstructors', () => {
 
     await act(() => result.current.createInstructor({ name: 'Robin Ashfield', status: 'active' } as never));
 
-    const state = result.current.instructorsState;
-    if (state.status !== 'success') throw new Error('expected success');
-    expect(state.data.map((i) => i.name)).toEqual(['Olive Thompson', 'Robin Ashfield']);
+    await waitFor(() =>
+      expect(result.current.instructorsState).toEqual({ status: 'success', data: [olive, robin] })
+    );
   });
 
   it('updates and deletes through the router', async () => {
@@ -77,15 +82,15 @@ describe('useInstructors', () => {
 
     await act(() => result.current.deleteInstructor('i-2'));
     expect(mocks.routes['instructors/deleteInstructor']).toHaveBeenCalledWith({ id: 'i-2' });
-    const state = result.current.instructorsState;
-    if (state.status !== 'success') throw new Error('expected success');
-    expect(state.data).toEqual([]);
+    await waitFor(() =>
+      expect(result.current.instructorsState).toEqual({ status: 'success', data: [] })
+    );
   });
 
   it('reports a failed load as an error, not as no instructors', async () => {
     mocks.routes['instructors/getInstructors'].mockRejectedValue(new Error('internal'));
 
-    const { result } = renderHook(() => useInstructors());
+    const { result } = renderHook(() => useInstructors(), { wrapper: queryWrapper().wrapper });
 
     // A bare "internal" says nothing to Katie, so the hook's own wording is shown.
     await waitFor(() =>

@@ -27,6 +27,7 @@ import {
   getMapleFunctions,
   routerCallableUrl,
 } from '@maple/ts/firebase/firebase-config';
+import { useRefreshProducts } from '@maple/react/data';
 import {
   errorMessageFor,
   matchWalkthroughPhotos,
@@ -80,6 +81,7 @@ export function WalkthroughPhotoImport({
   const [replace, setReplace] = useState(false);
   const [run, setRun] = useState<Run>({ status: 'idle' });
   const input = useRef<HTMLInputElement>(null);
+  const refreshProducts = useRefreshProducts();
 
   const previews = useMemo(
     () => new Map(files.map((f) => [f.name, URL.createObjectURL(f)])),
@@ -130,6 +132,7 @@ export function WalkthroughPhotoImport({
       setRun({ status: 'running', done: done + failures.length, total: toUpload.length });
     }
     setRun({ status: 'finished', done, failures });
+    if (done > 0) void refreshProducts();
   };
 
   const running = run.status === 'running';

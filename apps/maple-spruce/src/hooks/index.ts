@@ -3,6 +3,7 @@ export {
   useArtists,
   useCategories,
   useProducts,
+  useRefreshProducts,
   useInstructors,
   useHopeQueue,
   useHopeProducts,

@@ -9,6 +9,7 @@ import type {
   ImportEtsyListingsResponse,
 } from '@maple/ts/firebase/api-types';
 import { errorMessageFor } from '@maple/ts/domain';
+import { useRefreshProducts } from './useProducts';
 
 /**
  * Calls the bulk importEtsyListings Cloud Function. Tracks an in-flight
@@ -20,6 +21,7 @@ export function useEtsyImport() {
     RequestState<ImportEtsyListingsResponse>
   >({ status: 'idle' });
 
+  const refreshProducts = useRefreshProducts();
   const importListings = useCallback(
     async (
       request: ImportEtsyListingsRequest
@@ -41,9 +43,12 @@ export function useEtsyImport() {
           errorMessageFor(error, 'Failed to import Etsy listings');
         setImportState({ status: 'error', error: message });
         throw error;
+      } finally {
+        // Also after a failure: some listings may have come in before it.
+        void refreshProducts();
       }
     },
-    []
+    [refreshProducts]
   );
 
   const reset = useCallback(() => {

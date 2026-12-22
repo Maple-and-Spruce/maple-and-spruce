@@ -1,68 +1,47 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
-import type { InstrumentOption, RequestState } from '@maple/ts/domain';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { InstrumentOption } from '@maple/ts/domain';
 import type {
   GetInstrumentsRequest,
   GetInstrumentsResponse,
   SaveInstrumentsRequest,
   SaveInstrumentsResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { callRoute } from './call-route';
+import { useRequestState } from './use-request-state';
 
-/**
- * The instruments the studio teaches (#161), from the `settings` router.
- */
+const INSTRUMENTS_KEY = ['instruments'];
+
+/** The instruments the studio teaches (#161), from the `settings` router. */
 export function useInstruments() {
-  const [instrumentsState, setInstrumentsState] = useState<
-    RequestState<InstrumentOption[]>
-  >({ status: 'idle' });
-  const [isSaving, setIsSaving] = useState(false);
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: INSTRUMENTS_KEY,
+    queryFn: async () =>
+      (
+        await callRoute<GetInstrumentsRequest, GetInstrumentsResponse>(
+          'settings', 'getInstruments', {}
+        )
+      ).instruments,
+  });
 
-  const fetchInstruments = useCallback(async () => {
-    setInstrumentsState({ status: 'loading' });
-    try {
-      const fn = httpsCallableFromURL<
-        GetInstrumentsRequest,
-        GetInstrumentsResponse
-      >(getMapleFunctions(), routerCallableUrl('settings', 'getInstruments'));
-      const result = await fn({});
-      setInstrumentsState({ status: 'success', data: result.data.instruments });
-    } catch (error) {
-      setInstrumentsState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Could not load instruments'),
-      });
-    }
-  }, []);
-
-  const saveInstruments = useCallback(
-    async (instruments: InstrumentOption[]): Promise<InstrumentOption[]> => {
-      setIsSaving(true);
-      try {
-        const fn = httpsCallableFromURL<
-          SaveInstrumentsRequest,
-          SaveInstrumentsResponse
-        >(getMapleFunctions(), routerCallableUrl('settings', 'saveInstruments'));
-        const saved = (await fn({ instruments })).data.instruments;
-        setInstrumentsState({ status: 'success', data: saved });
-        return saved;
-      } finally {
-        setIsSaving(false);
-      }
+  const { mutateAsync: saveInstruments, isPending: isSaving } = useMutation({
+    mutationFn: async (instruments: InstrumentOption[]): Promise<InstrumentOption[]> =>
+      (
+        await callRoute<SaveInstrumentsRequest, SaveInstrumentsResponse>(
+          'settings', 'saveInstruments', { instruments }
+        )
+      ).instruments,
+    onSuccess: (saved) => {
+      queryClient.setQueryData(INSTRUMENTS_KEY, saved);
+      void queryClient.invalidateQueries({ queryKey: INSTRUMENTS_KEY });
     },
-    []
-  );
+  });
 
-  useEffect(() => {
-    fetchInstruments();
-  }, [fetchInstruments]);
-
-  return { instrumentsState, isSaving, fetchInstruments, saveInstruments };
+  return {
+    instrumentsState: useRequestState(query, 'Could not load instruments'),
+    isSaving,
+    saveInstruments,
+  };
 }
