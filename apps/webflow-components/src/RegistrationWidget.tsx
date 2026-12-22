@@ -70,6 +70,8 @@ import { readGaAttribution } from './lib/ga-attribution';
 import { warmup } from './lib/warmup';
 import { scrollToConfirmation } from './lib/scroll-to-confirmation';
 import { AddToCalendarButton, AddToCalendarOptions } from './AddToCalendar';
+import { ShareClass } from './ShareClass';
+import type { ShareableClass } from './lib/share-class';
 
 /**
  * Format duration in minutes to a human-readable string.
@@ -312,6 +314,8 @@ interface ConfirmedState {
   giftCard?: GiftCardPaymentDetails;
   /** ISO free cancellation deadline, only while it is still ahead. */
   freeCancellationUntil?: string;
+  /** Set only while a friend could still book. */
+  shareClass?: ShareableClass;
 }
 
 type WidgetState =
@@ -351,7 +355,9 @@ function buildConfirmedState(
     agreementsSigned?: boolean;
     /** Private hours: the hour booked, which is what the buyer attends. */
     slotStart?: string;
-  } & GiftCardPaymentDetails
+  } & GiftCardPaymentDetails,
+  /** Spots open after this booking; sharing a full class helps nobody. */
+  spotsLeft: number
 ): ConfirmedState {
   const firstSessionIso =
     details.slotStart ?? pc.sessions?.[0]?.dateTime ?? '';
@@ -380,6 +386,17 @@ function buildConfirmedState(
       { sessions: pc.sessions ?? [], slotStart: details.slotStart },
       new Date()
     )?.toISOString(),
+    shareClass:
+      spotsLeft > 0
+        ? {
+            classId: pc.id,
+            className: pc.name,
+            slug: pc.slug,
+            startsAt: pc.sessions?.[0]?.dateTime,
+            multipleSessions: (pc.sessions?.length ?? 0) > 1,
+            privateHours: pc.format === 'privateHours',
+          }
+        : undefined,
     ...(details.giftCardPaidCents
       ? {
           giftCard: {
@@ -448,14 +465,19 @@ export function RegistrationWidget({
 
         if (res.status === 'confirmed' && res.confirmation) {
           setState(
-            buildConfirmedState(publicClass, {
-              confirmationNumber: res.confirmation.confirmationNumber ?? '',
-              customerName: res.confirmation.customerName,
-              customerEmail: res.confirmation.customerEmail,
-              pricePaidCents: res.confirmation.pricePaidCents,
-              quantity: res.confirmation.quantity,
-              slotStart: res.confirmation.slotStart,
-            })
+            buildConfirmedState(
+              publicClass,
+              {
+                confirmationNumber: res.confirmation.confirmationNumber ?? '',
+                customerName: res.confirmation.customerName,
+                customerEmail: res.confirmation.customerEmail,
+                pricePaidCents: res.confirmation.pricePaidCents,
+                quantity: res.confirmation.quantity,
+                slotStart: res.confirmation.slotStart,
+              },
+              // Loaded after the booking was held, so it is already counted.
+              publicClass.spotsRemaining
+            )
           );
           return true;
         }
@@ -721,7 +743,10 @@ export function RegistrationWidget({
         }
       );
 
-      setState(buildConfirmedState(pc, details));
+      // `pc` was loaded before this booking, so its count doesn't include it.
+      setState(
+        buildConfirmedState(pc, details, pc.spotsRemaining - details.quantity)
+      );
     },
     [state]
   );
@@ -938,6 +963,8 @@ export function RegistrationWidget({
               open={calendarOpen}
               entries={state.calendarEntries}
             />
+
+            {state.shareClass && <ShareClass cls={state.shareClass} />}
 
             {/* Email confirmation notice */}
             <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
