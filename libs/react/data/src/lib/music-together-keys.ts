@@ -6,3 +6,4 @@
 export const MT_SECTIONS_KEY = ['musicTogether', 'sections'];
 export const MT_DEMOS_KEY = ['musicTogether', 'demos'];
 export const MT_SEMESTERS_KEY = ['musicTogether', 'semesters'];
+export const MT_ROSTER_KEY = ['musicTogether', 'roster'];

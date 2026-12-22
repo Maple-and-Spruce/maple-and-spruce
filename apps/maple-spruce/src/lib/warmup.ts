@@ -3,7 +3,9 @@ import {
   getMapleFunctions,
   routerCallableUrl,
 } from '@maple/ts/firebase/firebase-config';
-import type { CallableTarget } from '@maple/react/data';
+
+/** What to warm: a standalone function by name, or a route on a router. */
+type CallableTarget = string | { router: string; route: string };
 
 /**
  * Cloud Functions on the portal's first-paint critical path. Each is a

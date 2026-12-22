@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 import { fn, expect, within, userEvent, waitFor } from 'storybook/test';
 import type {
@@ -289,6 +290,39 @@ export const CancelsWithPartialRefund: Story = {
     await waitFor(() =>
       expect(args.onCancelRegistration).toHaveBeenCalledWith('reg-1', 5000)
     );
+  },
+};
+
+/**
+ * The page keeps this dialog mounted. One section's refund message must be
+ * gone when the next section's roster opens.
+ */
+export const ForgetsTheRefundMessageOnClose: Story = {
+  args: CancelsWithPartialRefund.args,
+  render: function OpenAndClose(args) {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Next section</button>
+        <RosterDialog {...args} open={open} onClose={() => setOpen(false)} />
+      </>
+    );
+  },
+  play: async () => {
+    const canvas = body();
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /cancel registration for Jamie Rivera/i })
+    );
+    await userEvent.click(await canvas.findByRole('button', { name: /confirm cancel/i }));
+    await canvas.findByText(/\$50\.00 refunded/);
+
+    await waitFor(() => expect(canvas.queryByText(/confirm cancel/i)).not.toBeInTheDocument());
+    // The message has a Close button of its own; the dialog's comes after it.
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Close' }).at(-1)!);
+    await waitFor(() => expect(canvas.queryByRole('dialog')).not.toBeInTheDocument());
+    await userEvent.click(canvas.getByRole('button', { name: 'Next section' }));
+    await canvas.findByRole('dialog');
+    await expect(canvas.queryByText(/refunded/)).not.toBeInTheDocument();
   },
 };
 
