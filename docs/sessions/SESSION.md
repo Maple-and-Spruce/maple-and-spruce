@@ -12,6 +12,12 @@
   (`tools/deploy-scope.ts`). After a run that deployed functions and failed, unchanged bundles are
   redeployed too. New daily `deploy-drift.yml` fails when `main` is ahead of production.
 
+### Env changes deploy the functions that use them (2026-12-21)
+
+- A merge touching only `.env.dev` / `.env.prod` used to deploy nothing. `tools/deploy-scope.ts` now
+  finds the code naming each changed key, and the workflow deploys what depends on it: `.env.dev`
+  to dev only, `.env.prod` to prod only. See `docs/architecture/ci-cd.md`.
+
 ### Modernize 1: TanStack Query, trial on artists (2026-12-21)
 
 - **Epic #415** replaces hand-built foundations in five phases (#410 to #414). This is phase 1.
