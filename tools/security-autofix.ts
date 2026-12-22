@@ -492,7 +492,7 @@ function sleep(ms: number): void {
 export function runAudit(dir: string): Advisory[] | null {
   for (let attempt = 1; attempt <= AUDIT_ATTEMPTS; attempt++) {
     const res = spawnSync(
-      // eslint-disable-next-line sonarjs/no-os-command-from-path -- pnpm from PATH
+      // oxlint-disable-next-line sonarjs/no-os-command-from-path -- pnpm from PATH
       'pnpm',
       ['audit', '--json', '--ignore-registry-errors'],
       { cwd: dir, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },
@@ -510,7 +510,7 @@ export function runAudit(dir: string): Advisory[] | null {
 }
 
 function git(...args: string[]): string {
-  // eslint-disable-next-line sonarjs/no-os-command-from-path -- git from PATH
+  // oxlint-disable-next-line sonarjs/no-os-command-from-path -- git from PATH
   return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 }
 

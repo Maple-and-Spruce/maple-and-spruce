@@ -321,7 +321,7 @@ describe('gitLookups', () => {
   let cwd: string;
 
   const git = (...args: string[]): string =>
-    // eslint-disable-next-line sonarjs/no-os-command-from-path
+    // oxlint-disable-next-line sonarjs/no-os-command-from-path
     execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
   const commit = (file: string, content: string): string => {
     mkdirSync(dirname(join(repo, file)), { recursive: true });

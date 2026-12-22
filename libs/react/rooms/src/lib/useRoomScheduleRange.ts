@@ -71,7 +71,7 @@ export function useRoomScheduleRange(room: Room, start: Date, end: Date) {
       });
     }
     // startKey/endKey stand in for the Date objects; room is primitive.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [room, startKey, endKey]);
 
   useEffect(() => {

@@ -115,7 +115,7 @@ export function LessonBlockForm({
       showValidationErrors.value = false;
       submitError.value = null;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [open, block]);
 
   const handleSubmit = async () => {

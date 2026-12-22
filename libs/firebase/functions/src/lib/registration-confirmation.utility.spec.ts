@@ -238,7 +238,6 @@ describe('queueRegistrationConfirmation', () => {
     expect(pos['cancelUrl']).toBeUndefined();
 
     // Five days out: inside the two weeks.
-    // eslint-disable-next-line no-restricted-syntax -- a duration, not a calendar day
     const soon = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
     await queueRegistrationConfirmation(
       input({

@@ -19,7 +19,7 @@ describe('OrdersService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockClient = createMockClient();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // oxlint-disable-next-line typescript/no-explicit-any
     service = new OrdersService(mockClient as any);
   });
 

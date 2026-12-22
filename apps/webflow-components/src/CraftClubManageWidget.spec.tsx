@@ -59,7 +59,7 @@ vi.mock('@maple/react/registrations', () => ({
         verificationToken: 'verf:test-token',
       }));
       onReady?.();
-      // eslint-disable-next-line react-hooks/exhaustive-deps
+      // oxlint-disable-next-line react/exhaustive-deps
     }, []);
     return <div data-testid="mock-card-form">{afterCardContent}</div>;
   },

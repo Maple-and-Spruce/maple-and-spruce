@@ -59,7 +59,6 @@ const SOON_CLASS = {
   ...CLASS,
   id: 'class-soon',
   sessions: [
-    // eslint-disable-next-line no-restricted-syntax -- a duration, not a calendar day
     { dateTime: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString() },
   ],
 };

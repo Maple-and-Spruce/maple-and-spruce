@@ -74,7 +74,7 @@ type Features = typeof features;
  * column's spoken name. `cell` is called as a plain function, so it cannot use
  * hooks itself; return a component that does.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each column has its own value type
+// oxlint-disable-next-line typescript/no-explicit-any -- each column has its own value type
 export type DataTableColumn<TRow extends RowData> = ColumnDef<Features, TRow, any> & {
   header: string;
 };

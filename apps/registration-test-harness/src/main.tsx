@@ -56,13 +56,13 @@ import { CacheProvider } from '@emotion/react';
 // to avoid pulling in @webflow/react. The boundary rule is skipped in
 // CI (no cached Nx project graph there) but trips local lint, so it's
 // disabled inline here.
-// eslint-disable-next-line @nx/enforce-module-boundaries
+// oxlint-disable-next-line @nx/enforce-module-boundaries
 import { RegistrationWidget } from '../../webflow-components/src/RegistrationWidget';
-// eslint-disable-next-line @nx/enforce-module-boundaries
+// oxlint-disable-next-line @nx/enforce-module-boundaries
 import { MusicTogetherRegistrationWidget } from '../../webflow-components/src/MusicTogetherRegistrationWidget';
-// eslint-disable-next-line @nx/enforce-module-boundaries
+// oxlint-disable-next-line @nx/enforce-module-boundaries
 import { GiftCardWidget } from '../../webflow-components/src/GiftCardWidget';
-// eslint-disable-next-line @nx/enforce-module-boundaries
+// oxlint-disable-next-line @nx/enforce-module-boundaries
 import { RECAPTCHA_ENTERPRISE_SITE_KEY } from '../../webflow-components/src/firebase-init';
 
 const targetEnv = import.meta.env['VITE_TARGET_ENV'] ?? 'emulator';

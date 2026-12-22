@@ -81,7 +81,7 @@ export function useRoomScheduleForDate(room: Room, date: Date | null) {
       });
     }
     // dayKey stands in for `date`; room is primitive
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [room, dayKey]);
 
   useEffect(() => {

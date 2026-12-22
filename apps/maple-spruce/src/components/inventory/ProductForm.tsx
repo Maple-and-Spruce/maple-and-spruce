@@ -346,7 +346,7 @@ export function ProductForm({
         submissionPhase.value = 'idle';
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [open, product]);
 
   // ============================================================
@@ -402,7 +402,7 @@ export function ProductForm({
       ];
       variantMode.value = 'multi';
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   const handleSwitchToSingle = useCallback(() => {
@@ -416,7 +416,7 @@ export function ProductForm({
       variants.value = [];
       variantPropertiesText.value = '';
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   const addVariant = useCallback(() => {
@@ -424,13 +424,13 @@ export function ProductForm({
       ...variants.value,
       emptyVariantRow(`Variant ${variants.value.length + 1}`),
     ];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   const removeVariant = useCallback((index: number) => {
     if (variants.value.length <= 1) return;
     variants.value = variants.value.filter((_, i) => i !== index);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   const updateVariant = useCallback(
@@ -439,7 +439,7 @@ export function ProductForm({
         i === index ? { ...row, ...patch } : row
       );
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     []
   );
 

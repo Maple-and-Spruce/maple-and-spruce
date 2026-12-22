@@ -99,7 +99,7 @@ export interface ValidationResultLike {
  * runtime contract is just "returns something with isValid() and
  * getErrors()".
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// oxlint-disable-next-line typescript/no-explicit-any
 export type ValidatorFn = (data: any) => ValidationResultLike;
 
 /**

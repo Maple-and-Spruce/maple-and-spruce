@@ -6,6 +6,12 @@
 
 ## Current Status
 
+### Modernize 4: Oxlint replaces ESLint (2026-12-22)
+
+- `pnpm lint` runs Oxlint; config is `oxlint.config.mts`, our own rules are in
+  `tools/oxlint-maple-plugin.mjs`. Silence a line with `oxlint-disable-next-line`. See ADR-040.
+- The Nx import boundary rule now really runs in CI. It had been skipping every file.
+
 ### Bring a friend: share a class after registering (2026-12-22)
 
 - **Why:** the moment after booking is when people tell friends about a class.
