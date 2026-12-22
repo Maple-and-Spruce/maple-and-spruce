@@ -6,6 +6,14 @@
 
 ## Current Status
 
+### Modernize 2, batch 1: catalog hooks on TanStack Query (2026-12-22, #411)
+
+- Products, categories, class categories, instructors, instruments and discounts now share one cache
+  like artists. `cachedList` holds the add/replace/remove edits they all repeated.
+- `useRefreshProducts` is called by everything else that changes products: sales, photos, Etsy
+  import and push, resolved sync conflicts.
+- **Next batch:** classes, waitlists, calendar, rooms.
+
 ### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
 
 - `sendQueuedMail` (`mail/{id}` trigger, maple-sync) sends through Gmail. Nothing that queues mail

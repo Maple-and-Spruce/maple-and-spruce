@@ -180,8 +180,11 @@ reference; the other hooks move over in #411. Write new hooks this way.
 - **Defaults are in `query-client.ts`** and favour fewer function calls: data is fresh for a minute,
   and returning to the browser tab does not refetch. A page opened later shows the cached data at
   once and refreshes it. Override `staleTime` per query where a minute is too old, such as money.
-- **After a write,** put the result in the cache with `setQueryData`, then `invalidateQueries` for
-  every key the write affects, including other domains.
+- **After a write,** use `cachedList(queryClient, key)` (`add`, `replace`, `remove`, `reload`): it
+  shows the saved change at once, then reloads so the list matches the server.
+- **A write in another domain must refresh this one too.** Pages used to refetch when opened, which
+  hid this. Anything that changes a product outside `useProducts` (a sale, a photo, Etsy, a sync
+  conflict) calls `useRefreshProducts()`; add one like it per domain, with a spec for each caller.
 - **Sort and filter in `select`,** not in the write, so order does not change when a refresh lands.
 - **Filters go in the key:** `['lessons', { studentId }]`.
 - **The cache belongs to one user.** It is emptied on sign-out and replaced when the user changes.
@@ -196,8 +199,8 @@ const query = useQuery({
 const artistsState = useRequestState(query, 'Failed to fetch artists');
 ```
 
-Specs wrap the hook in `QueryClientProvider` with a fresh `createQueryClient()`; see
-`useArtists.spec.tsx`. The Webflow widgets do not use this library.
+Specs render with `queryWrapper()` (`lib/testing/query-wrapper.tsx`) and wait for the result with
+`waitFor`, since updates reach React a tick later. Storybook wraps every story in an empty cache. The Webflow widgets do not use this library.
 
 ---
 

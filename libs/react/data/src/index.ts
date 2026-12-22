@@ -1,7 +1,7 @@
 export { DataProvider } from './lib/DataProvider';
 export { callDeduped } from './lib/call-deduped';
 export type { CallableTarget, RouterRoute } from './lib/call-deduped';
-export { useProducts } from './lib/useProducts';
+export { useProducts, useRefreshProducts } from './lib/useProducts';
 export { useArtists } from './lib/useArtists';
 export { useCategories } from './lib/useCategories';
 export { useSyncConflicts } from './lib/useSyncConflicts';

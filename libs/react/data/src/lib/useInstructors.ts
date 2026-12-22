@@ -1,16 +1,8 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
-import type {
-  Instructor,
-  CreateInstructorInput,
-  RequestState,
-} from '@maple/ts/domain';
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Instructor, CreateInstructorInput } from '@maple/ts/domain';
 import type {
   GetInstructorsRequest,
   GetInstructorsResponse,
@@ -21,133 +13,59 @@ import type {
   DeleteInstructorRequest,
   DeleteInstructorResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { cachedList } from './cached-list';
+import { callRoute } from './call-route';
+import { useRequestState } from './use-request-state';
 
-/**
- * Hook for managing instructor CRUD operations
- *
- * Provides state management and API calls for the instructor management system.
- */
+const INSTRUCTORS_KEY = ['instructors'];
+
+const sortByName = (instructors: Instructor[]): Instructor[] =>
+  [...instructors].sort((a, b) => a.name.localeCompare(b.name));
+
+/** Instructors, by name, and their create, update and delete calls. */
 export function useInstructors() {
-  const [instructorsState, setInstructorsState] = useState<
-    RequestState<Instructor[]>
-  >({
-    status: 'idle',
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: INSTRUCTORS_KEY,
+    queryFn: async () =>
+      (
+        await callRoute<GetInstructorsRequest, GetInstructorsResponse>(
+          'instructors', 'getInstructors', {}
+        )
+      ).instructors,
+    select: sortByName,
   });
 
-  const fetchInstructors = useCallback(async () => {
-    setInstructorsState({ status: 'loading' });
-
-    try {
-      const functions = getMapleFunctions();
-      const getInstructors = httpsCallableFromURL<
-        GetInstructorsRequest,
-        GetInstructorsResponse
-      >(functions, routerCallableUrl('instructors', 'getInstructors'));
-
-      const result = await getInstructors({});
-      setInstructorsState({
-        status: 'success',
-        data: result.data.instructors,
-      });
-    } catch (error) {
-      console.error('Failed to fetch instructors:', error);
-      setInstructorsState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch instructors'),
-      });
-    }
-  }, []);
-
-  const createInstructor = useCallback(
-    async (input: CreateInstructorInput): Promise<Instructor> => {
-      const functions = getMapleFunctions();
-      const create = httpsCallableFromURL<
-        CreateInstructorRequest,
-        CreateInstructorResponse
-      >(functions, routerCallableUrl('instructors', 'createInstructor'));
-
-      const result = await create(input);
-
-      // Add the new instructor to state
-      setInstructorsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        // Sort by name after adding
-        const newData = [...prev.data, result.data.instructor].sort((a, b) =>
-          a.name.localeCompare(b.name)
+  const writes = useMemo(() => {
+    const list = cachedList<Instructor>(queryClient, INSTRUCTORS_KEY);
+    return {
+      createInstructor: async (input: CreateInstructorInput): Promise<Instructor> => {
+        const { instructor } = await callRoute<CreateInstructorRequest, CreateInstructorResponse>(
+          'instructors', 'createInstructor', input
         );
-        return {
-          ...prev,
-          data: newData,
-        };
-      });
-
-      return result.data.instructor;
-    },
-    []
-  );
-
-  const updateInstructor = useCallback(
-    // UpdateInstructorRequest (not ...Input) so callers can pass uid: null to
-    // unlink a portal login (#49 phase 2).
-    async (input: UpdateInstructorRequest): Promise<Instructor> => {
-      const functions = getMapleFunctions();
-      const update = httpsCallableFromURL<
-        UpdateInstructorRequest,
-        UpdateInstructorResponse
-      >(functions, routerCallableUrl('instructors', 'updateInstructor'));
-
-      const result = await update(input);
-
-      // Update the instructor in state and re-sort
-      setInstructorsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        const newData = prev.data
-          .map((i) =>
-            i.id === result.data.instructor.id ? result.data.instructor : i
-          )
-          .sort((a, b) => a.name.localeCompare(b.name));
-        return {
-          ...prev,
-          data: newData,
-        };
-      });
-
-      return result.data.instructor;
-    },
-    []
-  );
-
-  const deleteInstructor = useCallback(async (id: string): Promise<void> => {
-    const functions = getMapleFunctions();
-    const del = httpsCallableFromURL<DeleteInstructorRequest, DeleteInstructorResponse>(
-      functions,
-      routerCallableUrl('instructors', 'deleteInstructor')
-    );
-
-    await del({ id });
-
-    // Remove the instructor from state
-    setInstructorsState((prev) => {
-      if (prev.status !== 'success') return prev;
-      return {
-        ...prev,
-        data: prev.data.filter((i) => i.id !== id),
-      };
-    });
-  }, []);
-
-  // Fetch instructors on mount
-  useEffect(() => {
-    fetchInstructors();
-  }, [fetchInstructors]);
+        list.add(instructor);
+        return instructor;
+      },
+      // UpdateInstructorRequest (not ...Input) so callers can pass uid: null to
+      // unlink a portal login (#49 phase 2).
+      updateInstructor: async (input: UpdateInstructorRequest): Promise<Instructor> => {
+        const { instructor } = await callRoute<UpdateInstructorRequest, UpdateInstructorResponse>(
+          'instructors', 'updateInstructor', input
+        );
+        list.replace(instructor);
+        return instructor;
+      },
+      deleteInstructor: async (id: string): Promise<void> => {
+        await callRoute<DeleteInstructorRequest, DeleteInstructorResponse>(
+          'instructors', 'deleteInstructor', { id }
+        );
+        list.remove(id);
+      },
+    };
+  }, [queryClient]);
 
   return {
-    instructorsState,
-    fetchInstructors,
-    createInstructor,
-    updateInstructor,
-    deleteInstructor,
+    instructorsState: useRequestState(query, 'Failed to fetch instructors'),
+    ...writes,
   };
 }
