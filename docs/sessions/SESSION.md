@@ -61,7 +61,8 @@
 - **Tables (#88):** payouts, sales, sync conflicts, Etsy import, inventory and classes moved to
   `DataTable`, and `@mui/x-data-grid` is removed. Moving sync conflicts showed its Detected column
   had always been a dash: the hook never turned the time back into a date.
-- **Next:** try oRPC on one small existing domain (#414).
+- **Next:** the typed API trial on `discounts` (#414). ADR-041: a small contract of our own plus
+  `superjson`, not oRPC or tRPC (David, 2026-12-22). Server side first.
 
 ### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
 
