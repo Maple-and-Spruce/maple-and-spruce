@@ -100,8 +100,8 @@ export const DraftsAwaitingSale: Story = {
     const buttons = canvas.getAllByRole('button', { name: 'Make sellable' });
     await expect(buttons).toHaveLength(2);
 
-    const readyRow = canvas.getByText('Crochet Pumpkin, Small').closest('[role="row"]') as HTMLElement;
-    const incompleteRow = canvas.getByText('Striped Shawl').closest('[role="row"]') as HTMLElement;
+    const readyRow = canvas.getByText('Crochet Pumpkin, Small').closest('tr') as HTMLElement;
+    const incompleteRow = canvas.getByText('Striped Shawl').closest('tr') as HTMLElement;
 
     const readyButton = within(readyRow).getByRole('button', { name: 'Make sellable' });
     const incompleteButton = within(incompleteRow).getByRole('button', { name: 'Make sellable' });
@@ -135,7 +135,7 @@ export const SplitOnlyOnMultiPieceDrafts: Story = {
     await canvas.findByText('Crochet Pumpkin, Small');
     const splits = canvas.getAllByRole('button', { name: 'Split' });
     await expect(splits).toHaveLength(1);
-    const readyRow = canvas.getByText('Crochet Pumpkin, Small').closest('[role="row"]') as HTMLElement;
+    const readyRow = canvas.getByText('Crochet Pumpkin, Small').closest('tr') as HTMLElement;
     await userEvent.click(within(readyRow).getByRole('button', { name: 'Split' }));
     await waitFor(() => expect(args.onSplit).toHaveBeenCalledWith(mockProductDraftReadyToSell));
   },
@@ -214,8 +214,8 @@ export const ServiceItems: Story = {
     const canvas = within(canvasElement);
     await canvas.findByText('Fiddle lesson (1 hour)');
 
-    const stockRow = canvas.getByText('Crochet Pumpkin, Small').closest('[role="row"]') as HTMLElement;
-    const lessonRow = canvas.getByText('Fiddle lesson (1 hour)').closest('[role="row"]') as HTMLElement;
+    const stockRow = canvas.getByText('Crochet Pumpkin, Small').closest('tr') as HTMLElement;
+    const lessonRow = canvas.getByText('Fiddle lesson (1 hour)').closest('tr') as HTMLElement;
 
     await expect(within(lessonRow).getByText('service')).toBeInTheDocument();
     await expect(within(lessonRow).queryByRole('button', { name: 'Make sellable' })).not.toBeInTheDocument();
@@ -242,5 +242,35 @@ export const ChangingKind: Story = {
     const canvas = within(canvasElement);
     const button = await canvas.findByRole('button', { name: 'Back to shop stock' });
     await expect(button).toBeDisabled();
+  },
+};
+
+/** A stage tab with nothing in it says so, and is not "No products yet". */
+export const NothingInThisStage: Story = {
+  args: {
+    productsState: { status: 'success', data: mockProducts },
+    filteredProducts: [],
+    emptyMessage: 'Nothing needs a photo',
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Nothing needs a photo')).toBeInTheDocument();
+    await expect(canvas.queryByText('No products yet')).not.toBeInTheDocument();
+  },
+};
+
+/** Low stock is one click away, counted as numbers across every variant. */
+export const SortByQuantity: Story = {
+  args: { productsState: { status: 'success', data: mockProducts } },
+  play: async ({ canvas }) => {
+    const header = canvas.getByRole('columnheader', { name: 'Qty' });
+    const sort = within(header).getByRole('button');
+    await userEvent.click(sort);
+    if (header.getAttribute('aria-sort') !== 'ascending') await userEvent.click(sort);
+    const column = canvas.getAllByRole('columnheader').indexOf(header);
+    const counts = canvas
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => Number(within(row).getAllByRole('cell')[column].textContent?.replace('~', '')));
+    await expect(counts).toEqual([...counts].sort((a, b) => a - b));
   },
 };
