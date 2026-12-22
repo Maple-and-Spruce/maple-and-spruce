@@ -287,6 +287,13 @@ interface RegistrationWidgetProps {
    * (the default 'hide') leaves the form exactly as it was.
    */
   giftCardsEnabled?: string;
+  /**
+   * 'short' asks for name, email and number of people first and tucks the
+   * rest behind a link. Anything else (the default 'full') is the form as it
+   * has always been. Adding `?design=new` to the page address also shows the
+   * short form, to preview it with the new class page.
+   */
+  formLayout?: string;
 }
 
 /** What a gift card paid, for the success screen (#301). Last 4 only. */
@@ -419,11 +426,21 @@ export function RegistrationWidget({
   applePayCheckoutUrl,
   showDigitalWallets,
   giftCardsEnabled,
+  formLayout,
 }: RegistrationWidgetProps) {
   const digitalWalletsEnabled = showDigitalWallets === 'show';
   const giftCardsOn = giftCardsEnabled === 'show';
   const [state, setState] = useState<WidgetState>({ status: 'loading' });
   const [calendarOpen, setCalendarOpen] = useState(false);
+  // Read after mount, never while rendering: Webflow renders this component on
+  // its server, where there is no address, and the two must match. The form
+  // itself only appears once the class has loaded, so nothing visibly swaps.
+  const [previewingNewDesign, setPreviewingNewDesign] = useState(false);
+  useEffect(() => {
+    setPreviewingNewDesign(
+      new URLSearchParams(window.location.search).get('design') === 'new'
+    );
+  }, []);
 
   const functions = useMemo(() => getWidgetFunctions(env), [env]);
 
@@ -834,6 +851,11 @@ export function RegistrationWidget({
                     giftCardsOn ? handlePreviewGiftCard : undefined
                   }
                   checkBrowserVerification={checkWidgetVerification}
+                  layout={
+                    formLayout === 'short' || previewingNewDesign
+                      ? 'short'
+                      : 'full'
+                  }
                 />
               </Box>
             )}
