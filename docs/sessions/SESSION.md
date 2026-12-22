@@ -29,9 +29,10 @@
   back: it refunds and waives installments, so it goes with the money batches.
 - **Batch 5:** students, standing schedules, lesson blocks, inquiries, My Week, studio day, Inbox.
   `useLessons` (a credit moves a payment) and `useMyDay` (records payments) are held for review.
-- **Left, all for David's review:** lessons, My Day, registrations, gift cards, Craft Club, the Music
-  Together roster, invoices, billing, payouts, sales. When lessons move, a write must refresh
-  `LESSONS_KEY`, lesson blocks and room schedules. Money batches wait for David's review.
+- **Batch 6 (David reviews before merge):** lessons and My Day, using `useConfirmedRequestState`. Every
+  lesson write calls `refreshLessons`.
+- **Left, all for David's review:** registrations, gift cards, Craft Club, the Music
+  Together roster, invoices, billing, payouts, sales. Money batches wait for David's review.
 
 ### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
 

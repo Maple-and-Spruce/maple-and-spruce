@@ -10,9 +10,8 @@ import type {
   GetInboxResponse,
 } from '@maple/ts/firebase/api-types';
 import { callRoute } from './call-route';
+import { INBOX_KEY } from './lesson-keys';
 import { useRequestState } from './use-request-state';
-
-const INBOX_KEY = ['inbox'];
 
 /**
  * The studio-wide inbox on the admin Home dashboard (#235).
