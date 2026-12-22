@@ -1,0 +1,34 @@
+name: Deploy drift
+
+# Fails when main has merges that never reached production and no deploy is
+# running. "Deploy on merge" picks up a failed run's changes in the NEXT run, so
+# if nothing else merges they just sit there. This is what notices (#407).
+
+on:
+  schedule:
+    # 13:30 UTC = 9:30am Eastern (8:30am in winter).
+    - cron: '30 13 * * *'
+  workflow_dispatch:
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Compare main with the last successful deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npx -y tsx tools/deploy-scope.ts drift

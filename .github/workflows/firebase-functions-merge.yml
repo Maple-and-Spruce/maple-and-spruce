@@ -3,6 +3,8 @@ name: Deploy on merge
 # Pipeline ("known-good dev", then automatic promotion to prod):
 #
 #   merge to main
+#     ├── deploy_scope       (which merges to deploy: all since the last fully
+#     │                       successful run; every job below works from it)
 #     ├── prepare_and_build  (compute affected, build artifacts)
 #     ├── deploy_functions_dev   (deploy affected functions → maple-and-spruce-dev)
 #     ├── deploy_harness_dev     (build + deploy harness → maple-spruce-registration-test)
@@ -76,8 +78,9 @@ env:
 # `cancel-in-progress: false` only protects the RUNNING run — it does
 # nothing for pending ones. A full deploy takes 15–30 min, so any two
 # merges landing inside that window silently stranded the middle one:
-# cancelled with zero jobs ever started, nothing deployed, and
-# nx-affected won't recover it because the next run diffs HEAD~1.
+# cancelled with zero jobs ever started, and nothing deployed. (At the
+# time each run only diffed HEAD~1, so no later run recovered it either.
+# deploy_scope now would, but only once something else merges.)
 # That is how legacy #703 (MT Square production cutover) and the legacy #725 merge
 # both reached main without ever deploying.
 #
@@ -91,13 +94,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  prepare_and_build:
+  deploy_scope:
+    # Decides what this run covers: every merge since the last run of this
+    # workflow that fully succeeded, NOT just HEAD~1..HEAD. A run that fails
+    # before production is picked up by the next one (#407). When the last green
+    # run can't be found, everything is deployed. See tools/deploy-scope.ts.
     runs-on: ubuntu-latest
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     permissions:
       contents: read
-      # skip_unchanged looks up the last fully successful run of this workflow.
+      # Looks up earlier runs of this workflow and their jobs.
       actions: read
+    outputs:
+      deploy_all: ${{ steps.scope.outputs.deploy_all }}
+      base: ${{ steps.scope.outputs.base }}
+      commits: ${{ steps.scope.outputs.commits }}
+      skip_unchanged: ${{ steps.scope.outputs.skip_unchanged }}
+      indexes_changed: ${{ steps.scope.outputs.indexes_changed }}
+      rules_changed: ${{ steps.scope.outputs.rules_changed }}
+      hosting_changed: ${{ steps.scope.outputs.hosting_changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Find the merges to deploy
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_ALL: ${{ github.event.inputs.deploy_all }}
+        run: npx -y tsx tools/deploy-scope.ts
+
+  prepare_and_build:
+    needs: deploy_scope
+    runs-on: ubuntu-latest
+    if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
+    permissions:
+      contents: read
     outputs:
       # Function outputs come from skip_unchanged, not get_affected: they are
       # the affected codebases minus any whose bundle came out identical.
@@ -112,11 +150,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
-
-      - name: Get base commit
-        id: base
-        run: echo "commit=$(git rev-parse HEAD~1)" >> $GITHUB_OUTPUT
+          # Every merge since the last green run is compared with its parent.
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6.1.0
@@ -136,28 +171,46 @@ jobs:
 
       - name: Get affected projects
         id: get_affected
+        env:
+          DEPLOY_ALL: ${{ needs.deploy_scope.outputs.deploy_all }}
+          COMMITS: ${{ needs.deploy_scope.outputs.commits }}
         run: |
-          DEPLOY_ALL="${{ github.event.inputs.deploy_all }}"
-
           # Read the codebase mapping
           MAPPING=$(cat function-codebases.json)
           DEFAULT_CODEBASE=$(echo "$MAPPING" | jq -r '.defaultCodebase')
 
           # Compute affected projects once — shared by both the functions
           # deploy and the webflow components publish below.
-          if [ "$DEPLOY_ALL" != "true" ]; then
-            ALL_AFFECTED=$(pnpm exec nx show projects --affected --base=${{ steps.base.outputs.commit }} 2>/dev/null)
-            echo "Affected projects:"
-            echo "$ALL_AFFECTED"
-          fi
+          #
+          # One merge at a time, each against its own parent, then combined.
+          # A single base..HEAD diff would come out empty for a merge that was
+          # deployed, failed and then reverted, leaving the failed code live.
+          # And the "functions app but no library" rule below only means
+          # something within one merge.
+          ALL_AFFECTED=""
+          ALL_FUNCTIONS="$DEPLOY_ALL"
+          FUNCTIONS_APP='^functions(-calendar|-square|-sync|-webhooks|-square-webhook)?$'
+          for COMMIT in $COMMITS; do
+            JSON=$(pnpm exec nx show projects --affected --base="$COMMIT^1" --head="$COMMIT" --json 2>/dev/null)
+            AFFECTED=$(jq -r '.[]' <<< "$JSON")
+            echo "Affected by $COMMIT:"
+            echo "$AFFECTED"
+            ALL_AFFECTED+="$AFFECTED"$'\n'
+
+            # A functions app is affected but none of its libraries are
+            # (e.g. its build config changed): deploy all functions.
+            if grep -qE "$FUNCTIONS_APP" <<< "$AFFECTED" &&
+              ! grep -q 'firebase-maple-functions-' <<< "$AFFECTED"; then
+              echo "$COMMIT affects a functions app itself - deploying all functions"
+              ALL_FUNCTIONS=true
+            fi
+          done
 
           # --- webflow-components (code components library) ---
           # Nx's project graph follows imports, so changes in e.g.
           # libs/react/registrations transitively mark webflow-components
-          # as affected. `nx show projects --affected` prints one project
-          # per line (NOT a JSON array — an earlier comment here had this
-          # wrong, which silently skipped the publish on every merge that
-          # only touched webflow-components). Use grep -qx for a full-line
+          # as affected. ALL_AFFECTED holds one project per line (nx's JSON
+          # array is unpacked above). Use grep -qx for a full-line
           # match so substrings like "webflow-components-storybook" can't
           # false-positive.
           WEBFLOW_AFFECTED=false
@@ -192,21 +245,11 @@ jobs:
           echo "web_app_affected=$WEB_APP_AFFECTED" >> $GITHUB_OUTPUT
 
           # --- firebase functions ---
-          if [ "$DEPLOY_ALL" == "true" ]; then
-            echo "Manual deploy_all requested - deploying all functions"
-            AFFECTED_LIBS=$(pnpm exec nx show projects | grep 'firebase-maple-functions-' || true)
+          if [ "$ALL_FUNCTIONS" == "true" ]; then
+            echo "Deploying all functions"
+            AFFECTED_LIBS=$(pnpm exec nx show projects --json 2>/dev/null | jq -r '.[]' | grep 'firebase-maple-functions-')
           else
-            # Check if any functions app is affected (e.g., env file changes)
-            FUNCTIONS_APP_AFFECTED=$(echo "$ALL_AFFECTED" | grep -E '^functions(-calendar|-square|-sync|-webhooks|-square-webhook)?$' || true)
-
-            # Get affected function libraries
-            AFFECTED_LIBS=$(echo "$ALL_AFFECTED" | grep 'firebase-maple-functions-' || true)
-
-            # If a functions app is affected but no specific libraries, deploy all functions
-            if [ -n "$FUNCTIONS_APP_AFFECTED" ] && [ -z "$AFFECTED_LIBS" ]; then
-              echo "Functions app affected (likely env change) - deploying all functions"
-              AFFECTED_LIBS=$(pnpm exec nx show projects | grep 'firebase-maple-functions-' || true)
-            fi
+            AFFECTED_LIBS=$(echo "$ALL_AFFECTED" | grep 'firebase-maple-functions-' | sort -u || true)
           fi
 
           # Build arrays of function names with their codebases
@@ -354,28 +397,23 @@ jobs:
         # that was 43% of all revisions and most of the merge-day CPU bill.
         # firebase-tools' own unchanged-function skip is disabled by `--only`,
         # which we always pass. See tools/unchanged-function-codebases.sh.
-        # A manual `deploy_all` run deploys everything regardless.
         #
         # The comparison base is the last commit whose run of this workflow
-        # fully succeeded, NOT HEAD~1. If the previous run failed partway, its
-        # bundle may never have reached prod, so matching it proves nothing.
-        # If that commit can't be found or fetched, nothing is skipped.
+        # fully succeeded (deploy_scope). Nothing is skipped when everything is
+        # being deployed, or when a run since then deployed functions and
+        # failed: its code is live, so a revert would match the last green
+        # bundle and be skipped while the failed code kept running.
         env:
-          GH_TOKEN: ${{ github.token }}
-          DEPLOY_ALL: ${{ github.event.inputs.deploy_all }}
+          LAST_GREEN: ${{ needs.deploy_scope.outputs.base }}
+          MAY_SKIP: ${{ needs.deploy_scope.outputs.skip_unchanged }}
           HAS_CHANGES: ${{ steps.get_affected.outputs.has_changes }}
           MATRIX: ${{ steps.get_affected.outputs.matrix }}
           DEV_MATRIX: ${{ steps.get_affected.outputs.dev_matrix }}
           CODEBASES: ${{ steps.get_affected.outputs.affected_codebases }}
         run: |
           UNCHANGED='[]'
-          if [ "$HAS_CHANGES" = "true" ] && [ "$DEPLOY_ALL" != "true" ]; then
-            LAST_GREEN=$(gh run list --workflow firebase-functions-merge.yml --branch main \
-              --status success --limit 1 --json headSha --jq '.[0].headSha // empty' 2>/dev/null || true)
-            if [ -n "$LAST_GREEN" ] && ! git fetch -q --depth=1 origin "$LAST_GREEN"; then
-              LAST_GREEN=""
-            fi
-            echo "Comparing bundles against the last green merge: ${LAST_GREEN:-none found}"
+          if [ "$HAS_CHANGES" = "true" ] && [ "$MAY_SKIP" = "true" ]; then
+            echo "Comparing bundles against the last green merge: $LAST_GREEN"
             UNCHANGED=$(./tools/unchanged-function-codebases.sh "$LAST_GREEN" "$CODEBASES") || UNCHANGED='[]'
             # Anything but a JSON array means "skip nothing": deploy as before.
             jq -e 'type == "array"' <<<"$UNCHANGED" >/dev/null 2>&1 || UNCHANGED='[]'
@@ -1062,33 +1100,19 @@ jobs:
     # Independent of the dev→E2E→prod chain (index builds are async and
     # forward-compatible). Runs early so dev has its indexes building as
     # soon as possible.
+    needs: deploy_scope
+    if: needs.deploy_scope.outputs.indexes_changed == 'true'
     runs-on: ubuntu-latest
-    if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     permissions:
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
-
-      - name: Check if firestore.indexes.json changed
-        id: changed
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "Manual run — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          elif git diff --name-only HEAD~1 HEAD | grep -q '^firestore.indexes.json$'; then
-            echo "firestore.indexes.json changed in this push — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          else
-            echo "firestore.indexes.json unchanged — skipping"
-            echo "changed=false" >> $GITHUB_OUTPUT
-          fi
+          fetch-depth: 1
 
       - name: Authenticate to Google Cloud (Dev)
         id: auth
-        if: steps.changed.outputs.changed == 'true'
         # Mint an access token for --token — see deploy_harness_dev (the ADC
         # exchange flakes; a bearer token is reliable).
         uses: google-github-actions/auth@v2
@@ -1099,11 +1123,9 @@ jobs:
           token_format: 'access_token'
 
       - name: Setup gcloud CLI
-        if: steps.changed.outputs.changed == 'true'
         uses: google-github-actions/setup-gcloud@v2
 
       - name: Deploy Firestore indexes (dev)
-        if: steps.changed.outputs.changed == 'true'
         timeout-minutes: 10
         # No `--force` — same orphan-safety stance as prod (see the prod job).
         # 409-aware retry: see deploy_firestore_indexes (prod) for the full
@@ -1160,35 +1182,19 @@ jobs:
     # work without them, just slower or with errors). The PR-time analyzer
     # enforces declaration; gating here would only add wall-clock time
     # without catching anything new.
+    needs: deploy_scope
+    if: needs.deploy_scope.outputs.indexes_changed == 'true'
     runs-on: ubuntu-latest
-    if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     permissions:
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
-
-      - name: Check if firestore.indexes.json changed
-        id: changed
-        run: |
-          # On workflow_dispatch we always deploy (caller asked for it).
-          # On push, gate on the file actually changing this commit.
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "Manual run — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          elif git diff --name-only HEAD~1 HEAD | grep -q '^firestore.indexes.json$'; then
-            echo "firestore.indexes.json changed in this push — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          else
-            echo "firestore.indexes.json unchanged — skipping"
-            echo "changed=false" >> $GITHUB_OUTPUT
-          fi
+          fetch-depth: 1
 
       - name: Authenticate to Google Cloud
         id: auth
-        if: steps.changed.outputs.changed == 'true'
         # Mint an access token for --token — see deploy_harness_dev.
         uses: google-github-actions/auth@v2
         with:
@@ -1198,13 +1204,11 @@ jobs:
           token_format: 'access_token'
 
       - name: Setup gcloud CLI
-        if: steps.changed.outputs.changed == 'true'
         uses: google-github-actions/setup-gcloud@v2
 
       # firebase-tools is invoked via `npx -y` so we don't need a full pnpm
       # install on this job — keeps it fast (~30s vs ~3min).
       - name: Deploy Firestore indexes
-        if: steps.changed.outputs.changed == 'true'
         timeout-minutes: 10
         # We DO NOT pass `--force`. In non-TTY (CI) the "delete extra indexes?"
         # prompt defaults to N — so additions from the file are applied, but
@@ -1261,8 +1265,9 @@ jobs:
     # either file changes (or on a manual run). Independent of the
     # dev→E2E→prod chain, like the index jobs: rules are small, deploy in
     # seconds, and the repo files are the source of truth for both projects.
+    needs: deploy_scope
+    if: needs.deploy_scope.outputs.rules_changed == 'true'
     runs-on: ubuntu-latest
-    if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     permissions:
       contents: read
       id-token: write
@@ -1280,25 +1285,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
-
-      - name: Check if rules files changed
-        id: changed
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "Manual run — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          elif git diff --name-only HEAD~1 HEAD | grep -qE '^(firestore|storage)\.rules$'; then
-            echo "Rules changed in this push — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          else
-            echo "Rules unchanged — skipping"
-            echo "changed=false" >> $GITHUB_OUTPUT
-          fi
+          fetch-depth: 1
 
       - name: Authenticate to Google Cloud
         id: auth
-        if: steps.changed.outputs.changed == 'true'
         # Mint an access token for --token — see deploy_harness_dev.
         uses: google-github-actions/auth@v2
         with:
@@ -1308,7 +1298,6 @@ jobs:
           token_format: 'access_token'
 
       - name: Deploy Firestore and Storage rules
-        if: steps.changed.outputs.changed == 'true'
         timeout-minutes: 10
         run: |
           npx -y firebase-tools@${FIREBASE_TOOLS_VERSION} deploy --only firestore:rules,storage \
@@ -1343,11 +1332,11 @@ jobs:
     #     blocks it (don't publish rewrites pointing at functions that failed).
     #   - When functions DO deploy, hosting waits for them (and the gate
     #     they pass through) — which is exactly the ordering we want.
-    needs: [deploy_functions_prod]
+    needs: [deploy_scope, deploy_functions_prod]
     runs-on: ubuntu-latest
     if: >-
       !cancelled() &&
-      github.repository == 'Maple-and-Spruce/maple-and-spruce' &&
+      needs.deploy_scope.outputs.hosting_changed == 'true' &&
       needs.deploy_functions_prod.result != 'failure'
     permissions:
       contents: read
@@ -1355,27 +1344,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
-
-      - name: Check if hosting config changed
-        id: changed
-        run: |
-          # On workflow_dispatch we always deploy (caller asked for it).
-          # On push, gate on firebase.json or the public/ dir changing.
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "Manual run — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          elif git diff --name-only HEAD~1 HEAD | grep -qE '^firebase.json$|^public/'; then
-            echo "hosting config changed in this push — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          else
-            echo "hosting config unchanged — skipping"
-            echo "changed=false" >> $GITHUB_OUTPUT
-          fi
+          fetch-depth: 1
 
       - name: Authenticate to Google Cloud
         id: auth
-        if: steps.changed.outputs.changed == 'true'
         # Mint an access token for --token — see deploy_harness_dev.
         uses: google-github-actions/auth@v2
         with:
@@ -1385,14 +1357,12 @@ jobs:
           token_format: 'access_token'
 
       - name: Setup gcloud CLI
-        if: steps.changed.outputs.changed == 'true'
         uses: google-github-actions/setup-gcloud@v2
 
       # firebase-tools is invoked via `npx -y` (no pnpm install) — the api
       # target is defined in the committed .firebaserc, so no target:apply
       # is needed. Keeps the job fast (~30s).
       - name: Deploy api hosting target
-        if: steps.changed.outputs.changed == 'true'
         timeout-minutes: 10
         # Idempotent — republishes the static public/ site + rewrites for the
         # `api` target. Light retry to ride out transient upload/5xx errors.
