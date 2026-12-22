@@ -26,6 +26,7 @@ import type {
 
 let failCardForm: (() => void) | undefined;
 let beforeGooglePay: (() => boolean) | undefined;
+let approveGooglePay: ((token: string) => void) | undefined;
 let tokenize: () => Promise<{ nonce: string }>;
 
 vi.mock('./SquareCardForm', () => ({
@@ -36,9 +37,11 @@ vi.mock('./SquareCardForm', () => ({
     onInitError?: () => void;
     onTokenizeRef: (fn: () => Promise<{ nonce: string }>) => void;
     beforeDigitalWallet?: () => boolean;
+    onDigitalWalletToken?: (token: string) => void;
     afterCardContent?: ReactNode;
   }) => {
     beforeGooglePay = props.beforeDigitalWallet;
+    approveGooglePay = props.onDigitalWalletToken;
     failCardForm = props.onInitError;
     useEffect(() => {
       props.onTokenizeRef(() => tokenize());
@@ -332,5 +335,111 @@ describe('full form: never pays a price that is not on the button', () => {
     await userEvent.click(button('Update price'));
     expect(screen.getByText(/name is required/i)).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+/** The page can still be edited while a wallet's own window is open. */
+describe('full form: a wallet payment is only for the amount approved', () => {
+  const changed = /Your order changed .* nothing was charged/;
+
+  /** The Apple Pay window says the buyer approved; returns what it is told. */
+  async function approveApplePay() {
+    const reply = vi.fn();
+    const event = new MessageEvent('message', {
+      origin: 'https://business.example.com',
+      data: { type: 'APPLE_PAY_TOKEN', token: 'apple-nonce' },
+    });
+    Object.defineProperty(event, 'source', { value: { postMessage: reply } });
+    await act(async () => {
+      window.dispatchEvent(event);
+    });
+    return reply;
+  }
+
+  it('takes Apple Pay when nothing changed', async () => {
+    const { answer, onSubmit } = await renderForm();
+    await answer(0);
+    await userEvent.click(applePay());
+    await approveApplePay();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      quantity: 1,
+      paymentNonce: 'apple-nonce',
+      paymentMethod: 'apple_pay',
+    });
+  });
+
+  it('refuses Apple Pay when someone was added after the window opened', async () => {
+    const { answer, onSubmit } = await renderForm();
+    await answer(0);
+    await userEvent.click(applePay());
+    await addPerson();
+    await answer(1);
+
+    const reply = await approveApplePay();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(changed);
+    // The window says so too, instead of "registered".
+    expect(reply).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'APPLE_PAY_RESULT',
+        ok: false,
+        message: expect.stringMatching(changed),
+      }),
+      'https://business.example.com'
+    );
+
+    // Starting again approves the new amount.
+    await userEvent.click(applePay());
+    expect(String(openWindow.mock.calls[1][0])).toContain('amount=10000&');
+    await approveApplePay();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0][0].quantity).toBe(2);
+  });
+
+  it('refuses Apple Pay while the changed order is still being priced', async () => {
+    const { answer, onSubmit } = await renderForm();
+    await answer(0);
+    await userEvent.click(applePay());
+    await addPerson();
+    await approveApplePay();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('refuses Apple Pay when a code was typed and never priced', async () => {
+    const { answer, onSubmit } = await renderForm();
+    await answer(0);
+    await userEvent.click(applePay());
+    typeCode('save10');
+    await approveApplePay();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('takes Apple Pay when the order was changed and changed back', async () => {
+    const { answer, onSubmit } = await renderForm();
+    await answer(0);
+    await userEvent.click(applePay());
+    await addPerson();
+    await answer(1);
+    await userEvent.click(button('Remove additional person 1'));
+    await answer(2);
+    await approveApplePay();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses Google Pay when someone was added while it was open', async () => {
+    const { answer, onSubmit } = await renderForm();
+    await answer(0);
+    expect(googlePayOpens()).toBe(true);
+    await addPerson();
+    await answer(1);
+    await act(async () => approveGooglePay?.('google-nonce'));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(changed);
+
+    expect(googlePayOpens()).toBe(true);
+    await act(async () => approveGooglePay?.('google-nonce'));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0][0].quantity).toBe(2);
   });
 });

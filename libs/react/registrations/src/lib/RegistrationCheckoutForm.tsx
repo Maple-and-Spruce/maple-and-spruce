@@ -141,6 +141,10 @@ function extractErrorMessage(error: unknown): string {
 const WALLET_FORM_INCOMPLETE_MESSAGE =
   'Please complete all required fields and agreements before paying.';
 
+/** The order changed between opening a wallet and approving the payment. */
+const WALLET_ORDER_CHANGED_MESSAGE =
+  'Your order changed after you started paying, so nothing was charged. Check the new total on the class page, then pay again.';
+
 /** `window.open` returned nothing: a pop-up blocker stopped the Apple Pay window. */
 const APPLE_PAY_BLOCKED_MESSAGE =
   'Your browser blocked the Apple Pay window. Allow pop-ups for this site, or pay with a card below.';
@@ -395,6 +399,15 @@ export function RegistrationCheckoutForm({
   const pricedFor = useSignal<{ quantity: number; code: string } | null>(null);
   const priceFailed = useSignal(false);
   const latestPriceRequest = useRef(0);
+  const priceIsCurrent = useComputed(
+    () =>
+      !isCalculating.value &&
+      pricedFor.value?.quantity === quantity.value &&
+      pricedFor.value.code === discountCode.value.trim()
+  );
+  // What a wallet was opened for. Its window or sheet does not stop the buyer
+  // editing the page, so the approval is checked against this when it lands.
+  const walletAmountCents = useRef<number | null>(null);
   const [, redrawPrice] = useReducer((n: number) => n + 1, 0);
 
   // Form state — isSubmitting is a signal, not React state, so mutations
@@ -862,6 +875,15 @@ export function RegistrationCheckoutForm({
         submitError.value = WALLET_FORM_INCOMPLETE_MESSAGE;
         return { ok: false, message: WALLET_FORM_INCOMPLETE_MESSAGE };
       }
+      // Charge only what was approved, never an order changed since.
+      if (
+        !priceIsCurrent.value ||
+        (walletAmountCents.current !== null &&
+          walletAmountCents.current !== amountDueCents.value)
+      ) {
+        submitError.value = WALLET_ORDER_CHANGED_MESSAGE;
+        return { ok: false, message: WALLET_ORDER_CHANGED_MESSAGE };
+      }
 
       isSubmitting.value = true;
       submitError.value = null;
@@ -893,6 +915,8 @@ export function RegistrationCheckoutForm({
       isValid,
       allAgreementsSigned,
       performSubmit,
+      priceIsCurrent,
+      amountDueCents,
     ]
   );
 
@@ -1102,6 +1126,7 @@ export function RegistrationCheckoutForm({
     const top = Math.round(window.screenY + (window.outerHeight - height) / 2);
 
     submitError.value = null;
+    walletAmountCents.current = totalCents;
     const opened = window.open(
       url,
       'apple-pay-checkout',
@@ -1180,13 +1205,6 @@ export function RegistrationCheckoutForm({
   const moreOpen = useSignal(false);
   const problemRequests = useSignal(0);
 
-  const priceIsCurrent = useComputed(
-    () =>
-      !isCalculating.value &&
-      pricedFor.value?.quantity === quantity.value &&
-      pricedFor.value.code === discountCode.value.trim()
-  );
-
   /** Price the order again if the price on screen is for something else. */
   const refreshPrice = (): void => {
     if (priceIsCurrent.value || isCalculating.value) return;
@@ -1241,7 +1259,11 @@ export function RegistrationCheckoutForm({
   const handleApplePayPress = (): void => {
     if (readyToPay()) handleApplePayClick();
   };
-  const beforeGooglePay = (): boolean => readyToPay() && canStartDigitalWallet();
+  const beforeGooglePay = (): boolean => {
+    if (!readyToPay() || !canStartDigitalWallet()) return false;
+    walletAmountCents.current = amountDueCents.value ?? null;
+    return true;
+  };
 
   // Paying waits while a gift card is being checked, and while the price is
   // being worked out.
