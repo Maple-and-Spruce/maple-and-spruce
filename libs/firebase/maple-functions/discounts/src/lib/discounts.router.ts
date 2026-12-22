@@ -27,18 +27,9 @@ import {
 import { DiscountRepository } from '@maple/firebase/database';
 import { discountProgramLabel } from '@maple/ts/domain';
 import { discountValidation } from '@maple/ts/validation';
-import type {
-  CreateDiscountRequest,
-  CreateDiscountResponse,
-  DeleteDiscountRequest,
-  DeleteDiscountResponse,
-  GetDiscountsRequest,
-  GetDiscountsResponse,
-  UpdateDiscountRequest,
-  UpdateDiscountResponse,
-} from '@maple/ts/firebase/api-types';
+import { discountsApi } from '@maple/ts/firebase/api-contract';
 
-export const discounts = Functions.router('discounts', {
+export const discounts = Functions.router(discountsApi, {
   /**
    * Discounts with optional status + program filters. A non-admin caller is
    * **forced** to the `music-together` program regardless of what the request
@@ -47,7 +38,7 @@ export const discounts = Functions.router('discounts', {
    */
   getDiscounts: Functions.endpoint
     .requiringRole([Role.Admin, Role.MtTeacher])
-    .asRoute<GetDiscountsRequest, GetDiscountsResponse>(
+    .asRoute(
       async (data, context) => {
         const forcedProgram = await discountProgramScopeForUser(context);
 
@@ -68,7 +59,7 @@ export const discounts = Functions.router('discounts', {
    */
   createDiscount: Functions.endpoint
     .requiringRole([Role.Admin, Role.MtTeacher])
-    .asRoute<CreateDiscountRequest, CreateDiscountResponse>(
+    .asRoute(
       async (data, context) => {
         await assertCanManageDiscountProgram(context, data.program);
 
@@ -105,7 +96,7 @@ export const discounts = Functions.router('discounts', {
    */
   updateDiscount: Functions.endpoint
     .requiringRole([Role.Admin, Role.MtTeacher])
-    .asRoute<UpdateDiscountRequest, UpdateDiscountResponse>(
+    .asRoute(
       async (data, context) => {
         if (!data.id) {
           throwInvalidArgument('Discount ID is required');
@@ -144,7 +135,7 @@ export const discounts = Functions.router('discounts', {
   /** Narrowed on the STORED program: an mt-teacher deletes Music Together codes only. */
   deleteDiscount: Functions.endpoint
     .requiringRole([Role.Admin, Role.MtTeacher])
-    .asRoute<DeleteDiscountRequest, DeleteDiscountResponse>(
+    .asRoute(
       async (data, context) => {
         if (!data.id) {
           throwInvalidArgument('Discount ID is required');
