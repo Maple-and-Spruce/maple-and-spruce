@@ -1,14 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { useCallback, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   HopeProduct,
-  RequestState,
   SaveHopeProductInput,
 } from '@maple/ts/domain';
 import type {
@@ -17,7 +12,9 @@ import type {
   SaveHopeProductRequest,
   SaveHopeProductResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { callRoute } from './call-route';
+import { HOPE_PRODUCTS_KEY, HOPE_QUEUE_KEY } from './hope-keys';
+import { useConfirmedRequestState } from './use-request-state';
 
 function hydrate(product: HopeProduct): HopeProduct {
   return {
@@ -27,65 +24,55 @@ function hydrate(product: HopeProduct): HopeProduct {
   };
 }
 
+const sortByName = (products: HopeProduct[]): HopeProduct[] =>
+  [...products].sort((a, b) => a.name.localeCompare(b.name));
+
 /**
  * The studio's EMA portal products (WV Hope Scholarship): what each Hope
  * lesson is worth. Routes on the `hope` router.
+ *
+ * Confirmed: these are the prices the state is invoiced at.
  */
 export function useHopeProducts() {
-  const [productsState, setProductsState] = useState<
-    RequestState<HopeProduct[]>
-  >({ status: 'idle' });
+  const queryClient = useQueryClient();
   const [isSaving, setIsSaving] = useState(false);
+  const query = useQuery({
+    queryKey: HOPE_PRODUCTS_KEY,
+    queryFn: async () =>
+      (
+        await callRoute<GetHopeProductsRequest, GetHopeProductsResponse>(
+          'hope', 'getHopeProducts', {}
+        )
+      ).products.map(hydrate),
+    select: sortByName,
+    staleTime: 0,
+  });
 
-  const fetchProducts = useCallback(async () => {
-    setProductsState({ status: 'loading' });
-    try {
-      const fn = httpsCallableFromURL<
-        GetHopeProductsRequest,
-        GetHopeProductsResponse
-      >(getMapleFunctions(), routerCallableUrl('hope', 'getHopeProducts'));
-      const result = await fn({});
-      setProductsState({
-        status: 'success',
-        data: result.data.products.map(hydrate),
-      });
-    } catch (error) {
-      setProductsState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Could not load EMA products'),
-      });
-    }
-  }, []);
-
+  /** Resolves once the queue has reloaded too: it is priced from these. */
   const saveProduct = useCallback(
     async (input: SaveHopeProductInput): Promise<HopeProduct> => {
       setIsSaving(true);
       try {
-        const fn = httpsCallableFromURL<
-          SaveHopeProductRequest,
-          SaveHopeProductResponse
-        >(getMapleFunctions(), routerCallableUrl('hope', 'saveHopeProduct'));
-        const saved = hydrate((await fn(input)).data.product);
-        setProductsState((prev) => {
-          if (prev.status !== 'success') return prev;
-          const rest = prev.data.filter((p) => p.id !== saved.id);
-          return {
-            status: 'success',
-            data: [...rest, saved].sort((a, b) => a.name.localeCompare(b.name)),
-          };
-        });
+        const response = await callRoute<SaveHopeProductRequest, SaveHopeProductResponse>(
+          'hope', 'saveHopeProduct', input
+        );
+        const saved = hydrate(response.product);
+        queryClient.setQueryData<HopeProduct[]>(
+          HOPE_PRODUCTS_KEY,
+          (products) => products && [...products.filter((p) => p.id !== saved.id), saved]
+        );
+        await queryClient.invalidateQueries({ queryKey: HOPE_QUEUE_KEY });
         return saved;
       } finally {
         setIsSaving(false);
       }
     },
-    []
+    [queryClient]
   );
 
-  useEffect(() => {
-    fetchProducts();
-  }, [fetchProducts]);
-
-  return { productsState, isSaving, fetchProducts, saveProduct };
+  return {
+    productsState: useConfirmedRequestState(query, 'Could not load EMA products'),
+    isSaving,
+    saveProduct,
+  };
 }

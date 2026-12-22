@@ -1,16 +1,11 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { useCallback, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   HopeQueueEntry,
   HopeQueueTotals,
   HopeSubmissionStatus,
-  RequestState,
   SaveHopeOrderInput,
 } from '@maple/ts/domain';
 import type {
@@ -22,7 +17,9 @@ import type {
   SaveHopeOrderRequest,
   SaveHopeOrderResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { callRoute } from './call-route';
+import { HOPE_QUEUE_KEY } from './hope-keys';
+import { useLiveRequestState } from './use-request-state';
 
 export interface HopeQueueData {
   entries: HopeQueueEntry[];
@@ -66,7 +63,8 @@ function hydrate(entry: HopeQueueEntry): HopeQueueEntry {
 
 export interface UseHopeQueueOptions {
   studentId?: string;
-  autoFetch?: boolean;
+  /** False loads nothing, for a student who is not on the scholarship. */
+  enabled?: boolean;
 }
 
 /**
@@ -75,39 +73,34 @@ export interface UseHopeQueueOptions {
  * `recording` is the set of lesson ids currently being written, so a bulk
  * action shows progress on exactly the rows it touches rather than freezing the
  * page (the pattern established in legacy #805).
+ *
+ * Read live, so lessons just marked invoiced cannot be picked again while the
+ * queue reloads. Each write resolves once it has.
  */
-export function useHopeQueue(options: UseHopeQueueOptions = {}) {
-  const { studentId, autoFetch = true } = options;
-  const [queueState, setQueueState] = useState<RequestState<HopeQueueData>>({
-    status: 'idle',
-  });
+export function useHopeQueue({ studentId, enabled = true }: UseHopeQueueOptions = {}) {
+  const queryClient = useQueryClient();
   const [isSavingOrder, setIsSavingOrder] = useState(false);
   const [recording, setRecording] = useState<Set<string>>(new Set());
-
-  const fetchQueue = useCallback(async () => {
-    setQueueState({ status: 'loading' });
-    try {
-      const fn = httpsCallableFromURL<GetHopeQueueRequest, GetHopeQueueResponse>(
-        getMapleFunctions(),
-        routerCallableUrl('hope', 'getHopeQueue')
+  const query = useQuery({
+    queryKey: [...HOPE_QUEUE_KEY, { studentId }],
+    queryFn: async (): Promise<HopeQueueData> => {
+      const queue = await callRoute<GetHopeQueueRequest, GetHopeQueueResponse>(
+        'hope', 'getHopeQueue', studentId ? { studentId } : {}
       );
-      const result = await fn(studentId ? { studentId } : {});
-      setQueueState({
-        status: 'success',
-        data: {
-          entries: (result.data.entries ?? []).map(hydrate),
-          totals: result.data.totals,
-          orders: (result.data.orders ?? []).map(hydrateOrder),
-        },
-      });
-    } catch (error) {
-      setQueueState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Could not load the Hope queue'),
-      });
-    }
-  }, [studentId]);
+      return {
+        entries: (queue.entries ?? []).map(hydrate),
+        totals: queue.totals,
+        orders: (queue.orders ?? []).map(hydrateOrder),
+      };
+    },
+    enabled,
+    staleTime: 0,
+  });
+
+  const fetchQueue = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: HOPE_QUEUE_KEY }),
+    [queryClient]
+  );
 
   const recordSubmissions = useCallback(
     async (
@@ -117,13 +110,12 @@ export function useHopeQueue(options: UseHopeQueueOptions = {}) {
     ): Promise<RecordHopeSubmissionsResponse> => {
       setRecording(new Set(lessonIds));
       try {
-        const fn = httpsCallableFromURL<
+        const result = await callRoute<
           RecordHopeSubmissionsRequest,
           RecordHopeSubmissionsResponse
-        >(getMapleFunctions(), routerCallableUrl('hope', 'recordHopeSubmissions'));
-        const result = await fn({ lessonIds, status, ...extra });
+        >('hope', 'recordHopeSubmissions', { lessonIds, status, ...extra });
         await fetchQueue();
-        return result.data;
+        return result;
       } finally {
         setRecording(new Set());
       }
@@ -139,13 +131,11 @@ export function useHopeQueue(options: UseHopeQueueOptions = {}) {
     async (input: SaveHopeOrderInput) => {
       setIsSavingOrder(true);
       try {
-        const fn = httpsCallableFromURL<
-          SaveHopeOrderRequest,
-          SaveHopeOrderResponse
-        >(getMapleFunctions(), routerCallableUrl('hope', 'saveHopeOrder'));
-        const result = await fn(input);
+        const { order } = await callRoute<SaveHopeOrderRequest, SaveHopeOrderResponse>(
+          'hope', 'saveHopeOrder', input
+        );
         await fetchQueue();
-        return result.data.order;
+        return order;
       } finally {
         setIsSavingOrder(false);
       }
@@ -153,12 +143,8 @@ export function useHopeQueue(options: UseHopeQueueOptions = {}) {
     [fetchQueue]
   );
 
-  useEffect(() => {
-    if (autoFetch) fetchQueue();
-  }, [autoFetch, fetchQueue]);
-
   return {
-    queueState,
+    queueState: useLiveRequestState(query, 'Could not load the Hope queue'),
     fetchQueue,
     recordSubmissions,
     recording,

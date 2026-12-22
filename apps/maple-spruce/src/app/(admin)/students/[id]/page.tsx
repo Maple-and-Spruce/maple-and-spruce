@@ -16,7 +16,7 @@
  * Nothing here marks lessons taught or missed. A lesson is scheduled or
  * deleted, paid or not (#157).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -184,14 +184,6 @@ export default function StudentDetailPage() {
   const instruments =
     instrumentsState.status === 'success' ? instrumentsState.data : undefined;
   const {
-    queueState: hopeQueueState,
-    fetchQueue: fetchHopeQueue,
-    recordSubmissions: recordHopeSubmissions,
-    recording: hopeRecording,
-    saveOrder: saveHopeOrder,
-    isSavingOrder: isSavingHopeOrder,
-  } = useHopeQueue({ studentId, autoFetch: false });
-  const {
     schedulesState,
     createSchedule,
     updateSchedule,
@@ -203,9 +195,13 @@ export default function StudentDetailPage() {
     return studentsState.data.find((s) => s.id === studentId);
   }, [studentsState, studentId]);
   const isHope = Boolean(student?.isHopeScholarship);
-  useEffect(() => {
-    if (isHope) fetchHopeQueue();
-  }, [isHope, fetchHopeQueue]);
+  const {
+    queueState: hopeQueueState,
+    recordSubmissions: recordHopeSubmissions,
+    recording: hopeRecording,
+    saveOrder: saveHopeOrder,
+    isSavingOrder: isSavingHopeOrder,
+  } = useHopeQueue({ studentId, enabled: isHope });
 
   const instructors =
     instructorsState.status === 'success' ? instructorsState.data : [];

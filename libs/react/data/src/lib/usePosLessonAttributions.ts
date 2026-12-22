@@ -1,15 +1,8 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
-import type {
-  PosLessonAttribution,
-  RequestState,
-} from '@maple/ts/domain';
+import { useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { PosLessonAttribution } from '@maple/ts/domain';
 import type {
   GetPosLessonAttributionsRequest,
   GetPosLessonAttributionsResponse,
@@ -17,40 +10,33 @@ import type {
   ResolvePosLessonAttributionRequest,
   ResolvePosLessonAttributionResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { callRoute } from './call-route';
+import { useConfirmedRequestState } from './use-request-state';
 import { usePosLessonAttributionSummary } from './usePosLessonAttributionSummary';
+
+const ATTRIBUTIONS_KEY = ['posLessonAttributions', 'list'];
 
 /**
  * Hook for the POS lesson attribution review queue (legacy #628): list + resolve
  * (attribute to a student, or dismiss), plus a status summary for the badge.
+ *
+ * Confirmed: attributing a sale settles an invoice, so a sale somebody already
+ * resolved must not be offered again.
  */
 export function usePosLessonAttributions() {
-  const [attributionsState, setAttributionsState] = useState<
-    RequestState<PosLessonAttribution[]>
-  >({ status: 'idle' });
+  const queryClient = useQueryClient();
   const { summaryState, fetchSummary } = usePosLessonAttributionSummary();
-
-  const fetchAttributions = useCallback(async () => {
-    setAttributionsState({ status: 'loading' });
-    try {
-      const fn = httpsCallableFromURL<
-        GetPosLessonAttributionsRequest,
-        GetPosLessonAttributionsResponse
-      >(getMapleFunctions(), routerCallableUrl('lessons', 'getPosLessonAttributions'));
-      const result = await fn({});
-      setAttributionsState({
-        status: 'success',
-        data: result.data.attributions,
-      });
-    } catch (error) {
-      console.error('Failed to fetch POS lesson attributions:', error);
-      setAttributionsState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch attributions'),
-      });
-    }
-  }, []);
+  const query = useQuery({
+    queryKey: ATTRIBUTIONS_KEY,
+    queryFn: async () =>
+      (
+        await callRoute<GetPosLessonAttributionsRequest, GetPosLessonAttributionsResponse>(
+          'lessons', 'getPosLessonAttributions', {}
+        )
+      ).attributions,
+    // The register adds them.
+    staleTime: 0,
+  });
 
   const resolveAttribution = useCallback(
     async (
@@ -58,41 +44,29 @@ export function usePosLessonAttributions() {
       action: PosLessonResolution,
       opts?: { studentId?: string; notes?: string }
     ): Promise<PosLessonAttribution> => {
-      const fn = httpsCallableFromURL<
+      const { attribution } = await callRoute<
         ResolvePosLessonAttributionRequest,
         ResolvePosLessonAttributionResponse
-      >(getMapleFunctions(), routerCallableUrl('lessons', 'resolvePosLessonAttribution'));
-      const result = await fn({
+      >('lessons', 'resolvePosLessonAttribution', {
         attributionId,
         action,
         studentId: opts?.studentId,
         notes: opts?.notes,
       });
-
-      setAttributionsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        return {
-          ...prev,
-          data: prev.data.map((a) =>
-            a.id === result.data.attribution.id ? result.data.attribution : a
-          ),
-        };
-      });
+      // An older load still on its way must not undo this.
+      await queryClient.cancelQueries({ queryKey: ATTRIBUTIONS_KEY });
+      queryClient.setQueryData<PosLessonAttribution[]>(ATTRIBUTIONS_KEY, (list) =>
+        list?.map((a) => (a.id === attribution.id ? attribution : a))
+      );
       void fetchSummary();
-      return result.data.attribution;
+      return attribution;
     },
-    [fetchSummary]
+    [queryClient, fetchSummary]
   );
 
-  useEffect(() => {
-    fetchAttributions();
-  }, [fetchAttributions]);
-
   return {
-    attributionsState,
+    attributionsState: useConfirmedRequestState(query, 'Failed to fetch attributions'),
     summaryState,
-    fetchAttributions,
-    fetchSummary,
     resolveAttribution,
   };
 }

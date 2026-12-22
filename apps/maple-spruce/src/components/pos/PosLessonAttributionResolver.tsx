@@ -28,6 +28,8 @@ interface PosLessonAttributionResolverProps {
     opts?: { studentId?: string; notes?: string }
   ) => Promise<void>;
   isResolving?: boolean;
+  /** Why the last attempt was not saved. */
+  error?: string | null;
 }
 
 function formatDate(value: Date | string | undefined): string {
@@ -53,6 +55,7 @@ export function PosLessonAttributionResolver({
   onClose,
   onResolve,
   isResolving = false,
+  error = null,
 }: PosLessonAttributionResolverProps) {
   const [studentId, setStudentId] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
@@ -88,6 +91,7 @@ export function PosLessonAttributionResolver({
       <DialogTitle>Attribute POS lesson sale</DialogTitle>
       <DialogContent>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
+          {error && <Alert severity="error">{error}</Alert>}
           <Box>
             <Typography variant="h6" component="span">
               {formatCents(attribution.amountPaidCents)}
