@@ -13,9 +13,9 @@
 - `RegistrationCheckoutForm` takes `layout`: `full` (default, unchanged) or `short`. On Webflow it is
   the "Form Layout" setting, or `?design=new` in the address. The test harness takes
   `?formLayout=short`.
-- The short form will not take a payment until the price on the button is for the current people and
-  code. The full form has no such check: quick changes to the number of people can leave an old price
-  on its button.
+- Neither layout takes a payment until the price on the button is for the current people and code.
+  The server charges for what it is sent and does not compare it with the price shown. (The full
+  form got this check in a follow-up PR.)
 - **After merge:** accept the library update in Webflow (that also turns it on for `?design=new`).
   Set "Form Layout" to `short` on the class page when the new design goes live.
 

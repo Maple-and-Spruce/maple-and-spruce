@@ -141,6 +141,10 @@ function extractErrorMessage(error: unknown): string {
 const WALLET_FORM_INCOMPLETE_MESSAGE =
   'Please complete all required fields and agreements before paying.';
 
+/** The order changed between opening a wallet and approving the payment. */
+const WALLET_ORDER_CHANGED_MESSAGE =
+  'Your order changed after you started paying, so nothing was charged. Check the new total on the class page, then pay again.';
+
 /** `window.open` returned nothing: a pop-up blocker stopped the Apple Pay window. */
 const APPLE_PAY_BLOCKED_MESSAGE =
   'Your browser blocked the Apple Pay window. Allow pop-ups for this site, or pay with a card below.';
@@ -389,12 +393,21 @@ export function RegistrationCheckoutForm({
     null
   );
   const isCalculating = useSignal(false);
-  // Short layout: the order the price on screen is for. The server charges for
-  // whatever is submitted, and a plus button invites quick taps, so paying
-  // waits until the price shown is for the current people and code.
+  // The order the price on screen is for. The server charges for whatever is
+  // submitted and does not compare it with the price shown, so paying waits
+  // until that price is for the current people and code.
   const pricedFor = useSignal<{ quantity: number; code: string } | null>(null);
   const priceFailed = useSignal(false);
   const latestPriceRequest = useRef(0);
+  const priceIsCurrent = useComputed(
+    () =>
+      !isCalculating.value &&
+      pricedFor.value?.quantity === quantity.value &&
+      pricedFor.value.code === discountCode.value.trim()
+  );
+  // What a wallet was opened for. Its window or sheet does not stop the buyer
+  // editing the page, so the approval is checked against this when it lands.
+  const walletAmountCents = useRef<number | null>(null);
   const [, redrawPrice] = useReducer((n: number) => n + 1, 0);
 
   // Form state — isSubmitting is a signal, not React state, so mutations
@@ -657,11 +670,12 @@ export function RegistrationCheckoutForm({
   }, [setGiftCardStatus]);
 
   const calculateCost = useCallback(
-    async (qty: number, code: string) => {
+    async (qty: number, typedCode: string) => {
+      // Trimmed as it is when submitted: the server looks up the exact code.
+      const code = typedCode.trim();
       const request = ++latestPriceRequest.current;
-      // Short layout: an older answer that lands late must not replace a newer.
-      const isStale = (): boolean =>
-        isShort && request !== latestPriceRequest.current;
+      // An older answer that lands late must not replace a newer one.
+      const isStale = (): boolean => request !== latestPriceRequest.current;
       isCalculating.value = true;
       priceFailed.value = false;
       try {
@@ -672,7 +686,7 @@ export function RegistrationCheckoutForm({
         );
         if (isStale()) return;
         costBreakdown.value = result;
-        pricedFor.value = { quantity: qty, code: code.trim() };
+        pricedFor.value = { quantity: qty, code };
         // The order changed under an applied gift card: work it out again.
         if (giftCardStatus.peek().kind === 'applied') {
           void applyGiftCardRef.current(qty, code);
@@ -685,7 +699,7 @@ export function RegistrationCheckoutForm({
           isCalculating.value = false;
           // As for the gift card above: the pay button is portaled, so do not
           // leave it on "Updating price" on the strength of a signal alone.
-          if (isShort) redrawPrice();
+          redrawPrice();
         }
       }
     },
@@ -695,7 +709,6 @@ export function RegistrationCheckoutForm({
       isCalculating,
       costBreakdown,
       giftCardStatus,
-      isShort,
       priceFailed,
       pricedFor,
     ]
@@ -862,6 +875,15 @@ export function RegistrationCheckoutForm({
         submitError.value = WALLET_FORM_INCOMPLETE_MESSAGE;
         return { ok: false, message: WALLET_FORM_INCOMPLETE_MESSAGE };
       }
+      // Charge only what was approved, never an order changed since.
+      if (
+        !priceIsCurrent.value ||
+        (walletAmountCents.current !== null &&
+          walletAmountCents.current !== amountDueCents.value)
+      ) {
+        submitError.value = WALLET_ORDER_CHANGED_MESSAGE;
+        return { ok: false, message: WALLET_ORDER_CHANGED_MESSAGE };
+      }
 
       isSubmitting.value = true;
       submitError.value = null;
@@ -893,6 +915,8 @@ export function RegistrationCheckoutForm({
       isValid,
       allAgreementsSigned,
       performSubmit,
+      priceIsCurrent,
+      amountDueCents,
     ]
   );
 
@@ -1102,6 +1126,7 @@ export function RegistrationCheckoutForm({
     const top = Math.round(window.screenY + (window.outerHeight - height) / 2);
 
     submitError.value = null;
+    walletAmountCents.current = totalCents;
     const opened = window.open(
       url,
       'apple-pay-checkout',
@@ -1171,7 +1196,8 @@ export function RegistrationCheckoutForm({
   }, [applePayOrigin, submitWithNonce]);
 
   // ============================================================
-  // SHORT LAYOUT: what it shows, and moving to a missing answer.
+  // BEFORE PAYING: a current price, and in the short layout moving to a
+  // missing answer.
   // ============================================================
   const formRef = useRef<HTMLDivElement | null>(null);
   const waiverRef = useRef<HTMLDivElement | null>(null);
@@ -1179,28 +1205,21 @@ export function RegistrationCheckoutForm({
   const moreOpen = useSignal(false);
   const problemRequests = useSignal(0);
 
-  const priceIsCurrent = useComputed(
-    () =>
-      !isCalculating.value &&
-      pricedFor.value?.quantity === quantity.value &&
-      pricedFor.value.code === discountCode.value.trim()
-  );
-
   /** Price the order again if the price on screen is for something else. */
   const refreshPrice = (): void => {
     if (priceIsCurrent.value || isCalculating.value) return;
-    void calculateCost(quantity.value, discountCode.value.trim());
+    void calculateCost(quantity.value, discountCode.value);
   };
 
   /**
-   * Runs before any way of paying. True lets the usual handler carry on. In
-   * the short layout, a missing answer is opened and focused, and a price for
-   * a different order is worked out again before anyone can pay it.
+   * Runs before any way of paying. True lets the usual handler carry on. A
+   * price for a different order is worked out again before anyone can pay it.
+   * In the short layout, a missing answer is also opened and focused.
    */
   const readyToPay = (): boolean => {
-    if (!isShort) return true;
     showValidationErrors.value = true;
     if (!isValid.value || !allAgreementsSigned.value) {
+      if (!isShort) return false;
       const found = validation.value.getErrors();
       batch(() => {
         if (found['customerPhone'] || found['notes']) moreOpen.value = true;
@@ -1240,14 +1259,18 @@ export function RegistrationCheckoutForm({
   const handleApplePayPress = (): void => {
     if (readyToPay()) handleApplePayClick();
   };
-  const beforeGooglePay = (): boolean => readyToPay() && canStartDigitalWallet();
+  const beforeGooglePay = (): boolean => {
+    if (!readyToPay() || !canStartDigitalWallet()) return false;
+    walletAmountCents.current = amountDueCents.value ?? null;
+    return true;
+  };
 
-  // Paying waits while a gift card is being checked, and in the short layout
-  // while the price is being worked out.
+  // Paying waits while a gift card is being checked, and while the price is
+  // being worked out.
   const payDisabled =
     isButtonDisabled.value ||
     giftCardStatus.value.kind === 'applying' ||
-    (isShort && isCalculating.value);
+    isCalculating.value;
 
   const shortPayLabel = (): string => {
     if (isSubmitting.value) return 'Processing…';
@@ -1257,6 +1280,17 @@ export function RegistrationCheckoutForm({
     if (nothingLeftToPay.value) return 'Register with gift card';
     return `Pay $${((amountDueCents.value ?? costBreakdown.value.totalCents) / 100).toFixed(2)}`;
   };
+
+  // The full layout's pay buttons say so when the price on them is not for the
+  // current order. Null when it is, or before the first price arrives.
+  const fullPriceNotice = (): string | null => {
+    if (isCalculating.value) {
+      return costBreakdown.value ? 'Updating price…' : null;
+    }
+    return priceIsCurrent.value ? null : 'Update price';
+  };
+  const hostedDisabled =
+    isSubmitting.value || (!isShort && isCalculating.value);
 
   // Bring a payment error to the buyer. It sits beside the pay button, and on
   // a phone the button can still be below the fold after the keyboard closes.
@@ -1723,6 +1757,7 @@ export function RegistrationCheckoutForm({
                     <IconButton
                       size="small"
                       aria-label={`Remove additional person ${index + 1}`}
+                      disabled={isSubmitting.value}
                       onClick={() => handleRemoveAttendee(index)}
                     >
                       <CloseIcon fontSize="small" />
@@ -1794,7 +1829,11 @@ export function RegistrationCheckoutForm({
               variant="outlined"
               startIcon={<AddIcon />}
               onClick={handleAddAttendee}
-              disabled={isFull.value || quantity.value >= maxQuantity.value}
+              disabled={
+                isSubmitting.value ||
+                isFull.value ||
+                quantity.value >= maxQuantity.value
+              }
               sx={{ mt: 1 }}
             >
               Add another person
@@ -1819,6 +1858,9 @@ export function RegistrationCheckoutForm({
                 onChange={(e) =>
                   (discountCode.value = e.target.value.toUpperCase())
                 }
+                // Priced on leaving too, in case Apply is never pressed.
+                onBlur={refreshPrice}
+                disabled={isSubmitting.value}
                 size="small"
                 sx={{ flex: 1 }}
                 slotProps={{
@@ -1828,21 +1870,48 @@ export function RegistrationCheckoutForm({
               <Button
                 variant="outlined"
                 onClick={handleApplyDiscount}
-                disabled={!discountCode.value.trim() || isCalculating.value}
+                disabled={
+                  isSubmitting.value ||
+                  isCalculating.value ||
+                  !discountCode.value.trim()
+                }
               >
                 {isCalculating.value ? <CircularProgress size={20} /> : 'Apply'}
               </Button>
             </Box>
-            {discountApplied.value && costBreakdown.value?.discountDescription && (
-              <Alert severity="success" sx={{ mt: 1 }}>
-                {costBreakdown.value.discountDescription} applied!
-              </Alert>
-            )}
+            {discountApplied.value &&
+              costBreakdown.value?.discountDescription &&
+              pricedFor.value?.code === discountCode.value.trim() && (
+                <Alert severity="success" sx={{ mt: 1 }}>
+                  {costBreakdown.value.discountDescription} applied!
+                </Alert>
+              )}
           </Box>
           {/* Cost Summary — every number (including quantity and per-item
               price) comes from the server response so the line item and
               totals can't silently disagree. */}
-          {costBreakdown.value && <CostSummary cost={costBreakdown.value} />}
+          {priceFailed.value ? (
+            <Alert
+              severity="error"
+              action={
+                <Button color="inherit" size="small" onClick={refreshPrice}>
+                  Try again
+                </Button>
+              }
+            >
+              We couldn&apos;t load the price. Check your connection and try
+              again.
+            </Alert>
+          ) : (
+            costBreakdown.value && (
+              <Box
+                aria-busy={isCalculating.value}
+                sx={{ opacity: priceIsCurrent.value ? 1 : 0.5 }}
+              >
+                <CostSummary cost={costBreakdown.value} />
+              </Box>
+            )
+          )}
         </>
       )}
       {/* Required Agreements Section */}
@@ -2047,7 +2116,7 @@ export function RegistrationCheckoutForm({
                 <button
                   type="button"
                   onClick={handleHostedPress}
-                  disabled={isSubmitting.value}
+                  disabled={hostedDisabled}
                   style={isShort ? shortMainButtonStyle(isSubmitting.value) : {
                     width: '100%',
                     padding: '14px 24px',
@@ -2055,11 +2124,11 @@ export function RegistrationCheckoutForm({
                     fontWeight: 600,
                     fontFamily: fonts.button,
                     color: '#D5D6C8',
-                    backgroundColor: isSubmitting.value ? '#8a7b6e' : '#4A3728',
+                    backgroundColor: hostedDisabled ? '#8a7b6e' : '#4A3728',
                     border: 'none',
                     borderRadius: '8px',
-                    cursor: isSubmitting.value ? 'not-allowed' : 'pointer',
-                    opacity: isSubmitting.value ? 0.7 : 1,
+                    cursor: hostedDisabled ? 'not-allowed' : 'pointer',
+                    opacity: hostedDisabled ? 0.7 : 1,
                     transition: 'background-color 0.2s, opacity 0.2s',
                     letterSpacing: '0.02em',
                   }}
@@ -2068,7 +2137,8 @@ export function RegistrationCheckoutForm({
                     ? 'Redirecting…'
                     : isShort
                       ? 'Continue to secure checkout'
-                      : `Continue to secure checkout${costBreakdown.value ? ` — $${(costBreakdown.value.totalCents / 100).toFixed(2)}` : ''} →`}
+                      : fullPriceNotice() ??
+                        `Continue to secure checkout${costBreakdown.value ? ` — $${(costBreakdown.value.totalCents / 100).toFixed(2)}` : ''} →`}
                 </button>
               </Box>)
             ) : (
@@ -2115,11 +2185,11 @@ export function RegistrationCheckoutForm({
                   ? shortPayLabel()
                   : isSubmitting.value
                   ? 'Processing...'
-                  : nothingLeftToPay.value
+                  : fullPriceNotice() ?? (nothingLeftToPay.value
                     ? 'Register with gift card'
                     : appliedGiftCard.value
                       ? `Register & Pay $${(appliedGiftCard.value.leftToPayCents / 100).toFixed(2)}`
-                      : `Register & Pay ${costBreakdown.value ? `$${(costBreakdown.value.totalCents / 100).toFixed(2)}` : ''}`}
+                      : `Register & Pay ${costBreakdown.value ? `$${(costBreakdown.value.totalCents / 100).toFixed(2)}` : ''}`)}
               </button>
               </>
             )
