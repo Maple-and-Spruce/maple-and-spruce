@@ -194,16 +194,19 @@ export function isDiscountForProgram(
 
 /**
  * Input for updating a discount
- * All fields optional except id; type and program cannot be changed
+ * All fields optional except id. The program and the use count are not here:
+ * an edit cannot change them, and the repository saves only these fields.
  */
 export type UpdateDiscountInput = {
   id: string;
+  type?: DiscountType;
   code?: string;
   description?: string;
   status?: DiscountStatus;
   appliesTo?: DiscountAppliesTo;
   nthSlot?: number;
   usageLimit?: number | null;
+  /** `null` removes the expiry. */
   expiresAt?: Date | null;
   percent?: number;
   amountCents?: number;
