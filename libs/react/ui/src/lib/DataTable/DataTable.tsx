@@ -53,6 +53,11 @@ interface DataTableColumnMeta {
   align?: 'left' | 'right';
   /** Keep the header for screen readers but do not draw it, as for a menu column. */
   hideHeader?: boolean;
+  /**
+   * Drawn in the header instead of its text, such as a tick-all box. Give it
+   * its own label. The column cannot also be sorted.
+   */
+  headerContent?: ReactNode;
 }
 
 const features = tableFeatures({
@@ -298,6 +303,7 @@ function HeaderContent<TRow extends RowData>({
 }): ReactElement {
   const name = column.columnDef.header as string;
   if (column.columnDef.meta?.hideHeader) return <></>;
+  if (column.columnDef.meta?.headerContent) return <>{column.columnDef.meta.headerContent}</>;
   if (!column.getCanSort()) return <>{name}</>;
 
   const sorted = column.getIsSorted();
