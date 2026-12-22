@@ -1,7 +1,6 @@
 'use client';
 
 import { createTheme, alpha } from '@mui/material/styles';
-import type {} from '@mui/x-data-grid/themeAugmentation';
 import type {} from '@mui/x-date-pickers/themeAugmentation';
 
 // =============================================================================
@@ -174,14 +173,6 @@ export const theme = createTheme({
     action: {
       hover: surfaces.hover,
       selected: surfaces.selected,
-    },
-    // MUI X 8+ paints the data grid with `palette.DataGrid.bg`, falling back to
-    // background.paper (white). Before that the grid was transparent and sat on
-    // the page cream; keep that look. Tables that want a white grid or a
-    // tinted header set `backgroundColor` / `--DataGrid-t-header-background-base`
-    // in their own sx.
-    DataGrid: {
-      bg: surfaces.background,
     },
   },
   shape: {

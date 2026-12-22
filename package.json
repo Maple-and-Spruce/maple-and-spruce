@@ -78,7 +78,6 @@
     "@firebase/app": "0.16.8",
     "@mui/icons-material": "^9.6.0",
     "@mui/material": "^9.6.0",
-    "@mui/x-data-grid": "^9.20.0",
     "@mui/x-date-pickers": "^9.20.0",
     "@preact/signals-react": "^3.13.0",
     "@tanstack/react-query": "^5.108.9",

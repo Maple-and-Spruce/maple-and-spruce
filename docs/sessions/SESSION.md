@@ -58,7 +58,10 @@
 - **Batch 12, the last:** Hope queue and products, POS lessons, and the rate, Venmo and POS settings
   (one `useSettingsConfig`). Hooks that still call Firebase themselves are button actions (Etsy import
   and push, uploads), sign-in and roles, feature flags, and the public gift card page.
-- **Next:** the six DataGrid tables (#88).
+- **Tables (#88):** payouts, sales, sync conflicts, Etsy import, inventory and classes moved to
+  `DataTable`, and `@mui/x-data-grid` is removed. Moving sync conflicts showed its Detected column
+  had always been a dash: the hook never turned the time back into a date.
+- **Next:** try oRPC on one small existing domain (#414).
 
 ### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
 
