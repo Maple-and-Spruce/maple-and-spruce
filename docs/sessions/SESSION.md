@@ -37,10 +37,12 @@
 - **Batch 8:** gift cards, their settings, Craft Club. Codes are never
   cached. `useLiveRequestState` goes back to loading on every refresh, so an old balance and its
   Refund button do not linger. A failed Craft Club pause or cancel now says so.
-- **Batch 9 (David reviews before merge):** the Music Together roster, read live and dropped when closed.
+- **Batch 9:** the Music Together roster, read live and dropped when closed.
   The POS lessons badge shares its count with the page. `call-deduped.ts` is gone.
-- **Left, all for David's review:** invoices,
-  billing, payouts, sales. Money batches wait for David's review.
+- **Batch 10 (David reviews before merge):** invoices, lesson billing, linking Square cards. A declined
+  charge deliberately does not reload billing: the failed charge holds its lessons, so the student
+  page would offer the following four under "declined". Needs its own fix.
+- **Left, all for David's review:** payouts, sales, Hope, POS lessons, settings. Money batches wait for David's review.
 
 ### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
 

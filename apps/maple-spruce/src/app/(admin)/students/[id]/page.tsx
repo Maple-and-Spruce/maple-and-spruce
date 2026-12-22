@@ -658,6 +658,19 @@ export default function StudentDetailPage() {
     }
   };
 
+  /** The same from the billing table, where a failure shows above the lists. */
+  const runInvoiceRowAction = async (
+    fallback: string,
+    action: () => Promise<unknown>
+  ) => {
+    setActivityError(null);
+    try {
+      await runInvoiceAction(action);
+    } catch (err) {
+      setActivityError(errorMessageFor(err, fallback));
+    }
+  };
+
   // ---- Render -------------------------------------------------------------
 
   /** One menu for a lesson, whichever tab shows it. */
@@ -931,18 +944,15 @@ export default function StudentDetailPage() {
                   setEditingInvoice(invoice);
                   setInvoiceDialogOpen(true);
                 }}
-                onSendInvoice={async (invoice) => {
-                  setActivityError(null);
-                  try {
-                    await runInvoiceAction(() =>
-                      updateInvoice({ id: invoice.id, status: 'sent' })
-                    );
-                  } catch (err) {
-                    setActivityError(errorMessageFor(err, 'Could not send the invoice'));
-                  }
-                }}
+                onSendInvoice={(invoice) =>
+                  runInvoiceRowAction('Could not send the invoice', () =>
+                    updateInvoice({ id: invoice.id, status: 'sent' })
+                  )
+                }
                 onRecordPayment={(invoice, source: ManualInvoicePaymentSource) =>
-                  runInvoiceAction(() => recordPayment({ id: invoice.id, source }))
+                  runInvoiceRowAction('Could not record the payment', () =>
+                    recordPayment({ id: invoice.id, source })
+                  )
                 }
                 onVoidInvoice={(invoice) => setInvoiceToVoid(invoice)}
                 onDeleteInvoice={(invoice) => setInvoiceToDelete(invoice)}
@@ -1113,7 +1123,7 @@ export default function StudentDetailPage() {
         onClose={() => setInvoiceToVoid(null)}
         onConfirm={async () => {
           if (!invoiceToVoid) return;
-          await runInvoiceAction(() =>
+          await runInvoiceRowAction('Could not void the invoice', () =>
             updateInvoice({ id: invoiceToVoid.id, status: 'void' })
           );
           setInvoiceToVoid(null);
@@ -1137,7 +1147,9 @@ export default function StudentDetailPage() {
         onClose={() => setInvoiceToDelete(null)}
         onConfirm={async () => {
           if (!invoiceToDelete) return;
-          await runInvoiceAction(() => deleteInvoice(invoiceToDelete.id));
+          await runInvoiceRowAction('Could not delete the invoice', () =>
+            deleteInvoice(invoiceToDelete.id)
+          );
           setInvoiceToDelete(null);
         }}
         isDeleting={isSubmitting}
