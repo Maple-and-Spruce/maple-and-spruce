@@ -6,6 +6,19 @@
 
 ## Current Status
 
+### Bring a friend: share a class after registering (2026-12-22)
+
+- **Why:** the moment after booking is when people tell friends about a class.
+- **Widget:** the class registration confirmation has a "Bring a friend" panel (`ShareClass`).
+  "Share this class" opens the phone's or browser's share sheet; without one, text, email and
+  Facebook links show. "Copy link" is always there. Hidden when no spots are left. Private hours
+  get their own wording, since each booking is its own hour.
+- **Link:** the class's own page, tagged `utm_source=share&utm_campaign=registration_share`, with
+  nothing about the buyer. Its preview shows the class photo, name and short description (the
+  Webflow Classes template's Open Graph fields were bound to the class on 2026-12-21).
+- **Analytics:** pushes a `share` event to the dataLayer. GTM needs a tag to send it to GA4.
+- **Not covered:** the Music Together confirmation.
+
 ### Modernize 3: one shared table (2026-12-22)
 
 - `DataTable` in `libs/react/ui` (TanStack Table + MUI) replaces Material React Table, which had no
