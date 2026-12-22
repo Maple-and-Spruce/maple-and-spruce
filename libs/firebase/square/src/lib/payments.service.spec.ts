@@ -4,6 +4,7 @@ import {
   GENERIC_PAYMENT_ERROR_MESSAGE,
   getPaymentErrorMessage,
   isPaymentOutcomeUnknown,
+  paymentFailureKind,
   PaymentError,
   PaymentsService,
 } from './payments.service';
@@ -734,5 +735,26 @@ describe('PaymentsService', () => {
       const result = await service.getPayment('pay-005');
       expect(result.status).toBe('UNKNOWN');
     });
+  });
+});
+
+describe('paymentFailureKind', () => {
+  it.each([
+    ['CARD_DECLINED', 'declined'],
+    ['INSUFFICIENT_FUNDS', 'declined'],
+    ['CARD_EXPIRED', 'declined'],
+    ['VALUE_TOO_LONG', 'rejected'],
+    ['RATE_LIMITED', 'rejected'],
+    ['GATEWAY_TIMEOUT', 'unknown'],
+    ['TEMPORARY_ERROR', 'unknown'],
+    // About an earlier request, which may have taken the money.
+    ['IDEMPOTENCY_KEY_REUSED', 'unknown'],
+  ])('%s is %s', (code, kind) => {
+    expect(paymentFailureKind(new PaymentError('message', code))).toBe(kind);
+  });
+
+  it('no answer at all is unknown, never a decline', () => {
+    expect(paymentFailureKind(new Error('socket hang up'))).toBe('unknown');
+    expect(paymentFailureKind(new PaymentError('message'))).toBe('unknown');
   });
 });

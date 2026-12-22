@@ -40,8 +40,10 @@
 - **Batch 9:** the Music Together roster, read live and dropped when closed.
   The POS lessons badge shares its count with the page. `call-deduped.ts` is gone.
 - **Batch 10 (David reviews before merge):** invoices, lesson billing, linking Square cards. A declined
-  charge deliberately does not reload billing: the failed charge holds its lessons, so the student
-  page would offer the following four under "declined". Needs its own fix.
+  charge did not reload billing there; the declined-card fix below makes it safe to.
+- **Declined cards (David reviews before merge):** the student page settles a failed charge before
+  offering the next four. `failure` on a charge says whether money may have moved: a decline retries
+  under a new Square key (a new card needs one), anything else repeats the old key.
 - **Left, all for David's review:** payouts, sales, Hope, POS lessons, settings. Money batches wait for David's review.
 
 ### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
