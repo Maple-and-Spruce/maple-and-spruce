@@ -14,7 +14,7 @@
 | React UI components | Complete | `libs/react/ui/` (ImageUpload, DeleteConfirmDialog) |
 | React auth library | Complete | `libs/react/auth/` (AuthGuard, RoleGuard, RolesProvider, UserMenu, useAuth, useMyRoles) |
 | React layout library | Complete | `libs/react/layout/` (AppShell) |
-| React data hooks | Complete | `libs/react/data/` (useProducts, useArtists, useCategories) |
+| React data hooks | Complete | `libs/react/data/` (useProducts, useArtists, useCategories); moving to TanStack Query (#411) |
 | Domain types library | Complete | `libs/ts/domain/` |
 | Validation library | Complete | `libs/ts/validation/` |
 | API types library | Complete | `libs/ts/firebase/api-types/` |

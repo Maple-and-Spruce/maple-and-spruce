@@ -18,6 +18,13 @@
   finds the code naming each changed key, and the workflow deploys what depends on it: `.env.dev`
   to dev only, `.env.prod` to prod only. See `docs/architecture/ci-cd.md`.
 
+### Modernize 1: TanStack Query, trial on artists (2026-12-21)
+
+- **Epic #415** replaces hand-built foundations in five phases (#410 to #414). This is phase 1.
+- `useArtists` reads one shared cache through `DataProvider`; its callers did not change. Defaults
+  and rules: PATTERNS-AND-PRACTICES.md, "Pattern 3".
+- **Next:** after a week or so of daily use, move the other data hooks in batches (#411).
+
 ### Waitlist follow-up (2026-12-21)
 
 - **Why:** 32 signups were sitting on past waitlists, most with an open class in the same category,

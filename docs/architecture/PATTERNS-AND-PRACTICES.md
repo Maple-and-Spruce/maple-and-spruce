@@ -168,33 +168,36 @@ type CheckoutState =
   | { step: 'error'; message: string };
 ```
 
-### Pattern 3: Server State with React Query
+### Pattern 3: Server State with TanStack Query
 
-For data that lives on the server:
+Hooks in `libs/react/data` that fetch from a function use TanStack Query. `useArtists` is the
+reference; the other hooks move over in #411. Write new hooks this way.
+
+- **The cache is shared.** `DataProvider` (in `app/(admin)/layout.tsx`) holds it. Components using
+  the same key share one request and one copy, and a write shows up in all of them.
+- **Components still take `RequestState<T>`.** Convert with `useRequestState(query, message)`. Data
+  that has loaded stays on screen if a later refresh fails.
+- **Defaults are in `query-client.ts`** and favour fewer function calls: data is fresh for a minute,
+  and returning to the browser tab does not refetch. A page opened later shows the cached data at
+  once and refreshes it. Override `staleTime` per query where a minute is too old, such as money.
+- **After a write,** put the result in the cache with `setQueryData`, then `invalidateQueries` for
+  every key the write affects, including other domains.
+- **Sort and filter in `select`,** not in the write, so order does not change when a refresh lands.
+- **Filters go in the key:** `['lessons', { studentId }]`.
+- **The cache belongs to one user.** It is emptied on sign-out and replaced when the user changes.
 
 ```typescript
-// hooks/use-artists.ts
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArtistRepository } from '@maple-spruce/firebase';
-
-export function useArtists() {
-  return useQuery({
-    queryKey: ['artists'],
-    queryFn: () => ArtistRepository.findAll(),
-  });
-}
-
-export function useCreateArtist() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (data: CreateArtistInput) => ArtistRepository.create(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['artists'] });
-    },
-  });
-}
+const query = useQuery({
+  queryKey: ['artists'],
+  queryFn: async () =>
+    (await callRoute<GetArtistsRequest, GetArtistsResponse>('artists', 'getArtists', {})).artists,
+  select: sortByName,
+});
+const artistsState = useRequestState(query, 'Failed to fetch artists');
 ```
+
+Specs wrap the hook in `QueryClientProvider` with a fresh `createQueryClient()`; see
+`useArtists.spec.tsx`. The Webflow widgets do not use this library.
 
 ---
 
@@ -1564,7 +1567,7 @@ npm install firebase-functions@latest
 {
   "dependencies": {
     "vest": "^6.3.4",
-    "@tanstack/react-query": "^5.0.0",
+    "@tanstack/react-query": "^5.108.9",
     "@mui/x-data-grid": "^7.0.0",
     "@mui/x-date-pickers": "^7.0.0",
     "date-fns": "^3.0.0",
