@@ -188,6 +188,27 @@ describe('Public callable protection', () => {
       expect(refused.status).toBe(429);
     });
 
+    it('addToClassWaitlist: refuses one email past its limit, before validation', async () => {
+      // No class id, so each call fails validation and nothing is stored.
+      const email = 'protect-waitlist@example.com';
+      for (let i = 0; i < 12; i++) {
+        const invalid = await callFunction({
+          functionName: 'addToClassWaitlist',
+          data: { email },
+          headers: fromIp(`203.0.113.${100 + i}`),
+        });
+        expect(invalid.status).toBe(400);
+      }
+
+      const refused = await callFunction({
+        functionName: 'addToClassWaitlist',
+        data: { email },
+        headers: fromIp('203.0.113.120'),
+      });
+      expect(refused.status).toBe(429);
+      expect(errorStatus(refused.raw)).toBe('RESOURCE_EXHAUSTED');
+    });
+
     it('stores hashed counters with a TTL expiry, never the raw address', async () => {
       const docs = await listFirestoreDocs('requestThrottles');
 

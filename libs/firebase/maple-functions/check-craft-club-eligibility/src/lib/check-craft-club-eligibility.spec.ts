@@ -5,9 +5,18 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@maple/firebase/functions', () => ({
-  createPublicFunction: <TReq, TRes>(
-    handler: (data: TReq) => Promise<TRes>
-  ) => handler,
+  // handle() returns the handler itself, so the export is directly callable.
+  Functions: {
+    endpoint: {
+      withAppCheck: (mode: string) => ({
+        throttling: (scope: string, rules: unknown) => ({
+          handle: <TReq, TRes>(handler: (data: TReq) => Promise<TRes>) =>
+            Object.assign(handler, { declared: { mode, scope, rules } }),
+        }),
+      }),
+    },
+  },
+  codeLookupThrottles: () => ['ip'],
   throwInvalidArgument: (msg: string) => {
     throw new Error(msg);
   },
@@ -24,6 +33,16 @@ const handler = checkCraftClubEligibility as unknown as Handler;
 
 describe('checkCraftClubEligibility', () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it('enforces App Check and limits lookups per IP', () => {
+    expect(
+      (checkCraftClubEligibility as unknown as { declared: unknown }).declared
+    ).toEqual({
+      mode: 'enforce',
+      scope: 'checkCraftClubEligibility',
+      rules: ['ip'],
+    });
+  });
 
   it('returns unknown for an email not on file', async () => {
     mocks.findByEmail.mockResolvedValue(undefined);

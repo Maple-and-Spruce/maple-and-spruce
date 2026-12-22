@@ -14,9 +14,13 @@
 > `createMusicTogetherRegistration`, `createCraftClubSubscription`,
 > `updateCraftClubPaymentMethod`, `updateMusicTogetherPaymentMethod`, `publicSite/lookupDiscount`,
 > `requestCraftClubAccess`, `requestCraftClubManageLink`, `requestMusicTogetherManageLink`,
-> `publicSite/lookupRegistrationForCancellation`, `requestRegistrationCancellation`.
+> `publicSite/lookupRegistrationForCancellation`, `requestRegistrationCancellation`,
+> `checkCraftClubEligibility`, `addMusicTogetherInterest`, `addMusicTogetherDemoRsvp`,
+> `addToMusicTogetherWaitlist`, `addToClassWaitlist`.
 > Over a limit they answer 429 `RESOURCE_EXHAUSTED`. App Check is enforced in prod (401 without
-> a valid token), except `createRegistrationCheckoutLink`, which stays in `monitor`.
+> a valid token), except `createRegistrationCheckoutLink` and the four sign-up forms (the two `add…`
+> Music Together forms and the two waitlists), which stay in `monitor`: browsers inside Facebook and
+> Instagram often cannot get a token.
 
 ## Scheduled functions are prod-only
 
