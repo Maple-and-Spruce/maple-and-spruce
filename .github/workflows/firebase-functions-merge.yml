@@ -22,7 +22,8 @@ name: Deploy on merge
 #     │            │                              changes since the promotion chain
 #     │            │                              auto-skips when no fn/web-app changed)
 #     │            ├── publish_webflow_components   (only if prod_gate passed)
-#     │            └── deploy_vercel_prod           (only if prod_gate passed)
+#     │            └── deploy_vercel_prod           (only if prod_gate passed; runs
+#     │                                   AFTER functions, and not if they failed)
 #     │
 #     ├── deploy_firestore_indexes_dev   (independent — declared indexes → maple-and-spruce-dev)
 #     └── deploy_firestore_indexes (prod) (independent — index changes don't block on E2E
@@ -1460,12 +1461,21 @@ jobs:
     # gated on prod_gate (which itself requires E2E success).
     # PR previews still auto-deploy from Vercel because the disable only
     # covers `main`.
-    needs: prod_gate
+    #
+    # Runs AFTER deploy_functions_prod, so a new admin app never goes live
+    # against old functions it can't work with. If the functions deploy fails,
+    # the admin app stays on its previous version. `skipped` is fine: nothing
+    # in the functions changed (a web-app-only merge).
+    needs: [prod_gate, deploy_functions_prod]
     # `!cancelled()` is required because prod_gate uses `always()` — a job
     # depending on an `always()` job is implicitly skipped unless it also uses
     # a status-check function. Without this, deploy_vercel_prod was skipped on
     # legacy #493 despite prod_gate succeeding, so the portal never reached prod.
-    if: ${{ !cancelled() && needs.prod_gate.result == 'success' }}
+    if: >-
+      !cancelled() &&
+      needs.prod_gate.result == 'success' &&
+      (needs.deploy_functions_prod.result == 'success' ||
+        needs.deploy_functions_prod.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

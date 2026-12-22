@@ -50,7 +50,7 @@ merge to main
        └── prod_gate  ← promotion gate: dev must be green (no human approval)
             ├── deploy_functions_prod        → maple-and-spruce
             ├── publish_webflow_components   → Webflow library share
-            └── deploy_vercel_prod           → maple-spruce on Vercel
+            └── deploy_vercel_prod           → maple-spruce on Vercel (after deploy_functions_prod)
 
   + deploy_firestore_indexes_dev   (independent → maple-and-spruce-dev)
   + deploy_firestore_indexes        (independent → maple-and-spruce, prod)
@@ -61,6 +61,8 @@ merge to main
 2. **`prod_gate`** is automatic — it passes as soon as the conditions above hold, and unlocks all three prod jobs. It used to pause on a `production` Environment with required reviewers; the click added delay without catching anything the dev E2E hadn't, so it was dropped (2026-09). **A merge to `main` that leaves dev green deploys to production.**
 
 **Why `deploy_vercel_dev` runs every merge and isn't gated**: dev must *lead* prod — it's the known-good environment we check before promoting. `vercel.json` sets `git.deploymentEnabled.main = false`, which disables Vercel's native git auto-deploy for **every** project linked to this repo (prod *and* dev), so without this job the dev project's production domain (`business-dev.*`) silently freezes at the last pre-disable commit. It runs unconditionally (no affected gate) because web-only changes don't flip the functions `has_changes` flag.
+
+**Why `deploy_vercel_prod` waits for `deploy_functions_prod`**: a new admin app often calls functions from the same merge. Deployed side by side, it could go live first, or stay live against old functions when their deploy failed. So it runs after the functions deploy, and only if that succeeded or was skipped (a web-app-only merge). The cost is that the admin app goes live later when functions change, by an hour or more on a full deploy. The other order still happens: new functions run behind the old admin app until its deploy finishes, so function changes must keep working with the previous version.
 
 **Why Firestore indexes don't gate**: index additions are forward-compatible (queries work without them, just slower or with a "missing index" error). Index builds take minutes server-side after the deploy submits the spec, so gating E2E on index readiness would add a lot of wall-clock without catching anything new. The PR-time analyzer (`tools/check-firestore-indexes.ts`) enforces declaration; that's the load-bearing check.
 
