@@ -5,9 +5,9 @@
  * status so the widget can branch to the payment form (approved), a "you're
  * already a member → manage" link (active), or a request-access form (unknown).
  *
- * The answer says whether an address is a member, so it is served to our own
- * widget only and limited per IP (ADR-037). The sign-up steps after it enforce
- * App Check too, so a browser without a token could not have joined anyway.
+ * The answer says whether an address is a member, so lookups are limited per IP
+ * (ADR-037). App Check only monitors: browsers inside Facebook and Instagram
+ * often cannot get a token, and our ads open there.
  *
  * Deployed to us-east4 via CI/CD pipeline.
  */
@@ -25,7 +25,7 @@ import type {
 } from '@maple/ts/firebase/api-types';
 
 export const checkCraftClubEligibility = Functions.endpoint
-  .withAppCheck('enforce')
+  .withAppCheck('monitor')
   .throttling('checkCraftClubEligibility', codeLookupThrottles())
   .handle<
     CheckCraftClubEligibilityRequest,

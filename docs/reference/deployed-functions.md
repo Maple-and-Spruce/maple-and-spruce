@@ -18,9 +18,10 @@
 > `checkCraftClubEligibility`, `addMusicTogetherInterest`, `addMusicTogetherDemoRsvp`,
 > `addToMusicTogetherWaitlist`, `addToClassWaitlist`.
 > Over a limit they answer 429 `RESOURCE_EXHAUSTED`. App Check is enforced in prod (401 without
-> a valid token), except `createRegistrationCheckoutLink` and the four sign-up forms (the two `add…`
-> Music Together forms and the two waitlists), which stay in `monitor`: browsers inside Facebook and
-> Instagram often cannot get a token.
+> a valid token), except `createRegistrationCheckoutLink`, `checkCraftClubEligibility` and the four
+> sign-up forms (`addMusicTogetherInterest`, `addMusicTogetherDemoRsvp`, `addToMusicTogetherWaitlist`,
+> `addToClassWaitlist`), which stay in `monitor`: browsers inside Facebook and Instagram often cannot
+> get a token.
 
 ## Scheduled functions are prod-only
 

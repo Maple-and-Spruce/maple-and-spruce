@@ -34,11 +34,11 @@ const handler = checkCraftClubEligibility as unknown as Handler;
 describe('checkCraftClubEligibility', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('enforces App Check and limits lookups per IP', () => {
+  it('checks App Check without refusing, and limits lookups per IP', () => {
     expect(
       (checkCraftClubEligibility as unknown as { declared: unknown }).declared
     ).toEqual({
-      mode: 'enforce',
+      mode: 'monitor',
       scope: 'checkCraftClubEligibility',
       rules: ['ip'],
     });
