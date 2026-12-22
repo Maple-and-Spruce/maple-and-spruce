@@ -9,16 +9,7 @@ import type {
   DiscountStatus,
   DiscountProgram,
 } from '@maple/ts/domain';
-import type {
-  GetDiscountsRequest,
-  GetDiscountsResponse,
-  CreateDiscountRequest,
-  CreateDiscountResponse,
-  UpdateDiscountRequest,
-  UpdateDiscountResponse,
-  DeleteDiscountRequest,
-  DeleteDiscountResponse,
-} from '@maple/ts/firebase/api-types';
+import { createClient, discountsApi } from '@maple/ts/firebase/api-contract';
 import { cachedList } from './cached-list';
 import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
@@ -37,6 +28,7 @@ export interface UseDiscountsFilters {
 }
 
 const DISCOUNTS_KEY = ['discounts'];
+const api = createClient(discountsApi, callRoute);
 
 /**
  * Discount codes matching the filters, and the calls that change them, served
@@ -48,12 +40,7 @@ export function useDiscounts(filters?: UseDiscountsFilters) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: [...DISCOUNTS_KEY, { status, program }],
-    queryFn: async () =>
-      (
-        await callRoute<GetDiscountsRequest, GetDiscountsResponse>(
-          'discounts', 'getDiscounts', { status, program }
-        )
-      ).discounts,
+    queryFn: async () => (await api.getDiscounts({ status, program })).discounts,
   });
 
   const writes = useMemo(() => {
@@ -64,23 +51,17 @@ export function useDiscounts(filters?: UseDiscountsFilters) {
     );
     return {
       createDiscount: async (input: CreateDiscountInput): Promise<Discount> => {
-        const { discount } = await callRoute<CreateDiscountRequest, CreateDiscountResponse>(
-          'discounts', 'createDiscount', input
-        );
+        const { discount } = await api.createDiscount(input);
         list.add(discount);
         return discount;
       },
       updateDiscount: async (input: UpdateDiscountInput): Promise<Discount> => {
-        const { discount } = await callRoute<UpdateDiscountRequest, UpdateDiscountResponse>(
-          'discounts', 'updateDiscount', input
-        );
+        const { discount } = await api.updateDiscount(input);
         list.replace(discount);
         return discount;
       },
       deleteDiscount: async (id: string): Promise<void> => {
-        await callRoute<DeleteDiscountRequest, DeleteDiscountResponse>(
-          'discounts', 'deleteDiscount', { id }
-        );
+        await api.deleteDiscount({ id });
         list.remove(id);
       },
     };
