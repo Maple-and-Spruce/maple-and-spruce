@@ -1,4 +1,8 @@
-import { httpsCallableFromURL } from 'firebase/functions';
+import {
+  httpsCallable,
+  httpsCallableFromURL,
+  type HttpsCallableOptions,
+} from 'firebase/functions';
 import {
   getMapleFunctions,
   routerCallableUrl,
@@ -8,11 +12,18 @@ import {
 export async function callRoute<Req, Res>(
   router: string,
   route: string,
-  data: Req
+  data: Req,
+  options?: HttpsCallableOptions
 ): Promise<Res> {
   const callable = httpsCallableFromURL<Req, Res>(
     getMapleFunctions(),
-    routerCallableUrl(router, route)
+    routerCallableUrl(router, route),
+    options
   );
   return (await callable(data)).data;
+}
+
+/** The same for a function that is not on a router yet. */
+export async function callFunction<Req, Res>(name: string, data: Req): Promise<Res> {
+  return (await httpsCallable<Req, Res>(getMapleFunctions(), name)(data)).data;
 }

@@ -11,6 +11,7 @@ import type {
   UpdateEtsyListingResponse,
 } from '@maple/ts/firebase/api-types';
 import { errorMessageFor } from '@maple/ts/domain';
+import { useRefreshProducts } from './useProducts';
 
 /**
  * Push a Firestore product to Etsy as a (draft) listing, or update an
@@ -25,6 +26,7 @@ export function useEtsyPush() {
     RequestState<UpdateEtsyListingResponse>
   >({ status: 'idle' });
 
+  const refreshProducts = useRefreshProducts();
   const pushToEtsy = useCallback(
     async (
       productId: string,
@@ -51,9 +53,11 @@ export function useEtsyPush() {
           errorMessageFor(error, 'Failed to push to Etsy');
         setPushState({ status: 'error', error: message });
         throw error;
+      } finally {
+        void refreshProducts();
       }
     },
-    []
+    [refreshProducts]
   );
 
   const updateEtsyListing = useCallback(
@@ -77,9 +81,11 @@ export function useEtsyPush() {
           errorMessageFor(error, 'Failed to update Etsy listing');
         setUpdateState({ status: 'error', error: message });
         throw error;
+      } finally {
+        void refreshProducts();
       }
     },
-    []
+    [refreshProducts]
   );
 
   const reset = useCallback(() => {

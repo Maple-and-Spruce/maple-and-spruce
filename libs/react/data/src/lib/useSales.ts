@@ -11,6 +11,7 @@ import type {
   RecordProductSaleResponse,
 } from '@maple/ts/firebase/api-types';
 import { errorMessageFor } from '@maple/ts/domain';
+import { useRefreshProducts } from './useProducts';
 
 export interface UseSalesOptions {
   artistId?: string;
@@ -76,6 +77,7 @@ export function useSales({
     }
   }, [autoFetch, fetchSales]);
 
+  const refreshProducts = useRefreshProducts();
   const recordSale = useCallback(
     async (request: RecordProductSaleRequest): Promise<Sale> => {
       const functions = getMapleFunctions();
@@ -93,9 +95,12 @@ export function useSales({
         return { ...prev, data: [sale, ...prev.data] };
       });
 
+      // The sale took stock off the product.
+      void refreshProducts();
+
       return sale;
     },
-    []
+    [refreshProducts]
   );
 
   return {

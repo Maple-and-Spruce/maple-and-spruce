@@ -37,6 +37,7 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import { httpsCallableFromURL } from 'firebase/functions';
+import { useRefreshProducts } from '@maple/react/data';
 import {
   getMapleFunctions,
   routerCallableUrl,
@@ -363,6 +364,8 @@ export function ProductForm({
     imageUploadState.value = { status: 'removed' };
   }, []);
 
+  const refreshProducts = useRefreshProducts();
+
   /**
    * Upload the identification photo. It is stored with the product, so a
    * draft can have one; once the product is in Square it is Square's image too.
@@ -382,6 +385,7 @@ export function ProductForm({
       imageBase64,
       contentType: file.type,
     });
+    void refreshProducts();
 
     return result.data.photo.url;
   };

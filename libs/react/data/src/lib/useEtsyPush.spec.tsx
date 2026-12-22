@@ -10,6 +10,7 @@ vi.mock('firebase/functions', () => ({
 }));
 vi.mock('@maple/ts/firebase/firebase-config', () => ({ getMapleFunctions: () => ({}) }));
 
+import { queryWrapper } from './testing/query-wrapper';
 import { useEtsyPush } from './useEtsyPush';
 
 describe('useEtsyPush', () => {
@@ -22,7 +23,7 @@ describe('useEtsyPush', () => {
     mocks.push.mockResolvedValue({
       data: { success: false, error: 'Not ready for Etsy yet. Still needs: size.' },
     });
-    const { result } = renderHook(() => useEtsyPush());
+    const { result } = renderHook(() => useEtsyPush(), { wrapper: queryWrapper().wrapper });
 
     await act(async () => {
       await result.current.pushToEtsy('prod-1');
@@ -36,7 +37,7 @@ describe('useEtsyPush', () => {
 
   it('keeps a real push as success', async () => {
     mocks.push.mockResolvedValue({ data: { success: true, etsyListingId: '9' } });
-    const { result } = renderHook(() => useEtsyPush());
+    const { result } = renderHook(() => useEtsyPush(), { wrapper: queryWrapper().wrapper });
 
     await act(async () => {
       await result.current.pushToEtsy('prod-1');
@@ -47,7 +48,7 @@ describe('useEtsyPush', () => {
 
   it('shows a refused update as an error too', async () => {
     mocks.update.mockResolvedValue({ data: { success: false } });
-    const { result } = renderHook(() => useEtsyPush());
+    const { result } = renderHook(() => useEtsyPush(), { wrapper: queryWrapper().wrapper });
 
     await act(async () => {
       await result.current.updateEtsyListing('prod-1');

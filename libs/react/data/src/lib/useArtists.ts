@@ -1,6 +1,7 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   Artist,
   CreateArtistInput,
@@ -16,6 +17,7 @@ import type {
   DeleteArtistRequest,
   DeleteArtistResponse,
 } from '@maple/ts/firebase/api-types';
+import { cachedList } from './cached-list';
 import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
 
@@ -33,7 +35,6 @@ const sortByName = (artists: Artist[]): Artist[] =>
  */
 export function useArtists() {
   const queryClient = useQueryClient();
-
   const query = useQuery({
     queryKey: ARTISTS_KEY,
     queryFn: async () =>
@@ -42,41 +43,29 @@ export function useArtists() {
     select: sortByName,
   });
 
-  /** Shows a saved change at once, then reloads so the list matches the server. */
-  const applyWrite = (change: (artists: Artist[]) => Artist[]) => {
-    queryClient.setQueryData<Artist[]>(ARTISTS_KEY, (artists) => artists && change(artists));
-    void queryClient.invalidateQueries({ queryKey: ARTISTS_KEY });
-  };
+  const writes = useMemo(() => {
+    const list = cachedList<Artist>(queryClient, ARTISTS_KEY);
+    return {
+      createArtist: async (input: CreateArtistInput): Promise<Artist> => {
+        const { artist } = await callRoute<CreateArtistRequest, CreateArtistResponse>(
+          'artists', 'createArtist', input
+        );
+        list.add(artist);
+        return artist;
+      },
+      updateArtist: async (input: UpdateArtistInput): Promise<Artist> => {
+        const { artist } = await callRoute<UpdateArtistRequest, UpdateArtistResponse>(
+          'artists', 'updateArtist', input
+        );
+        list.replace(artist);
+        return artist;
+      },
+      deleteArtist: async (id: string): Promise<void> => {
+        await callRoute<DeleteArtistRequest, DeleteArtistResponse>('artists', 'deleteArtist', { id });
+        list.remove(id);
+      },
+    };
+  }, [queryClient]);
 
-  const { mutateAsync: createArtist } = useMutation({
-    mutationFn: async (input: CreateArtistInput) =>
-      (await callRoute<CreateArtistRequest, CreateArtistResponse>('artists', 'createArtist', input))
-        .artist,
-    onSuccess: (created) => applyWrite((artists) => [...artists, created]),
-  });
-
-  const { mutateAsync: updateArtist } = useMutation({
-    mutationFn: async (input: UpdateArtistInput) =>
-      (await callRoute<UpdateArtistRequest, UpdateArtistResponse>('artists', 'updateArtist', input))
-        .artist,
-    onSuccess: (updated) =>
-      applyWrite((artists) =>
-        artists.map((a) => (a.id === updated.id ? updated : a))
-      ),
-  });
-
-  const { mutateAsync: deleteArtist } = useMutation({
-    mutationFn: async (id: string): Promise<void> => {
-      await callRoute<DeleteArtistRequest, DeleteArtistResponse>('artists', 'deleteArtist', { id });
-    },
-    onSuccess: (_result, id) =>
-      applyWrite((artists) => artists.filter((a) => a.id !== id)),
-  });
-
-  return {
-    artistsState: useRequestState(query, 'Failed to fetch artists'),
-    createArtist,
-    updateArtist,
-    deleteArtist,
-  };
+  return { artistsState: useRequestState(query, 'Failed to fetch artists'), ...writes };
 }

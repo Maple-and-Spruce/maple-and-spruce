@@ -30,6 +30,7 @@ import type {
   UploadProductPhotoRequest,
   UploadProductPhotoResponse,
 } from '@maple/ts/firebase/api-types';
+import { useRefreshProducts } from '@maple/react/data';
 import { prepareImageForUpload } from '@maple/react/ui';
 
 export interface ListingPhotosProps {
@@ -91,6 +92,7 @@ export function ListingPhotos({
   const [busy, setBusy] = useState<Busy>({ status: 'idle' });
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const refreshProducts = useRefreshProducts();
 
   const full = photos.length >= MAX_LISTING_PHOTOS;
 
@@ -111,6 +113,8 @@ export function ListingPhotos({
     } catch (err) {
       setError(errorMessageFor(err, 'The photo could not be added.'));
     } finally {
+      // Some of the photos may have been saved before one failed.
+      void refreshProducts();
       setBusy({ status: 'idle' });
       if (input.current) input.current.value = '';
     }
@@ -121,6 +125,7 @@ export function ListingPhotos({
     setBusy({ status: 'removing', storagePath });
     try {
       setPhotos(await removePhoto(product.id, storagePath));
+      void refreshProducts();
     } catch (err) {
       setError(errorMessageFor(err, 'The photo could not be removed.'));
     } finally {
