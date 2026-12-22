@@ -40,7 +40,7 @@ function gmail(): Promise<MailTransport> {
         greetingTimeout: 15_000,
         socketTimeout: 30_000,
       },
-      { from: `Maple & Spruce <${ACCOUNT}>` }
+      { from: `Maple & Spruce Folk Arts Collective <${ACCOUNT}>` }
     )
   );
   return transport;

@@ -20,8 +20,8 @@ vi.mock('./deliver-mail', () => ({ deliverMail: mocks.deliverMail }));
 
 import { sendQueuedMail } from './send-queued-mail';
 
-const run = () =>
-  (sendQueuedMail as unknown as (event: unknown) => Promise<void>)({
+const run = (trigger: unknown = sendQueuedMail) =>
+  (trigger as unknown as (event: unknown) => Promise<void>)({
     params: { mailId: 'm1' },
     data: { ref: 'ref', data: () => ({ to: 'robin@example.com' }) },
   });
@@ -48,6 +48,21 @@ describe('sendQueuedMail', () => {
     expect(mocks.deliverMail).toHaveBeenCalledWith('db', 'ref', {});
     expect(JSON.stringify(log.mock.calls)).toContain('m1');
     expect(JSON.stringify(log.mock.calls)).not.toContain('robin@example.com');
+  });
+
+  it('signs in as katie@ and keeps the name families already see', async () => {
+    // A fresh copy, since the connection is made once per instance.
+    vi.resetModules();
+    await run((await import('./send-queued-mail')).sendQueuedMail);
+    expect(mocks.createTransport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        host: 'smtp.gmail.com',
+        port: 465,
+        secure: true,
+        auth: { user: 'katie@mapleandsprucefolkarts.com', pass: 'app-password' },
+      }),
+      { from: 'Maple & Spruce Folk Arts Collective <katie@mapleandsprucefolkarts.com>' }
+    );
   });
 
   it('logs a failed delivery as an error', async () => {

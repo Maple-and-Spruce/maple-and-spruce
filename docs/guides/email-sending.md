@@ -44,8 +44,8 @@ If our function cannot sign in, it claims nothing and the extension sends as bef
    ```bash
    P=maple-and-spruce-dev; gcloud secrets versions access latest --secret=firestore-send-email-SMTP_PASSWORD --project=$P | gcloud secrets create SMTP_PASSWORD --replication-policy=automatic --data-file=- --project=$P
    ```
-2. **Compare** the extension's From address, Reply-To and SMTP address with
-   `send-queued-mail.ts`, so mail looks the same afterwards.
+2. ~~Compare the extension's settings with `send-queued-mail.ts`.~~ Done 2026-12-22 in both
+   projects: same sender name, address and server.
 3. **Merge,** and let the deploy finish.
 4. **Check dev, then prod:** add a `mail` document addressed to yourself. Confirm it arrives once and
    the function's log shows `result: 'sent'` for some mail. Leave both running for a few days.
