@@ -15,6 +15,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, route: string) => `${router}/${route}`,
 }));
 
+import { queryWrapper } from '@maple/react/data/testing';
 import { useRoomScheduleRange } from './useRoomScheduleRange';
 
 afterEach(() => vi.clearAllMocks());
@@ -48,9 +49,9 @@ describe('useRoomScheduleRange', () => {
       },
     });
 
-    const { result } = renderHook(() =>
-      useRoomScheduleRange('spruce', start, end),
-    );
+    const { result } = renderHook(() => useRoomScheduleRange('spruce', start, end), {
+      wrapper: queryWrapper().wrapper,
+    });
 
     await waitFor(() =>
       expect(result.current.roomScheduleState.status).toBe('success'),
@@ -70,9 +71,9 @@ describe('useRoomScheduleRange', () => {
   it('surfaces an error state when the call rejects', async () => {
     callable.mockRejectedValue(new Error('boom'));
 
-    const { result } = renderHook(() =>
-      useRoomScheduleRange('spruce', start, end),
-    );
+    const { result } = renderHook(() => useRoomScheduleRange('spruce', start, end), {
+      wrapper: queryWrapper().wrapper,
+    });
 
     await waitFor(() =>
       expect(result.current.roomScheduleState.status).toBe('error'),
@@ -85,13 +86,13 @@ describe('useRoomScheduleRange', () => {
   it('reads the room schedule from the calendar router', async () => {
     callable.mockResolvedValue({ data: { windows: [] } });
     urls.length = 0;
-    renderHook(() =>
-      useRoomScheduleRange(
+    renderHook(() => useRoomScheduleRange(
         'spruce',
         new Date('2026-06-21T04:00:00Z'),
         new Date('2026-06-28T04:00:00Z'),
-      ),
-    );
+      ), {
+      wrapper: queryWrapper().wrapper,
+    });
     await waitFor(() => expect(callable).toHaveBeenCalled());
     expect(urls).toContain('calendar/getRoomSchedule');
   });

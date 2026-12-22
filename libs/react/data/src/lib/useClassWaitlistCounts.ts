@@ -1,46 +1,26 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { callDeduped } from './call-deduped';
-import type { RequestState } from '@maple/ts/domain';
+import { useQuery } from '@tanstack/react-query';
 import type {
   GetClassWaitlistCountsRequest,
   GetClassWaitlistCountsResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { callFunction } from './call-route';
+import { useRequestState } from './use-request-state';
+import { WAITLIST_KEY } from './waitlist-key';
 
-/**
- * Hook for reading waitlist counts for every class in one call (admin).
- * Returns a `classId -> count` map as a RequestState — mirrors how the
- * classes list derives registration counts. No mutations.
- */
+/** How many people wait for each class, as `classId -> count` (admin). */
 export function useClassWaitlistCounts() {
-  const [waitlistCountsState, setWaitlistCountsState] = useState<
-    RequestState<Record<string, number>>
-  >({ status: 'idle' });
-
-  const fetchWaitlistCounts = useCallback(async () => {
-    setWaitlistCountsState({ status: 'loading' });
-
-    try {
-      const result = await callDeduped<
-        GetClassWaitlistCountsRequest,
-        GetClassWaitlistCountsResponse
-      >('getClassWaitlistCounts', {});
-      setWaitlistCountsState({ status: 'success', data: result.data.counts });
-    } catch (error) {
-      console.error('Failed to fetch class waitlist counts:', error);
-      setWaitlistCountsState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch class waitlist counts'),
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchWaitlistCounts();
-  }, [fetchWaitlistCounts]);
-
-  return { waitlistCountsState, fetchWaitlistCounts };
+  const query = useQuery({
+    queryKey: [...WAITLIST_KEY, 'counts'],
+    queryFn: async () =>
+      (
+        await callFunction<GetClassWaitlistCountsRequest, GetClassWaitlistCountsResponse>(
+          'getClassWaitlistCounts', {}
+        )
+      ).counts,
+  });
+  return {
+    waitlistCountsState: useRequestState(query, 'Failed to fetch class waitlist counts'),
+  };
 }
