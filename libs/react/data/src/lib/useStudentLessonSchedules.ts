@@ -15,7 +15,7 @@ import type {
   UpdateStudentLessonScheduleResponse,
 } from '@maple/ts/firebase/api-types';
 import { callRoute } from './call-route';
-import { useRequestState } from './use-request-state';
+import { useConfirmedRequestState, useRequestState } from './use-request-state';
 
 const SCHEDULES_KEY = ['lessonSchedules'];
 
@@ -71,7 +71,8 @@ export function useStudentLessonSchedules(studentId?: string) {
   );
 
   return {
-    schedulesState: useRequestState(query, 'Could not load the standing schedule'),
+    // Confirmed: it decides which lessons are booked and paid for.
+    schedulesState: useConfirmedRequestState(query, 'Could not load the standing schedule'),
     createSchedule: useCallback(
       (input: CreateStudentLessonScheduleInput) =>
         save('new', () =>

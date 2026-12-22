@@ -187,6 +187,10 @@ reference; the other hooks move over in #411. Write new hooks this way.
 - **A write in another domain must refresh this one too.** Pages used to refetch when opened, which
   hid this. Anything that changes a product outside `useProducts` (a sale, a photo, Etsy, a sync
   conflict) calls `useRefreshProducts()`; add one like it per domain, with a spec for each caller.
+- **Data that decides what somebody pays uses `useConfirmedRequestState`** with `staleTime: 0`. It is
+  `loading` until the server answers after the page opens, and an `error` if a refresh fails, so a
+  remembered rate or paid mark is never shown. Invoices are priced in the browser from the student's
+  rate, which is why the student page uses `useStudents({ confirmed: true })`.
 - **`staleTime: 0` when nothing here can know it changed,** such as calendar events, which the server
   adds after a class or lesson is saved. The page shows what it has and always refreshes on opening.
 - **`gcTime: 0` as well when an old answer would mislead,** such as whether a room is free

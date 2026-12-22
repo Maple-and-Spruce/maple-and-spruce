@@ -140,7 +140,9 @@ export default function StudentDetailPage() {
   const setTab = (next: StudentTab) =>
     router.replace(`/students/${studentId}?tab=${next}`, { scroll: false });
 
-  const { studentsState, fetchStudents, updateStudent } = useStudents();
+  const { studentsState, fetchStudents, updateStudent } = useStudents({
+    confirmed: true, // invoices are priced from this student's rate
+  });
   const { instructorsState } = useInstructors();
   const {
     cardsState,

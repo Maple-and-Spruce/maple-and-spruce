@@ -23,6 +23,29 @@ export function useRequestState<T>(
   }, [data, error, isEnabled, fallbackMessage]);
 }
 
+/**
+ * The same, for data that decides what somebody pays.
+ *
+ * Nothing remembered from an earlier visit counts: it is `loading` until the
+ * server has answered since this component mounted. If a later refresh fails
+ * it is an `error`, not the last good data, so a price or a paid mark on
+ * screen is never one we could not confirm.
+ */
+export function useConfirmedRequestState<T>(
+  query: UseQueryResult<T>,
+  fallbackMessage: string
+): RequestState<T> {
+  const { data, error, isEnabled, isFetchedAfterMount } = query;
+  return useMemo((): RequestState<T> => {
+    if (!isEnabled) return { status: 'idle' };
+    if (!isFetchedAfterMount) return { status: 'loading' };
+    if (error) {
+      return { status: 'error', error: errorMessageFor(error, fallbackMessage) };
+    }
+    return data === undefined ? { status: 'loading' } : { status: 'success', data };
+  }, [data, error, isEnabled, isFetchedAfterMount, fallbackMessage]);
+}
+
 /** The same for something a button does: `idle` until it is first run. */
 export function useActionState<T, V>(
   mutation: UseMutationResult<T, Error, V>,

@@ -68,6 +68,59 @@ describe('useStudents', () => {
   });
 });
 
+describe('students where money is taken', () => {
+  const at = (lessonRateCents: number) => [{ id: 'a', name: 'Ash Test', lessonRateCents }];
+  const rate = (state: { status: string; data?: { lessonRateCents?: number }[] }) =>
+    state.status === 'success' ? state.data?.[0].lessonRateCents : state.status;
+
+  it('never shows a remembered rate, only one the server has just given', async () => {
+    mocks.routes = { 'people/getStudents': answer(() => ({ students: at(3000) })) };
+    const { wrapper } = queryWrapper();
+    const list = renderHook(() => useStudents(), { wrapper });
+    await waitFor(() => expect(rate(list.result.current.studentsState)).toBe(3000));
+
+    let respond!: () => void;
+    mocks.routes['people/getStudents'] = vi.fn(async () => {
+      await new Promise<void>((resolve) => {
+        respond = resolve;
+      });
+      return { data: { students: at(4500) } };
+    });
+    const seen: unknown[] = [];
+    const page = renderHook(
+      () => {
+        const { studentsState } = useStudents({ confirmed: true });
+        seen.push(rate(studentsState));
+      },
+      { wrapper }
+    );
+    await waitFor(() => expect(respond).toBeDefined());
+    expect(new Set(seen)).toEqual(new Set(['loading']));
+    await act(async () => respond());
+    await waitFor(() => expect(seen.at(-1)).toBe(4500));
+    expect(seen).not.toContain(3000);
+    page.unmount();
+  });
+
+  it('is an error, not the old rate, when the refresh fails, and recovers', async () => {
+    mocks.routes = { 'people/getStudents': answer(() => ({ students: at(3000) })) };
+    const { result } = render(() => ({
+      list: useStudents(),
+      page: useStudents({ confirmed: true }),
+    }));
+    await waitFor(() => expect(rate(result.current.page.studentsState)).toBe(3000));
+
+    mocks.routes['people/getStudents'] = vi.fn().mockRejectedValue(new Error('offline'));
+    await act(() => result.current.page.fetchStudents());
+    await waitFor(() => expect(rate(result.current.page.studentsState)).toBe('error'));
+    expect(rate(result.current.list.studentsState)).toBe(3000);
+
+    mocks.routes['people/getStudents'] = answer(() => ({ students: at(4500) }));
+    await act(() => result.current.page.fetchStudents());
+    await waitFor(() => expect(rate(result.current.page.studentsState)).toBe(4500));
+  });
+});
+
 describe('standing schedules', () => {
   const schedule = (id: string, studentId: string) => ({
     id, studentId, startsOn: '2026-06-02T00:00:00.000Z', ...stamps,

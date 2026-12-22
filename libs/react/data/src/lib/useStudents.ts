@@ -19,15 +19,24 @@ import type {
 } from '@maple/ts/firebase/api-types';
 import { cachedList } from './cached-list';
 import { callRoute } from './call-route';
-import { useRequestState } from './use-request-state';
+import { useConfirmedRequestState, useRequestState } from './use-request-state';
 
 const STUDENTS_KEY = ['students'];
 
 const sortByName = (students: Student[]): Student[] =>
   [...students].sort((a, b) => a.name.localeCompare(b.name));
 
+export interface UseStudentsOptions {
+  /**
+   * Wait for the server instead of showing remembered students. Use it where
+   * a student's rate or card decides what they pay: invoices are priced in
+   * the browser from the student's rate.
+   */
+  confirmed?: boolean;
+}
+
 /** Music lesson students, by name, and the calls that change them. */
-export function useStudents() {
+export function useStudents({ confirmed = false }: UseStudentsOptions = {}) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: STUDENTS_KEY,
@@ -67,5 +76,7 @@ export function useStudents() {
     };
   }, [queryClient]);
 
-  return { studentsState: useRequestState(query, 'Failed to fetch students'), ...writes };
+  const remembered = useRequestState(query, 'Failed to fetch students');
+  const fresh = useConfirmedRequestState(query, 'Failed to fetch students');
+  return { studentsState: confirmed ? fresh : remembered, ...writes };
 }
