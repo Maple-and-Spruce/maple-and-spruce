@@ -1,17 +1,13 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
-import type { RequestState, TeacherPayout } from '@maple/ts/domain';
+import { useQuery } from '@tanstack/react-query';
+import type { TeacherPayout } from '@maple/ts/domain';
 import type {
   GetTeacherPayoutsRequest,
   GetTeacherPayoutsResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { callRoute } from './call-route';
+import { useConfirmedRequestState } from './use-request-state';
 
 export interface UseTeacherPayoutsOptions {
   /** Inclusive start of the period. */
@@ -20,8 +16,6 @@ export interface UseTeacherPayoutsOptions {
   to: Date;
   /** Optional — limit results to a single teacher. */
   teacherId?: string;
-  /** Autofetch whenever the period or teacher filter changes. Defaults true. */
-  autoFetch?: boolean;
 }
 
 /**
@@ -39,51 +33,21 @@ function hydratePayout(payout: TeacherPayout): TeacherPayout {
 }
 
 /**
- * Hook for the teacher payouts report. Re-fetches whenever the inputs
- * change. Pass stable Date instances (useMemo them if coming from
- * local state).
+ * Hook for the teacher payouts report. Re-fetches whenever the inputs change.
+ *
+ * Confirmed, never remembered: this is the source of truth for what is owed.
  */
-export function useTeacherPayouts({
-  from,
-  to,
-  teacherId,
-  autoFetch = true,
-}: UseTeacherPayoutsOptions) {
-  const [payoutsState, setPayoutsState] = useState<
-    RequestState<TeacherPayout[]>
-  >({ status: 'idle' });
-
-  const fromIso = from.toISOString();
-  const toIso = to.toISOString();
-
-  const fetchPayouts = useCallback(async () => {
-    setPayoutsState({ status: 'loading' });
-    try {
-      const get = httpsCallableFromURL<
-        GetTeacherPayoutsRequest,
-        GetTeacherPayoutsResponse
-      >(getMapleFunctions(), routerCallableUrl('payouts', 'getTeacherPayouts'));
-
-      const result = await get({ from: fromIso, to: toIso, teacherId });
-      setPayoutsState({
-        status: 'success',
-        data: result.data.payouts.map(hydratePayout),
-      });
-    } catch (error) {
-      console.error('Failed to fetch teacher payouts:', error);
-      setPayoutsState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch payouts'),
-      });
-    }
-  }, [fromIso, toIso, teacherId]);
-
-  useEffect(() => {
-    if (autoFetch) {
-      fetchPayouts();
-    }
-  }, [autoFetch, fetchPayouts]);
-
-  return { payoutsState, fetchPayouts };
+export function useTeacherPayouts({ from, to, teacherId }: UseTeacherPayoutsOptions) {
+  const period = { from: from.toISOString(), to: to.toISOString() };
+  const query = useQuery({
+    queryKey: ['teacherPayouts', { ...period, teacherId }],
+    queryFn: async () =>
+      (
+        await callRoute<GetTeacherPayoutsRequest, GetTeacherPayoutsResponse>(
+          'payouts', 'getTeacherPayouts', { ...period, teacherId }
+        )
+      ).payouts.map(hydratePayout),
+    staleTime: 0,
+  });
+  return { payoutsState: useConfirmedRequestState(query, 'Failed to fetch payouts') };
 }

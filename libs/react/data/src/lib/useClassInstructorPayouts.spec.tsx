@@ -14,6 +14,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
 }));
 
+import { queryWrapper } from './testing/query-wrapper';
 import {
   useClassInstructorPayouts,
   useClassInstructorStatement,
@@ -77,7 +78,7 @@ describe('useClassInstructorPayouts', () => {
   });
 
   it('loads the preview and the statements, turning wire strings back into dates', async () => {
-    const { result } = renderHook(() => useClassInstructorPayouts());
+    const { result } = renderHook(() => useClassInstructorPayouts(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.previewState.status).toBe('success'));
     await waitFor(() => expect(result.current.statementsState.status).toBe('success'));
 
@@ -99,7 +100,7 @@ describe('useClassInstructorPayouts', () => {
   it('reports failures as error state', async () => {
     mocks.routes['payouts/previewClassInstructorPayouts'].mockRejectedValue(new Error('boom'));
     mocks.routes['payouts/getClassInstructorStatements'].mockRejectedValue('nope');
-    const { result } = renderHook(() => useClassInstructorPayouts());
+    const { result } = renderHook(() => useClassInstructorPayouts(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.previewState).toEqual({ status: 'error', error: 'boom' }));
     await waitFor(() =>
       expect(result.current.statementsState).toEqual({ status: 'error', error: 'Failed to load statements' })
@@ -107,7 +108,7 @@ describe('useClassInstructorPayouts', () => {
   });
 
   it('generates, marks paid and voids, refreshing both lists each time', async () => {
-    const { result } = renderHook(() => useClassInstructorPayouts());
+    const { result } = renderHook(() => useClassInstructorPayouts(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.statementsState.status).toBe('success'));
     const preview = mocks.routes['payouts/previewClassInstructorPayouts'];
     const list = mocks.routes['payouts/getClassInstructorStatements'];
@@ -135,7 +136,7 @@ describe('useClassInstructorPayouts with a through date', () => {
   it('previews and generates only up to that day, and refetches when it changes', async () => {
     const { result, rerender } = renderHook(
       ({ throughDate }: { throughDate?: string }) => useClassInstructorPayouts({ throughDate }),
-      { initialProps: { throughDate: '2026-11-08' } as { throughDate?: string } }
+      { wrapper: queryWrapper().wrapper, initialProps: { throughDate: '2026-11-08' } as { throughDate?: string } }
     );
     await waitFor(() => expect(result.current.previewState.status).toBe('success'));
     const preview = mocks.routes['payouts/previewClassInstructorPayouts'];
@@ -156,7 +157,7 @@ describe('useClassInstructorPayouts with a through date', () => {
 
 describe('useClassInstructorStatement', () => {
   it('loads one statement and refreshes it after marking it paid', async () => {
-    const { result } = renderHook(() => useClassInstructorStatement('stmt-1'));
+    const { result } = renderHook(() => useClassInstructorStatement('stmt-1'), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.statementState.status).toBe('success'));
     const state = result.current.statementState;
     if (state.status !== 'success') throw new Error('unreachable');
@@ -170,7 +171,7 @@ describe('useClassInstructorStatement', () => {
 
   it('reports a failure', async () => {
     mocks.routes['payouts/getClassInstructorStatement'].mockRejectedValue(new Error('not found'));
-    const { result } = renderHook(() => useClassInstructorStatement('missing'));
+    const { result } = renderHook(() => useClassInstructorStatement('missing'), { wrapper: queryWrapper().wrapper });
     await waitFor(() =>
       expect(result.current.statementState).toEqual({ status: 'error', error: 'not found' })
     );

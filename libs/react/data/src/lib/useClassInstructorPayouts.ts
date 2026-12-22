@@ -1,14 +1,9 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { useCallback, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   ClassInstructorStatement,
-  RequestState,
   StatementAdjustment,
   StatementClassLine,
 } from '@maple/ts/domain';
@@ -27,7 +22,8 @@ import type {
   VoidClassInstructorStatementRequest,
   VoidClassInstructorStatementResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { callRoute } from './call-route';
+import { useLiveRequestState } from './use-request-state';
 
 // Dates cross the wire as ISO strings; these put them back.
 
@@ -61,163 +57,116 @@ function hydratePreview(preview: ClassInstructorPayoutPreview): ClassInstructorP
   };
 }
 
-function route<Req, Res>(name: string) {
-  return httpsCallableFromURL<Req, Res>(getMapleFunctions(), routerCallableUrl('payouts', name));
-}
+const route = <Req, Res>(name: string, request: Req): Promise<Res> =>
+  callRoute<Req, Res>('payouts', name, request);
 
-function errorMessage(error: unknown, fallback: string): string {
-  return errorMessageFor(error, fallback);
-}
+/** Prefix of the preview, the list and each statement: one write moves them all. */
+const STATEMENTS_KEY = ['classInstructorPayouts'];
+
+/** Records a payment made in Square. Moves no money. */
+const recordStatementPaid = (input: MarkClassInstructorStatementPaidRequest) =>
+  route<MarkClassInstructorStatementPaidRequest, MarkClassInstructorStatementPaidResponse>(
+    'markClassInstructorStatementPaid', input
+  );
 
 /**
  * Class-instructor payouts: where each instructor stands (finished sessions
  * not on a statement yet, statements waiting to be marked paid, paid this
- * year), plus every statement. Generate, mark paid and void refresh both.
+ * year), plus every statement. Generate, mark paid and void refresh both, and
+ * resolve once they have.
+ *
+ * Read live: while they refresh, no Generate or Mark paid is offered from the
+ * old numbers.
  *
  * `throughDate` (`YYYY-MM-DD`) leaves later sessions for another statement;
  * omit it for everything that has finished.
  */
 export function useClassInstructorPayouts({ throughDate }: { throughDate?: string } = {}) {
-  const [previewState, setPreviewState] = useState<
-    RequestState<PreviewClassInstructorPayoutsResponse>
-  >({ status: 'idle' });
-  const [statementsState, setStatementsState] = useState<
-    RequestState<GetClassInstructorStatementsResponse>
-  >({ status: 'idle' });
-
-  const fetchPreview = useCallback(async () => {
-    setPreviewState({ status: 'loading' });
-    try {
-      const result = await route<
+  const queryClient = useQueryClient();
+  const preview = useQuery({
+    queryKey: [...STATEMENTS_KEY, 'preview', { throughDate }],
+    queryFn: async () => {
+      const response = await route<
         PreviewClassInstructorPayoutsRequest,
         PreviewClassInstructorPayoutsResponse
-      >('previewClassInstructorPayouts')(throughDate ? { throughDate } : {});
-      setPreviewState({
-        status: 'success',
-        data: { ...result.data, previews: result.data.previews.map(hydratePreview) },
-      });
-    } catch (error) {
-      console.error('Failed to preview class-instructor payouts:', error);
-      setPreviewState({ status: 'error', error: errorMessage(error, 'Failed to load payouts') });
-    }
-  }, [throughDate]);
-
-  const fetchStatements = useCallback(async () => {
-    setStatementsState({ status: 'loading' });
-    try {
-      const result = await route<
+      >('previewClassInstructorPayouts', throughDate ? { throughDate } : {});
+      return { ...response, previews: response.previews.map(hydratePreview) };
+    },
+    staleTime: 0,
+  });
+  const statements = useQuery({
+    queryKey: [...STATEMENTS_KEY, 'list'],
+    queryFn: async () => {
+      const response = await route<
         GetClassInstructorStatementsRequest,
         GetClassInstructorStatementsResponse
-      >('getClassInstructorStatements')({});
-      setStatementsState({
-        status: 'success',
-        data: { ...result.data, statements: result.data.statements.map(hydrateStatement) },
-      });
-    } catch (error) {
-      console.error('Failed to fetch class-instructor statements:', error);
-      setStatementsState({
-        status: 'error',
-        error: errorMessage(error, 'Failed to load statements'),
-      });
-    }
-  }, []);
-
-  const refresh = useCallback(async () => {
-    await Promise.all([fetchPreview(), fetchStatements()]);
-  }, [fetchPreview, fetchStatements]);
-
-  useEffect(() => {
-    fetchPreview();
-  }, [fetchPreview]);
-
-  useEffect(() => {
-    fetchStatements();
-  }, [fetchStatements]);
-
-  const generateStatement = useCallback(
-    async (instructorId: string): Promise<ClassInstructorStatement> => {
-      const result = await route<
-        GenerateClassInstructorStatementRequest,
-        GenerateClassInstructorStatementResponse
-      >('generateClassInstructorStatement')({
-        instructorId,
-        ...(throughDate && { throughDate }),
-      });
-      await refresh();
-      return hydrateStatement(result.data.statement);
+      >('getClassInstructorStatements', {});
+      return { ...response, statements: response.statements.map(hydrateStatement) };
     },
-    [throughDate, refresh]
-  );
+    staleTime: 0,
+  });
 
-  const markStatementPaid = useCallback(
-    async (input: MarkClassInstructorStatementPaidRequest): Promise<void> => {
-      await route<MarkClassInstructorStatementPaidRequest, MarkClassInstructorStatementPaidResponse>(
-        'markClassInstructorStatementPaid'
-      )(input);
-      await refresh();
-    },
-    [refresh]
-  );
-
-  const voidStatement = useCallback(
-    async (id: string): Promise<void> => {
-      await route<VoidClassInstructorStatementRequest, VoidClassInstructorStatementResponse>(
-        'voidClassInstructorStatement'
-      )({ id });
-      await refresh();
-    },
-    [refresh]
-  );
+  const writes = useMemo(() => {
+    const refresh = () => queryClient.invalidateQueries({ queryKey: STATEMENTS_KEY });
+    return {
+      generateStatement: async (instructorId: string): Promise<ClassInstructorStatement> => {
+        const { statement } = await route<
+          GenerateClassInstructorStatementRequest,
+          GenerateClassInstructorStatementResponse
+        >('generateClassInstructorStatement', {
+          instructorId,
+          ...(throughDate && { throughDate }),
+        });
+        await refresh();
+        return hydrateStatement(statement);
+      },
+      markStatementPaid: async (
+        input: MarkClassInstructorStatementPaidRequest
+      ): Promise<void> => {
+        await recordStatementPaid(input);
+        await refresh();
+      },
+      voidStatement: async (id: string): Promise<void> => {
+        await route<VoidClassInstructorStatementRequest, VoidClassInstructorStatementResponse>(
+          'voidClassInstructorStatement', { id }
+        );
+        await refresh();
+      },
+    };
+  }, [queryClient, throughDate]);
 
   return {
-    previewState,
-    statementsState,
-    refresh,
-    generateStatement,
-    markStatementPaid,
-    voidStatement,
+    previewState: useLiveRequestState(preview, 'Failed to load payouts'),
+    statementsState: useLiveRequestState(statements, 'Failed to load statements'),
+    ...writes,
   };
 }
 
 /** One statement, with the reasons a pending one no longer matches the data. */
 export function useClassInstructorStatement(id: string) {
-  const [statementState, setStatementState] = useState<
-    RequestState<GetClassInstructorStatementResponse>
-  >({ status: 'idle' });
-
-  const fetchStatement = useCallback(async () => {
-    setStatementState({ status: 'loading' });
-    try {
-      const result = await route<
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: [...STATEMENTS_KEY, 'statement', id],
+    queryFn: async () => {
+      const response = await route<
         GetClassInstructorStatementRequest,
         GetClassInstructorStatementResponse
-      >('getClassInstructorStatement')({ id });
-      setStatementState({
-        status: 'success',
-        data: { ...result.data, statement: hydrateStatement(result.data.statement) },
-      });
-    } catch (error) {
-      console.error('Failed to fetch class-instructor statement:', error);
-      setStatementState({
-        status: 'error',
-        error: errorMessage(error, 'Failed to load statement'),
-      });
-    }
-  }, [id]);
-
-  useEffect(() => {
-    fetchStatement();
-  }, [fetchStatement]);
+      >('getClassInstructorStatement', { id });
+      return { ...response, statement: hydrateStatement(response.statement) };
+    },
+    staleTime: 0,
+  });
 
   const markStatementPaid = useCallback(
     async (input: MarkClassInstructorStatementPaidRequest): Promise<void> => {
-      await route<MarkClassInstructorStatementPaidRequest, MarkClassInstructorStatementPaidResponse>(
-        'markClassInstructorStatementPaid'
-      )(input);
-      await fetchStatement();
+      await recordStatementPaid(input);
+      await queryClient.invalidateQueries({ queryKey: STATEMENTS_KEY });
     },
-    [fetchStatement]
+    [queryClient]
   );
 
-  return { statementState, fetchStatement, markStatementPaid };
+  return {
+    statementState: useLiveRequestState(query, 'Failed to load statement'),
+    markStatementPaid,
+  };
 }

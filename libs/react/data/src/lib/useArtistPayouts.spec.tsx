@@ -14,6 +14,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
 }));
 
+import { queryWrapper } from './testing/query-wrapper';
 import { useArtistPayouts } from './useArtistPayouts';
 
 const wirePayout = {
@@ -43,7 +44,7 @@ describe('useArtistPayouts', () => {
   });
 
   it('loads payouts from the payouts router, filtered, with dates rehydrated', async () => {
-    const { result } = renderHook(() => useArtistPayouts({ artistId: 'artist-1', status: 'pending' }));
+    const { result } = renderHook(() => useArtistPayouts({ artistId: 'artist-1', status: 'pending' }), { wrapper: queryWrapper().wrapper });
 
     await waitFor(() => expect(result.current.payoutsState.status).toBe('success'));
     expect(mocks.routes['payouts/getArtistPayouts']).toHaveBeenCalledWith({
@@ -57,7 +58,7 @@ describe('useArtistPayouts', () => {
   });
 
   it('generates a payout for the period and refreshes the list', async () => {
-    const { result } = renderHook(() => useArtistPayouts());
+    const { result } = renderHook(() => useArtistPayouts(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.payoutsState.status).toBe('success'));
 
     const from = new Date('2026-09-01T04:00:00.000Z');
@@ -77,7 +78,7 @@ describe('useArtistPayouts', () => {
   });
 
   it('marks a payout paid and refreshes the list', async () => {
-    const { result } = renderHook(() => useArtistPayouts());
+    const { result } = renderHook(() => useArtistPayouts(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.payoutsState.status).toBe('success'));
 
     let payout: Awaited<ReturnType<typeof result.current.markAsPaid>> | undefined;
@@ -97,17 +98,11 @@ describe('useArtistPayouts', () => {
   it('reports a failed load as an error, not an empty list', async () => {
     mocks.routes['payouts/getArtistPayouts'].mockRejectedValue(new Error('permission-denied'));
 
-    const { result } = renderHook(() => useArtistPayouts());
+    const { result } = renderHook(() => useArtistPayouts(), { wrapper: queryWrapper().wrapper });
 
     await waitFor(() =>
       expect(result.current.payoutsState).toEqual({ status: 'error', error: 'permission-denied' })
     );
   });
 
-  it('does not fetch when autoFetch is off', () => {
-    const { result } = renderHook(() => useArtistPayouts({ autoFetch: false }));
-
-    expect(result.current.payoutsState.status).toBe('idle');
-    expect(mocks.routes['payouts/getArtistPayouts']).not.toHaveBeenCalled();
-  });
 });
