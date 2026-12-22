@@ -1,15 +1,21 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 
-const mocks = vi.hoisted(() => ({ callDeduped: vi.fn() }));
-
-vi.mock('./call-deduped', () => ({ callDeduped: mocks.callDeduped }));
-vi.mock('firebase/functions', () => ({ httpsCallable: () => vi.fn() }));
-vi.mock('@maple/ts/firebase/firebase-config', () => ({
-  getMapleFunctions: () => ({}),
+const mocks = vi.hoisted(() => ({
+  calls: {} as Record<string, ReturnType<typeof vi.fn>>,
 }));
 
+vi.mock('firebase/functions', () => ({
+  httpsCallable: (_functions: unknown, name: string) => mocks.calls[name],
+  httpsCallableFromURL: vi.fn(),
+}));
+vi.mock('@maple/ts/firebase/firebase-config', () => ({
+  getMapleFunctions: () => ({}),
+  routerCallableUrl: vi.fn(),
+}));
+
+import { queryWrapper } from './testing/query-wrapper';
 import { useMusicTogetherRoster } from './useMusicTogetherRoster';
 
 /**
@@ -68,14 +74,19 @@ function wireRosterResponse() {
 describe('useMusicTogetherRoster', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.callDeduped.mockResolvedValue(wireRosterResponse());
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mocks.calls = {
+      getMusicTogetherRoster: vi.fn().mockImplementation(async () => wireRosterResponse()),
+    };
   });
 
   it('THE REGRESSION: hydrates the SECTION, not just entries', async () => {
     // An unhydrated section left sessions[].dateTime as strings, which crashed
     // the whole admin page when an admin clicked Cancel / refund —
     // mtRefundCents calls .getTime() on the first session.
-    const { result } = renderHook(() => useMusicTogetherRoster('sec-1'));
+    const { result } = renderHook(() => useMusicTogetherRoster('sec-1'), {
+      wrapper: queryWrapper().wrapper,
+    });
 
     await waitFor(() =>
       expect(result.current.rosterState.status).toBe('success')
@@ -90,7 +101,9 @@ describe('useMusicTogetherRoster', () => {
   });
 
   it('still hydrates entries and their charges', async () => {
-    const { result } = renderHook(() => useMusicTogetherRoster('sec-1'));
+    const { result } = renderHook(() => useMusicTogetherRoster('sec-1'), {
+      wrapper: queryWrapper().wrapper,
+    });
 
     await waitFor(() =>
       expect(result.current.rosterState.status).toBe('success')
@@ -105,11 +118,91 @@ describe('useMusicTogetherRoster', () => {
   });
 
   it('stays idle with no section id', async () => {
-    const { result } = renderHook(() => useMusicTogetherRoster(undefined));
+    const { result } = renderHook(() => useMusicTogetherRoster(undefined), {
+      wrapper: queryWrapper().wrapper,
+    });
 
     await waitFor(() =>
       expect(result.current.rosterState.status).toBe('idle')
     );
-    expect(mocks.callDeduped).not.toHaveBeenCalled();
+    expect(mocks.calls.getMusicTogetherRoster).not.toHaveBeenCalled();
+  });
+
+  const open = async () => {
+    const { client, wrapper } = queryWrapper();
+    const view = renderHook(() => useMusicTogetherRoster('sec-1'), { wrapper });
+    await waitFor(() => expect(view.result.current.rosterState.status).toBe('success'));
+    return { ...view, client };
+  };
+
+  it('refunds the amount given, once, then reloads the roster and the family counts', async () => {
+    const { result, client } = await open();
+    const refreshed = vi.spyOn(client, 'invalidateQueries');
+    mocks.calls.cancelMusicTogetherRegistration = vi.fn(async () => ({
+      data: { refundCents: 5000, status: 'refunded' },
+    }));
+    const answer = await act(() => result.current.cancelRegistration('reg-1', 5000));
+    expect(answer.refundCents).toBe(5000);
+    expect(mocks.calls.cancelMusicTogetherRegistration.mock.calls).toEqual([
+      [{ registrationId: 'reg-1', refundCents: 5000 }],
+    ]);
+    expect(mocks.calls.getMusicTogetherRoster).toHaveBeenCalledTimes(2);
+    expect(refreshed).toHaveBeenCalledWith({ queryKey: ['musicTogether', 'sections'] });
+  });
+
+  it('tells $0 apart from leaving the amount to the policy', async () => {
+    const { result } = await open();
+    const cancel = vi.fn(async (_request: unknown) => ({ data: {} }));
+    mocks.calls.cancelMusicTogetherRegistration = cancel;
+    await act(() => result.current.cancelRegistration('reg-1', 0));
+    await act(() => result.current.cancelRegistration('reg-1'));
+    expect(cancel.mock.calls.map(([request]) => request)).toEqual([
+      { registrationId: 'reg-1', refundCents: 0 },
+      { registrationId: 'reg-1' },
+    ]);
+  });
+
+  it('a refund that went through still succeeds when the roster cannot reload', async () => {
+    const { result } = await open();
+    mocks.calls.cancelMusicTogetherRegistration = vi.fn(async () => ({ data: { refundCents: 5000 } }));
+    mocks.calls.getMusicTogetherRoster = vi.fn().mockRejectedValue(new Error('offline'));
+    const answer = await act(() => result.current.cancelRegistration('reg-1', 5000));
+    expect(answer.refundCents).toBe(5000);
+    await waitFor(() => expect(result.current.rosterState.status).toBe('error'));
+  });
+
+  it.each(['cancel', 'waive'])('a failed %s reaches the caller and is not retried', async (which) => {
+    const { result } = await open();
+    const fails = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('unavailable'), { code: 'functions/unavailable' }));
+    mocks.calls.cancelMusicTogetherRegistration = fails;
+    mocks.calls.waiveMusicTogetherInstallment = fails;
+    await act(async () => {
+      await expect(
+        which === 'cancel'
+          ? result.current.cancelRegistration('reg-1', 5000)
+          : result.current.waiveInstallment('chg-1')
+      ).rejects.toThrow('unavailable');
+    });
+    expect(fails).toHaveBeenCalledTimes(1);
+    expect(mocks.calls.getMusicTogetherRoster).toHaveBeenCalledTimes(1);
+  });
+
+  it('waives one charge with its reason', async () => {
+    const { result } = await open();
+    mocks.calls.waiveMusicTogetherInstallment = vi.fn(async () => ({ data: { amountCents: 13200 } }));
+    await act(() => result.current.waiveInstallment('chg-1', 'Half off'));
+    expect(mocks.calls.waiveMusicTogetherInstallment).toHaveBeenCalledWith({
+      chargeId: 'chg-1',
+      reason: 'Half off',
+    });
+    expect(mocks.calls.getMusicTogetherRoster).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops the families' details once the roster is closed", async () => {
+    const { client, unmount } = await open();
+    unmount();
+    await waitFor(() => expect(client.getQueryCache().getAll()).toHaveLength(0));
   });
 });

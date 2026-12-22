@@ -8,19 +8,17 @@ import {
 } from '@maple/ts/firebase/firebase-config';
 import type {
   PosLessonAttribution,
-  PosLessonAttributionSummary,
   RequestState,
 } from '@maple/ts/domain';
 import type {
   GetPosLessonAttributionsRequest,
   GetPosLessonAttributionsResponse,
-  GetPosLessonAttributionSummaryRequest,
-  GetPosLessonAttributionSummaryResponse,
   PosLessonResolution,
   ResolvePosLessonAttributionRequest,
   ResolvePosLessonAttributionResponse,
 } from '@maple/ts/firebase/api-types';
 import { errorMessageFor } from '@maple/ts/domain';
+import { usePosLessonAttributionSummary } from './usePosLessonAttributionSummary';
 
 /**
  * Hook for the POS lesson attribution review queue (legacy #628): list + resolve
@@ -30,9 +28,7 @@ export function usePosLessonAttributions() {
   const [attributionsState, setAttributionsState] = useState<
     RequestState<PosLessonAttribution[]>
   >({ status: 'idle' });
-  const [summaryState, setSummaryState] = useState<
-    RequestState<PosLessonAttributionSummary>
-  >({ status: 'idle' });
+  const { summaryState, fetchSummary } = usePosLessonAttributionSummary();
 
   const fetchAttributions = useCallback(async () => {
     setAttributionsState({ status: 'loading' });
@@ -52,24 +48,6 @@ export function usePosLessonAttributions() {
         status: 'error',
         error:
           errorMessageFor(error, 'Failed to fetch attributions'),
-      });
-    }
-  }, []);
-
-  const fetchSummary = useCallback(async () => {
-    setSummaryState({ status: 'loading' });
-    try {
-      const fn = httpsCallableFromURL<
-        GetPosLessonAttributionSummaryRequest,
-        GetPosLessonAttributionSummaryResponse
-      >(getMapleFunctions(), routerCallableUrl('lessons', 'getPosLessonAttributionSummary'));
-      const result = await fn({});
-      setSummaryState({ status: 'success', data: result.data.summary });
-    } catch (error) {
-      console.error('Failed to fetch POS lesson summary:', error);
-      setSummaryState({
-        status: 'error',
-        error: errorMessageFor(error, 'Failed to fetch summary'),
       });
     }
   }, []);
@@ -100,7 +78,7 @@ export function usePosLessonAttributions() {
           ),
         };
       });
-      fetchSummary();
+      void fetchSummary();
       return result.data.attribution;
     },
     [fetchSummary]
@@ -108,8 +86,7 @@ export function usePosLessonAttributions() {
 
   useEffect(() => {
     fetchAttributions();
-    fetchSummary();
-  }, [fetchAttributions, fetchSummary]);
+  }, [fetchAttributions]);
 
   return {
     attributionsState,
