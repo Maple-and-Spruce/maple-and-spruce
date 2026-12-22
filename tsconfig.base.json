@@ -316,6 +316,9 @@
       "@maple/firebase/maple-functions/class-waitlist": [
         "libs/firebase/maple-functions/class-waitlist/src/index.ts"
       ],
+      "@maple/firebase/maple-functions/newsletter": [
+        "libs/firebase/maple-functions/newsletter/src/index.ts"
+      ],
       "@maple/firebase/maple-functions/get-class-waitlist": [
         "libs/firebase/maple-functions/get-class-waitlist/src/index.ts"
       ],

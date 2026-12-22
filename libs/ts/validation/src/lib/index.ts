@@ -143,3 +143,7 @@ export {
   giftCardSettingsValidation,
   type GiftCardSettingsValidationInput,
 } from './gift-card-settings.validation';
+export {
+  newsletterSignupValidation,
+  type NewsletterSignupValidationInput,
+} from './newsletter-signup.validation';

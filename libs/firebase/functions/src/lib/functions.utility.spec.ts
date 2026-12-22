@@ -550,6 +550,20 @@ describe('Functions.endpoint (chain + handle)', () => {
       .toMatchObject({ status: 'PERMISSION_DENIED' });
   });
 
+  it('maps a thrown unavailable HttpsError to 503', async () => {
+    const endpoint = Functions.endpoint.handle(async () => {
+      throw new HttpsError('unavailable', 'Try again in a minute.');
+    });
+
+    const res = await invoke(endpoint, makeReq({ body: { data: {} } }));
+
+    expect(res.statusCode).toBe(503);
+    expect((res.body as { error: unknown }).error).toEqual({
+      status: 'UNAVAILABLE',
+      message: 'Try again in a minute.',
+    });
+  });
+
   it('keeps the 400 INVALID_ARGUMENT contract for other thrown errors', async () => {
     const handler = vi.fn(async () => {
       throw new HttpsError('not-found', 'Lesson missing');

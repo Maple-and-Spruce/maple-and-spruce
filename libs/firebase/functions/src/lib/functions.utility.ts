@@ -815,6 +815,11 @@ async function runRequestPipeline(
       res.status(403).json({ error: { message, status: 'PERMISSION_DENIED' } });
       return;
     }
+    // Lets a caller tell "try another way" from "fix what you sent".
+    if (error instanceof HttpsError && error.code === 'unavailable') {
+      res.status(503).json({ error: { message, status: 'UNAVAILABLE' } });
+      return;
+    }
     res.status(400).json({ error: { message, status: 'INVALID_ARGUMENT' } });
   }
 }

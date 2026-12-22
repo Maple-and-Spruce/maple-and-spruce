@@ -1,0 +1,22 @@
+<style>
+.hmt{display:flex;align-items:center;gap:6px;min-height:56px;box-sizing:border-box;padding:0 4px 0 20px;background:#4f6143;color:#fff}
+.hmt[hidden]{display:none}
+.hmt b{flex:1;min-width:0;font:400 17px/1.2 Georgia,Times,serif}
+.hmt i{display:none;margin-left:12px;font:400 15px/1.3 Archivo,sans-serif}
+.hmt button{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;border:0;background:none;color:#fff;cursor:pointer}
+.hmt span{display:flex;align-items:center;height:36px;padding:0 16px;border-radius:999px;background:#fff;color:#4a3728;font:700 15px/1 Archivo,sans-serif}
+.hmt button:focus-visible{outline:3px solid #fff;outline-offset:-3px;border-radius:12px}
+.hmt form{display:none;gap:8px;align-items:center}
+.hmt input{width:230px;height:42px;box-sizing:border-box;padding:0 18px;border:0;border-radius:999px;background:#fff;color:#4a3728;font:400 16px/1 Archivo,sans-serif}
+.hmt input:focus-visible{outline:3px solid #cfd2bf;outline-offset:1px}
+@media(min-width:768px){.hmt{min-height:64px;padding:0 max(12px,calc(50% - 568px)) 0 max(24px,calc(50% - 556px))}.hmt b{font-size:19px}.hmt form{display:flex}.hmt>[data-hmb]{display:none}.hmt .hmt-go span{height:42px;background:#e6e8d9}}
+@media(min-width:1100px){.hmt i{display:inline}}
+</style>
+<div class="hmt" id="hmt" role="region" aria-label="News by email"><b>Hear what's coming up<i>New classes, jam dates and music sessions</i></b><button type="button" data-hmb="news"><span>Sign up</span></button><form class="hm-join" novalidate><input type="email" name="email" autocomplete="email" aria-label="Your email" placeholder="Your email" required><button type="submit" class="hmt-go"><span>Sign me up</span></button></form><button type="button" id="hmt-x" aria-label="Hide this"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<script>
+(function(){
+  var b=document.getElementById('hmt'),k='ms-news-hidden';
+  try{if(localStorage.getItem(k))b.hidden=true;}catch(e){}
+  document.getElementById('hmt-x').addEventListener('click',function(){b.hidden=true;try{localStorage.setItem(k,'1');}catch(e){}});
+})();
+</script>

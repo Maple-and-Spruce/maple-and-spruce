@@ -95,6 +95,13 @@ const PUBLIC_ALLOWLIST = new Set<string>([
   // it can do is stop emails to that address. App Check monitor (the page is on
   // the admin app, which has no App Check), throttled per IP.
   'classWaitlist/optOutOfWaitlistEmails',
+  // The website's own email sign-up. Visitors have no login; all it can do is
+  // add an address to the mailing list, and the answer never says whether it
+  // was already there. App Check monitor (Facebook's and Instagram's browsers
+  // often cannot get a token), throttled per IP and per address.
+  'newsletter/joinNewsletter',
+  // Subjects and public web links of newsletters sent to the whole list.
+  'newsletter/getRecentNews',
   'addToMusicTogetherWaitlist',
   'createCraftClubSubscription',
   'cancelCraftClubSubscription',

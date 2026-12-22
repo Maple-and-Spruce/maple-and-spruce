@@ -90,6 +90,9 @@ export { migrateClassSessions } from '@maple/firebase/maple-functions/migrate-cl
 // public writes below stay with their domains.
 export { publicSite } from '@maple/firebase/maple-functions/public-site';
 
+// The website's email sign-up and recent newsletters (ADR-029 router).
+export { newsletter } from '@maple/firebase/maple-functions/newsletter';
+
 // Public class API (no auth required - for Webflow integration)
 export { addToMusicTogetherWaitlist } from '@maple/firebase/maple-functions/add-to-music-together-waitlist';
 export { addMusicTogetherDemoRsvp } from '@maple/firebase/maple-functions/add-music-together-demo-rsvp';

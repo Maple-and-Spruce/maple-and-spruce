@@ -231,6 +231,11 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
   so moving them needed a Webflow publish. The eight per-endpoint originals keep serving the
   old widget bundle until that publish, then are deleted by hand.
 
+### Newsletter (website sign-up and news list)
+- `newsletter` _(router; see `docs/guides/newsletter-signup.md`)_
+  - `newsletter/joinNewsletter` _(public; adds an address to MailerLite and sends Meta a `Lead`)_
+  - `newsletter/getRecentNews` _(public; the last 4 newsletters sent to the whole list, 15-min cache)_
+
 ### Classes
 - `getClasses`, `getClass`, `createClass`, `updateClass`, `deleteClass`, `uploadClassImage`, `uploadClassGalleryImage`
 - `publicSite/getPublicClass` — see "Public widget reads" above

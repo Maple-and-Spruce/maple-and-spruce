@@ -4,7 +4,9 @@ import {
   buildProductBody,
   createOrUpdateOrder,
   findUnmailableEmails,
+  listNewsletters,
   MailerLiteError,
+  subscribe,
   tryRecordOrder,
   type MailerLiteConfig,
   type MailerLiteOrder,
@@ -223,5 +225,102 @@ describe('findUnmailableEmails', () => {
       jsonResponse(200, { data: [], meta: { next_cursor: 'again' } }),
     );
     await expect(findUnmailableEmails(connection)).rejects.toThrow('too many');
+  });
+});
+
+describe('subscribe', () => {
+  const connection = { baseUrl: 'https://ml.test', apiKey: 'test-key' };
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('adds the address, and brings back someone who had unsubscribed', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(201, { data: {} }));
+    await subscribe(connection, { email: ' Robin@Example.com', ip: '203.0.113.7' });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://ml.test/api/subscribers');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({
+      email: 'robin@example.com',
+      resubscribe: true,
+      ip_address: '203.0.113.7',
+    });
+  });
+
+  it('throws with the status when MailerLite refuses', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(422, { message: 'no' }));
+    await expect(
+      subscribe(connection, { email: 'robin@example.com' }),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+});
+
+describe('listNewsletters', () => {
+  const connection = { baseUrl: 'https://ml.test', apiKey: 'test-key' };
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  // Shaped like the live API's answer, captured 2026-12-22.
+  const campaign = (over: Record<string, unknown> = {}, email = {}) => ({
+    status: 'sent',
+    type: 'regular',
+    filter: [],
+    started_at: '2026-12-15 16:00:53',
+    emails: [
+      {
+        subject: 'Winter classes',
+        preview_url: 'https://preview.mailerlite.io/preview/1/emails/2',
+        ...email,
+      },
+    ],
+    ...over,
+  });
+
+  it('asks for sent campaigns and returns them newest first', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, {
+        data: [
+          campaign({ started_at: '2026-11-04 17:30:16' }, { subject: 'Older' }),
+          campaign(),
+        ],
+      }),
+    );
+    expect(await listNewsletters(connection)).toEqual([
+      {
+        title: 'Winter classes',
+        url: 'https://preview.mailerlite.io/preview/1/emails/2',
+        sentAt: '2026-12-15T16:00:53.000Z',
+      },
+      expect.objectContaining({ title: 'Older' }),
+    ]);
+    const url = new URL(fetchMock.mock.calls[0][0]);
+    expect(url.pathname).toBe('/api/campaigns');
+    expect(url.searchParams.get('filter[status]')).toBe('sent');
+  });
+
+  it.each([
+    ['one sent to a group', campaign({ filter: [[{ operator: 'in_any' }]] })],
+    ['one whose recipients are unknown', campaign({ filter: undefined })],
+    ['a draft', campaign({ status: 'draft' })],
+    ['a subject with a merge tag', campaign({}, { subject: 'Hi {$name}' })],
+    ['no subject', campaign({}, { subject: null })],
+    ['no web version', campaign({}, { preview_url: null })],
+    ['a link somewhere else', campaign({}, { preview_url: 'javascript:alert(1)' })],
+    ['no send time', campaign({ started_at: null })],
+  ])('leaves out %s', async (_label, only) => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { data: [only] }));
+    expect(await listNewsletters(connection)).toEqual([]);
+  });
+
+  it('throws on an answer it does not understand', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { oops: true }));
+    await expect(listNewsletters(connection)).rejects.toThrow('unexpected');
   });
 });
