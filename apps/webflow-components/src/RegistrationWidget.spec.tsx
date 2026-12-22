@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { PublicClass } from '@maple/ts/domain';
 import { RegistrationWidget } from './RegistrationWidget';
 
@@ -72,7 +72,13 @@ vi.mock('@maple/react/registrations', () => ({
     publicClass: PublicClass;
   }) => {
     void onCalculateCost(publicClass.id, 1).catch(() => undefined);
-    return <div>Checkout form</div>;
+    return (
+      <div>
+        Checkout form
+        <input aria-label="Email" />
+        <input aria-label="Name" />
+      </div>
+    );
   },
 }));
 
@@ -208,5 +214,37 @@ describe('RegistrationWidget registration cutoff, no server verdict', () => {
     expect(
       await screen.findByText('Registration is closed')
     ).toBeInTheDocument();
+  });
+});
+
+describe('RegistrationWidget: counting started registrations', () => {
+  type Layer = { event?: string }[];
+  const win = window as unknown as { dataLayer?: Layer };
+  const started = (): Layer =>
+    (win.dataLayer ?? []).filter((e) => e.event === 'begin_checkout');
+
+  beforeEach(() => {
+    win.dataLayer = [];
+    nextClass = makeClass({
+      sessions: [{ dateTime: new Date(Date.now() + 7 * 864e5).toISOString() }],
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    delete win.dataLayer;
+  });
+
+  it('counts once, on the first field change, without what was typed', async () => {
+    renderWidget();
+    const email = await screen.findByLabelText('Email');
+    expect(started()).toHaveLength(0);
+
+    fireEvent.change(email, { target: { value: 'robin@example.com' } });
+    fireEvent.change(screen.getByLabelText('Name'), {
+      target: { value: 'Robin Ashfield' },
+    });
+
+    expect(started()).toHaveLength(1);
+    expect(JSON.stringify(win.dataLayer)).not.toMatch(/robin|ashfield/i);
   });
 });

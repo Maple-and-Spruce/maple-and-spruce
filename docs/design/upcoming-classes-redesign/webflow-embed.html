@@ -274,6 +274,27 @@
       }
     });
 
+    // Analytics: count a visitor choosing a class. Sends the class name and page version, nothing
+    // about the visitor. The redesigned page must push the same event when a class is tapped.
+    function picked(r) {
+      var link = r.item.querySelector('.cls-card-link');
+      var href = (link && link.getAttribute('href')) || '';
+      (window.dataLayer = window.dataLayer || []).push({
+        event: 'select_item',
+        page_version: 'list',
+        ecommerce: {
+          item_list_name: 'upcoming_classes',
+          items: [{ item_id: href.split('#')[0].split('/').pop(), item_name: r.name }]
+        }
+      });
+    }
+    if (!PAST) rows.forEach(function (r) {
+      // Capture, because the Reserve button stops the click from bubbling.
+      r.item.addEventListener('click', function (e) {
+        if (e.target.closest('.cls-card-link, .msx-cta')) picked(r);
+      }, true);
+    });
+
     // Month headers
     var months = [];
     var lastKey = null;
@@ -354,6 +375,7 @@
       var a = el('a', null, 'Reserve');
       a.href = link ? link.getAttribute('href').split('#')[0] + '#register' : '#';
       a.setAttribute('aria-label', 'Reserve ' + next.name);
+      if (!PAST) a.addEventListener('click', function () { picked(next); });
       nb.appendChild(t);
       nb.appendChild(a);
       document.body.appendChild(nb);

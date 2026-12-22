@@ -6,6 +6,15 @@
 
 ## Current Status
 
+### Class funnel tracking, draft (2026-12-22)
+
+- **Why:** the redesigned class page needs a "before" number, and neither choosing a class nor
+  starting to register was measured.
+- `/upcoming-classes` pushes `select_item`; the registration form pushes `begin_checkout` on the
+  first field change. No visitor details, nothing to Meta.
+- **After merge:** Webflow library update, paste the embed, add the GTM tag. Steps and the test plan
+  are in `docs/guides/class-funnel-tracking.md`.
+
 ### Modernize 2, batch 1: catalog hooks on TanStack Query (2026-12-22, #411)
 
 - Products, categories, class categories, instructors, instruments and discounts now share one cache
