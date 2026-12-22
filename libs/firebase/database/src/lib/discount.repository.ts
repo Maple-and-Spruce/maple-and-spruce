@@ -18,6 +18,24 @@ import type {
 const COLLECTION = 'discounts';
 
 /**
+ * What an edit may save. The edit form sends the whole code back, so anything
+ * else in it (the use count, the program) must be dropped, not written.
+ */
+const EDITABLE = {
+  type: true,
+  code: true,
+  description: true,
+  status: true,
+  appliesTo: true,
+  nthSlot: true,
+  usageLimit: true,
+  expiresAt: true,
+  percent: true,
+  amountCents: true,
+  cutoffDate: true,
+} satisfies Record<Exclude<keyof UpdateDiscountInput, 'id'>, true>;
+
+/**
  * Convert Firestore document to Discount
  */
 function docToDiscount(
@@ -227,7 +245,10 @@ export const DiscountRepository = {
    * Update an existing discount
    */
   async update(input: UpdateDiscountInput): Promise<Discount> {
-    const { id, ...updates } = input;
+    const { id } = input;
+    const updates: Omit<UpdateDiscountInput, 'id'> = Object.fromEntries(
+      Object.entries(input).filter(([field]) => Object.hasOwn(EDITABLE, field))
+    );
     const docRef = db.collection(COLLECTION).doc(id);
 
     const dataWithTimestamp: Record<string, unknown> = {
