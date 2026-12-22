@@ -19,6 +19,13 @@
 - **Analytics:** pushes a `share` event to the dataLayer. GTM needs a tag to send it to GA4.
 - **Not covered:** the Music Together confirmation.
 
+### Modernize 3: one shared table (2026-12-22)
+
+- `DataTable` in `libs/react/ui` (TanStack Table + MUI) replaces Material React Table, which had no
+  release since March 2025. Billing and lesson activity use it; the library and its patch are gone.
+- On phones only the date stays pinned. Both sides used to cover every column between them.
+- **Next:** `DataGrid` tables move when touched (#88).
+
 ### Deploys pick up a failed run's changes (2026-12-21, #407)
 
 - "Deploy on merge" now covers every merge since the last fully successful run, not `HEAD~1`

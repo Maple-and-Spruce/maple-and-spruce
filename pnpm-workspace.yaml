@@ -98,12 +98,3 @@ overrides:
   # nx 24.1.1 pins minimatch 11.0.8 exactly. GHSA-3924-r96c-gp9w, fixed in
   # 11.0.10. Added 2026-12-21.
   minimatch@>=11.0.6 <11.0.10: '>=11.0.10 <12'
-
-# material-react-table 3.2.1 (still latest) passes props MUI 9 removed and now
-# ignores: the table search box would lose its icon and clear button, and its
-# menus their list settings. The patch renames them to MUI 9's slotProps in
-# both dist builds. The inline cell editor is left unpatched because no table
-# here enables editing. Delete the patch when MRT supports MUI 9; pnpm refuses
-# to apply it to any other version, so a bump forces the check. Tracked in #166.
-patchedDependencies:
-  material-react-table@3.2.1: patches/material-react-table@3.2.1.patch

@@ -48,6 +48,8 @@ export default defineConfig({
       // The student page tables (#84) and pay-ahead card (legacy #864). Paid is the one
       // that tripped a mid-run re-optimize; the rest are listed so the next
       // story to reach one first does not trip it again.
+      // Sort icon in the shared DataTable.
+      '@mui/icons-material/UnfoldMore',
       '@mui/icons-material/Search',
       '@mui/icons-material/ExpandMore',
       '@mui/icons-material/Palette',
