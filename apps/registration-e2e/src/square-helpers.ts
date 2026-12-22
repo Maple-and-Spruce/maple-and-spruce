@@ -41,9 +41,11 @@ export async function fillCustomerInfo(
  */
 export async function fillSquareCard(
   page: Page,
-  card: { number: string; exp: string; cvv: string; zip: string }
+  card: { number: string; exp: string; cvv: string; zip: string },
+  /** The pay button's label: "Pay $…" on the short form. */
+  payLabel: RegExp = /Register & Pay \$/
 ) {
-  const payButton = page.getByRole('button', { name: /Register & Pay \$/ });
+  const payButton = page.getByRole('button', { name: payLabel });
   const alert = page.getByRole('alert');
 
   try {

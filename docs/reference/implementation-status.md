@@ -108,6 +108,7 @@
 | Enhanced getPublicClass | Complete | legacy #9 | Instructor names, categories, spot counts (single-class endpoint; `getPublicClasses` removed in favor of Webflow CMS list) |
 | Admin UI (Discounts + Registrations pages) | Complete | legacy #9 | `/discounts`, `/registrations` |
 | Public registration flow | Complete | legacy #9 | Webflow embed via `apps/webflow-components/src/RegistrationWidget.tsx` (admin-app POC `/register` pages removed) |
+| Short registration form (option beside the full one) | Complete, off by default | - | `layout="short"` on `RegistrationCheckoutForm` (`ShortRegistrationFields.tsx`, `ShortCostLines.tsx`); Webflow setting "Form Layout" (`formLayout`), or `?design=new` on the page. Display only: same handlers and same data sent as the full form |
 | Confirmation email on every payment path | Complete | | `queueRegistrationConfirmation` in `libs/firebase/functions/src/lib/registration-confirmation.utility.ts`: card checkout, hosted checkout and POS class sales send the same `registration-confirmation` mail + `class.ics`, one per payment (fixed mail doc id) |
 | useDiscounts + useRegistrations hooks | Complete | legacy #9 | `libs/react/data/src/lib/` |
 | Storybook fixtures | Complete | legacy #9 | `apps/maple-spruce/.storybook/fixtures/` |
