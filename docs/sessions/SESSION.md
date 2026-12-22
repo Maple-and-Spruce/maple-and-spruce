@@ -6,6 +6,19 @@
 
 ## Current Status
 
+### Short class registration form (2026-12-22)
+
+- **Why:** the redesigned class page asks for name, email and number of people first and keeps the
+  rest behind a link.
+- `RegistrationCheckoutForm` takes `layout`: `full` (default, unchanged) or `short`. On Webflow it is
+  the "Form Layout" setting, or `?design=new` in the address. The test harness takes
+  `?formLayout=short`.
+- The short form will not take a payment until the price on the button is for the current people and
+  code. The full form has no such check: quick changes to the number of people can leave an old price
+  on its button.
+- **After merge:** accept the library update in Webflow (that also turns it on for `?design=new`).
+  Set "Form Layout" to `short` on the class page when the new design goes live.
+
 ### Our own newsletter sign-up and news list (2026-12-22)
 
 - **Why:** the redesigned homepage needs its own email form, and Tally's API cannot take answers from

@@ -11,6 +11,8 @@
  *   ?classId=<id>       — required (seeded ahead of time)
  *   ?giftCards=show     — turn on "Have a gift card?" in class checkout
  *                         (the Webflow `giftCardsEnabled` switch)
+ *   ?formLayout=short   — the short registration form (the Webflow `formLayout`
+ *                         setting). `?design=new` shows it too, as on the site.
  *
  * Gift card buy page instead of a class:
  *   ?giftCard=1         — mounts the production `GiftCardWidget`
@@ -262,6 +264,7 @@ function App() {
       showDigitalWallets={showDigitalWallets}
       applePayCheckoutUrl={applePayCheckoutUrl}
       giftCardsEnabled={params.get('giftCards') === 'show' ? 'show' : 'hide'}
+      formLayout={params.get('formLayout') === 'short' ? 'short' : 'full'}
     />
   );
 
