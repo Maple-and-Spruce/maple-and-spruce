@@ -1,59 +1,47 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  errorMessageFor,
-  type RegistrationActivity,
-  type RequestState,
-} from '@maple/ts/domain';
+import { useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { RegistrationActivity, RequestState } from '@maple/ts/domain';
 import type {
   GetRegistrationRequest,
   GetRegistrationResponse,
 } from '@maple/ts/firebase/api-types';
-import { callDeduped } from './call-deduped';
+import { callFunction } from './call-route';
+import { useConfirmedRequestState } from './use-request-state';
+
+const HISTORY_KEY = ['registrationHistory'];
 
 /**
  * A registration's history. Fetched when a registration is picked; call
  * `refetchHistory` after something that adds to it. `null` fetches nothing.
+ *
+ * Confirmed, never remembered: it is the record of what was refunded.
  */
 export function useRegistrationHistory(registrationId: string | null): {
   historyState: RequestState<RegistrationActivity[]>;
   refetchHistory: () => Promise<void>;
 } {
-  const [historyState, setHistoryState] = useState<
-    RequestState<RegistrationActivity[]>
-  >({ status: 'idle' });
-  // Only the newest request may answer, so switching registrations quickly
-  // never shows one registration's history on another.
-  const latest = useRef(0);
-
-  const refetchHistory = useCallback(async () => {
-    const request = ++latest.current;
-    if (!registrationId) {
-      setHistoryState({ status: 'idle' });
-      return;
-    }
-    setHistoryState({ status: 'loading' });
-    let next: RequestState<RegistrationActivity[]>;
-    try {
-      const result = await callDeduped<
-        GetRegistrationRequest,
-        GetRegistrationResponse
-      >('getRegistration', { id: registrationId });
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: [...HISTORY_KEY, registrationId],
+    queryFn: async () =>
       // Absent only while an older server is still deployed.
-      next = { status: 'success', data: result.data.activity ?? [] };
-    } catch (error) {
-      next = {
-        status: 'error',
-        error: errorMessageFor(error, 'Failed to load the history'),
-      };
-    }
-    if (request === latest.current) setHistoryState(next);
-  }, [registrationId]);
+      (
+        await callFunction<GetRegistrationRequest, GetRegistrationResponse>(
+          'getRegistration',
+          { id: registrationId as string }
+        )
+      ).activity ?? [],
+    enabled: registrationId !== null,
+    staleTime: 0,
+  });
 
-  useEffect(() => {
-    void refetchHistory();
-  }, [refetchHistory]);
-
-  return { historyState, refetchHistory };
+  return {
+    historyState: useConfirmedRequestState(query, 'Failed to load the history'),
+    refetchHistory: useCallback(
+      () => queryClient.invalidateQueries({ queryKey: [...HISTORY_KEY, registrationId] }),
+      [queryClient, registrationId]
+    ),
+  };
 }

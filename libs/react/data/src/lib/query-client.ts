@@ -32,6 +32,8 @@ export function createQueryClient(): QueryClient {
         gcTime: UNUSED_DATA_KEPT_MS,
         // Switching browser tabs is constant at the shop counter; it should not call functions.
         refetchOnWindowFocus: false,
+        // Nor should a wifi blip: a reload that fails would replace a refund in progress with an error.
+        refetchOnReconnect: false,
         retry: (failureCount, error) => failureCount < 1 && isTransient(error),
         // The default pauses while offline, which would leave a skeleton up
         // (or a Save button spinning) with no explanation. Fail with an error instead.

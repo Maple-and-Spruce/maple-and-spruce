@@ -97,7 +97,7 @@ export default function ClassRosterPage() {
   );
 
   const { registrationsState, cancelRegistration, updateRegistration } =
-    useRegistrations(filters);
+    useRegistrations(filters, { confirmed: true }); // refunds are made here
 
   const { waitlistState } = useClassWaitlist(classId);
 
