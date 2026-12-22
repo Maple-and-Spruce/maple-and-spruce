@@ -23,10 +23,8 @@ import {
   ReplaceGiftCardDialog,
   CloseGiftCardDialog,
   type CloseGiftCardMode,
-  type GiftCardDetail,
 } from '../../../components/gift-cards';
-import { useClassCategories, useGiftCards } from '../../../hooks';
-import { errorMessageFor } from '@maple/ts/domain';
+import { useClassCategories, useGiftCard, useGiftCards } from '../../../hooks';
 
 /**
  * Gift Cards (#297): balances, history and codes, read live from Square.
@@ -41,7 +39,6 @@ export default function GiftCardsPage() {
   const {
     giftCardsState,
     fetchGiftCards,
-    fetchGiftCard,
     revealGiftCardCode,
     markClassCertificate,
     issueGiftCard,
@@ -54,9 +51,7 @@ export default function GiftCardsPage() {
   const router = useRouter();
   const { categoriesState } = useClassCategories();
   const [selected, setSelected] = useState<GiftCardSummary | null>(null);
-  const [detailState, setDetailState] = useState<RequestState<GiftCardDetail>>({
-    status: 'idle',
-  });
+  const { giftCardState, reloadGiftCard } = useGiftCard(selected?.id ?? null);
   const [issueOpen, setIssueOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const [certificateCard, setCertificateCard] = useState<GiftCardSummary | null>(null);
@@ -83,19 +78,6 @@ export default function GiftCardsPage() {
     [giftCardsState]
   );
 
-  const openCard = async (card: GiftCardSummary) => {
-    setSelected(card);
-    setDetailState({ status: 'loading' });
-    try {
-      setDetailState({ status: 'success', data: await fetchGiftCard(card.id) });
-    } catch (error) {
-      setDetailState({
-        status: 'error',
-        error: errorMessageFor(error, 'Failed to load card'),
-      });
-    }
-  };
-
   return (
     <>
       <Box
@@ -119,7 +101,7 @@ export default function GiftCardsPage() {
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
           <Button
             startIcon={<RefreshIcon />}
-            onClick={fetchGiftCards}
+            onClick={() => fetchGiftCards()}
             disabled={giftCardsState.status === 'loading'}
           >
             Refresh
@@ -145,17 +127,14 @@ export default function GiftCardsPage() {
       <GiftCardTotalsCards totalsState={totalsState} />
       <GiftCardsTable
         cardsState={cardsState}
-        onSelect={openCard}
+        onSelect={setSelected}
         onSearchCustomers={searchGiftCardsByCustomer}
       />
 
       <GiftCardDetailDialog
         card={selected}
-        detailState={detailState}
-        onClose={() => {
-          setSelected(null);
-          setDetailState({ status: 'idle' });
-        }}
+        detailState={giftCardState}
+        onClose={() => setSelected(null)}
         onRevealCode={revealGiftCardCode}
         onMakeClassCertificate={setCertificateCard}
         onLoadBuyer={fetchGiftCardBuyer}
@@ -177,7 +156,7 @@ export default function GiftCardsPage() {
           setCloseTarget(null);
           fetchGiftCards();
           // Show the card again, now turned off.
-          if (card) void openCard(card);
+          if (card) void reloadGiftCard(card.id);
         }}
       />
 
@@ -190,7 +169,7 @@ export default function GiftCardsPage() {
           setReplaceCard(null);
           fetchGiftCards();
           // Shown while the new card's history loads from Square.
-          openCard({
+          setSelected({
             id: result.newGiftCardId,
             last4: result.last4,
             kind: 'egift',
@@ -210,7 +189,7 @@ export default function GiftCardsPage() {
           const card = certificateCard;
           setCertificateCard(null);
           fetchGiftCards();
-          if (card && selected?.id === card.id) openCard(card);
+          if (card) void reloadGiftCard(card.id);
         }}
       />
 

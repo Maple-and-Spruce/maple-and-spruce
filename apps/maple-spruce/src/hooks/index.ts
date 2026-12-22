@@ -33,6 +33,7 @@ export {
   useAgreementRequests,
   useSignedAgreement,
   useGiftCards,
+  useGiftCard,
   useCertificateBatch,
   usePrintableGiftCard,
   useUsers,

@@ -31,10 +31,13 @@
   `useLessons` (a credit moves a payment) and `useMyDay` (records payments) are held for review.
 - **Batch 6:** lessons and My Day, using `useConfirmedRequestState`. Every lesson write calls
   `refreshLessons`.
-- **Batch 7 (David reviews before merge):** registrations and their history. A refund replaces the row
+- **Batch 7:** registrations and their history. A refund replaces the row
   with the server's reply and does not reload the list, or a status filter would close the dialog
   before the result was read. No query refetches on reconnect any more.
-- **Left, all for David's review:** gift cards, Craft Club, the Music Together roster, invoices,
+- **Batch 8 (David reviews before merge):** gift cards, their settings, Craft Club. Codes are never
+  cached. `useLiveRequestState` goes back to loading on every refresh, so an old balance and its
+  Refund button do not linger. A failed Craft Club pause or cancel now says so.
+- **Left, all for David's review:** the Music Together roster, invoices,
   billing, payouts, sales. Money batches wait for David's review.
 
 ### Own email sender replaces the Trigger Email extension (2026-12-22, #76)

@@ -46,6 +46,23 @@ export function useConfirmedRequestState<T>(
   }, [data, error, isEnabled, isFetchedAfterMount, fallbackMessage]);
 }
 
+const LOADING = { status: 'loading' } as const;
+
+/**
+ * Confirmed, and `loading` again during every refresh.
+ *
+ * For a screen whose buttons move money based on what it shows: after a
+ * refund, the old balance and its Refund button must not linger while the new
+ * ones are on their way.
+ */
+export function useLiveRequestState<T>(
+  query: UseQueryResult<T>,
+  fallbackMessage: string
+): RequestState<T> {
+  const confirmed = useConfirmedRequestState(query, fallbackMessage);
+  return query.isEnabled && query.isFetching ? LOADING : confirmed;
+}
+
 /** The same for something a button does: `idle` until it is first run. */
 export function useActionState<T, V>(
   mutation: UseMutationResult<T, Error, V>,

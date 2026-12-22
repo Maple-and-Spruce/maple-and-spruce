@@ -10,7 +10,7 @@ export { useMyDay } from './lib/useMyDay';
 export { useStudioDay } from './lib/useStudioDay';
 export { useInbox } from './lib/useInbox';
 export { useBusinessPaymentConfig } from './lib/useBusinessPaymentConfig';
-export { useGiftCards, useCertificateBatch, usePrintableGiftCard } from './lib/useGiftCards';
+export { useGiftCards, useGiftCard, useCertificateBatch, usePrintableGiftCard } from './lib/useGiftCards';
 export { useGiftCardSettings } from './lib/useGiftCardSettings';
 export { useSyncConflictSummary } from './lib/useSyncConflictSummary';
 export { usePosLessonAttributions } from './lib/usePosLessonAttributions';

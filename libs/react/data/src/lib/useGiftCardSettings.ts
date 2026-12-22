@@ -1,70 +1,59 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
-import type { GiftCardAmountSettings, RequestState } from '@maple/ts/domain';
+import { useCallback, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { GiftCardAmountSettings } from '@maple/ts/domain';
 import type {
   GetGiftCardSettingsRequest,
   GetGiftCardSettingsResponse,
   UpdateGiftCardSettingsRequest,
   UpdateGiftCardSettingsResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { callRoute } from './call-route';
+import { useConfirmedRequestState } from './use-request-state';
+
+const SETTINGS_KEY = ['giftCardSettings'];
 
 /**
  * The dollar gift card amounts the website sells (#309), from the `settings`
  * router. Admin only.
  */
 export function useGiftCardSettings() {
-  const [settingsState, setSettingsState] = useState<
-    RequestState<GiftCardAmountSettings>
-  >({ status: 'idle' });
+  const queryClient = useQueryClient();
   const [isSaving, setIsSaving] = useState(false);
-
-  const fetchSettings = useCallback(async () => {
-    setSettingsState({ status: 'loading' });
-    try {
-      const fn = httpsCallableFromURL<
-        GetGiftCardSettingsRequest,
-        GetGiftCardSettingsResponse
-      >(getMapleFunctions(), routerCallableUrl('settings', 'getGiftCardSettings'));
-      const result = await fn({});
-      setSettingsState({ status: 'success', data: result.data.settings });
-    } catch (error) {
-      setSettingsState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Could not load gift card amounts'),
-      });
-    }
-  }, []);
+  const query = useQuery({
+    queryKey: SETTINGS_KEY,
+    queryFn: async () =>
+      (
+        await callRoute<GetGiftCardSettingsRequest, GetGiftCardSettingsResponse>(
+          'settings', 'getGiftCardSettings', {}
+        )
+      ).settings,
+    staleTime: 0,
+  });
 
   /** Saves and returns what the server stored; throws on a refusal. */
   const saveSettings = useCallback(
     async (settings: GiftCardAmountSettings): Promise<GiftCardAmountSettings> => {
       setIsSaving(true);
       try {
-        const fn = httpsCallableFromURL<
+        const { settings: saved } = await callRoute<
           UpdateGiftCardSettingsRequest,
           UpdateGiftCardSettingsResponse
-        >(getMapleFunctions(), routerCallableUrl('settings', 'updateGiftCardSettings'));
-        const saved = (await fn(settings)).data.settings;
-        setSettingsState({ status: 'success', data: saved });
+        >('settings', 'updateGiftCardSettings', settings);
+        queryClient.setQueryData(SETTINGS_KEY, saved);
         return saved;
       } finally {
         setIsSaving(false);
       }
     },
-    []
+    [queryClient]
   );
 
-  useEffect(() => {
-    fetchSettings();
-  }, [fetchSettings]);
-
-  return { settingsState, isSaving, fetchSettings, saveSettings };
+  return {
+    // Confirmed: the form is filled from it, and these are the amounts sold.
+    settingsState: useConfirmedRequestState(query, 'Could not load gift card amounts'),
+    isSaving,
+    saveSettings,
+  };
 }

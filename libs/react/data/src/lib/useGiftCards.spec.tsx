@@ -14,6 +14,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
 }));
 
+import { queryWrapper } from './testing/query-wrapper';
 import { useCertificateBatch, useGiftCards } from './useGiftCards';
 
 const overview = {
@@ -62,35 +63,33 @@ describe('useGiftCards', () => {
   });
 
   it('loads the overview from the giftCards router on mount', async () => {
-    const { result } = renderHook(() => useGiftCards());
+    const { result } = renderHook(() => useGiftCards(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.giftCardsState.status).toBe('success'));
     expect(result.current.giftCardsState).toEqual({ status: 'success', data: overview });
   });
 
   it('reports a failed load as an error, not as no cards', async () => {
     mocks.routes['giftCards/getGiftCards'] = vi.fn().mockRejectedValue(new Error('Square down'));
-    const { result } = renderHook(() => useGiftCards());
+    const { result } = renderHook(() => useGiftCards(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.giftCardsState.status).toBe('error'));
     expect(result.current.giftCardsState).toEqual({ status: 'error', error: 'Square down' });
   });
 
-  it('fetches one card and reveals its code by id', async () => {
-    const { result } = renderHook(() => useGiftCards());
+  it('reveals the code of a card by id', async () => {
+    const { result } = renderHook(() => useGiftCards(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.giftCardsState.status).toBe('success'));
 
     let code = '';
     await act(async () => {
-      await result.current.fetchGiftCard('gc');
       code = await result.current.revealGiftCardCode('gc');
     });
 
-    expect(mocks.routes['giftCards/getGiftCard']).toHaveBeenCalledWith({ id: 'gc' });
     expect(mocks.routes['giftCards/revealGiftCardCode']).toHaveBeenCalledWith({ id: 'gc' });
     expect(code).toBe('7783320000001111');
   });
 
   it('marks a class certificate and issues a free card through the giftCards router', async () => {
-    const { result } = renderHook(() => useGiftCards());
+    const { result } = renderHook(() => useGiftCards(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.giftCardsState.status).toBe('success'));
 
     const markRequest = { giftCardId: 'gc', classCategoryId: 'cat-1' };
@@ -114,7 +113,7 @@ describe('useGiftCards', () => {
   });
 
   it('prints a batch through the giftCards router (#314)', async () => {
-    const { result } = renderHook(() => useGiftCards());
+    const { result } = renderHook(() => useGiftCards(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.giftCardsState.status).toBe('success'));
     const request = {
       kind: 'amount' as const,
@@ -132,7 +131,7 @@ describe('useGiftCards', () => {
   });
 
   it('calls the buyer, search and replace routes (#332) on the giftCards router with its request', async () => {
-    const { result } = renderHook(() => useGiftCards());
+    const { result } = renderHook(() => useGiftCards(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.giftCardsState.status).toBe('success'));
 
     let replaced: { newGiftCardId: string } | undefined;
@@ -170,19 +169,19 @@ describe('useCertificateBatch (#314)', () => {
     mocks.routes['giftCards/getCertificateBatch'] = vi
       .fn()
       .mockResolvedValue({ data: { batchId: 'cert-1', certificates: [] } });
-    const { result } = renderHook(() => useCertificateBatch('cert-1'));
+    const { result } = renderHook(() => useCertificateBatch('cert-1'), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.batchState.status).toBe('success'));
     expect(mocks.routes['giftCards/getCertificateBatch']).toHaveBeenCalledWith({ batchId: 'cert-1' });
   });
 
   it('reports a failed load as an error', async () => {
     mocks.routes['giftCards/getCertificateBatch'] = vi.fn().mockRejectedValue(new Error('nope'));
-    const { result } = renderHook(() => useCertificateBatch('cert-1'));
+    const { result } = renderHook(() => useCertificateBatch('cert-1'), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.batchState).toEqual({ status: 'error', error: 'nope' }));
   });
 
   it('stays idle without a batch id', () => {
-    const { result } = renderHook(() => useCertificateBatch(''));
+    const { result } = renderHook(() => useCertificateBatch(''), { wrapper: queryWrapper().wrapper });
     expect(result.current.batchState.status).toBe('idle');
   });
 });

@@ -191,6 +191,10 @@ reference; the other hooks move over in #411. Write new hooks this way.
   `loading` until the server answers after the page opens, and an `error` if a refresh fails, so a
   remembered rate or paid mark is never shown. Invoices are priced in the browser from the student's
   rate, which is why the student page uses `useStudents({ confirmed: true })`.
+- **Where a button moves money based on what is shown,** use `useLiveRequestState`: confirmed, and
+  `loading` again on every refresh. Gift cards use it.
+- **Never cache something that spends like cash.** Gift card codes are plain calls, or a query with
+  `gcTime: 0` for the print page.
 - **`staleTime: 0` when nothing here can know it changed,** such as calendar events, which the server
   adds after a class or lesson is saved. The page shows what it has and always refreshes on opening.
 - **`gcTime: 0` as well when an old answer would mislead,** such as whether a room is free
