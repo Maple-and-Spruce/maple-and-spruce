@@ -1,23 +1,17 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
-import type {
-  LessonInquiry,
-  LessonInquiryStatus,
-  RequestState,
-} from '@maple/ts/domain';
+import { useCallback, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { LessonInquiry, LessonInquiryStatus } from '@maple/ts/domain';
 import type {
   GetLessonInquiriesRequest,
   GetLessonInquiriesResponse,
   UpdateLessonInquiryStatusRequest,
   UpdateLessonInquiryStatusResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { cachedList } from './cached-list';
+import { callRoute } from './call-route';
+import { useRequestState } from './use-request-state';
 
 /** Callables serialise Dates to ISO strings; bring them back. */
 function hydrate(inquiry: LessonInquiry): LessonInquiry {
@@ -34,9 +28,13 @@ function byNewest(a: LessonInquiry, b: LessonInquiry): number {
   return b.submittedAt.getTime() - a.submittedAt.getTime();
 }
 
+const sortByNewest = (inquiries: LessonInquiry[]): LessonInquiry[] =>
+  [...inquiries].sort(byNewest);
+
+const INQUIRIES_KEY = ['lessonInquiries'];
+
 export interface UseLessonInquiriesOptions {
   status?: LessonInquiryStatus;
-  autoFetch?: boolean;
 }
 
 /**
@@ -46,35 +44,22 @@ export interface UseLessonInquiriesOptions {
  * advancing one lead does not freeze every other row. That is the same defect
  * legacy #805 is fixing on the lesson surfaces; no reason to reintroduce it here.
  */
-export function useLessonInquiries(options: UseLessonInquiriesOptions = {}) {
-  const { status, autoFetch = true } = options;
-  const [inquiriesState, setInquiriesState] = useState<
-    RequestState<LessonInquiry[]>
-  >({ status: 'idle' });
+export function useLessonInquiries({ status }: UseLessonInquiriesOptions = {}) {
+  const queryClient = useQueryClient();
   const [updatingId, setUpdatingId] = useState<string | null>(null);
-
-  const fetchInquiries = useCallback(async () => {
-    setInquiriesState({ status: 'loading' });
-    try {
-      const functions = getMapleFunctions();
-      const get = httpsCallableFromURL<
+  const query = useQuery({
+    queryKey: [...INQUIRIES_KEY, { status }],
+    queryFn: async () => {
+      const { inquiries } = await callRoute<
         GetLessonInquiriesRequest,
         GetLessonInquiriesResponse
-      >(functions, routerCallableUrl('lessons', 'getLessonInquiries'));
-
-      const result = await get(status ? { status } : {});
-      setInquiriesState({
-        status: 'success',
-        data: (result.data.inquiries ?? []).map(hydrate).sort(byNewest),
-      });
-    } catch (error) {
-      setInquiriesState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Could not load lesson inquiries'),
-      });
-    }
-  }, [status]);
+      >('lessons', 'getLessonInquiries', status ? { status } : {});
+      return (inquiries ?? []).map(hydrate);
+    },
+    select: sortByNewest,
+    // People write in from the public site.
+    staleTime: 0,
+  });
 
   const updateStatus = useCallback(
     async (
@@ -84,36 +69,31 @@ export function useLessonInquiries(options: UseLessonInquiriesOptions = {}) {
     ): Promise<LessonInquiry> => {
       setUpdatingId(id);
       try {
-        const functions = getMapleFunctions();
-        const update = httpsCallableFromURL<
+        const result = await callRoute<
           UpdateLessonInquiryStatusRequest,
           UpdateLessonInquiryStatusResponse
-        >(functions, routerCallableUrl('lessons', 'updateLessonInquiryStatus'));
-
-        const result = await update({ id, status: nextStatus, ...extra });
-        const inquiry = hydrate(result.data.inquiry);
-
-        setInquiriesState((prev) => {
-          if (prev.status !== 'success') return prev;
-          // When the list is filtered to one status, a record that no longer
-          // matches leaves the view rather than lingering as a stale row.
-          const next = status
-            ? prev.data.filter((i) => i.id !== id)
-            : prev.data.map((i) => (i.id === id ? inquiry : i));
-          return { ...prev, data: next.sort(byNewest) };
-        });
-
+        >('lessons', 'updateLessonInquiryStatus', { id, status: nextStatus, ...extra });
+        const inquiry = hydrate(result.inquiry);
+        const list = cachedList<LessonInquiry>(
+          queryClient,
+          [...INQUIRIES_KEY, { status }],
+          INQUIRIES_KEY
+        );
+        // When the list is filtered to one status, a record that no longer
+        // matches leaves the view rather than lingering as a stale row.
+        if (status && inquiry.status !== status) list.remove(id);
+        else list.replace(inquiry);
         return inquiry;
       } finally {
         setUpdatingId(null);
       }
     },
-    [status]
+    [queryClient, status]
   );
 
-  useEffect(() => {
-    if (autoFetch) fetchInquiries();
-  }, [autoFetch, fetchInquiries]);
-
-  return { inquiriesState, fetchInquiries, updateStatus, updatingId };
+  return {
+    inquiriesState: useRequestState(query, 'Could not load lesson inquiries'),
+    updateStatus,
+    updatingId,
+  };
 }

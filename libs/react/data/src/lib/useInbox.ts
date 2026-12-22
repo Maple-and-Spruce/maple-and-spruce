@@ -1,19 +1,18 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
-import type { InboxItem, RequestState } from '@maple/ts/domain';
+import { useCallback, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { RequestStateUtil, type InboxItem } from '@maple/ts/domain';
 import type {
   DismissInboxItemRequest,
   DismissInboxItemResponse,
   GetInboxRequest,
   GetInboxResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { callRoute } from './call-route';
+import { useRequestState } from './use-request-state';
+
+const INBOX_KEY = ['inbox'];
 
 /**
  * The studio-wide inbox on the admin Home dashboard (#235).
@@ -26,68 +25,49 @@ import { errorMessageFor } from '@maple/ts/domain';
  * next load would look like the click did nothing.
  */
 export function useInbox(enabled = true) {
-  const [inboxState, setInboxState] = useState<RequestState<InboxItem[]>>({
-    status: 'idle',
-  });
+  const queryClient = useQueryClient();
   const [dismissError, setDismissError] = useState<string | null>(null);
-  // The list as last loaded, so a failed dismissal can restore its row's
-  // original position even after other rows have been dismissed since.
-  const loadedRef = useRef<InboxItem[]>([]);
+  // Hidden rather than taken out of the list, so one that fails returns to its
+  // place, and a refresh already on its way cannot bring back a hidden one.
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
 
-  const fetchInbox = useCallback(async () => {
-    setInboxState({ status: 'loading' });
-    try {
-      const fn = httpsCallableFromURL<GetInboxRequest, GetInboxResponse>(
-        getMapleFunctions(),
-        routerCallableUrl('lessons', 'getInbox')
-      );
-      const result = await fn({});
-      loadedRef.current = result.data.items;
-      setInboxState({ status: 'success', data: result.data.items });
-    } catch (error) {
-      console.error('Failed to fetch the inbox:', error);
-      setInboxState({
-        status: 'error',
-        error: errorMessageFor(error, 'Failed to fetch'),
-      });
-    }
-  }, []);
+  const query = useQuery({
+    queryKey: INBOX_KEY,
+    queryFn: async () =>
+      (await callRoute<GetInboxRequest, GetInboxResponse>('lessons', 'getInbox', {})).items,
+    enabled,
+    staleTime: 0,
+  });
+  const itemsState = useRequestState(query, 'Failed to fetch');
 
-  const dismiss = useCallback(async (key: string) => {
-    setDismissError(null);
-    setInboxState((state) =>
-      state.status === 'success'
-        ? { status: 'success', data: state.data.filter((i) => i.key !== key) }
-        : state
-    );
-    try {
-      const fn = httpsCallableFromURL<
-        DismissInboxItemRequest,
-        DismissInboxItemResponse
-      >(getMapleFunctions(), routerCallableUrl('lessons', 'dismissInboxItem'));
-      await fn({ key });
-    } catch (error) {
-      console.error('Failed to mark an inbox item done:', error);
-      setInboxState((state) => {
-        if (state.status !== 'success') return state;
-        if (state.data.some((i) => i.key === key)) return state;
-        const order = loadedRef.current.map((i) => i.key);
-        const item = loadedRef.current.find((i) => i.key === key);
-        if (!item) return state;
-        const restored = [...state.data, item].sort(
-          (a, b) => order.indexOf(a.key) - order.indexOf(b.key)
+  const dismiss = useCallback(
+    async (key: string) => {
+      setDismissError(null);
+      setHidden((keys) => new Set(keys).add(key));
+      try {
+        await callRoute<DismissInboxItemRequest, DismissInboxItemResponse>(
+          'lessons', 'dismissInboxItem', { key }
         );
-        return { status: 'success', data: restored };
-      });
-      setDismissError("Couldn't mark that done. It's back in the list; try again.");
-    }
-  }, []);
+        queryClient.setQueryData<InboxItem[]>(INBOX_KEY, (items) =>
+          items?.filter((i) => i.key !== key)
+        );
+      } catch (error) {
+        console.error('Failed to mark an inbox item done:', error);
+        setHidden((keys) => new Set([...keys].filter((k) => k !== key)));
+        setDismissError("Couldn't mark that done. It's back in the list; try again.");
+      }
+    },
+    [queryClient]
+  );
 
-  const clearDismissError = useCallback(() => setDismissError(null), []);
-
-  useEffect(() => {
-    if (enabled) fetchInbox();
-  }, [enabled, fetchInbox]);
-
-  return { inboxState, fetchInbox, dismiss, dismissError, clearDismissError };
+  return {
+    inboxState: useMemo(
+      () =>
+        RequestStateUtil.map(itemsState, (items) => items.filter((i) => !hidden.has(i.key))),
+      [itemsState, hidden]
+    ),
+    dismiss,
+    dismissError,
+    clearDismissError: useCallback(() => setDismissError(null), []),
+  };
 }

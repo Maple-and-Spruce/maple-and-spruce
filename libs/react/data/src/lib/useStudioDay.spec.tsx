@@ -14,6 +14,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
 }));
 
+import { queryWrapper } from './testing/query-wrapper';
 import { useStudioDay } from './useStudioDay';
 
 const wireLesson = {
@@ -43,7 +44,7 @@ describe('useStudioDay', () => {
   });
 
   it("loads today's lessons from the lessons router, dates rehydrated", async () => {
-    const { result } = renderHook(() => useStudioDay());
+    const { result } = renderHook(() => useStudioDay(), { wrapper: queryWrapper().wrapper });
 
     await waitFor(() => expect(result.current.dayState.status).toBe('success'));
     const [args] = mocks.routes['lessons/getStudioDay'].mock.calls[0];
@@ -58,7 +59,7 @@ describe('useStudioDay', () => {
   });
 
   it('never calls the route when disabled', () => {
-    const { result } = renderHook(() => useStudioDay(false));
+    const { result } = renderHook(() => useStudioDay(false), { wrapper: queryWrapper().wrapper });
     expect(result.current.dayState.status).toBe('idle');
     expect(mocks.routes['lessons/getStudioDay']).not.toHaveBeenCalled();
   });
@@ -67,7 +68,7 @@ describe('useStudioDay', () => {
     mocks.routes['lessons/getStudioDay'].mockRejectedValue(
       new Error('permission-denied')
     );
-    const { result } = renderHook(() => useStudioDay());
+    const { result } = renderHook(() => useStudioDay(), { wrapper: queryWrapper().wrapper });
     await waitFor(() =>
       expect(result.current.dayState).toEqual({
         status: 'error',
