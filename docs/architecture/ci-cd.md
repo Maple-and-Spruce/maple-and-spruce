@@ -42,6 +42,7 @@ All CI workflows use `pnpm/action-setup@v6.1.0` (the first release that can inst
 
 ```
 merge to main
+  ├── deploy_scope       (which merges to deploy: all since the last green run)
   ├── prepare_and_build  (build affected codebases, upload artifacts)
   ├── deploy_functions_dev   → maple-and-spruce-dev
   ├── deploy_harness_dev     → maple-spruce-registration-test.web.app
@@ -64,7 +65,7 @@ merge to main
 
 **Why Firestore indexes don't gate**: index additions are forward-compatible (queries work without them, just slower or with a "missing index" error). Index builds take minutes server-side after the deploy submits the spec, so gating E2E on index readiness would add a lot of wall-clock without catching anything new. The PR-time analyzer (`tools/check-firestore-indexes.ts`) enforces declaration; that's the load-bearing check.
 
-**Indexes deploy to dev *and* prod**: there are two index-deploy jobs — `deploy_firestore_indexes_dev` (→ `maple-and-spruce-dev`) and `deploy_firestore_indexes` (→ prod). Both fire only when `firestore.indexes.json` changed in the merge (or on manual `workflow_dispatch`). Dev needs its own because the emulator doesn't enforce composite indexes, so a query missing a dev index passes every test and only fails against the live dev project. To backfill all declared indexes into a freshly-recreated dev project, run the workflow via `workflow_dispatch` (deploys regardless of file diff).
+**Indexes deploy to dev *and* prod**: there are two index-deploy jobs — `deploy_firestore_indexes_dev` (→ `maple-and-spruce-dev`) and `deploy_firestore_indexes` (→ prod). Both fire only when `firestore.indexes.json` changed in a merge the run covers (or on manual `workflow_dispatch`). Dev needs its own because the emulator doesn't enforce composite indexes, so a query missing a dev index passes every test and only fails against the live dev project. To backfill all declared indexes into a freshly-recreated dev project, run the workflow via `workflow_dispatch` (deploys regardless of file diff).
 
 **Concurrency**: `concurrency.group: deploy-on-merge`, `cancel-in-progress: false`. Two back-to-back merges otherwise race on the shared dev project (B's dev deploy overwrites A's mid-E2E). Cancel-in-progress stays off so we never abort a deploy halfway.
 
@@ -117,12 +118,22 @@ and `tools/check-callable-roles.ts` also carry hardcoded codebase lists.
 
 ### How CI determines what to deploy
 
-1. **Affected detection**: `nx show projects --affected` finds changed function libraries (`firebase-maple-functions-*`)
+0. **Scope**: `tools/deploy-scope.ts` (the `deploy_scope` job) lists every merge since the last run of this workflow that **fully succeeded**. Functions, the admin app, Webflow components, indexes, rules and hosting all work from that list, so a run that fails before production is picked up by the next one (#407). See "Which merges a run covers" below.
+1. **Affected detection**: `nx show projects --affected` finds changed function libraries (`firebase-maple-functions-*`), one merge at a time, and the results are combined
 2. **Codebase mapping**: `function-codebases.json` maps each library to its codebase. Functions not in the mapping default to `maple-core`.
 3. **Build**: Only affected codebases are built via `nx run {project}:build`
-4. **Skip unchanged codebases**: `tools/unchanged-function-codebases.sh` rebuilds each affected codebase at the last commit whose merge run fully succeeded, and drops any codebase whose bundle is byte-identical (ignoring `*.d.ts` and the generated lockfile). It skips nothing if a deploy input outside the bundle changed (`.env.*`, `firebase.json`, `package.json`, the lockfile, the deploy workflow), or if anything about the comparison is in doubt. A manual `deploy_all` run bypasses it.
+4. **Skip unchanged codebases**: `tools/unchanged-function-codebases.sh` rebuilds each affected codebase at the last commit whose merge run fully succeeded, and drops any codebase whose bundle is byte-identical (ignoring `*.d.ts` and the generated lockfile). It skips nothing if a deploy input outside the bundle changed (`.env.*`, `firebase.json`, `package.json`, the lockfile, the deploy workflow), if a run since the last green one deployed functions (to dev or prod) and then failed, or if anything about the comparison is in doubt. A manual `deploy_all` run bypasses it.
 5. **Lockfile cleanup**: Nx-generated `pnpm-lock.yaml` files are deleted from `dist/` — they can miss aliased transitive deps (e.g. `square-legacy`). Firebase Cloud Build does a fresh `pnpm install` instead.
 6. **Deploy matrix**: one entry per codebase, deployed one codebase at a time (`max-parallel: 1`), with `tools/deploy-functions-batched.sh` splitting each into batches of 30.
+
+#### Which merges a run covers
+
+- **Each merge is compared with its own parent**, not `base..HEAD` in one diff. If a merge deploys, fails and is reverted, the combined diff is empty while the failed code is still live.
+- **"Last" green run means last started**, so re-running an old run counts as the rollback it is, and the next run ships everything after it again.
+- **Everything is deployed** when the last green commit can't be found or isn't in the current commit's history (a rollback, or a manual run from a branch), or when a failed run since then deployed a commit older than the last green one.
+- **A manual run without `deploy_all`** covers the same merges as a push would. Right after a green run that is none, so only indexes, rules and hosting deploy. Use `deploy_all` to force functions.
+
+**Daily drift check**: a failed run's changes ship with the *next* run, so if nothing else merges they wait. `deploy-drift.yml` runs `tools/deploy-scope.ts drift` every morning and fails when `main` is ahead of the last fully successful run and no deploy is running or queued. To clear it, fix or re-run the latest "Deploy on merge" run, or start one by hand.
 
 #### Why unchanged codebases are skipped
 

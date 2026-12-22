@@ -6,6 +6,12 @@
 
 ## Current Status
 
+### Deploys pick up a failed run's changes (2026-12-21, #407)
+
+- "Deploy on merge" now covers every merge since the last fully successful run, not `HEAD~1`
+  (`tools/deploy-scope.ts`). After a run that deployed functions and failed, unchanged bundles are
+  redeployed too. New daily `deploy-drift.yml` fails when `main` is ahead of production.
+
 ### Waitlist follow-up (2026-12-21)
 
 - **Why:** 32 signups were sitting on past waitlists, most with an open class in the same category,
