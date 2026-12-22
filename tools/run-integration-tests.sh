@@ -122,7 +122,7 @@ printf "SQUARE_ACCESS_TOKEN=mock-token\nMT_SQUARE_ACCESS_TOKEN=mock-token\nSQUAR
 echo "WEBFLOW_BASE_URL=http://localhost:$WEBFLOW_MOCK_SERVER_PORT" >> dist/apps/functions-sync/.env
 echo "ETSY_API_BASE=http://localhost:$ETSY_MOCK_SERVER_PORT/v3/application" >> dist/apps/functions-sync/.env
 echo "ETSY_TOKEN_URL=http://localhost:$ETSY_MOCK_SERVER_PORT/v3/public/oauth/token" >> dist/apps/functions-sync/.env
-printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-sync/.secret.local
+printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\nSMTP_PASSWORD=fake\n" > dist/apps/functions-sync/.secret.local
 
 # ---------------------------------------------------------------------------
 # 4. Start per-service mock HTTP servers (Square, Webflow, Etsy, GA4, Meta CAPI)

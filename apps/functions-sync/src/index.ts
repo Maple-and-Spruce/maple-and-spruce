@@ -26,6 +26,10 @@ export { syncMusicTogetherDemoToWebflow } from '@maple/firebase/maple-functions/
 export { syncMusicTogetherRegistrationCount } from '@maple/firebase/maple-functions/sync-music-together-registration-count';
 export { syncMusicTogetherDemoRsvpCount } from '@maple/firebase/maple-functions/sync-music-together-demo-rsvp-count';
 
+// Email: sends whatever lands in the `mail` collection. Here because this
+// codebase is background triggers; nothing a customer waits on shares its boot.
+export { sendQueuedMail } from '@maple/firebase/maple-functions/send-queued-mail';
+
 // Webflow CMS housekeeping (scheduled)
 export { expirePastClassPages } from '@maple/firebase/maple-functions/expire-past-class-pages';
 

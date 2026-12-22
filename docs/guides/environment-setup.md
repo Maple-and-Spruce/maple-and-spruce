@@ -30,8 +30,9 @@ gcloud run services describe <service> --project <project> --region us-east4 \
   --format='yaml(spec.template.spec.containers[0].env)'      # secretKeyRef.key = version
 ```
 
-The email extension (`ext-firestore-send-email-processqueue`) runs in **us-central1** in
-dev and pins its own `firestore-send-email-SMTP_PASSWORD` version, so check it too.
+Until the email extension is uninstalled (`docs/guides/email-sending.md`), it runs as
+`ext-firestore-send-email-processqueue` in **us-central1** in dev and pins its own
+`firestore-send-email-SMTP_PASSWORD` version, so check it too.
 Then destroy each unused version (permanent):
 
 ```bash

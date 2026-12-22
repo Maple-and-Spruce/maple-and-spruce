@@ -6,6 +6,13 @@
 
 ## Current Status
 
+### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
+
+- `sendQueuedMail` (`mail/{id}` trigger, maple-sync) sends through Gmail. Nothing that queues mail
+  changes. It is safe beside the extension: whoever claims a mail first sends it.
+- **Before merging and after:** follow the cutover in `docs/guides/email-sending.md`. It needs an
+  `SMTP_PASSWORD` secret in both projects or the deploy fails.
+
 ### Modernize 4: Oxlint replaces ESLint (2026-12-22)
 
 - `pnpm lint` runs Oxlint; config is `oxlint.config.mts`, our own rules are in

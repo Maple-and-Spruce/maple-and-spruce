@@ -25,6 +25,7 @@
     "../../libs/firebase/maple-functions/update-etsy-listing/**/*.ts",
     "../../libs/firebase/maple-functions/poll-etsy-orders/**/*.ts",
     "../../libs/firebase/maple-functions/sync-inventory-to-etsy/**/*.ts",
+    "../../libs/firebase/maple-functions/send-queued-mail/**/*.ts",
     "../../libs/firebase/maple-functions/sync-product-inventory-to-etsy/**/*.ts",
     "../../libs/firebase/maple-functions/poll-etsy-orders-scheduled/**/*.ts",
     "../../libs/firebase/etsy/src/**/*.ts",
