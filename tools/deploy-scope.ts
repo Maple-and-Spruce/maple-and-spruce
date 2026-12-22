@@ -24,6 +24,11 @@
  * 2. "Last" means last STARTED, not last created. Re-running an old run puts old
  *    code live, and the next run has to start from there.
  *
+ * 3. nx can't see `.env.dev` / `.env.prod`: they sit at the repo root, in no
+ *    project, and are only copied in at deploy time. So for those we find the
+ *    source files that name each changed key, and the workflow deploys the
+ *    functions nx says depend on them. Only key NAMES are ever printed.
+ *
  * Any doubt means "deploy everything". The worst case is a slow deploy.
  */
 import { execFileSync } from 'node:child_process';
@@ -56,7 +61,17 @@ export interface Lookups {
   commitsSince(base: string): string[];
   /** Files a commit changed, compared with its first parent. */
   filesChangedBy(commit: string): string[];
+  /** Content of a file at a commit, or at its first parent. '' if missing. */
+  fileAt(commit: string, side: 'before' | 'after', file: string): string;
+  /** Deployable source files at HEAD that name an env key. */
+  filesNaming(key: string): string[];
 }
+
+/**
+ * What an env file change has to redeploy: nothing (`[]`), every function
+ * (`'all'`), or the functions that depend on these source files.
+ */
+export type EnvScope = 'all' | string[];
 
 export interface DeployScope {
   /** Deploy everything, whatever changed. */
@@ -70,6 +85,10 @@ export interface DeployScope {
   indexesChanged: boolean;
   rulesChanged: boolean;
   hostingChanged: boolean;
+  /** For the dev deploy, from `.env.dev`. */
+  envDev: EnvScope;
+  /** For the prod deploy, from `.env.prod`. */
+  envProd: EnvScope;
   reason: string;
 }
 
@@ -88,6 +107,55 @@ const ran = (job: Job): boolean => job.conclusion !== 'skipped';
 const deploysFunctions = (job: Job): boolean =>
   /^deploy_functions_(dev|prod)\b/.test(job.name);
 
+/** An env file as key -> value, or undefined if a line isn't `KEY=value`. */
+function parseEnv(text: string): Map<string, string> | undefined {
+  const values = new Map<string, string>();
+  for (const line of text.split('\n').map((raw) => raw.trim())) {
+    if (!line || line.startsWith('#')) continue;
+    const at = line.indexOf('=');
+    const key = line.slice(0, Math.max(at, 0)).trim();
+    if (!/^\w+$/.test(key)) return undefined;
+    values.set(key, line.slice(at + 1));
+  }
+  return values;
+}
+
+/** What one changed key affects. */
+function keyScope(naming: string[], isSet: boolean): EnvScope {
+  // Set, but named nowhere: we can't tell what reads it. A removed key is fine,
+  // as the merge that dropped its last use redeploys that code by itself.
+  if (naming.length === 0) return isSet ? 'all' : [];
+  // An entry point belongs to every function in its codebase.
+  return naming.every((source) => source.startsWith('libs/')) ? naming : 'all';
+}
+
+/** The functions affected by what `commits` did to one env file. */
+export function envScope(
+  file: string,
+  commits: string[],
+  lookups: Pick<Lookups, 'filesChangedBy' | 'fileAt' | 'filesNaming'>,
+): EnvScope {
+  const sources = new Set<string>();
+  const edits = commits.filter((commit) =>
+    lookups.filesChangedBy(commit).includes(file),
+  );
+  for (const commit of edits) {
+    const before = parseEnv(lookups.fileAt(commit, 'before', file));
+    const after = parseEnv(lookups.fileAt(commit, 'after', file));
+    if (!before || !after) return 'all';
+
+    const changed = [...new Set([...before.keys(), ...after.keys()])].filter(
+      (key) => before.get(key) !== after.get(key),
+    );
+    for (const key of changed) {
+      const scope = keyScope(lookups.filesNaming(key), after.has(key));
+      if (scope === 'all') return 'all';
+      scope.forEach((source) => sources.add(source));
+    }
+  }
+  return [...sources].sort();
+}
+
 export function decideScope(
   runs: WorkflowRun[],
   current: { runId: number; manual: boolean; deployAll: boolean },
@@ -101,6 +169,8 @@ export function decideScope(
     indexesChanged: true,
     rulesChanged: true,
     hostingChanged: true,
+    envDev: 'all',
+    envProd: 'all',
     reason,
   });
 
@@ -167,6 +237,8 @@ export function decideScope(
     indexesChanged: changed(/^firestore\.indexes\.json$/),
     rulesChanged: changed(/^(firestore|storage)\.rules$/),
     hostingChanged: changed(/^firebase\.json$|^public\//),
+    envDev: envScope('.env.dev', commits, lookups),
+    envProd: envScope('.env.prod', commits, lookups),
     reason: functionsLeftLive
       ? `run ${functionsLeftLive.run.id} deployed functions and then failed, so unchanged bundles are redeployed too`
       : `${commits.length} merge(s) since the last green run`,
@@ -249,7 +321,34 @@ export const gitLookups: Omit<Lookups, 'jobs'> = {
   // --no-renames, so moving a file away counts as changing it.
   filesChangedBy: (commit) =>
     lines(git('diff', '--name-only', '--no-renames', `${commit}^1`, commit)),
+  fileAt(commit, side, file) {
+    const rev = side === 'before' ? `${commit}^1` : commit;
+    // Missing is normal (the commit added or deleted it); other errors throw.
+    return git('ls-tree', '--name-only', rev, '--', file)
+      ? git('show', `${rev}:${file}`)
+      : '';
+  },
+  filesNaming: (key) => {
+    try {
+      return lines(
+        git(
+          'grep',
+          ...['--name-only', '--word-regexp', '--fixed-strings', key, '--'],
+          ...['libs/*.ts', 'libs/*.tsx', 'apps/functions*.ts'],
+          ...[':!*.spec.ts', ':!*.spec.tsx', ':!*.test.ts'],
+          ':!apps/functions-integration-tests-*',
+        ),
+      );
+    } catch (error) {
+      // git grep exits 1 when it finds nothing.
+      if ((error as { status?: number }).status === 1) return [];
+      throw error;
+    }
+  },
 };
+
+const envOutput = (scope: EnvScope): string =>
+  scope === 'all' ? scope : scope.join(',');
 
 function runScope(): void {
   const decide = (runs: WorkflowRun[]): DeployScope =>
@@ -284,6 +383,8 @@ function runScope(): void {
     `indexes_changed=${scope.indexesChanged}`,
     `rules_changed=${scope.rulesChanged}`,
     `hosting_changed=${scope.hostingChanged}`,
+    `env_dev=${envOutput(scope.envDev)}`,
+    `env_prod=${envOutput(scope.envProd)}`,
   ];
   console.log([scope.reason, ...outputs].join('\n'));
   if (process.env.GITHUB_OUTPUT)

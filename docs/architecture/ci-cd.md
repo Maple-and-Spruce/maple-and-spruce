@@ -122,6 +122,7 @@ and `tools/check-callable-roles.ts` also carry hardcoded codebase lists.
 
 0. **Scope**: `tools/deploy-scope.ts` (the `deploy_scope` job) lists every merge since the last run of this workflow that **fully succeeded**. Functions, the admin app, Webflow components, indexes, rules and hosting all work from that list, so a run that fails before production is picked up by the next one (#407). See "Which merges a run covers" below.
 1. **Affected detection**: `nx show projects --affected` finds changed function libraries (`firebase-maple-functions-*`), one merge at a time, and the results are combined
+   - **Env files**: `.env.dev` and `.env.prod` belong to no nx project, so nx never reports them. See "Which functions an env change deploys" below.
 2. **Codebase mapping**: `function-codebases.json` maps each library to its codebase. Functions not in the mapping default to `maple-core`.
 3. **Build**: Only affected codebases are built via `nx run {project}:build`
 4. **Skip unchanged codebases**: `tools/unchanged-function-codebases.sh` rebuilds each affected codebase at the last commit whose merge run fully succeeded, and drops any codebase whose bundle is byte-identical (ignoring `*.d.ts` and the generated lockfile). It skips nothing if a deploy input outside the bundle changed (`.env.*`, `firebase.json`, `package.json`, the lockfile, the deploy workflow), if a run since the last green one deployed functions (to dev or prod) and then failed, or if anything about the comparison is in doubt. A manual `deploy_all` run bypasses it.
@@ -134,6 +135,16 @@ and `tools/check-callable-roles.ts` also carry hardcoded codebase lists.
 - **"Last" green run means last started**, so re-running an old run counts as the rollback it is, and the next run ships everything after it again.
 - **Everything is deployed** when the last green commit can't be found or isn't in the current commit's history (a rollback, or a manual run from a branch), or when a failed run since then deployed a commit older than the last green one.
 - **A manual run without `deploy_all`** covers the same merges as a push would. Right after a green run that is none, so only indexes, rules and hosting deploy. Use `deploy_all` to force functions.
+
+#### Which functions an env change deploys
+
+`.env.dev` and `.env.prod` are copied into `dist/` at deploy time, so a new value only goes live when a function that reads it is deployed. For each merge that touched one of them, `tools/deploy-scope.ts` compares the keys before and after, finds the source files under `libs/` that name a changed key, and the workflow deploys every function nx says depends on those files.
+
+- **The two files are independent.** `.env.dev` adds functions to the dev deploy only, and `.env.prod` to the prod deploy only.
+- **How wide it goes depends on the key.** One read by a single function deploys that function. One read in a shared lib, such as `ALLOWED_ORIGINS`, deploys everything that uses the lib, which can be all of them.
+- **Comment and blank-line edits deploy nothing**, and so does removing a key no code names any more.
+- **All functions deploy** (to that file's project) when a set key isn't named by any function's code, when a codebase entry point names it, or when a line isn't `KEY=value`. So name keys literally in code: a name built at runtime (`${prefix}_URL`) can't be found.
+- A `.env.prod`-only change still goes through the dev E2E and `prod_gate`, but dev can't test the new value.
 
 **Daily drift check**: a failed run's changes ship with the *next* run, so if nothing else merges they wait. `deploy-drift.yml` runs `tools/deploy-scope.ts drift` every morning and fails when `main` is ahead of the last fully successful run and no deploy is running or queued. To clear it, fix or re-run the latest "Deploy on merge" run, or start one by hand.
 

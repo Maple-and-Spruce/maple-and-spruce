@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   checkDrift,
   decideScope,
+  envScope,
   gitLookups,
   lastGreenRun,
   type Job,
@@ -60,6 +61,8 @@ function lookups(
     isInHistory: (sha) => history.includes(sha),
     commitsSince: (base) => history.slice(history.indexOf(base) + 1),
     filesChangedBy: (commit) => files[commit] ?? [],
+    fileAt: () => '',
+    filesNaming: () => [],
   };
 }
 
@@ -80,7 +83,22 @@ describe('decideScope', () => {
       indexesChanged: false,
       rulesChanged: false,
       hostingChanged: false,
+      envDev: [],
+      envProd: [],
     });
+  });
+
+  it('includes an env change from a run that failed before production', () => {
+    const scope = decideScope(
+      [run(1, 'a', 'success'), run(2, 'b', 'failure')],
+      PUSH,
+      {
+        ...lookups(['a', 'b', 'c'], { b: ['.env.prod'] }),
+        fileAt: (_, side) => (side === 'before' ? 'URL=old' : 'URL=new'),
+        filesNaming: () => ['libs/x/src/x.ts'],
+      },
+    );
+    expect(scope).toMatchObject({ envDev: [], envProd: ['libs/x/src/x.ts'] });
   });
 
   it('includes the merge of a run that failed before production (#407)', () => {
@@ -194,6 +212,8 @@ describe('decideScope', () => {
       indexesChanged: true,
       rulesChanged: true,
       hostingChanged: true,
+      envDev: 'all',
+      envProd: 'all',
     });
   });
 
@@ -233,6 +253,69 @@ describe('decideScope', () => {
   });
 });
 
+describe('envScope', () => {
+  const NAMING: Record<string, string[]> = {
+    ONE: ['libs/one/src/one.ts'],
+    SHARED: ['libs/shared/src/a.ts', 'libs/one/src/one.ts'],
+    ENTRY: ['apps/functions/src/index.ts', 'libs/one/src/one.ts'],
+  };
+  const scopeOf = (...edits: [before: string, after: string][]) =>
+    envScope(
+      '.env.prod',
+      edits.map((_, i) => String(i)),
+      {
+        filesChangedBy: () => ['.env.prod'],
+        fileAt: (commit, side) =>
+          edits[Number(commit)][side === 'before' ? 0 : 1],
+        filesNaming: (key) => NAMING[key] ?? [],
+      },
+    );
+
+  it('lists the files naming a changed key, and only that key', () => {
+    expect(scopeOf(['ONE=1\nSHARED=1', 'ONE=2\nSHARED=1'])).toEqual(NAMING.ONE);
+  });
+
+  it.each([
+    ['added', '', 'ONE=1'],
+    ['removed but still named', 'ONE=1', ''],
+    ['changed after an equals sign', 'ONE=a=1', 'ONE=a=2'],
+  ])('covers a key that was %s', (_, before, after) => {
+    expect(scopeOf([before, after])).toEqual(NAMING.ONE);
+  });
+
+  it('combines merges, even when a later one reverts an earlier one', () => {
+    expect(
+      scopeOf(['ONE=1', 'ONE=2'], ['ONE=2', 'ONE=1'], ['SHARED=1', 'SHARED=2']),
+    ).toEqual(['libs/one/src/one.ts', 'libs/shared/src/a.ts']);
+  });
+
+  it.each([
+    ['comments, blanks and order', '# a\nONE=1\nX=1', 'X=1\n\n# b\nONE=1'],
+    ['a removed key nothing names', 'GONE=1', ''],
+  ])('deploys nothing for %s', (_, before, after) => {
+    expect(scopeOf([before, after])).toEqual([]);
+  });
+
+  it.each([
+    ['a set key nothing names', '', 'UNKNOWN=1'],
+    ['a key named by an entry point', 'ENTRY=1', 'ENTRY=2'],
+    ['a line that is not KEY=value', 'ONE=1', 'ONE="1\nsecond line"'],
+  ])('deploys all functions for %s', (_, before, after) => {
+    expect(scopeOf([before, after])).toBe('all');
+  });
+
+  it('ignores merges that left the file alone', () => {
+    expect(
+      envScope('.env.prod', ['a'], {
+        ...lookups(['a'], { a: ['.env.dev', 'docs/.env.prod'] }),
+        fileAt: () => {
+          throw new Error('should not be read');
+        },
+      }),
+    ).toEqual([]);
+  });
+});
+
 describe('gitLookups', () => {
   let repo: string;
   let cwd: string;
@@ -241,6 +324,7 @@ describe('gitLookups', () => {
     // eslint-disable-next-line sonarjs/no-os-command-from-path
     execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
   const commit = (file: string, content: string): string => {
+    mkdirSync(dirname(join(repo, file)), { recursive: true });
     writeFileSync(join(repo, file), content);
     git('add', '-A');
     git('commit', '-q', '-m', content);
@@ -278,6 +362,28 @@ describe('gitLookups', () => {
     );
 
     expect(scope).toMatchObject({ commits: [bad, revert], rulesChanged: true });
+  });
+
+  it('reads an env file before and after the commit that added it', () => {
+    commit('a', '1');
+    const added = commit('.env.prod', 'URL=1');
+    expect(gitLookups.fileAt(added, 'before', '.env.prod')).toBe('');
+    expect(gitLookups.fileAt(added, 'after', '.env.prod')).toBe('URL=1');
+  });
+
+  it('finds the deployable source naming a key as a whole word', () => {
+    commit('libs/x/src/lib/x.ts', "defineString('URL')");
+    commit('libs/x/src/lib/x.spec.ts', "'URL'");
+    commit('libs/y/src/y.ts', "'BASE_URL'");
+    commit('libs/x/README.md', 'URL');
+    commit('apps/functions-sync/src/index.ts', 'env.URL');
+    commit('apps/functions-integration-tests-x/src/setup.ts', 'env.URL');
+    commit('apps/web/src/a.ts', 'env.URL');
+    expect(gitLookups.filesNaming('URL')).toEqual([
+      'apps/functions-sync/src/index.ts',
+      'libs/x/src/lib/x.ts',
+    ]);
+    expect(gitLookups.filesNaming('MISSING')).toEqual([]);
   });
 
   it('treats an unknown commit as not in history', () => {

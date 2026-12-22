@@ -114,6 +114,10 @@ jobs:
       indexes_changed: ${{ steps.scope.outputs.indexes_changed }}
       rules_changed: ${{ steps.scope.outputs.rules_changed }}
       hosting_changed: ${{ steps.scope.outputs.hosting_changed }}
+      # What .env.dev / .env.prod changes affect: '' (nothing), 'all', or the
+      # comma-separated source files that name a changed key.
+      env_dev: ${{ steps.scope.outputs.env_dev }}
+      env_prod: ${{ steps.scope.outputs.env_prod }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -140,7 +144,8 @@ jobs:
     outputs:
       # Function outputs come from skip_unchanged, not get_affected: they are
       # the affected codebases minus any whose bundle came out identical.
-      # dev_matrix is matrix without the prod-only scheduled functions.
+      # dev_matrix leaves out the prod-only scheduled functions. The two also
+      # differ when only one of .env.dev / .env.prod changed.
       matrix: ${{ steps.skip_unchanged.outputs.matrix }}
       dev_matrix: ${{ steps.skip_unchanged.outputs.dev_matrix }}
       has_changes: ${{ steps.skip_unchanged.outputs.has_changes }}
@@ -175,6 +180,8 @@ jobs:
         env:
           DEPLOY_ALL: ${{ needs.deploy_scope.outputs.deploy_all }}
           COMMITS: ${{ needs.deploy_scope.outputs.commits }}
+          ENV_DEV: ${{ needs.deploy_scope.outputs.env_dev }}
+          ENV_PROD: ${{ needs.deploy_scope.outputs.env_prod }}
         run: |
           # Read the codebase mapping
           MAPPING=$(cat function-codebases.json)
@@ -253,6 +260,33 @@ jobs:
             AFFECTED_LIBS=$(echo "$ALL_AFFECTED" | grep 'firebase-maple-functions-' | sort -u || true)
           fi
 
+          # .env.dev and .env.prod belong to no nx project, so a change to one
+          # never shows up above. deploy_scope lists the source files that name
+          # a changed key; everything depending on those files needs the new
+          # value. Kept per project, so a .env.dev change leaves prod alone.
+          libs_for_env() {
+            [ -n "$1" ] || return 0
+            local json libs=""
+            if [ "$1" != "all" ]; then
+              json=$(pnpm exec nx show projects --affected --files="$1" --json 2>/dev/null) || return 1
+              libs=$(jq -r '.[]' <<< "$json" | grep 'firebase-maple-functions-' || true)
+            fi
+            # 'all', or the key is only named by code no function uses.
+            if [ -z "$libs" ]; then
+              json=$(pnpm exec nx show projects --json 2>/dev/null) || return 1
+              libs=$(jq -r '.[]' <<< "$json" | grep 'firebase-maple-functions-')
+            fi
+            echo "$libs"
+          }
+          ENV_DEV_LIBS=$(libs_for_env "$ENV_DEV")
+          ENV_PROD_LIBS=$(libs_for_env "$ENV_PROD")
+          echo "Affected by .env.dev changes:"
+          echo "$ENV_DEV_LIBS"
+          echo "Affected by .env.prod changes:"
+          echo "$ENV_PROD_LIBS"
+          DEV_LIBS=$(printf '%s\n' "$AFFECTED_LIBS" "$ENV_DEV_LIBS" | sort -u)
+          PROD_LIBS=$(printf '%s\n' "$AFFECTED_LIBS" "$ENV_PROD_LIBS" | sort -u)
+
           # Build arrays of function names with their codebases
           declare -A CODEBASE_FUNCTIONS
           declare -A DEV_CODEBASE_FUNCTIONS
@@ -291,18 +325,17 @@ jobs:
             FUNC_NAME=$(echo "$FUNC_NAME" | awk -F'-' '{for(i=1;i<=NF;i++){if(i==1){printf("%s",$i)}else{printf("%s%s",toupper(substr($i,1,1)),substr($i,2))}}}')
 
             # Append to codebase group
-            if [ -z "${CODEBASE_FUNCTIONS[$CODEBASE]}" ]; then
-              CODEBASE_FUNCTIONS[$CODEBASE]="functions:${CODEBASE}:${FUNC_NAME}"
+            if grep -qxF "$lib" <<< "$PROD_LIBS"; then
+              CODEBASE_FUNCTIONS[$CODEBASE]="${CODEBASE_FUNCTIONS[$CODEBASE]:+${CODEBASE_FUNCTIONS[$CODEBASE]},}functions:${CODEBASE}:${FUNC_NAME}"
               AFFECTED_CODEBASES_SET+=("$CODEBASE")
-            else
-              CODEBASE_FUNCTIONS[$CODEBASE]="${CODEBASE_FUNCTIONS[$CODEBASE]},functions:${CODEBASE}:${FUNC_NAME}"
             fi
 
             # Same, minus the prod-only libraries, for the dev deploy.
-            if ! grep -qxF "$lib" <<< "$PROD_ONLY_LIBS"; then
+            if grep -qxF "$lib" <<< "$DEV_LIBS" && ! grep -qxF "$lib" <<< "$PROD_ONLY_LIBS"; then
+              AFFECTED_CODEBASES_SET+=("$CODEBASE")
               DEV_CODEBASE_FUNCTIONS[$CODEBASE]="${DEV_CODEBASE_FUNCTIONS[$CODEBASE]:+${DEV_CODEBASE_FUNCTIONS[$CODEBASE]},}functions:${CODEBASE}:${FUNC_NAME}"
             fi
-          done <<< "$AFFECTED_LIBS"
+          done <<< "$(printf '%s\n' "$DEV_LIBS" "$PROD_LIBS" | sort -u)"
 
           # The dev matrix: one entry per codebase with anything left to
           # deploy. Can be empty when only scheduled functions changed;
@@ -315,7 +348,7 @@ jobs:
           echo "dev_matrix=$DEV_MATRIX" >> $GITHUB_OUTPUT
           echo "Dev matrix: $DEV_MATRIX"
 
-          if [ ${#CODEBASE_FUNCTIONS[@]} -eq 0 ]; then
+          if [ ${#AFFECTED_CODEBASES_SET[@]} -eq 0 ]; then
             echo "No functions were affected"
             echo "has_changes=false" >> $GITHUB_OUTPUT
             echo "matrix={\"include\":[]}" >> $GITHUB_OUTPUT
@@ -374,7 +407,7 @@ jobs:
 
           echo "matrix=$GROUPS_JSON" >> $GITHUB_OUTPUT
 
-          echo "Affected codebases: ${AFFECTED_CODEBASES_SET[*]}"
+          echo "Affected codebases: $CODEBASES_JSON"
           echo "Matrix: $GROUPS_JSON"
 
       - name: Build affected codebases
@@ -426,7 +459,7 @@ jobs:
           MATRIX=$(jq -c --argjson skip "$UNCHANGED" "$SKIP_FILTER" <<<"$MATRIX")
           [ -n "$DEV_MATRIX" ] || DEV_MATRIX='{"include":[]}'
           DEV_MATRIX=$(jq -c --argjson skip "$UNCHANGED" "$SKIP_FILTER" <<<"$DEV_MATRIX")
-          if [ "$(jq '.include | length' <<<"$MATRIX")" -eq 0 ]; then
+          if [ "$(jq -s 'map(.include | length) | add' <<<"$MATRIX $DEV_MATRIX")" -eq 0 ]; then
             HAS_CHANGES=false
           fi
 

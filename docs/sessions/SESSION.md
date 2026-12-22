@@ -12,6 +12,12 @@
   (`tools/deploy-scope.ts`). After a run that deployed functions and failed, unchanged bundles are
   redeployed too. New daily `deploy-drift.yml` fails when `main` is ahead of production.
 
+### Env changes deploy the functions that use them (2026-12-21)
+
+- A merge touching only `.env.dev` / `.env.prod` used to deploy nothing. `tools/deploy-scope.ts` now
+  finds the code naming each changed key, and the workflow deploys what depends on it: `.env.dev`
+  to dev only, `.env.prod` to prod only. See `docs/architecture/ci-cd.md`.
+
 ### Waitlist follow-up (2026-12-21)
 
 - **Why:** 32 signups were sitting on past waitlists, most with an open class in the same category,
