@@ -59,7 +59,7 @@ env:
   # The steps that run firebase-tools through npx (rather than the repo's own
   # install) use this version, not @latest, so a firebase-tools release can't
   # change a deploy without a PR. Keep it in step with package.json.
-  FIREBASE_TOOLS_VERSION: '15.33.0'
+  FIREBASE_TOOLS_VERSION: '16.0.1'
 
 # Serialize merge-pipeline runs. Two back-to-back merges otherwise race
 # on the shared dev project (B's dev deploy overwrites A's mid-E2E),
@@ -119,12 +119,12 @@ jobs:
       env_dev: ${{ steps.scope.outputs.env_dev }}
       env_prod: ${{ steps.scope.outputs.env_prod }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
@@ -154,16 +154,16 @@ jobs:
       webflow_components_affected: ${{ steps.get_affected.outputs.webflow_components_affected }}
       web_app_affected: ${{ steps.get_affected.outputs.web_app_affected }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Every merge since the last green run is compared with its parent.
           fetch-depth: 0
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
@@ -492,14 +492,14 @@ jobs:
         if: >-
           steps.get_affected.outputs.has_changes == 'true' ||
           steps.get_affected.outputs.webflow_components_affected == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: node_modules
           key: ${{ steps.set_cache_key.outputs.key }}
 
       - name: Upload build artifacts
         if: steps.get_affected.outputs.has_changes == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist-functions
           path: |
@@ -539,7 +539,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.prepare_and_build.outputs.dev_matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -555,7 +555,7 @@ jobs:
         # attempt via `gcloud auth print-access-token`. The credentials file is
         # what gcloud mints from, so request it EXPLICITLY rather than relying
         # on the action's default staying true.
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/1062803455357/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce-dev.iam.gserviceaccount.com'
@@ -563,25 +563,25 @@ jobs:
           token_format: 'access_token'
 
       - name: Setup gcloud CLI
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
       - name: Download build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: dist-functions
           path: dist/apps
 
       - name: Restore node_modules cache
         id: restore-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.prepare_and_build.outputs.cache_key }}
@@ -640,7 +640,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -650,7 +650,7 @@ jobs:
         # exchange flakes intermittently ("Failed to authenticate"); a minted
         # bearer token passed via --token is reliable (same as the functions
         # jobs). create_credentials_file stays for the gcloud step / ADC.
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/1062803455357/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce-dev.iam.gserviceaccount.com'
@@ -658,20 +658,20 @@ jobs:
           token_format: 'access_token'
 
       - name: Setup gcloud CLI
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
         id: restore-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.prepare_and_build.outputs.cache_key }}
@@ -746,10 +746,10 @@ jobs:
     needs: prepare_and_build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
@@ -804,24 +804,24 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Authenticate to Google Cloud (Dev)
         # Needed so the globalSetup's Admin SDK seed can write to dev's
         # Firestore via Application Default Credentials.
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/1062803455357/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce-dev.iam.gserviceaccount.com'
           create_credentials_file: true
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           # At least 24.18.0: the Admin SDK seed of dev Firestore makes concurrent
           # Google auth requests through node-fetch@2, which 22.23.0 / 24.17.0
@@ -832,7 +832,7 @@ jobs:
 
       - name: Restore node_modules cache
         id: restore-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.prepare_and_build.outputs.cache_key }}
@@ -893,7 +893,7 @@ jobs:
         # specs attach (e.g. the private-hours picker and confirmation), so a
         # green run against dev is also a visual check of the live widget.
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-dev
           path: |
@@ -920,24 +920,24 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Authenticate to Google Cloud (Dev)
         # Needed so globalSetup's Admin SDK seed can write the MT section to
         # dev's Firestore via Application Default Credentials.
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/1062803455357/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce-dev.iam.gserviceaccount.com'
           create_credentials_file: true
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           # At least 24.18.0, for the same node-fetch keep-alive reason as
           # e2e_dev (the Admin SDK dev-Firestore seed).
@@ -946,7 +946,7 @@ jobs:
 
       - name: Restore node_modules cache
         id: restore-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.prepare_and_build.outputs.cache_key }}
@@ -967,7 +967,7 @@ jobs:
 
       - name: Upload Playwright report on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-mt-dev
           path: |
@@ -1053,7 +1053,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.prepare_and_build.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -1062,7 +1062,7 @@ jobs:
         # Keyless WIF access token — see deploy_functions_dev, including why
         # create_credentials_file is explicit (the batched script re-mints the
         # token from it once the initial one nears its one-hour expiry).
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/138840458966/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce.iam.gserviceaccount.com'
@@ -1070,18 +1070,18 @@ jobs:
           token_format: 'access_token'
 
       - name: Setup gcloud CLI
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
       - name: Download build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: dist-functions
           path: dist/apps
@@ -1091,7 +1091,7 @@ jobs:
 
       - name: Restore node_modules cache
         id: restore-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.prepare_and_build.outputs.cache_key }}
@@ -1141,7 +1141,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -1149,7 +1149,7 @@ jobs:
         id: auth
         # Mint an access token for --token — see deploy_harness_dev (the ADC
         # exchange flakes; a bearer token is reliable).
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/1062803455357/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce-dev.iam.gserviceaccount.com'
@@ -1157,7 +1157,7 @@ jobs:
           token_format: 'access_token'
 
       - name: Setup gcloud CLI
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       - name: Deploy Firestore indexes (dev)
         timeout-minutes: 10
@@ -1223,14 +1223,14 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Authenticate to Google Cloud
         id: auth
         # Mint an access token for --token — see deploy_harness_dev.
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/138840458966/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce.iam.gserviceaccount.com'
@@ -1238,7 +1238,7 @@ jobs:
           token_format: 'access_token'
 
       - name: Setup gcloud CLI
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       # firebase-tools is invoked via `npx -y` so we don't need a full pnpm
       # install on this job — keeps it fast (~30s vs ~3min).
@@ -1317,14 +1317,14 @@ jobs:
             service_account: 'github-deployer@maple-and-spruce.iam.gserviceaccount.com'
     name: deploy_rules (${{ matrix.project }})
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Authenticate to Google Cloud
         id: auth
         # Mint an access token for --token — see deploy_harness_dev.
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ matrix.workload_identity_provider }}
           service_account: ${{ matrix.service_account }}
@@ -1376,14 +1376,14 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Authenticate to Google Cloud
         id: auth
         # Mint an access token for --token — see deploy_harness_dev.
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/138840458966/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce.iam.gserviceaccount.com'
@@ -1391,7 +1391,7 @@ jobs:
           token_format: 'access_token'
 
       - name: Setup gcloud CLI
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       # firebase-tools is invoked via `npx -y` (no pnpm install) — the api
       # target is defined in the committed .firebaserc, so no target:apply
@@ -1429,20 +1429,20 @@ jobs:
       needs.prepare_and_build.outputs.webflow_components_affected == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
         id: restore-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.prepare_and_build.outputs.cache_key }}
@@ -1481,10 +1481,10 @@ jobs:
         needs.deploy_functions_prod.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
