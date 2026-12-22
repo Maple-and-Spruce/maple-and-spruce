@@ -27,14 +27,13 @@
 import { useMemo } from 'react';
 import { Alert, Box, Button, Chip, Skeleton, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import {
-  MaterialReactTable,
-  useMaterialReactTable,
-  type MRT_ColumnDef,
-} from 'material-react-table';
 import { SCHEDULE_TIME_ZONE } from '@maple/ts/domain';
 import type { Instructor, Lesson, RequestState } from '@maple/ts/domain';
-import { brandTableOptions, BRAND_TABLE_PAGE_SIZE } from '@maple/react/ui';
+import {
+  DataTable,
+  DATA_TABLE_PAGE_SIZE,
+  type DataTableColumn,
+} from '@maple/react/ui/data-table';
 import type { LessonActionHandlers } from './lesson-actions';
 import { LessonActionsMenu } from './LessonActionsMenu';
 
@@ -194,27 +193,27 @@ function ActivityTable({
       });
   }, [lessons, labelOf, replacementOf, instructors]);
 
-  const columns = useMemo<MRT_ColumnDef<ActivityRow>[]>(
+  const columns = useMemo<DataTableColumn<ActivityRow>[]>(
     () => [
       {
         accessorKey: 'atMs',
         header: 'Date',
         size: 200,
-        Cell: ({ row }) => formatDate(row.original.lesson.scheduledAt),
+        cell: ({ row }) => formatDate(row.original.lesson.scheduledAt),
       },
       {
         id: 'time',
         header: 'Time',
         size: 110,
         enableSorting: false,
-        Cell: ({ row }) => formatTime(row.original.lesson.scheduledAt),
+        cell: ({ row }) => formatTime(row.original.lesson.scheduledAt),
       },
       {
         accessorFn: (row) => row.lesson.durationMinutes,
         id: 'length',
         header: 'Length',
         size: 100,
-        Cell: ({ row }) => `${row.original.lesson.durationMinutes} min`,
+        cell: ({ row }) => `${row.original.lesson.durationMinutes} min`,
       },
       ...(instructors
         ? [{ accessorKey: 'teacher', header: 'Teacher', size: 160 } as const]
@@ -223,7 +222,7 @@ function ActivityTable({
         accessorKey: 'label',
         header: 'Status',
         size: 220,
-        Cell: ({ row }) => {
+        cell: ({ row }) => {
           const { label, note } = row.original;
           return (
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -246,12 +245,11 @@ function ActivityTable({
       },
       {
         id: 'actions',
-        header: '',
+        header: 'Actions',
         size: 60,
         enableSorting: false,
-        enableColumnActions: false,
-        muiTableBodyCellProps: { align: 'right' },
-        Cell: ({ row }) => (
+        meta: { align: 'right', hideHeader: true },
+        cell: ({ row }) => (
           <LessonActionsMenu
             lesson={row.original.lesson}
             context={{
@@ -276,51 +274,6 @@ function ActivityTable({
     ? rows.findIndex((r) => r.lesson.id === highlightLessonId)
     : -1;
 
-  const table = useMaterialReactTable({
-    ...brandTableOptions<ActivityRow>(),
-    columns,
-    data: rows,
-    getRowId: (row) => row.lesson.id,
-    enableColumnActions: false,
-    initialState: {
-      sorting: [{ id: 'atMs', desc: true }],
-      pagination: {
-        pageIndex:
-          highlightIndex >= 0 ? Math.floor(highlightIndex / BRAND_TABLE_PAGE_SIZE) : 0,
-        pageSize: BRAND_TABLE_PAGE_SIZE,
-      },
-      density: 'compact',
-    },
-    // One page is the usual case; then there is nothing for a footer to hold.
-    enablePagination: rows.length > BRAND_TABLE_PAGE_SIZE,
-    enableBottomToolbar: rows.length > BRAND_TABLE_PAGE_SIZE,
-    muiTableBodyRowProps: ({ row }) =>
-      row.original.lesson.id === highlightLessonId
-        ? { selected: true, sx: { '& td': { bgcolor: 'action.selected' } } }
-        : {},
-    renderTopToolbarCustomActions: () =>
-      onAdd ? (
-        <Button
-          variant="contained"
-          size="small"
-          startIcon={<AddIcon />}
-          onClick={onAdd}
-          sx={{ ml: 0.5 }}
-        >
-          Add a lesson
-        </Button>
-      ) : null,
-    renderEmptyRowsFallback: () => (
-      <Typography
-        variant="body2"
-        color="textSecondary"
-        sx={{ py: 4, textAlign: 'center', width: '100%' }}
-      >
-        No lessons yet.
-      </Typography>
-    ),
-  });
-
   return (
     <>
       {error && (
@@ -329,7 +282,32 @@ function ActivityTable({
         </Alert>
       )}
       <Box aria-label="Lesson activity" role="region">
-        <MaterialReactTable table={table} />
+        <DataTable
+          label="Lessons"
+          rowsState={{ status: 'success', data: rows }}
+          columns={columns}
+          getRowId={(row) => row.lesson.id}
+          initialSort={{ id: 'atMs', desc: true }}
+          initialPageIndex={
+            highlightIndex >= 0 ? Math.floor(highlightIndex / DATA_TABLE_PAGE_SIZE) : 0
+          }
+          highlightedRowId={highlightLessonId}
+          emptyMessage="No lessons yet."
+          dense
+          toolbar={
+            onAdd && (
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<AddIcon />}
+                onClick={onAdd}
+                sx={{ ml: 0.5 }}
+              >
+                Add a lesson
+              </Button>
+            )
+          }
+        />
       </Box>
     </>
   );

@@ -47,11 +47,6 @@ import CreditCardIcon from '@mui/icons-material/CreditCard';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutlined';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
-import {
-  MaterialReactTable,
-  useMaterialReactTable,
-  type MRT_ColumnDef,
-} from 'material-react-table';
 import type {
   BillingRecord,
   Invoice,
@@ -72,7 +67,7 @@ import {
   totalCents,
 } from '@maple/ts/domain';
 import { formatCents } from '@maple/react/lessons';
-import { brandTableOptions, BRAND_TABLE_PAGE_SIZE } from '@maple/react/ui';
+import { DataTable, type DataTableColumn } from '@maple/react/ui/data-table';
 
 export interface BillingTableProps {
   invoicesState: RequestState<Invoice[]>;
@@ -472,13 +467,14 @@ export function BillingTable({
     [charges]
   );
 
-  const columns = useMemo<MRT_ColumnDef<BillingRow>[]>(
+  const columns = useMemo<DataTableColumn<BillingRow>[]>(
     () => [
       {
         accessorKey: 'dateMs',
         header: 'Date',
-        size: 170,
-        Cell: ({ row }) => (
+        // Narrow enough that Amount peeks in on a phone, showing there is more.
+        size: 140,
+        cell: ({ row }) => (
           <Box sx={{ minWidth: 0 }}>
             <Typography
               variant="body2"
@@ -507,9 +503,9 @@ export function BillingTable({
         accessorKey: 'amountCents',
         header: 'Amount',
         size: 120,
-        // Left-aligned on purpose: a right-aligned header puts its sort and
-        // menu icons on the left, where they read as belonging to Type.
-        Cell: ({ row }) => (
+        // Left-aligned on purpose: a right-aligned header puts its sort icon
+        // on the left, where it reads as belonging to Type.
+        cell: ({ row }) => (
           <Typography
             variant="body2"
             sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
@@ -523,7 +519,7 @@ export function BillingTable({
         header: 'Covers',
         size: 170,
         enableSorting: false,
-        Cell: ({ row }) => (
+        cell: ({ row }) => (
           <CoversCell record={row.original.record} lessonsById={lessonsById} />
         ),
       },
@@ -535,17 +531,15 @@ export function BillingTable({
             : row.record.charge.status,
         header: 'Status',
         size: 260,
-        Cell: ({ row }) => <StatusCell record={row.original.record} />,
+        cell: ({ row }) => <StatusCell record={row.original.record} />,
       },
       {
         id: 'actions',
         header: 'Actions',
         size: 180,
         enableSorting: false,
-        enableColumnActions: false,
-        muiTableBodyCellProps: { align: 'right' },
-        muiTableHeadCellProps: { align: 'right' },
-        Cell: ({ row }) => {
+        meta: { align: 'right' },
+        cell: ({ row }) => {
           const { record } = row.original;
           if (record.kind === 'invoice') {
             const { invoice } = record;
@@ -623,65 +617,6 @@ export function BillingTable({
   const isLoading =
     invoicesState.status === 'loading' || chargesState.status === 'loading';
 
-  const table = useMaterialReactTable({
-    ...brandTableOptions<BillingRow>(),
-    columns,
-    data: rows,
-    getRowId: (row) => row.id,
-    state: { isLoading },
-    enableColumnPinning: true,
-    initialState: {
-      // Oldest first, matching the lessons table: what is due soonest is on
-      // top while settled rows are hidden.
-      sorting: [{ id: 'dateMs', desc: false }],
-      columnPinning: { left: ['dateMs'], right: ['actions'] },
-      pagination: { pageIndex: 0, pageSize: BRAND_TABLE_PAGE_SIZE },
-      density: 'comfortable',
-    },
-    renderTopToolbarCustomActions: () => (
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ alignItems: 'center', flexWrap: 'wrap', ml: 0.5 }}
-      >
-        <FormControlLabel
-          control={
-            <Switch
-              checked={showSettled}
-              onChange={(e) => setShowSettled(e.target.checked)}
-            />
-          }
-          label={
-            showSettled || hiddenSettledCount === 0
-              ? 'Show paid & closed'
-              : `Show paid & closed (${hiddenSettledCount})`
-          }
-        />
-        {onNewInvoice && (
-          <Button
-            variant="contained"
-            size="small"
-            startIcon={<AddIcon />}
-            onClick={onNewInvoice}
-          >
-            New invoice
-          </Button>
-        )}
-      </Stack>
-    ),
-    renderEmptyRowsFallback: () => (
-      <Typography
-        variant="body2"
-        color="textSecondary"
-        sx={{ py: 4, textAlign: 'center', width: '100%' }}
-      >
-        {allRows.length === 0
-          ? 'No invoices or charges yet. Lessons are charged automatically once a student is on a billing rule and has a card on file.'
-          : 'Nothing outstanding. Turn on “Show paid & closed” to see history.'}
-      </Typography>
-    ),
-  });
-
   const loadError =
     invoicesState.status === 'error'
       ? `Failed to load invoices: ${invoicesState.error}`
@@ -692,6 +627,14 @@ export function BillingTable({
   if (invoicesState.status === 'idle' && chargesState.status === 'idle') {
     return null;
   }
+
+  const emptyMessage = () => {
+    // Half the records are missing, so an empty table proves nothing.
+    if (loadError) return 'Some billing records could not be loaded.';
+    return allRows.length === 0
+      ? 'No invoices or charges yet. Lessons are charged automatically once a student is on a billing rule and has a card on file.'
+      : 'Nothing outstanding. Turn on “Show paid & closed” to see history.';
+  };
 
   return (
     <Box>
@@ -709,7 +652,48 @@ export function BillingTable({
         </Alert>
       )}
 
-      <MaterialReactTable table={table} />
+      <DataTable
+        label="Invoices and charges"
+        rowsState={isLoading ? { status: 'loading' } : { status: 'success', data: rows }}
+        columns={columns}
+        getRowId={(row) => row.id}
+        // Oldest first, matching the lessons table: what is due soonest is on
+        // top while settled rows are hidden.
+        initialSort={{ id: 'dateMs', desc: false }}
+        pinned={{ start: ['dateMs'], end: ['actions'] }}
+        emptyMessage={emptyMessage()}
+        toolbar={
+          <Stack
+            direction="row"
+            spacing={2}
+            sx={{ alignItems: 'center', flexWrap: 'wrap', ml: 0.5 }}
+          >
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={showSettled}
+                  onChange={(e) => setShowSettled(e.target.checked)}
+                />
+              }
+              label={
+                showSettled || hiddenSettledCount === 0
+                  ? 'Show paid & closed'
+                  : `Show paid & closed (${hiddenSettledCount})`
+              }
+            />
+            {onNewInvoice && (
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<AddIcon />}
+                onClick={onNewInvoice}
+              >
+                New invoice
+              </Button>
+            )}
+          </Stack>
+        }
+      />
 
       <Dialog
         open={!!waiving}
