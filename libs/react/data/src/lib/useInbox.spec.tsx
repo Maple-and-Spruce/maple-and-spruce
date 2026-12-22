@@ -15,6 +15,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
 }));
 
+import { queryWrapper } from './testing/query-wrapper';
 import { useInbox } from './useInbox';
 
 function item(key: string): InboxItem {
@@ -45,20 +46,20 @@ describe('useInbox', () => {
   });
 
   it('loads the inbox from the lessons router', async () => {
-    const { result } = renderHook(() => useInbox());
+    const { result } = renderHook(() => useInbox(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.inboxState.status).toBe('success'));
     expect(keys(result.current.inboxState)).toEqual(ITEMS.map((i) => i.key));
   });
 
   it('never calls the route when disabled', () => {
-    const { result } = renderHook(() => useInbox(false));
+    const { result } = renderHook(() => useInbox(false), { wrapper: queryWrapper().wrapper });
     expect(result.current.inboxState.status).toBe('idle');
     expect(mocks.routes['lessons/getInbox']).not.toHaveBeenCalled();
   });
 
   it('reports a failed load as an error', async () => {
     mocks.routes['lessons/getInbox'].mockRejectedValue(new Error('permission-denied'));
-    const { result } = renderHook(() => useInbox());
+    const { result } = renderHook(() => useInbox(), { wrapper: queryWrapper().wrapper });
     await waitFor(() =>
       expect(result.current.inboxState).toEqual({
         status: 'error',
@@ -74,7 +75,7 @@ describe('useInbox', () => {
         server.resolve = resolve;
       })
     );
-    const { result } = renderHook(() => useInbox());
+    const { result } = renderHook(() => useInbox(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.inboxState.status).toBe('success'));
 
     let pending: Promise<void> = Promise.resolve();
@@ -101,7 +102,7 @@ describe('useInbox', () => {
       if (key === 'lesson-inquiry:b') throw new Error('unavailable');
       return { data: { key } };
     });
-    const { result } = renderHook(() => useInbox());
+    const { result } = renderHook(() => useInbox(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.inboxState.status).toBe('success'));
 
     await act(async () => {

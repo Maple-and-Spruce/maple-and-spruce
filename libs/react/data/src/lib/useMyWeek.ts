@@ -1,52 +1,29 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
-import { addLocalDays, type RequestState, errorMessageFor } from '@maple/ts/domain';
+import { useQuery } from '@tanstack/react-query';
+import { addLocalDays } from '@maple/ts/domain';
 import type {
   GetMyWeekRequest,
   GetMyWeekResponse,
 } from '@maple/ts/firebase/api-types';
+import { callRoute } from './call-route';
+import { LESSONS_KEY } from './lesson-keys';
+import { useRequestState } from './use-request-state';
 
 /**
- * Hook for the teacher "My Week" tab (legacy #685): the signed-in teacher's
- * commitments + blocks for the week starting at `weekStart` (a local Sunday
- * 00:00). Refetches when the week changes.
+ * The teacher "My Week" tab (legacy #685): the signed-in teacher's commitments
+ * + blocks for the week starting at `weekStart` (a local Sunday 00:00).
  */
 export function useMyWeek(weekStart: Date) {
-  const [weekState, setWeekState] = useState<RequestState<GetMyWeekResponse>>({
-    status: 'idle',
-  });
-
   const startMs = weekStart.getTime();
-
-  const fetchWeek = useCallback(async () => {
-    setWeekState({ status: 'loading' });
-    try {
-      const from = new Date(startMs).toISOString();
-      const to = addLocalDays(new Date(startMs), 7).toISOString();
-      const fn = httpsCallableFromURL<GetMyWeekRequest, GetMyWeekResponse>(
-        getMapleFunctions(),
-        routerCallableUrl('lessons', 'getMyWeek'),
-      );
-      const result = await fn({ from, to });
-      setWeekState({ status: 'success', data: result.data });
-    } catch (error) {
-      console.error('Failed to fetch My Week:', error);
-      setWeekState({
-        status: 'error',
-        error: errorMessageFor(error, 'Failed to fetch'),
-      });
-    }
-  }, [startMs]);
-
-  useEffect(() => {
-    fetchWeek();
-  }, [fetchWeek]);
-
-  return { weekState, fetchWeek };
+  const query = useQuery({
+    queryKey: [...LESSONS_KEY, 'myWeek', startMs],
+    queryFn: () =>
+      callRoute<GetMyWeekRequest, GetMyWeekResponse>('lessons', 'getMyWeek', {
+        from: new Date(startMs).toISOString(),
+        to: addLocalDays(new Date(startMs), 7).toISOString(),
+      }),
+    staleTime: 0,
+  });
+  return { weekState: useRequestState(query, 'Failed to fetch') };
 }

@@ -1,14 +1,9 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { useCallback, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   CreateStudentLessonScheduleInput,
-  RequestState,
   StudentLessonSchedule,
 } from '@maple/ts/domain';
 import type {
@@ -19,7 +14,10 @@ import type {
   UpdateStudentLessonScheduleRequest,
   UpdateStudentLessonScheduleResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { callRoute } from './call-route';
+import { useRequestState } from './use-request-state';
+
+const SCHEDULES_KEY = ['lessonSchedules'];
 
 /** Callables serialise Dates to ISO strings; bring them back. */
 function hydrate(s: StudentLessonSchedule): StudentLessonSchedule {
@@ -32,6 +30,16 @@ function hydrate(s: StudentLessonSchedule): StudentLessonSchedule {
   };
 }
 
+async function fetchSchedules(
+  scope: GetStudentLessonSchedulesRequest
+): Promise<StudentLessonSchedule[]> {
+  const { schedules } = await callRoute<
+    GetStudentLessonSchedulesRequest,
+    GetStudentLessonSchedulesResponse
+  >('lessons', 'getStudentLessonSchedules', scope);
+  return (schedules ?? []).map(hydrate);
+}
+
 /**
  * A student's standing arrangements (legacy #797).
  *
@@ -39,78 +47,49 @@ function hydrate(s: StudentLessonSchedule): StudentLessonSchedule {
  * pattern from legacy #805.
  */
 export function useStudentLessonSchedules(studentId?: string) {
-  const [schedulesState, setSchedulesState] = useState<
-    RequestState<StudentLessonSchedule[]>
-  >({ status: 'idle' });
+  const queryClient = useQueryClient();
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const query = useQuery({
+    queryKey: [...SCHEDULES_KEY, { studentId }],
+    queryFn: () => fetchSchedules({ studentId }),
+    enabled: !!studentId,
+    staleTime: 0,
+  });
 
-  const fetchSchedules = useCallback(async () => {
-    if (!studentId) return;
-    setSchedulesState({ status: 'loading' });
-    try {
-      const fn = httpsCallableFromURL<
-        GetStudentLessonSchedulesRequest,
-        GetStudentLessonSchedulesResponse
-      >(getMapleFunctions(), routerCallableUrl('lessons', 'getStudentLessonSchedules'));
-      const result = await fn({ studentId });
-      setSchedulesState({
-        status: 'success',
-        data: (result.data.schedules ?? []).map(hydrate),
-      });
-    } catch (error) {
-      setSchedulesState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Could not load the standing schedule'),
-      });
-    }
-  }, [studentId]);
-
-  const createSchedule = useCallback(
-    async (
-      input: CreateStudentLessonScheduleInput
-    ): Promise<void> => {
-      setPendingId('new');
+  /** Runs one save, marked pending until the refreshed list is in. */
+  const save = useCallback(
+    async (id: string, call: () => Promise<unknown>): Promise<void> => {
+      setPendingId(id);
       try {
-        const fn = httpsCallableFromURL<
-          CreateStudentLessonScheduleRequest,
-          CreateStudentLessonScheduleResponse
-        >(getMapleFunctions(), routerCallableUrl('lessons', 'createStudentLessonSchedule'));
-        await fn(input);
-        await fetchSchedules();
+        await call();
+        await queryClient.invalidateQueries({ queryKey: SCHEDULES_KEY });
       } finally {
         setPendingId(null);
       }
     },
-    [fetchSchedules]
+    [queryClient]
   );
-
-  const updateSchedule = useCallback(
-    async (input: UpdateStudentLessonScheduleRequest): Promise<void> => {
-      setPendingId(input.id);
-      try {
-        const fn = httpsCallableFromURL<
-          UpdateStudentLessonScheduleRequest,
-          UpdateStudentLessonScheduleResponse
-        >(getMapleFunctions(), routerCallableUrl('lessons', 'updateStudentLessonSchedule'));
-        await fn(input);
-        await fetchSchedules();
-      } finally {
-        setPendingId(null);
-      }
-    },
-    [fetchSchedules]
-  );
-
-  useEffect(() => {
-    fetchSchedules();
-  }, [fetchSchedules]);
 
   return {
-    schedulesState,
-    fetchSchedules,
-    createSchedule,
-    updateSchedule,
+    schedulesState: useRequestState(query, 'Could not load the standing schedule'),
+    createSchedule: useCallback(
+      (input: CreateStudentLessonScheduleInput) =>
+        save('new', () =>
+          callRoute<CreateStudentLessonScheduleRequest, CreateStudentLessonScheduleResponse>(
+            'lessons', 'createStudentLessonSchedule', input
+          )
+        ),
+      [save]
+    ),
+    updateSchedule: useCallback(
+      (input: UpdateStudentLessonScheduleRequest) =>
+        save(input.id, () =>
+          callRoute<UpdateStudentLessonScheduleRequest, UpdateStudentLessonScheduleResponse>(
+            'lessons', 'updateStudentLessonSchedule', input
+          )
+        ),
+      [save]
+    ),
     pendingId,
   };
 }
@@ -118,40 +97,16 @@ export function useStudentLessonSchedules(studentId?: string) {
 /**
  * Every standing arrangement, optionally scoped to one teacher.
  *
- * Separate from `useStudentLessonSchedules`, which is per-student and returns
- * early without one. The day column (legacy #838) needs the whole day rather than one
+ * Separate from `useStudentLessonSchedules`, which is per-student and stays
+ * idle without one. The day column (legacy #838) needs the whole day rather than one
  * student's slice, and read-only — booking happens through the arrangement
  * hook on a student's page.
  */
 export function useAllStudentLessonSchedules(teacherId?: string) {
-  const [schedulesState, setSchedulesState] = useState<
-    RequestState<StudentLessonSchedule[]>
-  >({ status: 'idle' });
-
-  const fetchSchedules = useCallback(async () => {
-    setSchedulesState({ status: 'loading' });
-    try {
-      const fn = httpsCallableFromURL<
-        GetStudentLessonSchedulesRequest,
-        GetStudentLessonSchedulesResponse
-      >(getMapleFunctions(), routerCallableUrl('lessons', 'getStudentLessonSchedules'));
-      const result = await fn(teacherId ? { teacherId } : {});
-      setSchedulesState({
-        status: 'success',
-        data: (result.data.schedules ?? []).map(hydrate),
-      });
-    } catch (error) {
-      setSchedulesState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Could not load standing schedules'),
-      });
-    }
-  }, [teacherId]);
-
-  useEffect(() => {
-    fetchSchedules();
-  }, [fetchSchedules]);
-
-  return { schedulesState, refetch: fetchSchedules };
+  const query = useQuery({
+    queryKey: [...SCHEDULES_KEY, 'all', { teacherId }],
+    queryFn: () => fetchSchedules(teacherId ? { teacherId } : {}),
+    staleTime: 0,
+  });
+  return { schedulesState: useRequestState(query, 'Could not load standing schedules') };
 }
