@@ -2094,7 +2094,7 @@ no cached project graph it skips every file and passes.
 
 ## ADR-041: A Typed API Contract of Our Own, Not oRPC
 
-**Status:** Proposed. Nothing is built. The trial on `discounts` (#414) decides it.
+**Status:** Accepted for a trial on `discounts` (#414). The trial decides whether it spreads.
 **Date:** 2026-12-22
 
 ### Context
@@ -2116,7 +2116,7 @@ detected time (#441).
 | Wrong route, request or answer is a compile error | Yes | Yes | Yes, all five planted mistakes caught |
 | Dates arrive as dates | Yes | Yes | Yes |
 | Our errors reach the person | **No.** A plain `Error` becomes "Internal server error" | Yes | Yes |
-| A page loaded before a deploy keeps working | **No.** The old message is not refused; the handler runs with no input | Yes | Yes |
+| A page loaded before a deploy keeps working | **No.** Its message format is different | Yes | Yes |
 | Sign-in, roles, App Check, throttles, CORS, warmup | Rebuilt as oRPC middleware | Unchanged | Unchanged |
 | `check-callable-roles.ts` | Rewritten | Unchanged | Unchanged |
 | Added to a page, gzipped | 8.1 KB | 3.2 KB | 0.4 KB |
@@ -2159,7 +2159,7 @@ How each existing part carries over:
 | Sign-in, `requiringRole`, App Check, throttling, CORS, warmup, secrets | Same code, same order. The contract only adds types |
 | Role check tool | Still reads the gate written on each route. A test must prove it fails on an ungated route written the new way |
 | `{ data }` envelope and the Firebase client | Unchanged, so the emulator, tokens and old tabs all keep working |
-| Dates | Sent as the same text as now, with a `__dates` list of where they are, beside the data. An old client ignores the list. Text that only looks like a date is left alone |
+| Dates | Sent as the same text as now, with a `__meta` list of where they are, beside the data, written and read by `superjson`. An old client ignores the list. Text that only looks like a date is left alone |
 | Errors | Unchanged messages and statuses |
 | Input checks | **The existing Vest suites, called in the handler as now** |
 | TanStack Query | Unchanged. The client returns plain promises, so an Angular app can use it too |
@@ -2173,9 +2173,9 @@ is a separate decision, about using Valibot (1.1 KB) at the door for routes the 
 
 ### The trial
 1. **Server first.** The contract library, and `Functions.router` accepting a contract. Existing
-   routers keep working as they are. `discounts` moves to it and starts sending `__dates`.
+   routers keep working as they are. `discounts` moves to it and starts sending `__meta`.
 2. **Then the browser, only once step 1 is live in production.** A new page must never meet an old
-   server: the old one would store the `__dates` list on the discount. `useDiscounts` uses the typed
+   server: the old one would store the `__meta` list on the discount. `useDiscounts` uses the typed
    client and its hand-written types go.
 3. **Then this record** becomes Accepted, Adjusted or Rejected, with what was learned.
 
@@ -2183,16 +2183,38 @@ It is a success if:
 - the integration and role tests for discounts pass without being changed;
 - an ungated route still fails the build;
 - a wrong route name or field is a compile error in both places;
-- a discount's dates are dates in the browser with no conversion code; and
-- the hook and router are shorter than they were.
+- a discount's dates are dates in the browser with no conversion code;
+- the hook and router are shorter than they were; and
+- nothing gets noticeably slower. Measured before and after: `maple-core` build time, bundle size and
+  load time, type-check time, and the discounts page's JavaScript.
 
-### When to look at oRPC again
-If v2 is stable and any of these is true: someone outside our two repos needs the API, we want a
+The goal of #415 is to modernize and streamline while keeping build and run time fast. If the code is
+not simpler, or something is slower, this does not go past discounts.
+
+### tRPC, the established choice
+tRPC 11.37 has had a stable major version since March 2025 and about twice oRPC's downloads. It was
+tried two ways.
+
+- **Throughout:** dates and our error messages arrive intact, but the pipeline is rebuilt as its
+  middleware and old pages need the old functions kept alongside.
+- **Behind a thin adapter** (17 lines) over a stand-in for our pipeline: this works. Dates, errors,
+  the role gate and an old page's request were all right, so rebuilding the pipeline is avoidable.
+
+The adapter was turned down because it passes over tRPC's own request handling and permissions,
+leaves us with custom code to keep working through its upgrades, defines each route twice, and takes
+the browser's types from server code. It adds 8.6 KB to the browser, against about 5.5 KB for our
+contract with `superjson`. It stays open to us: the request format is the same, so tRPC could be put
+on top later.
+
+One caution from the tests, true of every option here: a route with no run-time input check accepts
+a request in the wrong format and runs with no input. Types do not refuse anything.
+
+### When to look at a library again
+If any of these is true: other developers join who would know tRPC already, someone outside our two repos needs the API, we want a
 published OpenAPI description, or we need streaming. A contract makes that later move easier.
 
 ### Consequences
-- About 50 lines to own, with tests, in place of a dependency. The date handling is the only part
-  with real logic.
+- About 50 lines to own, nearly all types. `superjson` does the part with real logic, the dates.
 - The types are a promise the compiler checks, not a check at run time. That is what we have now.
 - **Mountain SOL** can copy the contract file: it uses the same envelope, and nothing in it needs
   React. Its server needs the same small change to its router.
