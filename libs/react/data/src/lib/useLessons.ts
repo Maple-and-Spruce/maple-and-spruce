@@ -1,16 +1,8 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
-import type {
-  Lesson,
-  UpdateLessonInput,
-  RequestState,
-} from '@maple/ts/domain';
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Lesson, UpdateLessonInput } from '@maple/ts/domain';
 import type {
   GetLessonsRequest,
   GetLessonsResponse,
@@ -27,13 +19,13 @@ import type {
   RescheduleLessonWithCreditRequest,
   RescheduleLessonWithCreditResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { callRoute } from './call-route';
+import { refreshLessons, LESSONS_KEY } from './lesson-keys';
+import { useConfirmedRequestState } from './use-request-state';
 
 export interface UseLessonsOptions {
   /** If provided, scopes the list to a single student. */
   studentId?: string;
-  /** Autofetch on mount. Defaults to true. */
-  autoFetch?: boolean;
 }
 
 /**
@@ -49,212 +41,126 @@ function hydrateLesson(lesson: Lesson): Lesson {
   };
 }
 
+const byTime = (a: Lesson, b: Lesson) =>
+  a.scheduledAt.getTime() - b.scheduledAt.getTime();
+
+const sortByTime = (lessons: Lesson[]): Lesson[] => [...lessons].sort(byTime);
+
+/** `lessons` with each changed one swapped in, and any new ones added. */
+function merge(lessons: Lesson[], changed: Lesson[]): Lesson[] {
+  const ids = new Set(changed.map((l) => l.id));
+  return [...lessons.filter((l) => !ids.has(l.id)), ...changed];
+}
+
 /**
  * Hook for managing music lessons (CRUD + recurring series).
  *
  * Pass `{ studentId }` to scope the list to a student's lessons (student
  * detail page). Omit for the global list.
+ *
+ * The list is confirmed, never remembered: it decides which lessons a family
+ * is about to pay for. No write here is retried or shown before the server
+ * accepts it.
  */
-export function useLessons({
-  studentId,
-  autoFetch = true,
-}: UseLessonsOptions = {}) {
-  const [lessonsState, setLessonsState] = useState<RequestState<Lesson[]>>({
-    status: 'idle',
+export function useLessons({ studentId }: UseLessonsOptions = {}) {
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: [...LESSONS_KEY, 'list', { studentId }],
+    queryFn: async () =>
+      (
+        await callRoute<GetLessonsRequest, GetLessonsResponse>(
+          'lessons', 'getLessons', { studentId }
+        )
+      ).lessons.map(hydrateLesson),
+    select: sortByTime,
+    staleTime: 0,
   });
 
-  const fetchLessons = useCallback(async () => {
-    setLessonsState({ status: 'loading' });
+  const writes = useMemo(() => {
+    const key = [...LESSONS_KEY, 'list', { studentId }];
+    /** Shows what the server saved, then refreshes everything showing lessons. */
+    const saved = (edit: (lessons: Lesson[]) => Lesson[]) => {
+      queryClient.setQueryData<Lesson[]>(key, (lessons) => lessons && edit(lessons));
+      void refreshLessons(queryClient);
+    };
 
-    try {
-      const functions = getMapleFunctions();
-      const getLessons = httpsCallableFromURL<GetLessonsRequest, GetLessonsResponse>(
-        functions,
-        routerCallableUrl('lessons', 'getLessons')
-      );
+    return {
+      /** Reloads the list; resolves when it has. */
+      fetchLessons: () => queryClient.invalidateQueries({ queryKey: key }),
 
-      const result = await getLessons({ studentId });
-      setLessonsState({
-        status: 'success',
-        data: result.data.lessons.map(hydrateLesson),
-      });
-    } catch (error) {
-      console.error('Failed to fetch lessons:', error);
-      setLessonsState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch lessons'),
-      });
-    }
-  }, [studentId]);
-
-  const createLesson = useCallback(
-    async (
       // The request, not just the domain input: it may carry a blockStrategy
       // for a lesson no existing block covers (legacy #835).
-      input: CreateLessonRequest
-    ): Promise<Lesson> => {
-      const functions = getMapleFunctions();
-      const create = httpsCallableFromURL<
-        CreateLessonRequest,
-        CreateLessonResponse
-      >(functions, routerCallableUrl('lessons', 'createLesson'));
-
-      const result = await create(input);
-      const lesson = hydrateLesson(result.data.lesson);
-
-      setLessonsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        const newData = [...prev.data, lesson].sort(
-          (a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime()
+      createLesson: async (input: CreateLessonRequest): Promise<Lesson> => {
+        const result = await callRoute<CreateLessonRequest, CreateLessonResponse>(
+          'lessons', 'createLesson', input
         );
-        return { ...prev, data: newData };
-      });
+        const lesson = hydrateLesson(result.lesson);
+        saved((lessons) => merge(lessons, [lesson]));
+        return lesson;
+      },
 
-      return lesson;
-    },
-    []
-  );
+      createLessonSeries: async (
+        input: CreateLessonSeriesRequest
+      ): Promise<{ lessons: Lesson[]; seriesId: string }> => {
+        const result = await callRoute<
+          CreateLessonSeriesRequest,
+          CreateLessonSeriesResponse
+        >('lessons', 'createLessonSeries', input);
+        const created = result.lessons.map(hydrateLesson);
+        saved((lessons) => merge(lessons, created));
+        return { lessons: created, seriesId: result.seriesId };
+      },
 
-  const createLessonSeries = useCallback(
-    async (
-      // The request, not just the domain input: it may carry a blockStrategy
-      // for lessons that no existing block covers (legacy #835).
-      input: CreateLessonSeriesRequest
-    ): Promise<{ lessons: Lesson[]; seriesId: string }> => {
-      const functions = getMapleFunctions();
-      const create = httpsCallableFromURL<
-        CreateLessonSeriesRequest,
-        CreateLessonSeriesResponse
-      >(functions, routerCallableUrl('lessons', 'createLessonSeries'));
-
-      const result = await create(input);
-      const lessons = result.data.lessons.map(hydrateLesson);
-
-      setLessonsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        const newData = [...prev.data, ...lessons].sort(
-          (a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime()
+      updateLesson: async (input: UpdateLessonInput): Promise<Lesson> => {
+        const result = await callRoute<UpdateLessonRequest, UpdateLessonResponse>(
+          'lessons', 'updateLesson', input
         );
-        return { ...prev, data: newData };
-      });
+        const lesson = hydrateLesson(result.lesson);
+        saved((lessons) => merge(lessons, [lesson]));
+        return lesson;
+      },
 
-      return { lessons, seriesId: result.data.seriesId };
-    },
-    []
-  );
+      deleteLesson: async (id: string): Promise<void> => {
+        await callRoute<DeleteLessonRequest, DeleteLessonResponse>(
+          'lessons', 'deleteLesson', { id }
+        );
+        saved((lessons) => lessons.filter((l) => l.id !== id));
+      },
 
-  const updateLesson = useCallback(
-    async (input: UpdateLessonInput): Promise<Lesson> => {
-      const functions = getMapleFunctions();
-      const update = httpsCallableFromURL<
-        UpdateLessonRequest,
-        UpdateLessonResponse
-      >(functions, routerCallableUrl('lessons', 'updateLesson'));
+      /**
+       * Cancel a lesson and book its replacement, moving its payment over (#209).
+       * Charges and invoices change too, so the caller refetches those.
+       */
+      rescheduleLessonWithCredit: async (
+        input: RescheduleLessonWithCreditRequest
+      ): Promise<RescheduleLessonWithCreditResponse> => {
+        const result = await callRoute<
+          RescheduleLessonWithCreditRequest,
+          RescheduleLessonWithCreditResponse
+        >('lessons', 'rescheduleLessonWithCredit', input);
+        const cancelled = hydrateLesson(result.cancelled);
+        const replacement = hydrateLesson(result.replacement);
+        saved((lessons) => merge(lessons, [cancelled, replacement]));
+        return { ...result, cancelled, replacement };
+      },
 
-      const result = await update(input);
-      const lesson = hydrateLesson(result.data.lesson);
-
-      setLessonsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        const newData = prev.data
-          .map((l) => (l.id === lesson.id ? lesson : l))
-          .sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
-        return { ...prev, data: newData };
-      });
-
-      return lesson;
-    },
-    []
-  );
-
-  const deleteLesson = useCallback(async (id: string): Promise<void> => {
-    const functions = getMapleFunctions();
-    const del = httpsCallableFromURL<DeleteLessonRequest, DeleteLessonResponse>(
-      functions,
-      routerCallableUrl('lessons', 'deleteLesson')
-    );
-
-    await del({ id });
-
-    setLessonsState((prev) => {
-      if (prev.status !== 'success') return prev;
-      return { ...prev, data: prev.data.filter((l) => l.id !== id) };
-    });
-  }, []);
-
-  /**
-   * Cancel a lesson and book its replacement, moving its payment over (#209).
-   * Charges and invoices change too, so the caller refetches those.
-   */
-  const rescheduleLessonWithCredit = useCallback(
-    async (
-      input: RescheduleLessonWithCreditRequest
-    ): Promise<RescheduleLessonWithCreditResponse> => {
-      const functions = getMapleFunctions();
-      const reschedule = httpsCallableFromURL<
-        RescheduleLessonWithCreditRequest,
-        RescheduleLessonWithCreditResponse
-      >(functions, routerCallableUrl('lessons', 'rescheduleLessonWithCredit'));
-      const result = await reschedule(input);
-      const cancelled = hydrateLesson(result.data.cancelled);
-      const replacement = hydrateLesson(result.data.replacement);
-      setLessonsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        const newData = [
-          ...prev.data.filter(
-            (l) => l.id !== cancelled.id && l.id !== replacement.id
-          ),
-          cancelled,
-          replacement,
-        ].sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
-        return { ...prev, data: newData };
-      });
-      return { ...result.data, cancelled, replacement };
-    },
-    []
-  );
-
-  /**
-   * Push a lesson and every later one of the student's back a week, together.
-   * Payments stay with the lessons, so only the lessons change.
-   */
-  const pushLessonsBack = useCallback(
-    async (lessonId: string, weeks = 1): Promise<Lesson[]> => {
-      const functions = getMapleFunctions();
-      const push = httpsCallableFromURL<
-        PushLessonsBackRequest,
-        PushLessonsBackResponse
-      >(functions, routerCallableUrl('lessons', 'pushLessonsBack'));
-      const result = await push({ lessonId, weeks });
-      const moved = result.data.lessons.map(hydrateLesson);
-      const byId = new Map(moved.map((l) => [l.id, l]));
-      setLessonsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        const newData = prev.data
-          .map((l) => byId.get(l.id) ?? l)
-          .sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
-        return { ...prev, data: newData };
-      });
-      return moved;
-    },
-    []
-  );
-
-  useEffect(() => {
-    if (autoFetch) {
-      fetchLessons();
-    }
-  }, [fetchLessons, autoFetch]);
+      /**
+       * Push a lesson and every later one of the student's back a week, together.
+       * Payments stay with the lessons, so only the lessons change.
+       */
+      pushLessonsBack: async (lessonId: string, weeks = 1): Promise<Lesson[]> => {
+        const result = await callRoute<PushLessonsBackRequest, PushLessonsBackResponse>(
+          'lessons', 'pushLessonsBack', { lessonId, weeks }
+        );
+        const moved = result.lessons.map(hydrateLesson);
+        saved((lessons) => merge(lessons, moved));
+        return moved;
+      },
+    };
+  }, [queryClient, studentId]);
 
   return {
-    lessonsState,
-    fetchLessons,
-    createLesson,
-    createLessonSeries,
-    updateLesson,
-    deleteLesson,
-    rescheduleLessonWithCredit,
-    pushLessonsBack,
+    lessonsState: useConfirmedRequestState(query, 'Failed to fetch lessons'),
+    ...writes,
   };
 }

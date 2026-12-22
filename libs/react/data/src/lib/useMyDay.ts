@@ -1,84 +1,49 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallable, httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
-import type { ManualInvoicePaymentSource, RequestState } from '@maple/ts/domain';
+import { useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ManualInvoicePaymentSource } from '@maple/ts/domain';
 import type {
   GetMyDayLessonsRequest,
   GetMyDayLessonsResponse,
   RecordInvoicePaymentRequest,
   RecordInvoicePaymentResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { callFunction, callRoute } from './call-route';
+import { LESSONS_KEY } from './lesson-keys';
+import { today } from './today';
+import { useConfirmedRequestState } from './use-request-state';
 
 /**
- * Hook for the teacher "My Day" page (legacy #631): the signed-in teacher's lessons
- * for today, plus the two attest actions — mark a lesson rendered (which
- * auto-invoices legacy #629) and record a Venmo/manual payment on its invoice. Both
- * are ownership-checked server-side.
+ * Hook for the teacher "My Day" page (legacy #631): the signed-in teacher's
+ * lessons for today, and recording a Venmo or other payment taken in person on
+ * a lesson's invoice. Both are ownership-checked server-side.
+ *
+ * The day is confirmed, never remembered, because it says which invoices are
+ * paid: a teacher shown an old "due" could ask a family to pay twice.
  */
 export function useMyDay() {
-  const [dayState, setDayState] = useState<
-    RequestState<GetMyDayLessonsResponse>
-  >({ status: 'idle' });
+  const queryClient = useQueryClient();
+  const { key, from, to } = today();
+  const query = useQuery({
+    queryKey: [...LESSONS_KEY, 'myDay', key],
+    queryFn: () =>
+      callRoute<GetMyDayLessonsRequest, GetMyDayLessonsResponse>(
+        'lessons', 'getMyDayLessons', { from, to }
+      ),
+    staleTime: 0,
+  });
 
-  const fetchDay = useCallback(async () => {
-    setDayState({ status: 'loading' });
-    try {
-      // "Today" in the teacher's own timezone (the browser's).
-      const now = new Date();
-      const from = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate()
-      ).toISOString();
-      const to = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-        23,
-        59,
-        59,
-        999
-      ).toISOString();
-
-      const fn = httpsCallableFromURL<
-        GetMyDayLessonsRequest,
-        GetMyDayLessonsResponse
-      >(getMapleFunctions(), routerCallableUrl('lessons', 'getMyDayLessons'));
-      const result = await fn({ from, to });
-      setDayState({ status: 'success', data: result.data });
-    } catch (error) {
-      console.error('Failed to fetch My Day:', error);
-      setDayState({
-        status: 'error',
-        error: errorMessageFor(error, 'Failed to fetch'),
-      });
-    }
-  }, []);
-
+  /** Resolves once the day has reloaded, so "Paid" is what the server says. */
   const recordPayment = useCallback(
-    async (
-      invoiceId: string,
-      source: ManualInvoicePaymentSource
-    ): Promise<void> => {
-      const fn = httpsCallable<
-        RecordInvoicePaymentRequest,
-        RecordInvoicePaymentResponse
-      >(getMapleFunctions(), 'recordInvoicePayment');
-      await fn({ id: invoiceId, source });
-      await fetchDay();
+    async (invoiceId: string, source: ManualInvoicePaymentSource): Promise<void> => {
+      await callFunction<RecordInvoicePaymentRequest, RecordInvoicePaymentResponse>(
+        'recordInvoicePayment', { id: invoiceId, source }
+      );
+      await queryClient.invalidateQueries({ queryKey: LESSONS_KEY });
     },
-    [fetchDay]
+    [queryClient]
   );
 
-  useEffect(() => {
-    fetchDay();
-  }, [fetchDay]);
-
-  return { dayState, fetchDay, recordPayment };
+  return { dayState: useConfirmedRequestState(query, 'Failed to fetch'), recordPayment };
 }

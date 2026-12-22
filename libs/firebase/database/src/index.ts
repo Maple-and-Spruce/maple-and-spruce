@@ -58,6 +58,7 @@ export { HopeProductRepository } from './lib/hope-product.repository';
 export { HopeOrderRepository } from './lib/hope-order.repository';
 export {
   InvoiceRepository,
+  LessonsAlreadyBilledError,
   type InvoiceFilters,
 } from './lib/invoice.repository';
 

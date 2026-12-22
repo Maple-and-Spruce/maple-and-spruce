@@ -931,11 +931,16 @@ export default function StudentDetailPage() {
                   setEditingInvoice(invoice);
                   setInvoiceDialogOpen(true);
                 }}
-                onSendInvoice={(invoice) =>
-                  runInvoiceAction(() =>
-                    updateInvoice({ id: invoice.id, status: 'sent' })
-                  )
-                }
+                onSendInvoice={async (invoice) => {
+                  setActivityError(null);
+                  try {
+                    await runInvoiceAction(() =>
+                      updateInvoice({ id: invoice.id, status: 'sent' })
+                    );
+                  } catch (err) {
+                    setActivityError(errorMessageFor(err, 'Could not send the invoice'));
+                  }
+                }}
                 onRecordPayment={(invoice, source: ManualInvoicePaymentSource) =>
                   runInvoiceAction(() => recordPayment({ id: invoice.id, source }))
                 }

@@ -19,6 +19,7 @@ import type {
 } from '@maple/ts/firebase/api-types';
 import { cachedList } from './cached-list';
 import { callRoute } from './call-route';
+import { LESSON_BLOCKS_KEY } from './lesson-keys';
 import { useRequestState } from './use-request-state';
 
 /** Coerce ISO timestamps from the callable back to Date. */
@@ -38,8 +39,6 @@ function byWeekdayThenStart(a: LessonBlock, b: LessonBlock): number {
 const sortByDay = (blocks: LessonBlock[]): LessonBlock[] =>
   [...blocks].sort(byWeekdayThenStart);
 
-const BLOCKS_KEY = ['lessonBlocks'];
-
 export interface UseLessonBlocksOptions {
   /** Scope the fetch to one teacher; omit for all blocks. */
   teacherId?: string;
@@ -53,7 +52,7 @@ export interface UseLessonBlocksOptions {
 export function useLessonBlocks({ teacherId }: UseLessonBlocksOptions = {}) {
   const queryClient = useQueryClient();
   const query = useQuery({
-    queryKey: [...BLOCKS_KEY, { teacherId }],
+    queryKey: [...LESSON_BLOCKS_KEY, { teacherId }],
     queryFn: async () =>
       (
         await callRoute<GetLessonBlocksRequest, GetLessonBlocksResponse>(
@@ -68,8 +67,8 @@ export function useLessonBlocks({ teacherId }: UseLessonBlocksOptions = {}) {
   const writes = useMemo(() => {
     const list = cachedList<LessonBlock>(
       queryClient,
-      [...BLOCKS_KEY, { teacherId }],
-      BLOCKS_KEY
+      [...LESSON_BLOCKS_KEY, { teacherId }],
+      LESSON_BLOCKS_KEY
     );
     return {
       createLessonBlock: async (input: CreateLessonBlockInput): Promise<LessonBlock> => {

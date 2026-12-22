@@ -31,7 +31,7 @@ export interface UseCalendarEventsFilters {
   publicOnly?: boolean;
 }
 
-const CALENDAR_EVENTS_KEY = ['calendarEvents'];
+export const CALENDAR_EVENTS_KEY = ['calendarEvents'];
 
 const startOf = (e: CalendarEvent): number => new Date(e.startDateTime).getTime();
 
