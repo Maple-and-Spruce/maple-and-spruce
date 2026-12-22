@@ -6,6 +6,15 @@
 
 ## Current Status
 
+### Our own newsletter sign-up and news list (2026-12-22)
+
+- **Why:** the redesigned homepage needs its own email form, and Tally's API cannot take answers from
+  one. It also lists recent newsletters.
+- New `newsletter` router: `joinNewsletter` and `getRecentNews`. See
+  `docs/guides/newsletter-signup.md`.
+- **After deploy:** try a sign-up on the `/home-new` staging page, then see the README in
+  `docs/design/site-facelift/home/` for what to do before it goes live.
+
 ### Class funnel tracking, draft (2026-12-22)
 
 - **Why:** the redesigned class page needs a "before" number, and neither choosing a class nor

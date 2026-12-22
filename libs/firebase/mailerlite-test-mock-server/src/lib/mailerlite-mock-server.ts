@@ -59,6 +59,8 @@ export class MailerLiteMockServer {
   private products = new Map<string, string>();
   /** Subscribers a test has added, for the list route. */
   private subscribers: Array<{ email: string; status: string }> = [];
+  /** Campaigns a test has added, for the list route. */
+  private campaigns: Array<{ status: string; type: string }> = [];
   /** When set, every route answers with this status. */
   failureStatus: number | null = null;
 
@@ -75,6 +77,7 @@ export class MailerLiteMockServer {
     this.orders.clear();
     this.products.clear();
     this.subscribers = [];
+    this.campaigns = [];
     this.failureStatus = null;
   }
 
@@ -118,6 +121,11 @@ export class MailerLiteMockServer {
           return send(200, { ok: true });
         }
 
+        if (method === 'POST' && path === '/_mock/campaigns') {
+          this.campaigns = body as typeof this.campaigns;
+          return send(200, { ok: true });
+        }
+
         this._requests.push({
           method,
           path,
@@ -129,7 +137,9 @@ export class MailerLiteMockServer {
 
         const match = SHOP_PATH.exec(path);
         const isSubscribers = path === '/api/subscribers' && method === 'GET';
-        if (!match && !isSubscribers) {
+        const isSubscribe = path === '/api/subscribers' && method === 'POST';
+        const isCampaigns = path === '/api/campaigns' && method === 'GET';
+        if (!match && !isSubscribers && !isSubscribe && !isCampaigns) {
           return send(404, {
             error: 'MailerLite mock server: no route matched',
             method,
@@ -142,6 +152,43 @@ export class MailerLiteMockServer {
         if (this.failureStatus) {
           return send(this.failureStatus, {
             message: 'simulated MailerLite failure',
+          });
+        }
+
+        // GET /api/campaigns. Any filter without a status means `ready`, as the
+        // API reference says.
+        if (isCampaigns) {
+          const status = query['filter[status]'] ?? 'ready';
+          return send(200, {
+            data: this.campaigns.filter(
+              (c) =>
+                c.status === status &&
+                (!query['filter[type]'] || c.type === query['filter[type]']),
+            ),
+            meta: { current_page: 1, last_page: 1 },
+          });
+        }
+
+        // POST /api/subscribers: 201 for a new person, 200 for a known one, and
+        // 422 for someone unsubscribed unless `resubscribe` is set.
+        if (isSubscribe) {
+          const person = (body ?? {}) as {
+            email?: string;
+            resubscribe?: boolean;
+          };
+          const known = this.subscribers.find((s) => s.email === person.email);
+          if (known && known.status !== 'active' && !person.resubscribe) {
+            return send(422, { message: 'The given data was invalid.' });
+          }
+          if (known) known.status = 'active';
+          else {
+            this.subscribers.push({
+              email: String(person.email),
+              status: 'active',
+            });
+          }
+          return send(known ? 200 : 201, {
+            data: { id: mlId(), email: person.email, status: 'active' },
           });
         }
 

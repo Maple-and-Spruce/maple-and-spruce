@@ -1,0 +1,203 @@
+<style>
+.hmb{position:fixed;top:0;right:0;bottom:0;left:0;z-index:1100;pointer-events:none;font-family:Georgia,Times,serif;color:#4a3728}
+.hmb-card{position:absolute;left:10px;right:10px;bottom:12px;display:none;align-items:center;gap:12px;min-height:88px;box-sizing:border-box;padding:20px 20px 14px 26px;border:0;border-radius:34px;background:#fff;box-shadow:0 2px 6px rgba(74,55,40,.12),0 10px 30px rgba(74,55,40,.24);color:inherit;text-align:left;cursor:pointer;pointer-events:auto;touch-action:none}
+.hmb-card::before,.hmb-grip::before{content:"";position:absolute;top:8px;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:4px;background:#cfd2bf}
+.hmb-card>span{flex:1;min-width:0}
+.hmb-card b{display:block;font:400 21px/1.2 Georgia,Times,serif}
+.hmb-card i{display:block;white-space:nowrap;margin-top:2px;font:400 14px/1.4 Archivo,sans-serif}
+.hmb-faces{display:flex;padding-left:10px}
+.hmb-faces img{width:38px;height:38px;margin-left:-10px;border:2.5px solid #fff;border-radius:50%;object-fit:cover;box-sizing:border-box}
+.hmb-dim{position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(50,36,26,.45);opacity:0;transition:opacity .2s}
+.hmb-dim.on{opacity:1;pointer-events:auto}
+.hmb-panel{position:absolute;left:0;right:0;bottom:0;box-sizing:border-box;padding:0 20px 24px;overflow-y:auto;overscroll-behavior:contain;background:#fff;pointer-events:auto;visibility:hidden;transform:translateY(102%);transition:transform .32s cubic-bezier(.2,.8,.2,1),visibility 0s .32s}
+.hmb-panel.on,.hmb-panel.drag{visibility:visible;transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.hmb-panel.on{transform:none}
+.hmb-panel.drag{transition:none}
+#hmb-menu{max-height:calc(100% - 40px);border-radius:28px 28px 0 0}
+#hmb-news,#hmb-mail{top:0}
+.hmb-grip{position:relative;display:flex;align-items:center;justify-content:space-between;height:68px;box-sizing:border-box;margin:0 -20px;padding:8px 12px 0 20px;font-size:24px;touch-action:none}
+.hmb-x{display:grid;place-items:center;width:44px;height:44px;margin-left:auto;padding:0;border:0;background:none;color:inherit;cursor:pointer}
+.hmb-row{display:flex;align-items:center;gap:14px;min-height:73px;box-sizing:border-box;padding:6px 0;border-top:1px solid #cfd2bf;color:#4a3728;text-decoration:none}
+.hmb-row img{flex:none;width:60px;height:60px;border-radius:16px;object-fit:cover}
+.hmb-row span{flex:1;min-width:0}
+.hmb-row b{display:block;font:400 19px/1.25 Georgia,Times,serif}
+.hmb-row i{display:block;font:400 14px/1.35 Archivo,sans-serif;color:#5f594d}
+#hmb-news .hmb-row{padding:11px 0}#hmb-news .hmb-row b{font-size:17px}
+.hmb-more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;border-top:1px solid #cfd2bf;padding-top:6px}
+.hmb-more a,.hmb-more button{display:flex;align-items:center;min-height:46px;padding:0;border:0;background:none;color:#4a3728;font:600 16px/1.2 Archivo,sans-serif;text-align:left;text-decoration:none;cursor:pointer}
+.hmb h2{margin:0 0 6px;font:400 32px/1.1 Georgia,Times,serif;color:inherit;text-wrap:balance}
+.hmb h3{margin:14px 0 10px;font:400 24px/1.2 Georgia,Times,serif;color:inherit}
+.hmb p{margin:0 0 16px;font-size:17px;line-height:1.5}
+.hmb .hm-join{display:flex;gap:8px}
+.hm-join .hmb-pot{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.hmb .hm-join input[type=email]{flex:1;min-width:0;height:54px;box-sizing:border-box;padding:0 18px;border:1.5px solid #8b8f78;border-radius:999px;background:#fff;color:#4a3728;font:400 17px/1 Archivo,sans-serif}
+.hmb .hm-join input:focus-visible{outline:3px solid #4f6143;outline-offset:1px}
+.hmb .hm-join button{height:54px;padding:0 22px;border:0;border-radius:999px;background:#4f6143;color:#fff;font:700 16px/1 Archivo,sans-serif;white-space:nowrap;cursor:pointer}
+.hm-join button[disabled]{opacity:.6;cursor:default}
+.hmb .hmb-err{min-height:21px;margin:6px 0 0;font:400 15px/1.4 Archivo,sans-serif;color:#9c2f1c}
+.hmb-day{flex:none!important;width:60px;height:60px;border-radius:16px;background:#e6e8d9;text-align:center;font:400 13px/1.3 Archivo,sans-serif;display:flex;flex-direction:column;justify-content:center}
+.hmb .hmb-day b{font:400 24px/1 Georgia,Times,serif}
+#hmb-news .hmb-row>span:last-child{font-size:17px;line-height:1.3}
+.hmb-two{display:flex;gap:10px}.hmb-two .hmb-act{flex:1;min-height:54px}
+.hmb .hmb-text{border-color:#4f6143;background:#4f6143;color:#fff}
+.hmb-num{margin:0 0 12px}.hmb-num dt{font:400 14px/1.4 Archivo,sans-serif;color:#5f594d}.hmb-num dd{margin:0 0 12px;font-size:17px;line-height:1.4}.hmb-num .big{font-size:24px}.hmb-num a{color:#4f6143;overflow-wrap:anywhere}
+.hmb iframe{display:block;width:100%;height:200px;border:0}
+.hmb-act{display:flex;align-items:center;justify-content:center;gap:8px;min-height:58px;margin-bottom:10px;border:1.5px solid #8b8f78;border-radius:999px;color:#4a3728;font:700 16px/1.2 Archivo,sans-serif;text-decoration:none}
+.hmb-note{text-align:center;font-family:Archivo,sans-serif;color:#5f594d;overflow-wrap:anywhere}
+.hmb-link{display:inline-flex;align-items:center;min-height:44px;color:#4f6143;font:700 16px/1.2 Archivo,sans-serif}
+.hmb button:focus-visible,.hmb a:focus-visible{outline:3px solid #4f6143;outline-offset:-3px}
+@media(max-width:767px){.hmb-card{display:flex}.hmb-num{display:none}}
+@media(max-width:349px){.hmb-card{padding-left:22px}.hmb-faces img:first-child{display:none}}
+@media(min-width:768px){.hmb-phone{display:none}#hmb-news{top:auto;left:50%;right:auto;width:560px;margin-left:-280px;max-height:calc(100% - 60px);padding:0 32px 32px;border-radius:28px 28px 0 0}#hmb-news .hmb-grip{margin:0 -32px;padding-right:20px}
+#hmb-mail{bottom:auto;left:auto;right:max(24px,calc(50% - 556px));width:340px;padding:0 24px 14px;border-radius:26px;box-shadow:0 10px 34px rgba(74,55,40,.24);transform:translateY(-8px);opacity:0;transition:opacity .16s,transform .16s,visibility 0s .16s}#hmb-mail.on{transform:none;opacity:1;transition:opacity .16s,transform .16s}#hmb-mail .hmb-grip{position:absolute;top:0;right:0;height:60px;margin:0;padding:8px 8px 0 0}#hmb-mail h2{margin:20px 40px 14px 0;font-size:26px}}
+@media(hover:hover) and (pointer:fine){.hmb-grip::before{display:none}}
+@media(prefers-reduced-motion:reduce){.hmb-panel,.hmb-panel.on{transition:none}}
+</style>
+<div class="hmb" id="hmb"><div class="hmb-dim" id="hmb-dim"></div>
+<button type="button" class="hmb-card" id="hmb-card" data-hmb="menu" aria-haspopup="dialog"><span><b>Menu</b><i>Classes, music, shop</i></span><span class="hmb-faces" style="flex:none" aria-hidden="true"><img src="https://cdn.prod.website-files.com/691a5d6c07ba1bf4714e826f/6b2adca3c59377b210d87da9_home-student.jpg" alt=""><img src="https://cdn.prod.website-files.com/691a5d6c07ba1bf4714e826f/6b2adca31e3b280162f37263_home-mtclass.jpg" alt=""><img src="https://cdn.prod.website-files.com/691a5d6c07ba1bf4714e826f/6b2adca3a5542696404eccec_home-jam.jpg" alt=""></span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+<div class="hmb-panel" id="hmb-menu" role="dialog" aria-modal="true" aria-label="Menu"><div class="hmb-grip"><span>What brings you here?</span><button type="button" class="hmb-x" aria-label="Close menu"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<a class="hmb-row" href="/upcoming-classes"><img data-src="https://cdn.prod.website-files.com/691a5d6c07ba1bf4714e826f/6b2adca3c59377b210d87da9_home-student.jpg" alt=""><span><b>Craft classes</b><i>Pick something to make, then a date</i></span></a>
+<a class="hmb-row" href="/music-together"><img data-src="https://cdn.prod.website-files.com/691a5d6c07ba1bf4714e826f/6b2adca31e3b280162f37263_home-mtclass.jpg" alt=""><span><b>Music for babies and toddlers</b><i>Birth to 5, with a grown-up</i></span></a>
+<a class="hmb-row" href="/suzuki"><img data-src="https://cdn.prod.website-files.com/691a5d6c07ba1bf4714e826f/6b2adca35d5f0b6e8f05c5c2_home-violins.jpg" alt=""><span><b>Lessons for children</b><i>Violin and guitar, ages 3 and up</i></span></a>
+<a class="hmb-row" href="/music-lessons"><img data-src="https://cdn.prod.website-files.com/691a5d6c07ba1bf4714e826f/6b2adca35d5f0b6e8f05c5d0_home-nathan.jpg" alt=""><span><b>Lessons for adults</b><i>Fiddle, guitar and harp</i></span></a>
+<a class="hmb-row" href="/music#weekly-jam-info"><img data-src="https://cdn.prod.website-files.com/691a5d6c07ba1bf4714e826f/6b2adca3a5542696404eccec_home-jam.jpg" alt=""><span><b>Old-time jams</b><i>Bring an instrument and learn a tune</i></span></a>
+<a class="hmb-row" href="/fiddle-repair"><img data-src="https://cdn.prod.website-files.com/691a5d6c07ba1bf4714e826f/6b2adca38934f3bd21a6f0d7_home-apprentice.jpg" alt=""><span><b>Fiddle repair</b><i>New strings to cracked tops</i></span></a>
+<div class="hmb-more"><a href="/calendar">Calendar</a><a href="/contact">Visit and hours</a><a href="/shop">Shop</a><a href="/our-story">Our story</a><a href="/private-events">Private events</a><a href="/craft-club">Craft Club</a><a href="/gift-cards">Gift cards</a><button type="button" data-hmb="news">News</button></div></div>
+<div class="hmb-panel" id="hmb-news" role="dialog" aria-modal="true" aria-label="News"><div class="hmb-grip"><button type="button" class="hmb-x" aria-label="Close"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<h2 id="hmb-title">Hear what's coming up</h2><p id="hmb-sub">New classes, jam dates and music sessions, by email.</p>
+<div id="hmb-ask"><form class="hm-join" novalidate><input type="email" name="email" autocomplete="email" aria-label="Your email" placeholder="Your email" required><input type="text" name="website" class="hmb-pot" tabindex="-1" autocomplete="off" aria-hidden="true"><button type="submit">Sign up</button></form><p class="hmb-err" role="alert"></p></div>
+<div id="hmb-tally" hidden><iframe title="Email sign-up form" data-tally-src="https://tally.so/embed/0QPRq9?alignLeft=1&amp;hideTitle=1&amp;transparentBackground=1&amp;formEventsForwarding=1"></iframe></div>
+<div id="hmb-feed"><h3>Our latest news</h3><div id="hmb-items"><a class="hmb-row" href="https://preview.mailerlite.io/preview/2209619/emails/206470064738666320" target="_blank" rel="noopener"><span class="hmb-day"><b>15</b>Dec</span><span>Christmas concert this Saturday!</span></a><a class="hmb-row" href="https://preview.mailerlite.io/preview/2209619/emails/205564368106030819" target="_blank" rel="noopener"><span class="hmb-day"><b>3</b>Dec</span><span>Winter stained glass, a Christmas concert, and an easy gift</span></a><a class="hmb-row" href="https://preview.mailerlite.io/preview/2209619/emails/203933641350317242" target="_blank" rel="noopener"><span class="hmb-day"><b>23</b>Nov</span><span>Vote for us, make ornaments with cocoa, and meet a new teacher</span></a></div></div></div>
+<div class="hmb-panel" id="hmb-mail" role="dialog" aria-modal="true" aria-label="Contact us"><div class="hmb-grip"><button type="button" class="hmb-x" aria-label="Close"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<h2>Have a question?</h2><p class="hmb-phone">Texting works best for us. You can also stop by the shop Wednesday or Saturday, 12&nbsp;to&nbsp;6.</p>
+<div class="hmb-phone"><a class="hmb-act hmb-text" href="sms:+13043144506"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 8.7h8M8 12.3h5"/></svg>Text 304-314-4506</a><div class="hmb-two"><a class="hmb-act" href="tel:+13043144506"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"/></svg>Call</a><a class="hmb-act" href="mailto:katie@mapleandsprucefolkarts.com"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z"/><path d="M3.5 7.5L12 13l8.5-5.5"/></svg>Email</a></div><p class="hmb-note">katie@mapleandsprucefolkarts.com</p></div>
+<dl class="hmb-num"><dt>Text or call</dt><dd class="big">304-314-4506</dd><dt>Email</dt><dd><a href="mailto:katie@mapleandsprucefolkarts.com">katie@mapleandsprucefolkarts.com</a></dd><dt>Shop hours</dt><dd>Wednesday and Saturday, 12&nbsp;to&nbsp;6</dd></dl>
+<p>688 Beulah Road, Morgantown, WV 26508</p><a class="hmb-link" href="/contact">Directions and common questions</a></div>
+</div>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i);},root=$('hmb'),dim=$('hmb-dim'),card=$('hmb-card'),cur=null,from=null,dragged=false;
+  if(!root)return;
+  function load(p){
+    p.querySelectorAll('img[data-src]').forEach(function(i){i.src=i.getAttribute('data-src');i.removeAttribute('data-src');});
+    // The site head script adds the ad-tracking fields to data-tally-src before this runs.
+    var f=p.querySelector('div:not([hidden])>iframe');if(f&&!f.src)f.src=f.getAttribute('data-tally-src');
+  }
+  function show(p,by){
+    if(cur&&cur!==p)cur.classList.remove('on');
+    load(p);if(by&&!root.contains(by)||by===card)from=by;
+    // From a tablet up, contact is a small panel under its button, not a sheet.
+    var small=p.id==='hmb-mail'&&by&&window.innerWidth>767;
+    p.style.top=small?Math.max(8,by.getBoundingClientRect().bottom+10)+'px':'';
+    cur=p;p.classList.remove('drag');p.style.transform='';p.classList.add('on');dim.classList.toggle('on',!small);
+    document.documentElement.style.overflow=small?'':'hidden';
+    p.querySelector('.hmb-x').focus({preventScroll:true});
+  }
+  function hide(p){
+    p=p||cur;if(!p)return;
+    p.classList.remove('drag','on');p.style.transform='';cur=null;dim.classList.remove('on');
+    document.documentElement.style.overflow='';
+    if(from)from.focus({preventScroll:true});
+  }
+  // Drag: up on the card opens the menu, down on a sheet's top closes it. A short drag springs back.
+  function drag(el,p,opening){
+    var y0=null,dy=0,t0=0,h=0;
+    el.addEventListener('pointerdown',function(e){
+      if(e.button||e.target.closest('.hmb-x'))return;
+      y0=e.clientY;dy=0;t0=Date.now();dragged=false;h=p.offsetHeight;
+      try{el.setPointerCapture(e.pointerId);}catch(_e){}
+    });
+    el.addEventListener('pointermove',function(e){
+      if(y0===null)return;
+      dy=e.clientY-y0;
+      if(!dragged&&Math.abs(dy)<6)return;
+      if(!dragged){dragged=true;if(opening)load(p);p.classList.add('drag');}
+      p.style.transform='translateY('+Math.max(0,Math.min(h,(opening?h-88:0)+dy))+'px)';
+    });
+    function end(e){
+      if(y0===null)return;
+      var far=opening?-dy:dy,quick=far>24&&Date.now()-t0<250;
+      y0=null;if(!dragged)return;
+      var yes=e.type!=='pointercancel'&&(far>90||quick);
+      p.classList.remove('drag');
+      if(yes===opening)show(p,opening?card:null);else hide(p);
+      setTimeout(function(){dragged=false;},0);
+    }
+    el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+  }
+  drag(card,$('hmb-menu'),true);
+  root.querySelectorAll('.hmb-panel').forEach(function(p){
+    drag(p.querySelector('.hmb-grip'),p,false);
+    p.querySelector('.hmb-x').addEventListener('click',function(){hide();});
+    p.addEventListener('keydown',function(e){
+      if(e.key==='Escape')return hide();
+      if(e.key!=='Tab')return;
+      var f=Array.prototype.filter.call(p.querySelectorAll('a,button,input:not(.hmb-pot),iframe'),function(x){return x.offsetParent;}),a=f[0],z=f[f.length-1];
+      if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus();}
+      else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus();}
+    });
+  });
+  dim.addEventListener('click',function(){hide();});
+  document.addEventListener('click',function(e){var b=e.target.closest('[data-hmb]');if(!b&&cur&&cur.id==='hmb-mail'&&!cur.contains(e.target))return hide();if(b&&!dragged)show($('hmb-'+b.getAttribute('data-hmb')),b);});
+
+  // Email sign-up and recent news, from our own `newsletter` function.
+  var API='https://us-east4-maple-and-spruce.cloudfunctions.net/newsletter/',PIXEL='1625932185289127';
+  function call(route,data,ms){
+    var c=new AbortController(),t=setTimeout(function(){c.abort();},ms);
+    return fetch(API+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:data}),signal:c.signal}).then(function(r){
+      return r.json().catch(function(){return {};}).then(function(j){if(!r.ok){var e=new Error('call');e.status=r.status;throw e;}return j.result||j.data||{};});
+    }).finally(function(){clearTimeout(t);});
+  }
+  function cookie(n){var m=document.cookie.match(new RegExp('(?:^|; )'+n+'=([^;]*)'));return m?decodeURIComponent(m[1]):undefined;}
+  function utm(){
+    // The site head script keeps the visit's campaign in sessionStorage.
+    var u={};try{u=JSON.parse(sessionStorage.getItem('ms_utm'))||{};}catch(e){}
+    return {source:u.utm_source,medium:u.utm_medium,campaign:u.utm_campaign,content:u.utm_content,term:u.utm_term};
+  }
+  function joined(id){
+    $('hmb-title').textContent="You're on the list";$('hmb-sub').textContent="We'll write when there is something new to come to.";$('hmb-ask').hidden=true;
+    try{localStorage.setItem('ms-news-hidden','1');}catch(e){}
+    var t=$('hmt');if(t)t.hidden=true;
+    (window.dataLayer=window.dataLayer||[]).push({event:'generate_lead',form_id:'newsletter',form_name:'email-signup'});
+    if(typeof window.fbq==='function')window.fbq('trackSingle',PIXEL,'Lead',{content_name:'email-signup',content_category:'newsletter'},id?{eventID:id}:undefined);
+  }
+  document.querySelectorAll('.hm-join').forEach(function(f){
+    f.addEventListener('input',function(){root.querySelector('.hmb-err').textContent='';});
+    f.addEventListener('submit',function(e){
+      e.preventDefault();
+      var email=f.elements.email.value.trim(),go=f.querySelector('button'),err=root.querySelector('.hmb-err'),pot=f.elements.website;
+      err.textContent='';
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){f.elements.email.setAttribute('aria-invalid','true');f.elements.email.focus();if(root.contains(f))err.textContent='Please enter your full email address.';return;}
+      f.elements.email.removeAttribute('aria-invalid');go.disabled=true;
+      call('joinNewsletter',{email:email,website:pot?pot.value:'',utm:utm(),metaAttribution:{fbp:cookie('_fbp'),fbc:cookie('_fbc'),eventSourceUrl:location.origin+location.pathname}},15000).then(function(r){joined(r.eventId);},function(x){
+        if(x.status===400){err.textContent='That address did not work. Please check it.';return;}
+        // Our own form could not be reached: the Tally form still takes the sign-up.
+        $('hmb-ask').hidden=true;$('hmb-tally').hidden=false;$('hmb-sub').textContent='Please add your email here to finish.';load($('hmb-news'));
+      }).then(function(){go.disabled=false;if(cur!==$('hmb-news'))show($('hmb-news'),go);});
+    });
+  });
+  function news(){
+    call('getRecentNews',{},15000).then(function(r){
+      var box=$('hmb-items'),n=r.items||[];if(!n.length)return;
+      box.textContent='';
+      n.forEach(function(i){
+        if(!/^https:\/\/preview\.mailerlite\.io\//.test(i.url))return;
+        var a=document.createElement('a'),d=document.createElement('span'),b=document.createElement('b'),t=document.createElement('span'),w=new Date(i.sentAt);
+        a.className='hmb-row';a.href=i.url;a.target='_blank';a.rel='noopener';d.className='hmb-day';
+        b.textContent=w.getDate();d.appendChild(b);d.appendChild(document.createTextNode(w.toLocaleDateString('en-US',{month:'short'})));t.textContent=i.title;a.appendChild(d);a.appendChild(t);box.appendChild(a);
+      });
+    }).catch(function(){});
+  }
+  if(document.readyState==='complete')setTimeout(news,2000);else window.addEventListener('load',function(){setTimeout(news,2000);});
+
+  // "Next with seats" under Craft classes, read from the class list so it never goes stale.
+  var next=document.querySelector('[data-hm-next]');
+  if(next&&window.fetch&&window.DOMParser)fetch('/upcoming-classes').then(function(r){return r.ok?r.text():'';}).then(function(h){
+    var today=new Date();today.setHours(23,59,59,0);
+    var c=Array.prototype.slice.call(new DOMParser().parseFromString(h,'text/html').querySelectorAll('.cls-card')).map(function(x){
+      return {d:new Date(x.getAttribute('data-date')||''),s:parseInt(x.getAttribute('data-spots')||'',10)};
+    }).filter(function(x){return x.d>today&&x.s>0;}).sort(function(a,b){return a.d-b.d;})[0];
+    if(c)next.textContent='Next with seats: '+c.d.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'});
+  }).catch(function(){});
+})();
+</script>
