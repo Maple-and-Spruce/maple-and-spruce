@@ -46,6 +46,7 @@ export {
   THROTTLE_LIMITS,
   paymentThrottles,
   emailLinkThrottles,
+  signupThrottles,
   codeLookupThrottles,
   GiftCardWrongCodeLockout,
   GIFT_CARD_LOCKED_OUT_MESSAGE,

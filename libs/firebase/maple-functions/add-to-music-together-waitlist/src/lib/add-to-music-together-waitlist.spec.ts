@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  withAppCheck: vi.fn(),
+  throttling: vi.fn(),
   capturedHandler: null as ((d: unknown) => Promise<unknown>) | null,
   sectionFindById: vi.fn(),
   waitlistAdd: vi.fn(),
@@ -16,12 +18,15 @@ vi.mock('@maple/firebase/functions', () => {
   }
   const endpoint = {
     withOptions: vi.fn(() => endpoint),
+    withAppCheck: mocks.withAppCheck.mockImplementation(() => endpoint),
+    throttling: mocks.throttling.mockImplementation(() => endpoint),
     handle: vi.fn((h: typeof mocks.capturedHandler) => {
       mocks.capturedHandler = h;
       return 'mock-fn';
     }),
   };
   return {
+    signupThrottles: () => ['ip', 'email'],
     Functions: { endpoint },
     queueMail: mocks.queueMail,
     throwInvalidArgument: (m: string) => {
@@ -56,6 +61,17 @@ const validEntry = {
   email: 'jamie@example.com',
   availability: 'Tuesday mornings',
 };
+
+// Read before any test clears the mocks: the chain runs once, on import.
+const declaredAppCheck = mocks.withAppCheck.mock.calls[0];
+const declaredThrottle = mocks.throttling.mock.calls[0];
+
+describe('addToMusicTogetherWaitlist protection', () => {
+  it('checks App Check without refusing, and limits by IP and email', () => {
+    expect(declaredAppCheck).toEqual(['monitor']);
+    expect(declaredThrottle).toEqual(['addToMusicTogetherWaitlist', ['ip', 'email']]);
+  });
+});
 
 describe('addToMusicTogetherWaitlist', () => {
   beforeEach(() => {

@@ -21,6 +21,7 @@ import {
   Functions,
   throwInvalidArgument,
   throwValidationError,
+  signupThrottles,
 } from '@maple/firebase/functions';
 import {
   MusicTogetherSectionRepository,
@@ -55,6 +56,10 @@ const metaCapiApiVersion = defineString('META_CAPI_API_VERSION', {
 
 export const addMusicTogetherInterest = Functions.endpoint
   .withOptions({ concurrency: 80 })
+  // Monitor, not enforce: browsers inside Facebook and Instagram often cannot
+  // get a token, and this form must still work there (ADR-037).
+  .withAppCheck('monitor')
+  .throttling('addMusicTogetherInterest', signupThrottles())
   .usingSecrets('META_CAPI_TOKEN')
   .handle<AddMusicTogetherInterestRequest, AddMusicTogetherInterestResponse>(
     async (data, context, secrets) => {
