@@ -85,6 +85,7 @@
     "@mui/x-data-grid": "^9.20.0",
     "@mui/x-date-pickers": "^9.20.0",
     "@preact/signals-react": "^3.13.0",
+    "@tanstack/react-query": "^5.108.9",
     "@touch4it/ical-timezones": "^1.9.0",
     "date-fns": "^4.4.0",
     "firebase": "^13.5.1",

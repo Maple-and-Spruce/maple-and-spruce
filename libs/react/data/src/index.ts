@@ -1,3 +1,4 @@
+export { DataProvider } from './lib/DataProvider';
 export { callDeduped } from './lib/call-deduped';
 export type { CallableTarget, RouterRoute } from './lib/call-deduped';
 export { useProducts } from './lib/useProducts';
