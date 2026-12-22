@@ -85,7 +85,8 @@ export function lastGreenRun(runs: WorkflowRun[]): WorkflowRun | undefined {
 }
 
 const ran = (job: Job): boolean => job.conclusion !== 'skipped';
-const deploysFunctions = (job: Job): boolean => /^deploy_functions_(dev|prod)\b/.test(job.name);
+const deploysFunctions = (job: Job): boolean =>
+  /^deploy_functions_(dev|prod)\b/.test(job.name);
 
 export function decideScope(
   runs: WorkflowRun[],
@@ -117,11 +118,18 @@ export function decideScope(
   // Runs since then that didn't succeed may have left their code live. One
   // cancelled while still queued has no jobs and touched nothing.
   const unfinished = others
-    .filter((run) => run.id !== green.id && run.status === 'completed' && byStart(run, green) >= 0)
+    .filter(
+      (run) =>
+        run.id !== green.id &&
+        run.status === 'completed' &&
+        byStart(run, green) >= 0,
+    )
     .map((run) => ({ run, jobs: lookups.jobs(run.id).filter(ran) }))
     .filter(({ jobs }) => jobs.length > 0);
 
-  const stray = unfinished.find(({ run }) => !lookups.isInHistory(run.head_sha));
+  const stray = unfinished.find(
+    ({ run }) => !lookups.isInHistory(run.head_sha),
+  );
   if (stray) {
     return everything(
       `run ${stray.run.id} failed deploying ${stray.run.head_sha}, which is not in this commit's history`,
@@ -131,7 +139,8 @@ export function decideScope(
   // partway, can put code from BEFORE the last green commit live.
   const commits = lookups.commitsSince(green.head_sha);
   const rolledBack = unfinished.find(
-    ({ run }) => run.head_sha !== green.head_sha && !commits.includes(run.head_sha),
+    ({ run }) =>
+      run.head_sha !== green.head_sha && !commits.includes(run.head_sha),
   );
   if (rolledBack) {
     return everything(
@@ -142,7 +151,9 @@ export function decideScope(
   // `skip unchanged` compares with the last green bundle. Once a later run has
   // deployed functions and failed, that is no longer what's live: a revert would
   // match the old bundle and be skipped. That holds for dev as much as prod.
-  const functionsLeftLive = unfinished.find(({ jobs }) => jobs.some(deploysFunctions));
+  const functionsLeftLive = unfinished.find(({ jobs }) =>
+    jobs.some(deploysFunctions),
+  );
 
   const files = commits.flatMap((commit) => lookups.filesChangedBy(commit));
   const changed = (pattern: RegExp): boolean =>
@@ -175,7 +186,10 @@ export function checkDrift(runs: WorkflowRun[], head: string): Drift {
   }
   const active = runs.find((run) => run.status !== 'completed');
   if (active) {
-    return { behind: false, message: `Run ${active.id} is ${active.status}; not checking further.` };
+    return {
+      behind: false,
+      message: `Run ${active.id} is ${active.status}; not checking further.`,
+    };
   }
   return {
     behind: true,
@@ -191,7 +205,10 @@ export function checkDrift(runs: WorkflowRun[], head: string): Drift {
 
 function git(...args: string[]): string {
   // eslint-disable-next-line sonarjs/no-os-command-from-path
-  return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim();
+  return execFileSync('git', args, {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  }).trim();
 }
 
 const lines = (text: string): string[] => text.split('\n').filter(Boolean);
@@ -201,7 +218,10 @@ function api<T>(path: string): T {
   for (let attempt = 1; ; attempt++) {
     try {
       // eslint-disable-next-line sonarjs/no-os-command-from-path
-      const out = execFileSync('gh', ['api', url], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      const out = execFileSync('gh', ['api', url], {
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+      });
       return JSON.parse(out) as T;
     } catch (error) {
       if (attempt === 3) throw error;
@@ -211,7 +231,9 @@ function api<T>(path: string): T {
 
 /** Every branch, not only main: a manual run from a branch deploys too. */
 const listRuns = (): WorkflowRun[] =>
-  api<{ workflow_runs: WorkflowRun[] }>(`workflows/${WORKFLOW}/runs?per_page=100`).workflow_runs;
+  api<{ workflow_runs: WorkflowRun[] }>(
+    `workflows/${WORKFLOW}/runs?per_page=100`,
+  ).workflow_runs;
 
 export const gitLookups: Omit<Lookups, 'jobs'> = {
   isInHistory(sha) {
@@ -222,7 +244,8 @@ export const gitLookups: Omit<Lookups, 'jobs'> = {
       return false;
     }
   },
-  commitsSince: (base) => lines(git('rev-list', '--first-parent', '--reverse', `${base}..HEAD`)),
+  commitsSince: (base) =>
+    lines(git('rev-list', '--first-parent', '--reverse', `${base}..HEAD`)),
   // --no-renames, so moving a file away counts as changing it.
   filesChangedBy: (commit) =>
     lines(git('diff', '--name-only', '--no-renames', `${commit}^1`, commit)),
@@ -239,14 +262,17 @@ function runScope(): void {
       },
       {
         ...gitLookups,
-        jobs: (id) => api<{ jobs: Job[] }>(`runs/${id}/jobs?filter=all&per_page=100`).jobs,
+        jobs: (id) =>
+          api<{ jobs: Job[] }>(`runs/${id}/jobs?filter=all&per_page=100`).jobs,
       },
     );
   let scope: DeployScope;
   try {
     scope = decide(listRuns());
   } catch (error) {
-    console.log(`::warning::Could not look up earlier runs, so deploying everything: ${error}`);
+    console.log(
+      `::warning::Could not look up earlier runs, so deploying everything: ${error}`,
+    );
     scope = decide([]);
   }
 
@@ -260,11 +286,13 @@ function runScope(): void {
     `hosting_changed=${scope.hostingChanged}`,
   ];
   console.log([scope.reason, ...outputs].join('\n'));
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${outputs.join('\n')}\n`);
+  if (process.env.GITHUB_OUTPUT)
+    appendFileSync(process.env.GITHUB_OUTPUT, `${outputs.join('\n')}\n`);
   if (process.env.GITHUB_STEP_SUMMARY) {
     const what = scope.deployAll
       ? '**everything**'
-      : scope.commits.map((commit) => `\`${commit.slice(0, 8)}\``).join(', ') || 'no merges';
+      : scope.commits.map((commit) => `\`${commit.slice(0, 8)}\``).join(', ') ||
+        'no merges';
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
       `### Deploy scope\n- Covers: ${what}\n- Last green: \`${scope.base || 'none'}\`\n- ${scope.reason}\n`,
@@ -274,7 +302,9 @@ function runScope(): void {
 
 function runDrift(): void {
   const { behind, message } = checkDrift(listRuns(), git('rev-parse', 'HEAD'));
-  console.log(behind ? `::error title=Production is behind main::${message}` : message);
+  console.log(
+    behind ? `::error title=Production is behind main::${message}` : message,
+  );
   if (behind) process.exitCode = 1;
 }
 

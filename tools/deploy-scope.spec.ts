@@ -40,8 +40,14 @@ const DEV_FAILED: Job[] = [
   { name: 'deploy_functions_prod', conclusion: 'skipped' },
 ];
 const PROD_FAILED: Job[] = [
-  { name: 'deploy_functions_dev (functions:maple-core:getArtists)', conclusion: 'success' },
-  { name: 'deploy_functions_prod (functions:maple-core:getArtists)', conclusion: 'failure' },
+  {
+    name: 'deploy_functions_dev (functions:maple-core:getArtists)',
+    conclusion: 'success',
+  },
+  {
+    name: 'deploy_functions_prod (functions:maple-core:getArtists)',
+    conclusion: 'failure',
+  },
 ];
 
 function lookups(
@@ -109,20 +115,27 @@ describe('decideScope', () => {
       PUSH,
       lookups(['a', 'b', 'revert-b'], {}, { 2: PROD_FAILED }),
     );
-    expect(scope).toMatchObject({ commits: ['b', 'revert-b'], skipUnchanged: false });
+    expect(scope).toMatchObject({
+      commits: ['b', 'revert-b'],
+      skipUnchanged: false,
+    });
   });
 
   it('does not skip unchanged bundles when only dev got the failed code', () => {
     const scope = decideScope(
       [run(1, 'a', 'success'), run(2, 'b', 'failure')],
       PUSH,
-      lookups(['a', 'b', 'c'], {}, {
-        2: [
-          { name: 'deploy_functions_dev (x)', conclusion: 'success' },
-          { name: 'e2e_dev', conclusion: 'failure' },
-          { name: 'deploy_functions_prod', conclusion: 'skipped' },
-        ],
-      }),
+      lookups(
+        ['a', 'b', 'c'],
+        {},
+        {
+          2: [
+            { name: 'deploy_functions_dev (x)', conclusion: 'success' },
+            { name: 'e2e_dev', conclusion: 'failure' },
+            { name: 'deploy_functions_prod', conclusion: 'skipped' },
+          ],
+        },
+      ),
     );
     expect(scope.skipUnchanged).toBe(false);
   });
@@ -133,7 +146,11 @@ describe('decideScope', () => {
       PUSH,
       lookups(['a', 'b', 'c', 'd'], {}, { 2: PROD_FAILED }),
     );
-    expect(scope).toMatchObject({ base: 'c', commits: ['d'], skipUnchanged: true });
+    expect(scope).toMatchObject({
+      base: 'c',
+      commits: ['d'],
+      skipUnchanged: true,
+    });
   });
 
   it('starts from an old run that was re-run after a newer one', () => {
@@ -147,9 +164,17 @@ describe('decideScope', () => {
   });
 
   it.each([
-    ['deploy_all is requested', [run(1, 'a', 'success')], { ...PUSH, deployAll: true }],
+    [
+      'deploy_all is requested',
+      [run(1, 'a', 'success')],
+      { ...PUSH, deployAll: true },
+    ],
     ['no green run is found', [run(1, 'a', 'failure')], PUSH],
-    ['the last green commit is not in history', [run(1, 'elsewhere', 'success')], PUSH],
+    [
+      'the last green commit is not in history',
+      [run(1, 'elsewhere', 'success')],
+      PUSH,
+    ],
     [
       'a failed run deployed a commit that is not in history',
       [run(1, 'a', 'success'), run(2, 'elsewhere', 'failure')],
@@ -192,7 +217,12 @@ describe('decideScope', () => {
       [run(1, 'a', 'success')],
       PUSH,
       lookups(['a', 'b'], {
-        b: ['docs/firestore.indexes.json', 'x/storage.rules', 'apps/web/public/a.png', 'firebase.json.md'],
+        b: [
+          'docs/firestore.indexes.json',
+          'x/storage.rules',
+          'apps/web/public/a.png',
+          'firebase.json.md',
+        ],
       }),
     );
     expect(scope).toMatchObject({
@@ -238,17 +268,23 @@ describe('gitLookups', () => {
     // The combined diff is empty, which is what a base..HEAD scope would see.
     expect(git('diff', '--name-only', base, 'HEAD')).toBe('');
 
-    const scope = decideScope([run(1, base, 'success'), run(2, bad, 'failure')], PUSH, {
-      ...gitLookups,
-      jobs: () => PROD_FAILED,
-    });
+    const scope = decideScope(
+      [run(1, base, 'success'), run(2, bad, 'failure')],
+      PUSH,
+      {
+        ...gitLookups,
+        jobs: () => PROD_FAILED,
+      },
+    );
 
     expect(scope).toMatchObject({ commits: [bad, revert], rulesChanged: true });
   });
 
   it('treats an unknown commit as not in history', () => {
     commit('a', '1');
-    expect(gitLookups.isInHistory('deadbeefdeadbeefdeadbeefdeadbeefdeadbeef')).toBe(false);
+    expect(
+      gitLookups.isInHistory('deadbeefdeadbeefdeadbeefdeadbeefdeadbeef'),
+    ).toBe(false);
   });
 
   it('treats a commit on another branch as not in history', () => {
@@ -278,7 +314,10 @@ describe('checkDrift', () => {
   });
 
   it('fails when the last run failed and nothing is running', () => {
-    const drift = checkDrift([run(1, 'a', 'success'), run(2, 'b', 'failure')], 'b');
+    const drift = checkDrift(
+      [run(1, 'a', 'success'), run(2, 'b', 'failure')],
+      'b',
+    );
     expect(drift.behind).toBe(true);
     expect(drift.message).toContain('last fully successful deploy was a');
   });
@@ -287,9 +326,13 @@ describe('checkDrift', () => {
     expect(checkDrift([], 'a').behind).toBe(true);
   });
 
-  it.each(['in_progress', 'queued', 'pending'])('passes while a deploy is %s', (status) => {
-    expect(checkDrift([run(1, 'a', 'success'), run(2, 'b', null, { status })], 'b').behind).toBe(
-      false,
-    );
-  });
+  it.each(['in_progress', 'queued', 'pending'])(
+    'passes while a deploy is %s',
+    (status) => {
+      expect(
+        checkDrift([run(1, 'a', 'success'), run(2, 'b', null, { status })], 'b')
+          .behind,
+      ).toBe(false);
+    },
+  );
 });
