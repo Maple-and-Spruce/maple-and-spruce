@@ -341,12 +341,14 @@ export const createRegistration = Functions.endpoint
   `monitor` logs `{"event":"app_check",…}` and never rejects. Mode `enforce` answers 401. The
   `APP_CHECK_MODE` value in `.env.dev` / `.env.prod` caps every endpoint's mode. Prod is
   `enforce` and dev is `monitor`. A new widget-facing endpoint should declare `enforce`, unless it
-  is a fallback path that must work without a token (see `createRegistrationCheckoutLink`).
+  is a fallback path that must work without a token (see `createRegistrationCheckoutLink`) or a
+  sign-up form reached from social ads, where in-app browsers often cannot get one (see
+  `addMusicTogetherInterest`). Those declare `monitor` and rely on throttling.
 - **Throttling** answers 429 `RESOURCE_EXHAUSTED` before validation. Counters are in
   `requestThrottles`, keyed by `scope` + a hash of the value, so **`scope` must be unique per
   endpoint** (use the function name). Every access is a doc-id read, so no index is needed. It
   fails open if Firestore errors.
-- Use the presets (`paymentThrottles`, `emailLinkThrottles`, `codeLookupThrottles`) and the
+- Use the presets (`paymentThrottles`, `emailLinkThrottles`, `signupThrottles`, `codeLookupThrottles`) and the
   limits in `THROTTLE_LIMITS`; don't invent per-endpoint numbers.
 - The IP rule counts the **right-most** `x-forwarded-for` entry (`extractTrustedClientIp`).
   `context.ip` stays the left-most entry and is for attribution only.

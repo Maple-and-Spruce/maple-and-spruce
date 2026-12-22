@@ -498,6 +498,7 @@ export function DiscountForm({
               }}
               disablePast
               slotProps={{
+                field: { clearable: true },
                 textField: {
                   fullWidth: true,
                   error: !!getFieldError('expiresAt'),
