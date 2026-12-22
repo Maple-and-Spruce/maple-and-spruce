@@ -47,8 +47,8 @@ strictPeerDependencies: false
 # Nothing audits an ignored id again, so the daily security-autofix workflow
 # rechecks this list (`tools/security-autofix.ts recheck-accepted`) and fails
 # once an entry has a patched release or no longer matches anything installed.
-auditConfig:
-  ignoreGhsas:
+audit:
+  ignore:
     # zod <4.6.6: memory exhaustion validating oversized constrained
     # collections. Patched only in 4.6.6; the 3.x line has no fix. The zod 3
     # copy comes only from @webflow/webflow-cli > @webflow/cloud-app and

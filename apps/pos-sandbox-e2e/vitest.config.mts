@@ -5,19 +5,15 @@ export default defineConfig({
   resolve: {
     alias: {
       '@maple/firebase/integration-test-utils': path.resolve(
-        __dirname,
+        import.meta.dirname,
         '../../libs/firebase/integration-test-utils/src/index.ts'
       ),
-      '@maple/firebase/etsy-test-mock-server': path.resolve(
-        __dirname,
-        '../../libs/firebase/etsy-test-mock-server/src/index.ts'
-      ),
-      '@maple/ts/firebase/api-types': path.resolve(
-        __dirname,
-        '../../libs/ts/firebase/api-types/src/index.ts'
+      '@maple/firebase/square': path.resolve(
+        import.meta.dirname,
+        '../../libs/firebase/square/src/index.ts'
       ),
       '@maple/ts/domain': path.resolve(
-        __dirname,
+        import.meta.dirname,
         '../../libs/ts/domain/src/index.ts'
       ),
     },
@@ -25,13 +21,13 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    root: path.resolve(__dirname),
+    root: path.resolve(import.meta.dirname),
     include: ['src/**/*.spec.ts'],
     setupFiles: ['../../libs/firebase/integration-test-utils/src/lib/setup.ts'],
-    // etsy-inventory-sync waits on triggers across codebases (see
-    // TRIGGER_SUITE_TEST_TIMEOUT_MS in integration-test-utils).
+    // Real Square sandbox round-trips (catalog create, order + payment,
+    // customer fetch) plus the two async Firestore-trigger hops are slower
+    // than the mock-backed suites — give each test generous headroom.
     testTimeout: 120000,
-    hookTimeout: 30000,
     fileParallelism: false,
     sequence: {
       concurrent: false,

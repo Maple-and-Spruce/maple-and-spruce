@@ -215,7 +215,7 @@ so the symptom is quietly halved attribution rather than an outage.
   widget is passing `result.data.eventId` through rather than building its own.
 - Locally:
   - `npx vitest run apps/webflow-components/src` — the browser side
-  - `npx vitest run --config vitest.storybook.config.ts apps/webflow-components/src/MusicTogetherDemoWidget.stories.tsx`
+  - `npx vitest run --config vitest.storybook.config.mts apps/webflow-components/src/MusicTogetherDemoWidget.stories.tsx`
     — the demo widget driven in a real browser, asserting the `Schedule` carries
     the server's `eventID`
   - `./tools/run-integration-tests.sh music-together` — the server side against

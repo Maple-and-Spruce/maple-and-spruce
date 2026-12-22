@@ -899,7 +899,7 @@ jobs:
         # webServer config (in playwright.config.ts) boots the Vite
         # harness on 127.0.0.1:4173 with VITE_SQUARE_APPLICATION_ID /
         # VITE_SQUARE_LOCATION_ID picked up from process.env via
-        # vite.config.ts. The IDs are extracted from .env.dev (public —
+        # vite.config.mts. The IDs are extracted from .env.dev (public —
         # they ship to browsers) so the workflow doesn't fork that
         # source of truth.
         run: |
@@ -1070,7 +1070,7 @@ jobs:
           export SALES_TAX_RATE=$(grep '^SALES_TAX_RATE=' .env.dev | cut -d= -f2-)
 
           npx firebase emulators:exec --project=dev --only auth,firestore,functions \
-            "pnpm exec vitest run --config apps/pos-sandbox-e2e/vitest.config.ts --reporter=verbose"
+            "pnpm exec vitest run --config apps/pos-sandbox-e2e/vitest.config.mts --reporter=verbose"
 
       - name: Stop mock servers
         if: always()
@@ -1401,7 +1401,7 @@ jobs:
         run: pnpm exec nx affected -t build-storybook
 
       - name: Run Storybook interaction tests with coverage
-        run: pnpm exec vitest run --config vitest.storybook.config.ts --coverage --coverage.reportsDirectory=${{ github.workspace }}/coverage/storybook
+        run: pnpm exec vitest run --config vitest.storybook.config.mts --coverage --coverage.reportsDirectory=${{ github.workspace }}/coverage/storybook
 
       - name: Upload Storybook coverage
         uses: actions/upload-artifact@v7

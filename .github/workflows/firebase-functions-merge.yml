@@ -886,7 +886,7 @@ jobs:
         run: |
           export SQUARE_LOCATION_ID=$(grep '^SQUARE_LOCATION_ID=' .env.dev | cut -d= -f2-)
           export SALES_TAX_RATE=$(grep '^SALES_TAX_RATE=' .env.dev | cut -d= -f2-)
-          pnpm exec vitest run --config apps/pos-sandbox-e2e/vitest.config.ts --reporter=verbose
+          pnpm exec vitest run --config apps/pos-sandbox-e2e/vitest.config.mts --reporter=verbose
 
       - name: Upload Playwright report
         # Always, not just on failure: the report carries the screenshots the

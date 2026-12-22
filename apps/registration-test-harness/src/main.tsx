@@ -43,7 +43,7 @@
  *   VITE_SQUARE_APPLICATION_ID — sandbox app ID from Square Developer
  *   VITE_SQUARE_LOCATION_ID    — sandbox location ID
  * Sourced from `.env.dev` at build time and forwarded through
- * vite.config.ts's `define` block (see build-check.yml +
+ * vite.config.mts's `define` block (see build-check.yml +
  * firebase-functions-merge.yml).
  */
 import { StrictMode, useLayoutEffect, useRef, useState } from 'react';
@@ -71,7 +71,7 @@ const targetEnv = import.meta.env['VITE_TARGET_ENV'] ?? 'emulator';
 // when targetEnv === 'emulator'. Setting it unconditionally is
 // harmless because the dev/prod branches in firebase-init don't read
 // it. Read from VITE_FUNCTIONS_EMULATOR_PORT (defined at build time
-// in vite.config.ts so EMULATOR_PORT_OFFSET in worktrees flows
+// in vite.config.mts so EMULATOR_PORT_OFFSET in worktrees flows
 // through). 5001 is the Firebase default when no offset.
 const port = Number.parseInt(
   import.meta.env['VITE_FUNCTIONS_EMULATOR_PORT'] ?? '5001',

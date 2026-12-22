@@ -1,14 +1,8 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { defineConfig } from 'vitest/config';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from '@vitest/browser-playwright';
-
-const dirname =
-  typeof __dirname !== 'undefined'
-    ? __dirname
-    : path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   // Pre-bundle deep imports reachable only through a single story so Vite's
@@ -88,12 +82,12 @@ export default defineConfig({
   },
   plugins: [
     storybookTest({
-      configDir: path.join(dirname, 'apps/maple-spruce/.storybook'),
+      configDir: path.join(import.meta.dirname, 'apps/maple-spruce/.storybook'),
     }),
   ],
   test: {
     name: 'storybook',
-    dir: dirname,
+    dir: import.meta.dirname,
     browser: {
       enabled: true,
       headless: true,
@@ -109,7 +103,7 @@ export default defineConfig({
     coverage: {
       provider: 'istanbul',
       reporter: ['json'],
-      reportsDirectory: path.join(dirname, 'coverage/storybook'),
+      reportsDirectory: path.join(import.meta.dirname, 'coverage/storybook'),
       // The stories are the tests, not the code under test. Vitest 4 left
       // them out of coverage by default; Vitest 5 counts them, which pads
       // lines/functions in the merged report and drags branches down.

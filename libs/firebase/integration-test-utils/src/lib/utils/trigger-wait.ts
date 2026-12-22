@@ -25,7 +25,7 @@
  * every run down.
  *
  * Suites whose tests poll more than once must keep `testTimeout` above a
- * couple of these (see each suite's `vitest.config.ts`).
+ * couple of these (see each suite's `vitest.config.mts`).
  */
 export const TRIGGER_WAIT_TIMEOUT_MS = 45_000;
 

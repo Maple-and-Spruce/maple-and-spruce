@@ -17,7 +17,7 @@
  *
  *   3. The daily look at what we chose to live with (security-autofix.yml):
  *        npx tsx tools/security-autofix.ts recheck-accepted
- *      An id in `auditConfig.ignoreGhsas` is invisible to `pnpm audit` from
+ *      An id in `audit.ignore` is invisible to `pnpm audit` from
  *      then on, so nothing above ever looks at it again. This fails once a
  *      patched release ships, or once the entry no longer matches anything
  *      installed. See evaluateAccepted.
@@ -249,12 +249,14 @@ export function evaluateGate(input: GateInput): GateVerdict {
 
 // ------------------------------------------------------ accepted advisories --
 
-/** GHSA ids under `auditConfig.ignoreGhsas` in pnpm-workspace.yaml. */
+/** GHSA ids under `audit.ignore` in pnpm-workspace.yaml. */
 export function parseIgnoredGhsas(workspaceYaml: string): string[] {
   const ids: string[] = [];
+  let inAudit = false;
   let inList = false;
   for (const line of workspaceYaml.split('\n')) {
-    if (/^\s*ignoreGhsas:\s*$/.test(line)) {
+    if (/^\S/.test(line) && !line.startsWith('#')) inAudit = /^audit:\s*$/.test(line);
+    if (inAudit && /^\s+ignore:\s*$/.test(line)) {
       inList = true;
       continue;
     }
@@ -392,10 +394,10 @@ export function evaluateAccepted(
 
 const ACCEPTED_ACTION: Record<Exclude<AcceptedStatus, 'waiting'>, string> = {
   fixable:
-    'Delete its entry from auditConfig.ignoreGhsas in pnpm-workspace.yaml; the next daily run then fixes it like any other advisory.',
+    'Delete its entry from audit.ignore in pnpm-workspace.yaml; the next daily run then fixes it like any other advisory.',
   'partly-fixable':
-    'Keep its entry in auditConfig.ignoreGhsas, add a scoped override in pnpm-workspace.yaml for the line that has a patch, and update the comment.',
-  stale: 'Delete its entry from auditConfig.ignoreGhsas in pnpm-workspace.yaml.',
+    'Keep its entry in audit.ignore, add a scoped override in pnpm-workspace.yaml for the line that has a patch, and update the comment.',
+  stale: 'Delete its entry from audit.ignore in pnpm-workspace.yaml.',
 };
 
 interface RawGithubAdvisory {

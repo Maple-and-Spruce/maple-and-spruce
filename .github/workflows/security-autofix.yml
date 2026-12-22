@@ -74,7 +74,7 @@ jobs:
             exit 1
           fi
 
-  # An advisory accepted in pnpm-workspace.yaml (auditConfig.ignoreGhsas) is
+  # An advisory accepted in pnpm-workspace.yaml (audit.ignore) is
   # hidden from `pnpm audit`, so the job below never sees it again, not even
   # after a patched release ships. This asks GitHub about each accepted id and
   # fails when one can now be fixed, or matches nothing installed any more;
