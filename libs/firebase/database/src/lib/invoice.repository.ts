@@ -10,6 +10,7 @@
  * `invoice.payment_made` webhook).
  */
 import { db, toDate } from './utilities/database.config';
+import { LessonScheduledChargeRepository } from './lesson-scheduled-charge.repository';
 import type {
   Invoice,
   CreateInvoiceInput,
@@ -19,7 +20,11 @@ import type {
   ManualInvoicePaymentSource,
   UpdateInvoiceInput,
 } from '@maple/ts/domain';
-import { computeInvoiceTotalCents } from '@maple/ts/domain';
+import {
+  computeInvoiceTotalCents,
+  coveredLessonIds,
+  lessonsAlreadyBilled,
+} from '@maple/ts/domain';
 
 const COLLECTION = 'invoices';
 
@@ -65,6 +70,58 @@ function docToInvoice(
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
   };
+}
+
+/** Refused: the family has already been asked to pay for some of these lessons. */
+export class LessonsAlreadyBilledError extends Error {
+  constructor(readonly lessonIds: string[]) {
+    super(
+      lessonIds.length === 1
+        ? 'One of these lessons is already charged or invoiced. Refresh and try again.'
+        : `${lessonIds.length} of these lessons are already charged or invoiced. Refresh and try again.`
+    );
+    this.name = 'LessonsAlreadyBilledError';
+  }
+}
+
+function lessonIdsOn(lineItems: InvoiceLineItem[]): string[] {
+  return lineItems.flatMap((line) => (line.lessonId ? [line.lessonId] : []));
+}
+
+/**
+ * Runs `write` only if none of `lessonIds` is on another live invoice or a
+ * charge. Checking and writing are one transaction, so two requests for the
+ * same lessons (two tabs, a double press) cannot both pass the check.
+ */
+async function writeIfUnbilled(
+  args: {
+    studentId: string;
+    lessonIds: string[];
+    /** The invoice being written, which does not clash with itself. */
+    invoiceId: string;
+    settled: boolean;
+  },
+  write: (tx: FirebaseFirestore.Transaction) => void
+): Promise<void> {
+  await db.runTransaction(async (tx) => {
+    const [invoiceDocs, charges] = await Promise.all([
+      tx.get(db.collection(COLLECTION).where('studentId', '==', args.studentId)),
+      LessonScheduledChargeRepository.findByStudentInTransaction(tx, args.studentId),
+    ]);
+    const invoices = invoiceDocs.docs
+      .map((doc) => docToInvoice(doc))
+      .filter((i): i is Invoice => i !== undefined && i.id !== args.invoiceId);
+
+    const billed = new Set(lessonsAlreadyBilled(args.lessonIds, charges, invoices));
+    if (args.settled) {
+      // Recording money already taken must not settle a lesson the studio
+      // wrote off, either: any charge at all speaks for it.
+      const covered = coveredLessonIds(charges);
+      for (const id of args.lessonIds) if (covered.has(id)) billed.add(id);
+    }
+    if (billed.size > 0) throw new LessonsAlreadyBilledError([...billed]);
+    write(tx);
+  });
 }
 
 /** Ensure every line has a computed subtotal so the totalCents math is honest. */
@@ -161,7 +218,20 @@ export const InvoiceRepository = {
       updatedAt: now,
     };
 
-    await docRef.set(data);
+    const lessonIds = lessonIdsOn(lineItems);
+    if (lessonIds.length === 0) {
+      await docRef.set(data);
+    } else {
+      await writeIfUnbilled(
+        {
+          studentId: input.studentId,
+          lessonIds,
+          invoiceId: docRef.id,
+          settled: status === 'paid',
+        },
+        (tx) => tx.create(docRef, data)
+      );
+    }
 
     return {
       id: docRef.id,
@@ -232,7 +302,29 @@ export const InvoiceRepository = {
       payload.notes = updates.notes;
     }
 
-    await docRef.update(payload);
+    // Sending a draft asks the family for everything on it. Otherwise only
+    // lessons being added are a new ask: an invoice that already overlaps
+    // another must still be payable and voidable, or it could never be fixed.
+    const sending = existing.status === 'draft' && nextStatus === 'sent';
+    const already = new Set(sending ? [] : lessonIdsOn(existing.lineItems));
+    const newlyAsked =
+      nextStatus === 'void'
+        ? []
+        : lessonIdsOn(nextLineItems).filter((lessonId) => !already.has(lessonId));
+
+    if (newlyAsked.length === 0) {
+      await docRef.update(payload);
+    } else {
+      await writeIfUnbilled(
+        {
+          studentId: existing.studentId,
+          lessonIds: newlyAsked,
+          invoiceId: id,
+          settled: false,
+        },
+        (tx) => tx.update(docRef, payload)
+      );
+    }
 
     const updated = await docRef.get();
     const invoice = docToInvoice(updated);

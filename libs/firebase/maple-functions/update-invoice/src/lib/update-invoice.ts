@@ -7,8 +7,12 @@
  * rejected. The repository auto-stamps issuedAt / paidAt on the
  * appropriate transitions.
  */
-import { createAdminFunction, throwNotFound } from '@maple/firebase/functions';
-import { InvoiceRepository } from '@maple/firebase/database';
+import {
+  createAdminFunction,
+  throwFailedPrecondition,
+  throwNotFound,
+} from '@maple/firebase/functions';
+import { InvoiceRepository, LessonsAlreadyBilledError } from '@maple/firebase/database';
 import { invoiceValidation } from '@maple/ts/validation';
 import { isInvoiceStatusTransitionAllowed } from '@maple/ts/domain';
 import type {
@@ -51,7 +55,12 @@ export const updateInvoice = createAdminFunction<
     throw new Error(`Validation failed: ${errorMessages}`);
   }
 
-  const invoice = await InvoiceRepository.update(data, existing);
+  const invoice = await InvoiceRepository.update(data, existing).catch((error) => {
+    if (error instanceof LessonsAlreadyBilledError) {
+      throwFailedPrecondition(error.message);
+    }
+    throw error;
+  });
 
   return { invoice };
 });

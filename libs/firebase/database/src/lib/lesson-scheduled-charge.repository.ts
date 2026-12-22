@@ -90,6 +90,19 @@ async function tryTerminate(
 }
 
 export const LessonScheduledChargeRepository = {
+  /** A student's charges, read as part of the caller's transaction. */
+  async findByStudentInTransaction(
+    tx: FirebaseFirestore.Transaction,
+    studentId: string
+  ): Promise<LessonScheduledCharge[]> {
+    const snapshot = await tx.get(
+      getDb().collection(COLLECTION).where('studentId', '==', studentId)
+    );
+    return snapshot.docs
+      .map((doc) => docToCharge(doc))
+      .filter((c): c is LessonScheduledCharge => c !== undefined);
+  },
+
   /**
    * Create a planned charge at its deterministic id, or report that it is
    * already there. A collision is the expected outcome of re-planning, so it
