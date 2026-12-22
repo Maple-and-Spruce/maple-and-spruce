@@ -1,14 +1,14 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { callDeduped } from './call-deduped';
-import type { RequestState } from '@maple/ts/domain';
+import { useQuery } from '@tanstack/react-query';
+import { callFunction } from './call-route';
+import { MT_DEMOS_KEY } from './music-together-keys';
+import { useRequestState } from './use-request-state';
 import type {
   GetMusicTogetherDemoRsvpsRequest,
   GetMusicTogetherDemoRsvpsResponse,
   MusicTogetherDemoRsvpGroup,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
 
 /** Hydrate ISO date strings (callable serialization) back into Dates. */
 function hydrateGroup(
@@ -37,34 +37,17 @@ function hydrateGroup(
  * see who's coming to each demo and follow up.
  */
 export function useMusicTogetherDemoRsvps() {
-  const [demoRsvpsState, setDemoRsvpsState] = useState<
-    RequestState<GetMusicTogetherDemoRsvpsResponse>
-  >({ status: 'idle' });
-
-  const fetchDemoRsvps = useCallback(async () => {
-    setDemoRsvpsState({ status: 'loading' });
-    try {
-      const result = await callDeduped<
+  const query = useQuery({
+    queryKey: [...MT_DEMOS_KEY, 'rsvps'],
+    queryFn: async () => {
+      const { demos } = await callFunction<
         GetMusicTogetherDemoRsvpsRequest,
         GetMusicTogetherDemoRsvpsResponse
       >('getMusicTogetherDemoRsvps', {});
-      setDemoRsvpsState({
-        status: 'success',
-        data: { demos: result.data.demos.map(hydrateGroup) },
-      });
-    } catch (error) {
-      console.error('Failed to fetch Music Together demo RSVPs:', error);
-      setDemoRsvpsState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch demo RSVPs'),
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchDemoRsvps();
-  }, [fetchDemoRsvps]);
-
-  return { demoRsvpsState, fetchDemoRsvps };
+      return { demos: demos.map(hydrateGroup) };
+    },
+    // Families RSVP on the public page.
+    staleTime: 0,
+  });
+  return { demoRsvpsState: useRequestState(query, 'Failed to fetch demo RSVPs') };
 }

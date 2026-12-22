@@ -1,14 +1,15 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallable } from 'firebase/functions';
-import { getMapleFunctions } from '@maple/ts/firebase/firebase-config';
-import { callDeduped } from './call-deduped';
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { cachedListIn } from './cached-list';
+import { callFunction } from './call-route';
+import { MT_DEMOS_KEY } from './music-together-keys';
+import { useRequestState } from './use-request-state';
 import type {
   MusicTogetherDemo,
   CreateMusicTogetherDemoInput,
   UpdateMusicTogetherDemoInput,
-  RequestState,
 } from '@maple/ts/domain';
 import type {
   GetMusicTogetherDemosRequest,
@@ -21,7 +22,7 @@ import type {
   DeleteMusicTogetherDemoRequest,
   DeleteMusicTogetherDemoResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { RequestStateUtil } from '@maple/ts/domain';
 
 /** Hydrate ISO date strings (callable serialization) back into Dates. */
 function hydrateDemo(demo: MusicTogetherDemo): MusicTogetherDemo {
@@ -36,107 +37,69 @@ function demoMs(demo: MusicTogetherDemo): number {
   return new Date(demo.dateTime).getTime();
 }
 
-/**
- * Hook for managing Music Together demo-class CRUD in the admin app.
- */
-export function useMusicTogetherDemos() {
-  const [demosState, setDemosState] = useState<
-    RequestState<MusicTogetherDemo[]>
-  >({ status: 'idle' });
-  const [countsByDemo, setCountsByDemo] = useState<
-    Record<string, MusicTogetherDemoCounts>
-  >({});
+const LIST_KEY = [...MT_DEMOS_KEY, 'list'];
 
-  const fetchDemos = useCallback(async () => {
-    setDemosState({ status: 'loading' });
-    try {
-      const result = await callDeduped<
+const NO_COUNTS: Record<string, MusicTogetherDemoCounts> = {};
+
+/** Music Together demo classes, soonest first, and the calls that change them. */
+export function useMusicTogetherDemos() {
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: LIST_KEY,
+    queryFn: async () => {
+      const { demos, counts } = await callFunction<
         GetMusicTogetherDemosRequest,
         GetMusicTogetherDemosResponse
       >('getMusicTogetherDemos', {});
-      setDemosState({
-        status: 'success',
-        data: result.data.demos
-          .map(hydrateDemo)
-          .sort((a, b) => demoMs(a) - demoMs(b)),
-      });
-      setCountsByDemo(result.data.counts ?? {});
-    } catch (error) {
-      console.error('Failed to fetch Music Together demos:', error);
-      setDemosState({
-        status: 'error',
-        error: errorMessageFor(error, 'Failed to fetch demos'),
-      });
-    }
-  }, []);
-
-  const createDemo = useCallback(
-    async (input: CreateMusicTogetherDemoInput): Promise<MusicTogetherDemo> => {
-      const functions = getMapleFunctions();
-      const create = httpsCallable<
-        CreateMusicTogetherDemoRequest,
-        CreateMusicTogetherDemoResponse
-      >(functions, 'createMusicTogetherDemo');
-      const result = await create(input);
-      const demo = hydrateDemo(result.data.demo);
-      setDemosState((prev) => {
-        if (prev.status !== 'success') return prev;
-        return {
-          ...prev,
-          data: [...prev.data, demo].sort((a, b) => demoMs(a) - demoMs(b)),
-        };
-      });
-      return demo;
+      return { demos: demos.map(hydrateDemo), counts: counts ?? {} };
     },
-    []
-  );
+    // Families RSVP on the public page, which changes the counts.
+    staleTime: 0,
+  });
+  const pageState = useRequestState(query, 'Failed to fetch demos');
 
-  const updateDemo = useCallback(
-    async (input: UpdateMusicTogetherDemoInput): Promise<MusicTogetherDemo> => {
-      const functions = getMapleFunctions();
-      const update = httpsCallable<
-        UpdateMusicTogetherDemoRequest,
-        UpdateMusicTogetherDemoResponse
-      >(functions, 'updateMusicTogetherDemo');
-      const result = await update(input);
-      const demo = hydrateDemo(result.data.demo);
-      setDemosState((prev) => {
-        if (prev.status !== 'success') return prev;
-        return {
-          ...prev,
-          data: prev.data
-            .map((d) => (d.id === demo.id ? demo : d))
-            .sort((a, b) => demoMs(a) - demoMs(b)),
-        };
-      });
-      return demo;
-    },
-    []
-  );
-
-  const deleteDemo = useCallback(async (id: string): Promise<void> => {
-    const functions = getMapleFunctions();
-    const del = httpsCallable<
-      DeleteMusicTogetherDemoRequest,
-      DeleteMusicTogetherDemoResponse
-    >(functions, 'deleteMusicTogetherDemo');
-    await del({ id });
-    setDemosState((prev) => {
-      if (prev.status !== 'success') return prev;
-      return { ...prev, data: prev.data.filter((d) => d.id !== id) };
-    });
-  }, []);
-
-  useEffect(() => {
-    fetchDemos();
-  }, [fetchDemos]);
+  const writes = useMemo(() => {
+    const list = cachedListIn<MusicTogetherDemo, 'demos'>(
+      queryClient, LIST_KEY, 'demos', MT_DEMOS_KEY
+    );
+    return {
+      createDemo: async (input: CreateMusicTogetherDemoInput): Promise<MusicTogetherDemo> => {
+        const result = await callFunction<
+          CreateMusicTogetherDemoRequest,
+          CreateMusicTogetherDemoResponse
+        >('createMusicTogetherDemo', input);
+        const demo = hydrateDemo(result.demo);
+        list.add(demo);
+        return demo;
+      },
+      updateDemo: async (input: UpdateMusicTogetherDemoInput): Promise<MusicTogetherDemo> => {
+        const result = await callFunction<
+          UpdateMusicTogetherDemoRequest,
+          UpdateMusicTogetherDemoResponse
+        >('updateMusicTogetherDemo', input);
+        const demo = hydrateDemo(result.demo);
+        list.replace(demo);
+        return demo;
+      },
+      deleteDemo: async (id: string): Promise<void> => {
+        await callFunction<DeleteMusicTogetherDemoRequest, DeleteMusicTogetherDemoResponse>(
+          'deleteMusicTogetherDemo', { id }
+        );
+        list.remove(id);
+      },
+    };
+  }, [queryClient]);
 
   return {
-    demosState,
-    countsByDemo,
-    fetchDemos,
-    createDemo,
-    updateDemo,
-    deleteDemo,
+    demosState: useMemo(
+      () =>
+        RequestStateUtil.map(pageState, ({ demos }) =>
+          [...demos].sort((a, b) => demoMs(a) - demoMs(b))
+        ),
+      [pageState]
+    ),
+    /** RSVP counts, keyed by demo id. */
+    countsByDemo: pageState.status === 'success' ? pageState.data.counts : NO_COUNTS,
+    ...writes,
   };
 }

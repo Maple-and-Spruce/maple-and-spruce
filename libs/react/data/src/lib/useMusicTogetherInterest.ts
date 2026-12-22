@@ -1,13 +1,14 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { callDeduped } from './call-deduped';
-import type { MusicTogetherInterest, RequestState } from '@maple/ts/domain';
+import { useQuery } from '@tanstack/react-query';
+import { callFunction } from './call-route';
+import { MT_SECTIONS_KEY } from './music-together-keys';
+import { useRequestState } from './use-request-state';
+import type { MusicTogetherInterest } from '@maple/ts/domain';
 import type {
   GetMusicTogetherInterestRequest,
   GetMusicTogetherInterestResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
 
 /** Hydrate ISO date strings (callable serialization) back into Dates. */
 function hydrateEntry(entry: MusicTogetherInterest): MusicTogetherInterest {
@@ -23,38 +24,17 @@ function hydrateEntry(entry: MusicTogetherInterest): MusicTogetherInterest {
  * view — the raw entries plus a per-section demand tally and section names.
  */
 export function useMusicTogetherInterest() {
-  const [interestState, setInterestState] = useState<
-    RequestState<GetMusicTogetherInterestResponse>
-  >({ status: 'idle' });
-
-  const fetchInterest = useCallback(async () => {
-    setInterestState({ status: 'loading' });
-    try {
-      const result = await callDeduped<
+  const query = useQuery({
+    queryKey: [...MT_SECTIONS_KEY, 'interest'],
+    queryFn: async () => {
+      const { entries, demand, sectionNames } = await callFunction<
         GetMusicTogetherInterestRequest,
         GetMusicTogetherInterestResponse
       >('getMusicTogetherInterest', {});
-      setInterestState({
-        status: 'success',
-        data: {
-          entries: result.data.entries.map(hydrateEntry),
-          demand: result.data.demand,
-          sectionNames: result.data.sectionNames,
-        },
-      });
-    } catch (error) {
-      console.error('Failed to fetch Music Together interest list:', error);
-      setInterestState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch interest list'),
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchInterest();
-  }, [fetchInterest]);
-
-  return { interestState, fetchInterest };
+      return { entries: entries.map(hydrateEntry), demand, sectionNames };
+    },
+    // Families add themselves on the public page.
+    staleTime: 0,
+  });
+  return { interestState: useRequestState(query, 'Failed to fetch interest list') };
 }
