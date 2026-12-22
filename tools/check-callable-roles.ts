@@ -292,6 +292,17 @@ function classifyRouterRoutes(
   return out;
 }
 
+/** The gate on each route of the router exported as `name`. For the spec. */
+export function routeGates(
+  text: string,
+  name: string
+): Array<{ route: string; gate: Gate }> {
+  const sf = ts.createSourceFile('f.ts', text, ts.ScriptTarget.Latest, true);
+  const init = findExportedConstInitializer(sf, name);
+  if (!init || classifyInitializer(init) !== 'router') return [];
+  return classifyRouterRoutes(init);
+}
+
 // ---------------------------------------------------------------------------
 // Source scanning
 // ---------------------------------------------------------------------------
@@ -543,4 +554,4 @@ function main(): void {
   );
 }
 
-main();
+if (require.main === module) main();

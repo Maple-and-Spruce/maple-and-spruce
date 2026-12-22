@@ -5,6 +5,7 @@ import {
   setFirestoreDoc,
   callFunction,
 } from '@maple/firebase/integration-test-utils';
+import { discountsApi } from '@maple/ts/firebase/api-contract';
 import type { TestUser } from '@maple/firebase/integration-test-utils';
 import { ADMIN_USER, NON_ADMIN_USER } from '@maple/firebase/integration-test-utils';
 import type {
@@ -632,6 +633,31 @@ describe('Discount Functions', () => {
 
       expect(result.status).toBe(200);
       expect(result.data?.discount.code).toBe('UPD-RENAMED');
+    });
+  });
+
+  // The rest of this file calls the router the way a page without the contract
+  // does. This is the way a page with it will (ADR-041).
+  describe('With the typed contract', () => {
+    it('takes a date as a date and sends dates back as dates', async () => {
+      const expiresAt = futureCutoff();
+      const result = await callFunction<unknown, unknown>({
+        functionName: CREATE_DISCOUNT,
+        data: discountsApi.wire.encode({
+          ...PERCENT_DISCOUNT,
+          code: 'TYPED-DATES',
+          expiresAt,
+        }),
+        idToken: adminUser.idToken,
+      });
+      expect(result.status).toBe(200);
+
+      const { discount } = discountsApi.wire.decode(
+        result.data
+      ) as CreateDiscountResponse;
+      expect(discount.expiresAt).toEqual(expiresAt);
+      expect(discount.createdAt).toBeInstanceOf(Date);
+      expect(discount).not.toHaveProperty('__meta');
     });
   });
 });

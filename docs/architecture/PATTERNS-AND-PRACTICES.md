@@ -511,6 +511,31 @@ export interface UpdateArtistRequest extends Partial<CreateArtistRequest> {
 }
 ```
 
+### Typed API Contract (trial, ADR-041)
+
+On trial with `discounts` only. Do not convert another router until the trial is decided (#414).
+
+`@maple/ts/firebase/api-contract` names a router's routes and types in one place:
+
+```typescript
+export const discountsApi = defineApi('discounts', {
+  getDiscounts: route<GetDiscountsRequest, GetDiscountsResponse>(),
+});
+
+export const discounts = Functions.router(discountsApi, {
+  getDiscounts: Functions.endpoint
+    .requiringRole([Role.Admin, Role.MtTeacher])
+    .asRoute(async (data, context) => { ... }), // types come from the contract
+});
+```
+
+- A missing route, an extra one, or a wrong request or answer does not compile.
+- Dates arrive as dates both ways. The data is sent as it always was, with a `__meta` list beside it
+  that says which texts are dates. A page without the contract ignores the list.
+- **Types refuse nothing at run time.** Keep checking input with the Vest suites.
+- A page without the contract still sends dates as text, so a handler must accept both for now.
+- **Deploy the server first.** A server without the contract would store `__meta` as a field.
+
 ---
 
 ## Payment Processing

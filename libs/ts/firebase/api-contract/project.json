@@ -1,0 +1,9 @@
+{
+  "name": "api-contract",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/ts/firebase/api-contract/src",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:api"],
+  "// targets": "to see all targets run: nx show project api-contract --web",
+  "targets": {}
+}

@@ -98,6 +98,7 @@
     "react-dom": "19.3.1",
     "signature_pad": "^5.1.9",
     "square": "46.0.0",
+    "superjson": "2.2.7",
     "vest": "^6.3.5",
     "webflow-api": "^3.3.4"
   }

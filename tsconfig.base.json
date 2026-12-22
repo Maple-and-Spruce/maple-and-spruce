@@ -159,6 +159,9 @@
       "@maple/ts/firebase/api-types": [
         "libs/ts/firebase/api-types/src/index.ts"
       ],
+      "@maple/ts/firebase/api-contract": [
+        "libs/ts/firebase/api-contract/src/index.ts"
+      ],
       "@maple/ts/firebase/firebase-config": [
         "libs/ts/firebase/firebase-config/src/index.ts"
       ],
