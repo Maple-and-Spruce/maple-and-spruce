@@ -180,6 +180,8 @@ reference; the other hooks move over in #411. Write new hooks this way.
 - **Defaults are in `query-client.ts`** and favour fewer function calls: data is fresh for a minute,
   and returning to the browser tab does not refetch. A page opened later shows the cached data at
   once and refreshes it. Override `staleTime` per query where a minute is too old, such as money.
+- **A button's own progress** (connecting Etsy, looking for conflicts) is a `useMutation` turned into
+  a `RequestState` with `useActionState`.
 - **After a write,** use `cachedList(queryClient, key)` (`add`, `replace`, `remove`, `reload`): it
   shows the saved change at once, then reloads so the list matches the server.
 - **A write in another domain must refresh this one too.** Pages used to refetch when opened, which

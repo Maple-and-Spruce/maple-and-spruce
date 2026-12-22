@@ -1,15 +1,11 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  AgreementDeliveryMethod,
   AgreementRequest,
   AgreementRequestStatus,
-  RequestState,
 } from '@maple/ts/domain';
 import type {
   GetAgreementRequestsRequest,
@@ -19,8 +15,9 @@ import type {
   ResendAgreementRequestRequest,
   ResendAgreementRequestResponse,
 } from '@maple/ts/firebase/api-types';
-import type { AgreementDeliveryMethod } from '@maple/ts/domain';
-import { errorMessageFor } from '@maple/ts/domain';
+import { cachedList } from './cached-list';
+import { callRoute } from './call-route';
+import { useRequestState } from './use-request-state';
 
 export interface UseAgreementRequestsFilters {
   status?: AgreementRequestStatus;
@@ -29,86 +26,61 @@ export interface UseAgreementRequestsFilters {
   instructorId?: string;
 }
 
+const REQUESTS_KEY = ['agreementRequests'];
+
+/** Agreements sent out to sign, and the calls that send them. */
 export function useAgreementRequests(filters?: UseAgreementRequestsFilters) {
-  const [requestsState, setRequestsState] = useState<
-    RequestState<AgreementRequest[]>
-  >({ status: 'idle' });
+  const status = filters?.status;
+  const signerEmail = filters?.signerEmail;
+  const instructorId = filters?.instructorId;
 
-  const fetchRequests = useCallback(async () => {
-    setRequestsState({ status: 'loading' });
-    try {
-      const functions = getMapleFunctions();
-      const getRequests = httpsCallableFromURL<
-        GetAgreementRequestsRequest,
-        GetAgreementRequestsResponse
-      >(functions, routerCallableUrl('agreements', 'getAgreementRequests'));
-      const result = await getRequests({
-        status: filters?.status,
-        signerEmail: filters?.signerEmail,
-        instructorId: filters?.instructorId,
-      });
-      setRequestsState({ status: 'success', data: result.data.requests });
-    } catch (error) {
-      console.error('Failed to fetch agreement requests:', error);
-      setRequestsState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch requests'),
-      });
-    }
-  }, [filters?.status, filters?.signerEmail, filters?.instructorId]);
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: [...REQUESTS_KEY, { status, signerEmail, instructorId }],
+    queryFn: async () =>
+      (
+        await callRoute<GetAgreementRequestsRequest, GetAgreementRequestsResponse>(
+          'agreements', 'getAgreementRequests', { status, signerEmail, instructorId }
+        )
+      ).requests,
+    // People sign on the public page, at any time.
+    staleTime: 0,
+  });
 
-  const sendRequest = useCallback(
-    async (input: {
-      templateId: string;
-      /** Required unless deliveryMethod is 'link'. */
-      signerEmail?: string;
-      signerName: string;
-      signerPhone?: string;
-      deliveryMethod: AgreementDeliveryMethod;
-      classId?: string;
-      studentId?: string;
-      instructorId?: string;
-    }): Promise<AgreementRequest> => {
-      const functions = getMapleFunctions();
-      const send = httpsCallableFromURL<
-        SendAgreementRequestRequest,
-        SendAgreementRequestResponse
-      >(functions, routerCallableUrl('agreements', 'sendAgreementRequest'));
-      const result = await send(input);
-      setRequestsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        return { ...prev, data: [result.data.request, ...prev.data] };
-      });
-      return result.data.request;
-    },
-    [],
-  );
+  const writes = useMemo(() => {
+    const list = cachedList<AgreementRequest>(
+      queryClient,
+      [...REQUESTS_KEY, { status, signerEmail, instructorId }],
+      REQUESTS_KEY
+    );
+    return {
+      sendRequest: async (input: {
+        templateId: string;
+        /** Required unless deliveryMethod is 'link'. */
+        signerEmail?: string;
+        signerName: string;
+        signerPhone?: string;
+        deliveryMethod: AgreementDeliveryMethod;
+        classId?: string;
+        studentId?: string;
+        instructorId?: string;
+      }): Promise<AgreementRequest> => {
+        const { request } = await callRoute<
+          SendAgreementRequestRequest,
+          SendAgreementRequestResponse
+        >('agreements', 'sendAgreementRequest', input);
+        list.add(request);
+        return request;
+      },
+      resendRequest: async (id: string): Promise<void> => {
+        const { request } = await callRoute<
+          ResendAgreementRequestRequest,
+          ResendAgreementRequestResponse
+        >('agreements', 'resendAgreementRequest', { id });
+        list.replace(request);
+      },
+    };
+  }, [queryClient, status, signerEmail, instructorId]);
 
-  const resendRequest = useCallback(async (id: string): Promise<void> => {
-    const functions = getMapleFunctions();
-    const resend = httpsCallableFromURL<
-      ResendAgreementRequestRequest,
-      ResendAgreementRequestResponse
-    >(functions, routerCallableUrl('agreements', 'resendAgreementRequest'));
-    const result = await resend({ id });
-    setRequestsState((prev) => {
-      if (prev.status !== 'success') return prev;
-      return {
-        ...prev,
-        data: prev.data.map((r) => (r.id === id ? result.data.request : r)),
-      };
-    });
-  }, []);
-
-  useEffect(() => {
-    fetchRequests();
-  }, [fetchRequests]);
-
-  return {
-    requestsState,
-    fetchRequests,
-    sendRequest,
-    resendRequest,
-  };
+  return { requestsState: useRequestState(query, 'Failed to fetch requests'), ...writes };
 }

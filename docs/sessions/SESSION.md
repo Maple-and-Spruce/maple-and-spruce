@@ -23,8 +23,10 @@
   import and push, resolved sync conflicts.
 - **Batch 2:** classes, waitlists, calendar, rooms. Calendar and rooms always refresh on opening, and a
   booking check never shows an earlier answer. The three room hooks share `useRoomWindows`.
-- **Left:** registrations, gift cards, Craft Club; Music Together; lessons and students; Etsy,
-  agreements, users; invoices, billing, payouts. Money batches wait for David's review.
+- **Batch 3:** Etsy, agreements, users, sync conflicts. The nav badge and the conflicts page share one
+  count. Signed agreements are never kept once closed.
+- **Left:** registrations, gift cards, Craft Club; Music Together; lessons and students; invoices,
+  billing, payouts. Money batches wait for David's review.
 
 ### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
 
