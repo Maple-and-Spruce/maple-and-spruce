@@ -18,7 +18,7 @@ import type {
  * Request for class categories endpoint.
  * Currently empty but structured for future filtering support.
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+// oxlint-disable-next-line typescript/no-empty-object-type
 export interface GetClassCategoriesRequest {}
 
 export interface GetClassCategoriesResponse {

@@ -276,7 +276,7 @@ export function checkDrift(runs: WorkflowRun[], head: string): Drift {
 // --- GitHub, git, and output -------------------------------------------------
 
 function git(...args: string[]): string {
-  // eslint-disable-next-line sonarjs/no-os-command-from-path
+  // oxlint-disable-next-line sonarjs/no-os-command-from-path
   return execFileSync('git', args, {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
@@ -289,7 +289,7 @@ function api<T>(path: string): T {
   const url = `repos/${process.env.GITHUB_REPOSITORY}/actions/${path}`;
   for (let attempt = 1; ; attempt++) {
     try {
-      // eslint-disable-next-line sonarjs/no-os-command-from-path
+      // oxlint-disable-next-line sonarjs/no-os-command-from-path
       const out = execFileSync('gh', ['api', url], {
         encoding: 'utf8',
         maxBuffer: 64 * 1024 * 1024,

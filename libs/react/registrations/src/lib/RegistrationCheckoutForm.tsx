@@ -592,7 +592,7 @@ export function RegistrationCheckoutForm({
           "We couldn't load the gift card field. Please refresh the page and try again.",
       });
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [giftCardOpen, giftCardFieldEl.value]);
 
   /**

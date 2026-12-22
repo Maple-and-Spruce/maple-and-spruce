@@ -202,7 +202,7 @@ describe('updateMusicTogetherPaymentMethod — end-to-end card replacement', () 
     // The card vault request must carry the STORE-intent verification token —
     // the mock now enforces this, mirroring real Square (legacy #622).
     expect(
-      (createReq?.body as Record<string, unknown>)['verification_token']
+      (createReq?.body as Record<string, unknown> | undefined)?.['verification_token']
     ).toBe('verf:store-token');
     const oldCardEncoded = encodeURIComponent(OLD_CARD_ID);
     expect(

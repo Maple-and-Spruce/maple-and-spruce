@@ -296,7 +296,7 @@ export function MyWeek({
         ? (data?.standing ?? []).map(standingToItem)
         : (data?.commitments ?? []).map(commitmentToItem);
     return raw.filter((i) => !hidden.has(i.category));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [weekState, mode, hidden]);
 
   // Grid bounds: the union of block windows + visible item times, snapped to
@@ -317,7 +317,7 @@ export function MyWeek({
       Math.max(0, Math.floor(lo / 60) * 60),
       Math.min(24 * 60, Math.ceil(hi / 60) * 60),
     ];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [weekState, visible]);
 
   const gridHeight = (gridEnd - gridStart) * PX_PER_MIN;

@@ -1166,7 +1166,8 @@ Now:
 
 - the Unit Tests job runs the suite a second time with `TZ=America/New_York`;
 - Storybook play tests render in `America/New_York` (`vitest.storybook.config.ts`);
-- ESLint flags the 24-hour shortcut in browser code (`DAY_AS_24_HOURS` in `eslint.config.mjs`).
+- The linter flags the 24-hour shortcut in browser code (`maple/no-day-as-24-hours` in
+  `tools/oxlint-maple-plugin.mjs`).
   Disable it on the line with a reason when it really is a duration.
 
 When a test involves dates, include a week that crosses Nov 1 2026 or Mar 14 2027.

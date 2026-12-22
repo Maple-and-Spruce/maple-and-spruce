@@ -288,7 +288,7 @@ export function StudentForm({
         submitError.value = null;
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [open, student, prefill]);
 
   // ============================================================
@@ -349,7 +349,7 @@ export function StudentForm({
       }
       submitError.value = message;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [onSubmit, onClose, isSubmitting]);
 
   // ============================================================

@@ -21,7 +21,7 @@ function main() {
     suites = process.argv[2].split(',').map((s) => s.trim());
   } else {
     // Discover all suites via Nx
-    // eslint-disable-next-line sonarjs/no-os-command-from-path
+    // oxlint-disable-next-line sonarjs/no-os-command-from-path
     const raw = execSync('pnpm exec nx show projects', {
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -53,7 +53,6 @@ function main() {
       // The Nx @nx/vitest:test executor captures stdout and only prints
       // a summary, which makes debugging CI failures very difficult.
       const configPath = `apps/${suite}/vitest.config.ts`;
-      // eslint-disable-next-line sonarjs/os-command -- suite names come from Nx project list, not user input
       execSync(
         `pnpm exec vitest run --config ${configPath} --reporter=verbose`,
         { stdio: 'inherit' }

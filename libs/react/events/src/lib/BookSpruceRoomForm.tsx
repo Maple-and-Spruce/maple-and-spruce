@@ -98,7 +98,7 @@ export function BookSpruceRoomForm({
       createdBy: '',
     }),
     // signal .value reads are tracked by the computed/handlers that call this
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     []
   );
 
@@ -130,7 +130,7 @@ export function BookSpruceRoomForm({
       submitError.value =
         errorMessageFor(error, 'Failed to book the room');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [onSubmit]);
 
   return (

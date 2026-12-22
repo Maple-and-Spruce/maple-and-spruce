@@ -182,7 +182,7 @@ export const DiscountRepository = {
     const docRef = db.collection(COLLECTION).doc();
     const now = new Date();
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // oxlint-disable-next-line typescript/no-explicit-any
     const inputRecord = input as Record<string, any>;
     const data = {
       ...input,

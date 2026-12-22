@@ -2064,3 +2064,29 @@ PR whenever a new advisory was published against something already on `main`.
 - `pnpm audit --fix update` was rejected as the first tier: it re-resolves the whole lockfile and
   bumped ~20 direct dependencies to fix one transitive advisory.
 
+
+## ADR-040: Oxlint Replaces ESLint
+
+**Status:** Accepted
+**Date:** 2026-12-22
+
+### Context
+`typescript-eslint` was one of the things keeping the repo off TypeScript 7, and linting took about
+20 seconds. The move also turned up that `@nx/enforce-module-boundaries` had never run in CI: with
+no cached project graph it skips every file and passes.
+
+### Decision
+- `pnpm lint` runs Oxlint (`oxlint.config.mts`). ESLint is not run anywhere.
+- JavaScript, TypeScript and React rules are Oxlint's own. SonarJS, the Nx import rule and our two
+  rules (`tools/oxlint-maple-plugin.mjs`) run through its JavaScript plugin support.
+- Rules are listed one by one, so an Oxlint upgrade does not switch on new ones.
+- `tools/lint.sh` builds the project graph first and fails if it cannot.
+
+### Consequences
+- Oxlint's JavaScript plugin support is labelled alpha. Before the switch, both linters ran on
+  deliberate violations and on the whole repo; results matched apart from the points below. After
+  an Oxlint or SonarJS upgrade, compare warning counts, not only pass or fail.
+- `sonarjs/no-commented-code` (a warning) finds nothing under Oxlint, so it is off.
+- Unused variables starting with `_` are no longer reported.
+- `eslint` stays installed because the SonarJS and Nx plugins load it.
+- TypeScript 7 still waits on Nx, whose packages accept only TypeScript 5 and 6.

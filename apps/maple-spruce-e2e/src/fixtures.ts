@@ -7,7 +7,6 @@
  * accepts any syntactically valid email. The passwords below are throwaway
  * emulator-only test credentials, not secrets.
  */
-/* eslint-disable sonarjs/no-hardcoded-passwords -- emulator-only test creds */
 export interface PortalE2EUser {
   email: string;
   password: string;

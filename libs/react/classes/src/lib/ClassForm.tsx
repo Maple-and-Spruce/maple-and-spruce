@@ -433,7 +433,7 @@ export function ClassForm({
       }
       format.value = next;
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     [classItem]
   );
 
@@ -690,7 +690,7 @@ export function ClassForm({
         submitError.value = null;
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [open, classItem]);
 
   // ============================================================
@@ -931,7 +931,6 @@ export function ClassForm({
   // Sorted selected dates for display
   const sortedDates = useMemo(
     () => [...selectedDates.value].sort((a, b) => a.getTime() - b.getTime()),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [selectedDates.value]
   );
 

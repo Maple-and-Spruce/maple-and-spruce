@@ -238,7 +238,7 @@ describe('giftCards/purchaseGiftCard', () => {
     });
 
     const order = (await squareRequests()).find((r) => r.method === 'POST' && r.path === '/v2/orders');
-    expect((order?.body['order'] as Record<string, unknown>)['line_items']).toEqual([
+    expect((order?.body['order'] as Record<string, unknown> | undefined)?.['line_items']).toEqual([
       expect.objectContaining({
         name: 'Gift certificate: Pottery class',
         item_type: 'GIFT_CARD',

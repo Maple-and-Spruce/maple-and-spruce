@@ -345,7 +345,7 @@ jobs:
         run: pnpm exec nx affected -t typecheck
 
   lint:
-    name: ESLint
+    name: Lint
     needs: [install]
     runs-on: ubuntu-latest
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
@@ -367,11 +367,10 @@ jobs:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
 
-      - name: Run ESLint
-        # --max-warnings=-1 = unlimited warnings allowed; errors still fail.
-        # SonarJS recommended set was just added with many rules in warn mode
-        # for gradual adoption. Drop the flag once warnings are driven to zero.
-        run: pnpm exec eslint . --max-warnings=-1
+      - name: Lint
+        # Also builds the Nx project graph, which the import boundary rule needs.
+        # Errors fail the job; warnings are for gradual cleanup.
+        run: pnpm lint --quiet
 
   build:
     name: Build
