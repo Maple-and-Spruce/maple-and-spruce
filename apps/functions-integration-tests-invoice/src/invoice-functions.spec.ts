@@ -529,6 +529,67 @@ describe('Invoice Functions', () => {
     });
   });
 
+  describe('the same lesson is never on two live invoices', () => {
+    const bill = (
+      lessonId: string,
+      status: 'draft' | 'sent' = 'sent'
+    ): CreateInvoiceRequest => ({
+      studentId: privateStudentId,
+      status,
+      lineItems: [
+        {
+          id: 'line-1',
+          description: 'Lesson',
+          lessonId,
+          quantity: 1,
+          unitAmountCents: 4500,
+          subtotalCents: 4500,
+        },
+      ],
+    });
+    const create = (data: CreateInvoiceRequest) =>
+      callFunction<CreateInvoiceRequest, CreateInvoiceResponse>({
+        functionName: 'createInvoice',
+        data,
+        idToken: adminUser.idToken,
+      });
+    const update = (data: UpdateInvoiceRequest) =>
+      callFunction<UpdateInvoiceRequest, UpdateInvoiceResponse>({
+        functionName: 'updateInvoice',
+        data,
+        idToken: adminUser.idToken,
+      });
+
+    it('refuses a second invoice, and allows it once the first is void', async () => {
+      const first = await create(bill('lesson-twice'));
+      expect(first.status).toBe(200);
+      const second = await create(bill('lesson-twice'));
+      expect(second.status).toBe(400);
+      expect(JSON.stringify(second.error)).toMatch(/already charged or invoiced/);
+
+      await update({ id: first.data!.invoice.id, status: 'void' });
+      expect((await create(bill('lesson-twice'))).status).toBe(200);
+    }, 30000);
+
+    it('lets only one of several requests at once through', async () => {
+      const results = await Promise.all(
+        Array.from({ length: 4 }, () => create(bill('lesson-race')))
+      );
+      expect(results.map((r) => r.status).sort()).toEqual([200, 400, 400, 400]);
+    }, 30000);
+
+    it('refuses to add a billed lesson to another invoice', async () => {
+      await create(bill('lesson-taken'));
+      const draft = await create(bill('lesson-free', 'draft'));
+      const edited = await update({
+        id: draft.data!.invoice.id,
+        lineItems: bill('lesson-taken').lineItems,
+      });
+      expect(edited.status).toBe(400);
+      expect((await update({ id: draft.data!.invoice.id, status: 'sent' })).status).toBe(200);
+    }, 30000);
+  });
+
   describe('createInvoice already paid (cash, check, Venmo)', () => {
     const paidFor = (lessonId: string): CreateInvoiceRequest => ({
       studentId: privateStudentId,

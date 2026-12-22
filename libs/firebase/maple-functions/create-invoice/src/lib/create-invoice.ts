@@ -6,13 +6,12 @@
  * invoiced through this flow — they invoice externally via the EMA
  * portal. See legacy epic #10 / legacy issue #282.
  */
-import { createAdminFunction } from '@maple/firebase/functions';
+import { createAdminFunction, throwFailedPrecondition } from '@maple/firebase/functions';
 import {
   InvoiceRepository,
-  LessonScheduledChargeRepository,
+  LessonsAlreadyBilledError,
   StudentRepository,
 } from '@maple/firebase/database';
-import { coveredLessonIds, invoicedLessonIds } from '@maple/ts/domain';
 import { invoiceValidation } from '@maple/ts/validation';
 import type {
   CreateInvoiceRequest,
@@ -43,34 +42,15 @@ export const createInvoice = createAdminFunction<
     );
   }
 
-  // Recording a payment already taken (cash, check, Venmo) is the one create
-  // that settles lessons outright, so it must not settle teaching that is
-  // already charged or on another invoice: that would record the family as
-  // paying twice for the same lesson.
-  if (data.status === 'paid') {
-    const lessonIds = data.lineItems
-      .map((line) => line.lessonId)
-      .filter((id): id is string => Boolean(id));
-    if (lessonIds.length > 0) {
-      const [charges, invoices] = await Promise.all([
-        LessonScheduledChargeRepository.findAll({ studentId: data.studentId }),
-        InvoiceRepository.findAll({ studentId: data.studentId }),
-      ]);
-      const covered = coveredLessonIds(charges);
-      const invoiced = invoicedLessonIds(invoices);
-      const clash = lessonIds.filter(
-        (id) => covered.has(id) || invoiced.has(id)
-      );
-      if (clash.length > 0) {
-        throw new Error(
-          `${clash.length} of these lessons are already charged or invoiced. Refresh and try again.`
-        );
-      }
-    }
-  }
-
+  // The repository refuses lessons already charged or on another live invoice,
+  // in the same transaction as the write.
   const invoice = await InvoiceRepository.create(data, {
     recordedByUid: context?.uid,
+  }).catch((error) => {
+    if (error instanceof LessonsAlreadyBilledError) {
+      throwFailedPrecondition(error.message);
+    }
+    throw error;
   });
 
   return { invoice };

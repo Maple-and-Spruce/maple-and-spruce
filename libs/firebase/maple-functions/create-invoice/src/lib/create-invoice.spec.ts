@@ -11,23 +11,22 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
   studentFindById: vi.fn(),
   invoiceCreate: vi.fn(),
-  invoiceFindAll: vi.fn(),
-  chargeFindAll: vi.fn(),
+  LessonsAlreadyBilledError: class extends Error {},
 }));
 
 vi.mock('@maple/firebase/functions', () => ({
   createAdminFunction: <TReq, TRes>(
     handler: (data: TReq, ctx: unknown) => Promise<TRes>
   ) => handler,
+  throwFailedPrecondition: (message: string) => {
+    throw Object.assign(new Error(message), { code: 'failed-precondition' });
+  },
 }));
 
 vi.mock('@maple/firebase/database', () => ({
   StudentRepository: { findById: mocks.studentFindById },
-  InvoiceRepository: {
-    create: mocks.invoiceCreate,
-    findAll: mocks.invoiceFindAll,
-  },
-  LessonScheduledChargeRepository: { findAll: mocks.chargeFindAll },
+  InvoiceRepository: { create: mocks.invoiceCreate },
+  LessonsAlreadyBilledError: mocks.LessonsAlreadyBilledError,
 }));
 
 import { createInvoice } from './create-invoice';
@@ -60,8 +59,6 @@ const validPayload = () => ({
 describe('createInvoice', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.invoiceFindAll.mockResolvedValue([]);
-    mocks.chargeFindAll.mockResolvedValue([]);
   });
 
   it('creates an invoice for a private-pay student', async () => {
@@ -166,42 +163,21 @@ describe('createInvoice', () => {
       );
     });
 
-    it('refuses a lesson a card charge already covers', async () => {
-      mocks.chargeFindAll.mockResolvedValue([
-        { id: 'chg-1', status: 'paid', lessonIds: ['lesson-1'] },
-      ]);
-
-      await expect(handler(paidPayload(), { uid: 'katie-uid' })).rejects.toThrow(
-        /already charged or invoiced/
+    // Which lessons are refused is the repository's rule, tested there.
+    it('tells the admin when the lessons are already billed', async () => {
+      mocks.invoiceCreate.mockRejectedValue(
+        new mocks.LessonsAlreadyBilledError('One of these lessons is already charged or invoiced.')
       );
-      expect(mocks.invoiceCreate).not.toHaveBeenCalled();
+      await expect(handler(paidPayload(), { uid: 'katie-uid' })).rejects.toMatchObject({
+        code: 'failed-precondition',
+        message: expect.stringMatching(/already charged or invoiced/),
+      });
     });
 
-    it('refuses a lesson already on a live invoice', async () => {
-      mocks.invoiceFindAll.mockResolvedValue([
-        {
-          id: 'inv-old',
-          status: 'sent',
-          lineItems: [{ id: 'l', lessonId: 'lesson-1' }],
-        },
-      ]);
-
-      await expect(handler(paidPayload(), { uid: 'katie-uid' })).rejects.toThrow(
-        /already charged or invoiced/
-      );
-    });
-
-    it('does allow a lesson whose earlier invoice was voided', async () => {
-      mocks.invoiceFindAll.mockResolvedValue([
-        {
-          id: 'inv-void',
-          status: 'void',
-          lineItems: [{ id: 'l', lessonId: 'lesson-1' }],
-        },
-      ]);
-
-      await handler(paidPayload(), { uid: 'katie-uid' });
-      expect(mocks.invoiceCreate).toHaveBeenCalled();
+    it('passes any other failure through as it is', async () => {
+      const outage = new Error('Firestore is down');
+      mocks.invoiceCreate.mockRejectedValue(outage);
+      await expect(handler(paidPayload(), { uid: 'katie-uid' })).rejects.toBe(outage);
     });
 
     it('rejects paid-with on an invoice that is not being created paid', async () => {

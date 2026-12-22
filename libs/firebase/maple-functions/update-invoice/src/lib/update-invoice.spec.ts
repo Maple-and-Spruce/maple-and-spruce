@@ -13,12 +13,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
   findById: vi.fn(),
   update: vi.fn(),
+  LessonsAlreadyBilledError: class extends Error {},
 }));
 
 vi.mock('@maple/firebase/functions', () => ({
   createAdminFunction: <TReq, TRes>(
     handler: (data: TReq, ctx: unknown) => Promise<TRes>
   ) => handler,
+  throwFailedPrecondition: (message: string) => {
+    throw Object.assign(new Error(message), { code: 'failed-precondition' });
+  },
   throwNotFound: (entity: string, id: string) => {
     throw new Error(`${entity} not found: ${id}`);
   },
@@ -29,6 +33,7 @@ vi.mock('@maple/firebase/database', () => ({
     findById: mocks.findById,
     update: mocks.update,
   },
+  LessonsAlreadyBilledError: mocks.LessonsAlreadyBilledError,
 }));
 
 import { updateInvoice } from './update-invoice';
@@ -155,5 +160,15 @@ describe('updateInvoice', () => {
       { id: 'inv-1', notes: 'Mailed 4/20' },
       existingDraft
     );
+  });
+
+  it('tells the admin when a draft would bill lessons twice', async () => {
+    mocks.findById.mockResolvedValue(existingDraft);
+    mocks.update.mockRejectedValue(
+      new mocks.LessonsAlreadyBilledError('One of these lessons is already charged or invoiced.')
+    );
+    await expect(handler({ id: 'inv-1', status: 'sent' })).rejects.toMatchObject({
+      code: 'failed-precondition',
+    });
   });
 });
