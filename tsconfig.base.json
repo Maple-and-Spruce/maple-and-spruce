@@ -485,6 +485,9 @@
       "@maple/firebase/maple-functions/sync-inventory-to-etsy": [
         "libs/firebase/maple-functions/sync-inventory-to-etsy/src/index.ts"
       ],
+      "@maple/firebase/maple-functions/send-queued-mail": [
+        "libs/firebase/maple-functions/send-queued-mail/src/index.ts"
+      ],
       "@maple/firebase/maple-functions/sync-product-inventory-to-etsy": [
         "libs/firebase/maple-functions/sync-product-inventory-to-etsy/src/index.ts"
       ],

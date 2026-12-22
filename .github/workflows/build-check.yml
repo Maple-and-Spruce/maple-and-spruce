@@ -681,7 +681,7 @@ jobs:
           echo "WEBFLOW_BASE_URL=http://localhost:9996" >> dist/apps/functions-sync/.env
           echo "ETSY_API_BASE=http://localhost:9998/v3/application" >> dist/apps/functions-sync/.env
           echo "ETSY_TOKEN_URL=http://localhost:9998/v3/public/oauth/token" >> dist/apps/functions-sync/.env
-          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-sync/.secret.local
+          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\nSMTP_PASSWORD=fake\n" > dist/apps/functions-sync/.secret.local
 
       - name: Start mock servers and run integration tests
         run: |
@@ -873,7 +873,7 @@ jobs:
           echo "WEBFLOW_BASE_URL=http://localhost:9996" >> dist/apps/functions-sync/.env
           echo "ETSY_API_BASE=http://localhost:9998/v3/application" >> dist/apps/functions-sync/.env
           echo "ETSY_TOKEN_URL=http://localhost:9998/v3/public/oauth/token" >> dist/apps/functions-sync/.env
-          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-sync/.secret.local
+          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\nSMTP_PASSWORD=fake\n" > dist/apps/functions-sync/.secret.local
 
           for dir in dist/apps/functions dist/apps/functions-square dist/apps/functions-sync dist/apps/functions-calendar dist/apps/functions-webhooks dist/apps/functions-square-webhook; do
             EXISTING=$(grep '^ALLOWED_ORIGINS=' "$dir/.env" | head -1 | cut -d= -f2-)
@@ -1036,7 +1036,7 @@ jobs:
           echo "WEBFLOW_BASE_URL=http://localhost:9996" >> dist/apps/functions-sync/.env
           echo "ETSY_API_BASE=http://localhost:9998/v3/application" >> dist/apps/functions-sync/.env
           echo "ETSY_TOKEN_URL=http://localhost:9998/v3/public/oauth/token" >> dist/apps/functions-sync/.env
-          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-sync/.secret.local
+          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\nSMTP_PASSWORD=fake\n" > dist/apps/functions-sync/.secret.local
 
       - name: Start mock servers (Webflow + Etsy)
         # Square is intentionally NOT mocked — the suite exercises the real
@@ -1182,7 +1182,7 @@ jobs:
           echo "WEBFLOW_BASE_URL=http://localhost:9996" >> dist/apps/functions-sync/.env
           echo "ETSY_API_BASE=http://localhost:9998/v3/application" >> dist/apps/functions-sync/.env
           echo "ETSY_TOKEN_URL=http://localhost:9998/v3/public/oauth/token" >> dist/apps/functions-sync/.env
-          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-sync/.secret.local
+          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\nSMTP_PASSWORD=fake\n" > dist/apps/functions-sync/.secret.local
 
           for dir in dist/apps/functions dist/apps/functions-square dist/apps/functions-sync dist/apps/functions-calendar dist/apps/functions-webhooks dist/apps/functions-square-webhook; do
             EXISTING=$(grep '^ALLOWED_ORIGINS=' "$dir/.env" | head -1 | cut -d= -f2-)
@@ -1305,7 +1305,7 @@ jobs:
           # maple-square-webhook: squareWebhook declares this defineSecret param.
           printf "SQUARE_WEBHOOK_SIGNATURE_KEY=mock-key\n" > dist/apps/functions-square-webhook/.secret.local
           printf "SQUARE_ACCESS_TOKEN=mock-token\nMT_SQUARE_ACCESS_TOKEN=mock-token\nSQUARE_WEBHOOK_SIGNATURE_KEY=mock-key\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-square/.secret.local
-          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-sync/.secret.local
+          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\nSMTP_PASSWORD=fake\n" > dist/apps/functions-sync/.secret.local
 
           # External integrations → closed port (portal login/nav flow needs none).
           echo "SQUARE_BASE_URL=http://127.0.0.1:1" >> dist/apps/functions-square/.env

@@ -63,7 +63,7 @@ done
 # stalls the emulator on a stdin prompt).
 printf "ETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\nTALLY_WEBHOOK_SECRET=test\nGA4_API_SECRET=test\nMETA_CAPI_TOKEN=test\nMAILERLITE_API_KEY=test-mailerlite-key\n" > dist/apps/functions/.secret.local
 printf "SQUARE_ACCESS_TOKEN=mock-token\nMT_SQUARE_ACCESS_TOKEN=mock-token\nSQUARE_WEBHOOK_SIGNATURE_KEY=mock-key\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-square/.secret.local
-printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-sync/.secret.local
+printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\nSMTP_PASSWORD=fake\n" > dist/apps/functions-sync/.secret.local
 
 # Point external integrations at a closed port so any stray call fails fast.
 echo "SQUARE_BASE_URL=http://127.0.0.1:1" >> dist/apps/functions-square/.env

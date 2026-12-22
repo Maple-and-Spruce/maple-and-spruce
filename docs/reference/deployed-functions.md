@@ -636,6 +636,7 @@ For a product with an `etsyListingId`, Etsy, Square and the admin app move toget
 
 No loop: the webhook writes nothing when Square's count equals the stored quantity (Square echoing our own adjustment), and `syncProductInventoryToEtsy` acts only on a change in some variant's quantity, so its own `etsyCache.syncedAt` stamp ends there. A listing whose stock reaches 0 is set `inactive` on Etsy; restocking does not re-activate it.
 
+- `sendQueuedMail` — `mail/{id}` trigger (`maple-sync`): sends each queued email through Gmail (`docs/guides/email-sending.md`)
 - `syncProductInventoryToEtsy` — `products/{id}` trigger (`maple-sync`): pushes a linked product's quantities to Etsy when one changes
 - `syncEtsySaleToSquare` — `sales/{id}` create trigger (`maple-square`): takes an Etsy sale off the Square variation's stock
 - `syncInventoryToEtsy` — admin callable: re-pushes one product's quantities to its listing by hand
