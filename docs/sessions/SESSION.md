@@ -55,7 +55,10 @@
   under a new Square key (a new card needs one), anything else repeats the old key.
 - **Batch 11:** sales, artist payouts, lesson teacher payouts, class instructor statements. Sales totals
   show nothing until known, instead of $0.00.
-- **Left:** Hope, POS lessons, and the rate, Venmo and POS settings.
+- **Batch 12, the last:** Hope queue and products, POS lessons, and the rate, Venmo and POS settings
+  (one `useSettingsConfig`). Hooks that still call Firebase themselves are button actions (Etsy import
+  and push, uploads), sign-in and roles, feature flags, and the public gift card page.
+- **Next:** the six DataGrid tables (#88).
 
 ### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
 

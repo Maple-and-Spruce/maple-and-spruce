@@ -18,7 +18,7 @@ import {
   HopeShareLinks,
   HopeStudentBilling,
 } from '@maple/react/lessons';
-import { formatHopePrice } from '@maple/ts/domain';
+import { errorMessageFor, formatHopePrice } from '@maple/ts/domain';
 import {
   useHopeProducts,
   useHopeQueue,
@@ -52,6 +52,7 @@ export default function HopePage() {
 
   const [backfillOpen, setBackfillOpen] = useState(false);
   const [isBackfilling, setIsBackfilling] = useState(false);
+  const [backfillError, setBackfillError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const students =
@@ -87,6 +88,7 @@ export default function HopePage() {
     scheduledAts: Date[];
   }) => {
     setIsBackfilling(true);
+    setBackfillError(null);
     try {
       const fn = httpsCallableFromURL<
         CreateLessonSeriesRequest,
@@ -101,6 +103,10 @@ export default function HopePage() {
       });
       setBackfillOpen(false);
       await fetchQueue();
+    } catch (err) {
+      setBackfillError(
+        errorMessageFor(err, 'They may not have been recorded. Check the student first.'),
+      );
     } finally {
       setIsBackfilling(false);
     }
@@ -234,16 +240,13 @@ export default function HopePage() {
       {/*
         Below the queue: the products are set up once and rarely touched, the
         queue is the daily work. A price change re-prices unclaimed lessons,
-        so the queue is refetched after a save.
+        so saving one reloads the queue.
       */}
       <Box sx={{ mt: 4 }}>
         <HopeProductsCard
           productsState={productsState}
           isSaving={isSavingProduct}
-          onSave={async (input) => {
-            await saveProduct(input);
-            await fetchQueue();
-          }}
+          onSave={saveProduct}
         />
       </Box>
       <BackfillLessonsDialog
@@ -251,7 +254,11 @@ export default function HopePage() {
         students={students}
         instructors={instructors}
         isSubmitting={isBackfilling}
-        onClose={() => setBackfillOpen(false)}
+        error={backfillError}
+        onClose={() => {
+          setBackfillError(null);
+          setBackfillOpen(false);
+        }}
         onSubmit={handleBackfill}
       />
     </Box>
