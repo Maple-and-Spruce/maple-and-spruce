@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { UseQueryResult } from '@tanstack/react-query';
+import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query';
 import { errorMessageFor, type RequestState } from '@maple/ts/domain';
 
 /**
@@ -21,4 +21,19 @@ export function useRequestState<T>(
     }
     return isEnabled ? { status: 'loading' } : { status: 'idle' };
   }, [data, error, isEnabled, fallbackMessage]);
+}
+
+/** The same for something a button does: `idle` until it is first run. */
+export function useActionState<T, V>(
+  mutation: UseMutationResult<T, Error, V>,
+  fallbackMessage: string
+): RequestState<T> {
+  const { status, data, error } = mutation;
+  return useMemo((): RequestState<T> => {
+    if (status === 'success') return { status, data: data as T };
+    if (status === 'error') {
+      return { status, error: errorMessageFor(error, fallbackMessage) };
+    }
+    return { status: status === 'pending' ? 'loading' : 'idle' };
+  }, [status, data, error, fallbackMessage]);
 }

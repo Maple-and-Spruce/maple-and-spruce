@@ -1,9 +1,7 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallable } from 'firebase/functions';
-import { getMapleFunctions } from '@maple/ts/firebase/firebase-config';
-import type { RequestState } from '@maple/ts/domain';
+import { useCallback } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   EtsyAuthUrlRequest,
   EtsyAuthUrlResponse,
@@ -14,144 +12,61 @@ import type {
   RefreshEtsyShopIdRequest,
   RefreshEtsyShopIdResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { callFunction } from './call-route';
+import { useActionState, useRequestState } from './use-request-state';
+
+const CONNECTION_KEY = ['etsyConnection'];
 
 /**
- * Hook for managing the Etsy OAuth connection.
+ * The Etsy OAuth connection: its status, and the steps to connect.
  *
- * Provides connection status, auth URL generation, and callback handling.
+ * The three actions report failure through their own state and resolve to
+ * `null`, rather than throwing.
  */
 export function useEtsyConnection() {
-  const [connectionState, setConnectionState] = useState<
-    RequestState<GetEtsyConnectionStatusResponse>
-  >({ status: 'idle' });
+  const queryClient = useQueryClient();
+  const refreshConnection = () =>
+    queryClient.invalidateQueries({ queryKey: CONNECTION_KEY });
 
-  const [authUrlState, setAuthUrlState] = useState<
-    RequestState<EtsyAuthUrlResponse>
-  >({ status: 'idle' });
+  const connection = useQuery({
+    queryKey: CONNECTION_KEY,
+    queryFn: () =>
+      callFunction<GetEtsyConnectionStatusRequest, GetEtsyConnectionStatusResponse>(
+        'getEtsyConnectionStatus', {}
+      ),
+    // The token expires on its own, so an old "connected" may be wrong.
+    staleTime: 0,
+  });
 
-  const [callbackState, setCallbackState] = useState<
-    RequestState<EtsyAuthCallbackResponse>
-  >({ status: 'idle' });
+  const authUrl = useMutation({
+    mutationFn: () => callFunction<EtsyAuthUrlRequest, EtsyAuthUrlResponse>('etsyAuthUrl', {}),
+  });
+  const callback = useMutation({
+    mutationFn: (request: EtsyAuthCallbackRequest) =>
+      callFunction<EtsyAuthCallbackRequest, EtsyAuthCallbackResponse>('etsyAuthCallback', request),
+    onSuccess: refreshConnection,
+  });
+  const shopId = useMutation({
+    mutationFn: () =>
+      callFunction<RefreshEtsyShopIdRequest, RefreshEtsyShopIdResponse>('refreshEtsyShopId', {}),
+    // So the page picks up the new shop ID.
+    onSuccess: refreshConnection,
+  });
 
-  const [refreshShopIdState, setRefreshShopIdState] = useState<
-    RequestState<RefreshEtsyShopIdResponse>
-  >({ status: 'idle' });
-
-  const fetchConnectionStatus = useCallback(async () => {
-    setConnectionState({ status: 'loading' });
-    try {
-      const functions = getMapleFunctions();
-      const getStatus = httpsCallable<
-        GetEtsyConnectionStatusRequest,
-        GetEtsyConnectionStatusResponse
-      >(functions, 'getEtsyConnectionStatus');
-
-      const result = await getStatus({});
-      setConnectionState({ status: 'success', data: result.data });
-    } catch (error) {
-      console.error('Failed to fetch Etsy connection status:', error);
-      setConnectionState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch Etsy connection status'),
-      });
-    }
-  }, []);
-
-  const generateAuthUrl = useCallback(async () => {
-    setAuthUrlState({ status: 'loading' });
-    try {
-      const functions = getMapleFunctions();
-      const getAuthUrl = httpsCallable<
-        EtsyAuthUrlRequest,
-        EtsyAuthUrlResponse
-      >(functions, 'etsyAuthUrl');
-
-      const result = await getAuthUrl({});
-      setAuthUrlState({ status: 'success', data: result.data });
-      return result.data;
-    } catch (error) {
-      console.error('Failed to generate Etsy auth URL:', error);
-      setAuthUrlState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to generate auth URL'),
-      });
-      return null;
-    }
-  }, []);
-
-  const handleCallback = useCallback(
-    async (code: string, state: string) => {
-      setCallbackState({ status: 'loading' });
-      try {
-        const functions = getMapleFunctions();
-        const authCallback = httpsCallable<
-          EtsyAuthCallbackRequest,
-          EtsyAuthCallbackResponse
-        >(functions, 'etsyAuthCallback');
-
-        const result = await authCallback({ code, state });
-        setCallbackState({ status: 'success', data: result.data });
-
-        // Refresh connection status after successful auth
-        await fetchConnectionStatus();
-
-        return result.data;
-      } catch (error) {
-        console.error('Etsy auth callback failed:', error);
-        setCallbackState({
-          status: 'error',
-          error:
-            errorMessageFor(error, 'Failed to complete Etsy authorization'),
-        });
-        return null;
-      }
-    },
-    [fetchConnectionStatus]
-  );
-
-  const refreshShopId = useCallback(async () => {
-    setRefreshShopIdState({ status: 'loading' });
-    try {
-      const functions = getMapleFunctions();
-      const refresh = httpsCallable<
-        RefreshEtsyShopIdRequest,
-        RefreshEtsyShopIdResponse
-      >(functions, 'refreshEtsyShopId');
-
-      const result = await refresh({});
-      setRefreshShopIdState({ status: 'success', data: result.data });
-
-      // Refresh connection status so the UI picks up the new shop ID.
-      if (result.data.success) {
-        await fetchConnectionStatus();
-      }
-      return result.data;
-    } catch (error) {
-      console.error('Failed to refresh Etsy shop ID:', error);
-      setRefreshShopIdState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to refresh Etsy shop ID'),
-      });
-      return null;
-    }
-  }, [fetchConnectionStatus]);
-
-  useEffect(() => {
-    fetchConnectionStatus();
-  }, [fetchConnectionStatus]);
+  const { mutateAsync: getAuthUrl } = authUrl;
+  const { mutateAsync: sendCallback } = callback;
+  const { mutateAsync: refreshId } = shopId;
 
   return {
-    connectionState,
-    authUrlState,
-    callbackState,
-    refreshShopIdState,
-    fetchConnectionStatus,
-    generateAuthUrl,
-    handleCallback,
-    refreshShopId,
+    connectionState: useRequestState(connection, 'Failed to fetch Etsy connection status'),
+    authUrlState: useActionState(authUrl, 'Failed to generate auth URL'),
+    callbackState: useActionState(callback, 'Failed to complete Etsy authorization'),
+    refreshShopIdState: useActionState(shopId, 'Failed to refresh Etsy shop ID'),
+    generateAuthUrl: useCallback(() => getAuthUrl().catch(() => null), [getAuthUrl]),
+    handleCallback: useCallback(
+      (code: string, state: string) => sendCallback({ code, state }).catch(() => null),
+      [sendCallback]
+    ),
+    refreshShopId: useCallback(() => refreshId().catch(() => null), [refreshId]),
   };
 }

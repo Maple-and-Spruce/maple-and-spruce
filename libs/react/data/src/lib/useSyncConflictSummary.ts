@@ -1,19 +1,19 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { callDeduped } from './call-deduped';
-import type { SyncConflictSummary, RequestState } from '@maple/ts/domain';
+import { useQuery } from '@tanstack/react-query';
 import type {
   GetSyncConflictSummaryRequest,
   GetSyncConflictSummaryResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { callFunction } from './call-route';
+import { useRequestState } from './use-request-state';
+
+/** Prefix of every sync conflict query, the counts included. */
+export const SYNC_CONFLICTS_KEY = ['syncConflicts'];
 
 /**
- * Lightweight hook for fetching sync conflict summary
- *
- * Use this in the navigation to show badge counts without
- * fetching the full list of conflicts.
+ * How many sync conflicts there are by status, for the nav badge, without the
+ * full list. The conflicts page shares it, so resolving one updates the badge.
  *
  * @see ADR-012 for sync conflict detection and resolution strategy
  *
@@ -22,45 +22,15 @@ import { errorMessageFor } from '@maple/ts/domain';
  * The state stays 'idle' while disabled and fetches when it flips true.
  */
 export function useSyncConflictSummary(enabled = true) {
-  const [summaryState, setSummaryState] = useState<
-    RequestState<SyncConflictSummary>
-  >({
-    status: 'idle',
+  const query = useQuery({
+    queryKey: [...SYNC_CONFLICTS_KEY, 'summary'],
+    queryFn: async () =>
+      (
+        await callFunction<GetSyncConflictSummaryRequest, GetSyncConflictSummaryResponse>(
+          'getSyncConflictSummary', {}
+        )
+      ).summary,
+    enabled,
   });
-
-  /**
-   * Fetch summary of sync conflicts (for nav badge)
-   */
-  const fetchSummary = useCallback(async () => {
-    setSummaryState({ status: 'loading' });
-
-    try {
-      const result = await callDeduped<
-        GetSyncConflictSummaryRequest,
-        GetSyncConflictSummaryResponse
-      >('getSyncConflictSummary', {});
-      setSummaryState({
-        status: 'success',
-        data: result.data.summary,
-      });
-    } catch (error) {
-      console.error('Failed to fetch sync conflict summary:', error);
-      setSummaryState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch sync conflict summary'),
-      });
-    }
-  }, []);
-
-  // Fetch summary on mount (or when enabled flips true)
-  useEffect(() => {
-    if (!enabled) return;
-    fetchSummary();
-  }, [enabled, fetchSummary]);
-
-  return {
-    summaryState,
-    fetchSummary,
-  };
+  return { summaryState: useRequestState(query, 'Failed to fetch sync conflict summary') };
 }
