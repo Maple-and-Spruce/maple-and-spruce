@@ -30,7 +30,7 @@ import type {
   UploadProductPhotoRequest,
   UploadProductPhotoResponse,
 } from '@maple/ts/firebase/api-types';
-import { useRefreshProducts } from '@maple/react/data';
+import { useRefreshProducts } from '@maple/react/data/refresh-products';
 import { prepareImageForUpload } from '@maple/react/ui';
 
 export interface ListingPhotosProps {

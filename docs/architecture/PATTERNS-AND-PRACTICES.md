@@ -203,6 +203,9 @@ const query = useQuery({
 const artistsState = useRequestState(query, 'Failed to fetch artists');
 ```
 
+- **Components with stories import from a narrow entry,** such as `@maple/react/data/room-schedule`,
+  not `@maple/react/data`, which loads every data hook into each story and lowers measured coverage.
+
 Specs render with `queryWrapper()` (`lib/testing/query-wrapper.tsx`) and wait for the result with
 `waitFor`, since updates reach React a tick later. Storybook wraps every story in an empty cache. The Webflow widgets do not use this library.
 

@@ -37,7 +37,7 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import { httpsCallableFromURL } from 'firebase/functions';
-import { useRefreshProducts } from '@maple/react/data';
+import { useRefreshProducts } from '@maple/react/data/refresh-products';
 import {
   getMapleFunctions,
   routerCallableUrl,

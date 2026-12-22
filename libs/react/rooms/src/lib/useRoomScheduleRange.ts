@@ -1,7 +1,7 @@
 'use client';
 
 import type { Room } from '@maple/ts/domain';
-import { localDayKey, useRoomWindows } from '@maple/react/data';
+import { localDayKey, useRoomWindows } from '@maple/react/data/room-schedule';
 
 /**
  * A room's busy windows across an arbitrary date range.
