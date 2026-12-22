@@ -167,6 +167,46 @@ export function isPaymentOutcomeUnknown(error: unknown): boolean {
   return OUTCOME_UNKNOWN_CODES.has(error.squareErrorCode);
 }
 
+/** Codes that mean the card was refused, so nothing was taken. */
+const DECLINE_CODES = new Set([
+  'CARD_DECLINED',
+  'GENERIC_DECLINE',
+  'CARD_DECLINED_CALL_ISSUER',
+  'CARD_DECLINED_VERIFICATION_REQUIRED',
+  'VOICE_FAILURE',
+  'TRANSACTION_LIMIT',
+  'CVV_FAILURE',
+  'ADDRESS_VERIFICATION_FAILURE',
+  'INVALID_EXPIRATION',
+  'BAD_EXPIRATION',
+  'EXPIRATION_FAILURE',
+  'INSUFFICIENT_FUNDS',
+  'CARD_EXPIRED',
+  'INVALID_CARD',
+  'PAN_FAILURE',
+  'INVALID_CARD_DATA',
+  'CARD_NOT_SUPPORTED',
+  'INVALID_ACCOUNT',
+]);
+
+/**
+ * What a failed `createPayment` says about the money: the card was refused,
+ * the request was refused (nothing taken either way), or nobody knows.
+ *
+ * A listed code only, never a guess: calling an unknown outcome a decline would
+ * let a retry take a second payment. `IDEMPOTENCY_KEY_REUSED` is unknown because
+ * it is about an *earlier* request, which may have succeeded.
+ */
+export function paymentFailureKind(
+  error: unknown
+): 'declined' | 'rejected' | 'unknown' {
+  if (isPaymentOutcomeUnknown(error)) return 'unknown';
+  const code = (error as PaymentError).squareErrorCode ?? '';
+  if (DECLINE_CODES.has(code)) return 'declined';
+  if (code === 'TEMPORARY_ERROR' || code === 'IDEMPOTENCY_KEY_REUSED') return 'unknown';
+  return 'rejected';
+}
+
 /**
  * Input for creating a payment
  */

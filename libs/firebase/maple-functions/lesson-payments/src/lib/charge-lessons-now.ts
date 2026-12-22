@@ -22,6 +22,7 @@ import {
 } from '@maple/firebase/functions';
 import {
   Square,
+  paymentFailureKind,
   type SquareSecrets,
   type SquareStrings,
 } from '@maple/firebase/square';
@@ -40,6 +41,7 @@ import {
   invoicedLessonIds,
   resolvePrivatePayLessonRateCents,
 } from '@maple/ts/domain';
+import type { LessonChargeFailure } from '@maple/ts/domain';
 import type {
   ChargeLessonsNowRequest,
   ChargeLessonsNowResponse,
@@ -52,21 +54,25 @@ function money(cents: number): string {
 }
 
 /**
- * Square's own words for a decline, or an honest "this is on us" otherwise.
+ * Tell the admin what happened to the money, and only what is known.
  *
- * Square answers a malformed request and a refused card through the same
- * channel, and calling both a decline points the admin at the family's card
- * when the problem is ours (#99). A real decline carries a payment-method
- * error; anything else is a request we got wrong.
+ * The three read differently on purpose. A decline is for the family to fix. A
+ * request Square rejected is ours (#99 had everyone looking at the family's
+ * card). And when no answer came back, saying "nothing was charged" would be a
+ * guess: the way to find out is to try again, which cannot take it twice.
  */
-function describePaymentFailure(message: string): string {
-  const looksLikeDecline =
-    /declin|insufficient|cvv|expir|card_not_supported|card error|PAYMENT_METHOD_ERROR|GENERIC_DECLINE/i.test(
-      message,
-    );
-  return looksLikeDecline
-    ? `The card was declined: ${message}`
-    : `The payment could not be sent to Square: ${message}. Nothing was charged — this one is on us, not the card.`;
+function describePaymentFailure(
+  message: string,
+  failure: LessonChargeFailure,
+): string {
+  switch (failure) {
+    case 'declined':
+      return `The card was declined: ${message}`;
+    case 'rejected':
+      return `The payment could not be sent to Square: ${message} Nothing was charged. This one is on us, not the card.`;
+    case 'unknown':
+      return 'Square did not confirm this payment, so it may or may not have gone through. Use Try again to find out: it cannot charge twice.';
+  }
 }
 
 /** Turn a refusal into the sentence the admin sees, and never a stack trace. */
@@ -157,8 +163,9 @@ export async function chargeLessonsNow(
       findCharge: (id) => LessonScheduledChargeRepository.findById(id),
       markPaid: (id, paymentId) =>
         LessonScheduledChargeRepository.markPaid(id, paymentId),
-      markFailed: (id, error) =>
-        LessonScheduledChargeRepository.markFailed(id, error),
+      markFailed: (id, error, failure) =>
+        LessonScheduledChargeRepository.markFailed(id, error, failure),
+      failureKind: paymentFailureKind,
       charge: async ({
         customerId,
         cardId,
@@ -192,7 +199,7 @@ export async function chargeLessonsNow(
     // the family's card instead of at our request (#99).
     throwInvalidArgument(
       'message' in outcome.refusal
-        ? describePaymentFailure(outcome.refusal.message)
+        ? describePaymentFailure(outcome.refusal.message, outcome.refusal.failure)
         : refusalMessage(outcome.refusal),
     );
   }

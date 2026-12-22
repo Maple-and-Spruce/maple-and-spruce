@@ -84,7 +84,7 @@ describe('useLessonBilling', () => {
     expect(result.current.pendingId).toBeNull();
   });
 
-  it('a decline is the answer: sent once, and billing is not reloaded under it', async () => {
+  it('a decline is sent once, and billing reloads so the page knows what it now holds', async () => {
     const result = await open();
     mocks.calls.chargeLessonsNow = vi.fn().mockRejectedValue(unavailable());
     const before = reads();
@@ -94,7 +94,7 @@ describe('useLessonBilling', () => {
     expect(message).toBe('Square did not answer');
     expect(result.current.actionError).toBe('Square did not answer');
     expect(mocks.calls.chargeLessonsNow).toHaveBeenCalledTimes(1);
-    expect(reads()).toBe(before);
+    expect(reads()).toBe(before + 1);
   });
 
   it('money that moved is never reported as failed because the reload failed', async () => {
@@ -115,7 +115,8 @@ describe('useLessonBilling', () => {
       charges = [{ id: 'chg-1', status: 'paid' }];
       throw new Error('That charge was already taken');
     });
-    await act(() => result.current.stopCharge('chg-1', 'waived', 'Comped'));
+    const message = await act(() => result.current.stopCharge('chg-1', 'waived', 'Comped'));
+    expect(message).toBe('That charge was already taken');
     expect(mocks.calls.updateLessonScheduledCharge).toHaveBeenCalledWith({
       id: 'chg-1',
       status: 'waived',

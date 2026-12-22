@@ -301,12 +301,17 @@ describe('Charging a block of lessons now (legacy #864)', () => {
       const charges = await listFirestoreDocs('lessonScheduledCharges');
       const failed = charges.find(
         (c) => c.data['studentId'] === 'stu-declined'
-      ) as { id: string; status: string; lastError?: string } | undefined;
+      ) as { id: string; data: Record<string, unknown> } | undefined;
 
       // The money did not move, but the attempt is on the record — which is
       // what lets Katie tell a family their card was declined.
       expect(failed?.data['status']).toBe('failed');
       expect(failed?.data['lastError']).toBeTruthy();
+      expect(failed?.data['failure']).toBe('declined');
+
+      // The family gives a different card, the usual next step. Square refuses
+      // a changed request under a used key, so this only works as a new payment.
+      await seedStudent('stu-declined', { squareCardId: 'ccof:replacement' });
 
       const retried = await chargeNow({
         studentId: 'stu-declined',

@@ -37,6 +37,7 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import {
+  chargeToSettle,
   CHARGE_LESSON_PARAM,
   instrumentLabel,
   SCHEDULE_TIME_ZONE,
@@ -65,6 +66,7 @@ import {
   HopeScholarshipBanner,
   HopeStudentBilling,
   LessonActivity,
+  FailedChargePanel,
   NextLessonsPanel,
   PaymentMethodCard,
   PushLessonsBackDialog,
@@ -105,7 +107,7 @@ import {
   planFillBlock,
   type StandingScheduleSubmit,
 } from '../student-billing';
-import { bookAndPay, type PayMethod } from './book-and-pay';
+import { bookAndPay, formatDateList, type PayMethod } from './book-and-pay';
 
 export const STUDENT_TABS = ['next', 'settings', 'activity'] as const;
 export type StudentTab = (typeof STUDENT_TABS)[number];
@@ -335,6 +337,70 @@ export default function StudentDetailPage() {
       setPaying(false);
     }
   };
+
+  // ---- A charge that did not go through -----------------------------------
+
+  /** Settled before the next lessons are offered: it still holds its own. */
+  const unsettled = useMemo(
+    () => (isHope ? undefined : chargeToSettle(charges, new Date())),
+    [charges, isHope]
+  );
+  const unsettledLessons = useMemo(
+    () =>
+      lessons
+        .filter((l) => l.status !== 'cancelled' && unsettled?.lessonIds.includes(l.id))
+        .sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime()),
+    [lessons, unsettled]
+  );
+  const unsettledDates = unsettledLessons.map((l) => l.scheduledAt);
+
+  // After a payment its notice comes first, whatever else is waiting.
+  const showUnsettled =
+    unsettled !== undefined && !payNotice && nextState.status === 'success';
+
+  /** Runs one way of settling it, holding every button until it is done. */
+  const settleCharge = async (run: () => Promise<string | null>) => {
+    setPaying(true);
+    setPayError(null);
+    try {
+      setPayError(await run());
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  const handleRetryCharge = (charge: LessonScheduledCharge) =>
+    settleCharge(async () => {
+      const failure = await chargeNow({ studentId, retryChargeId: charge.id });
+      if (failure) return failure;
+      setPayNotice(
+        `Charged ${money(charge.amountCents)} for ${formatDateList(unsettledDates)}.`
+      );
+      return null;
+    });
+
+  const handleInvoiceInstead = (charge: LessonScheduledCharge) =>
+    settleCharge(async () => {
+      if (!student) return null;
+      const amountCents = unsettledLessons.reduce((sum, l) => sum + priceOf(l), 0);
+      // The charge goes first. While it stands, the server refuses the invoice.
+      const notStopped = await stopCharge(charge.id, 'cancelled');
+      if (notStopped) return notStopped;
+      try {
+        await createInvoice(
+          blockInvoiceInput(student, { lessons: unsettledLessons, amountCents }, rateByLength)
+        );
+      } catch (err) {
+        return `The card charge was cancelled, but the invoice was not sent: ${errorMessageFor(
+          err,
+          'unknown error'
+        )} Send it with New invoice on the Activity tab.`;
+      }
+      setPayNotice(
+        `Sent an invoice for ${money(amountCents)} for ${formatDateList(unsettledDates)}.`
+      );
+      return null;
+    });
 
   // ---- Settings -----------------------------------------------------------
 
@@ -615,7 +681,10 @@ export default function StudentDetailPage() {
           amountCents,
         });
         if (failure) {
-          setSettleError(failure);
+          // The failed charge is now under Billing, with its own Try again.
+          // Pressing Charge here again would only be refused.
+          setActivityError('The charge did not go through. See Billing below.');
+          setSettling(null);
           return;
         }
       } else {
@@ -767,7 +836,26 @@ export default function StudentDetailPage() {
         <Tab value="activity" label="Activity" />
       </Tabs>
 
-      {tab === 'next' && (
+      {tab === 'next' && showUnsettled && unsettled && (
+        <FailedChargePanel
+          charge={unsettled}
+          lessonDates={unsettledDates}
+          cardLabel={cardLabel}
+          invoiceCents={unsettledLessons.reduce((sum, l) => sum + priceOf(l), 0)}
+          busy={paying}
+          error={payError}
+          onTryAgain={() => handleRetryCharge(unsettled)}
+          onInvoiceInstead={() => handleInvoiceInstead(unsettled)}
+          onCheckAgain={() =>
+            settleCharge(async () => {
+              await refetchBilling();
+              return null;
+            })
+          }
+          onChangeCard={() => setTab('settings')}
+        />
+      )}
+      {tab === 'next' && !showUnsettled && (
         <NextLessonsPanel
           viewState={nextState}
           priceOf={priceOf}

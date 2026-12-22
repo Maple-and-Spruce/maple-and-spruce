@@ -12,7 +12,9 @@ import { db, getDb, toDate } from './utilities/database.config';
 import {
   lessonChargeIdempotencyKey,
   replaceCoveredLesson,
+  retryIdempotencyKey,
   type CreateLessonScheduledChargeInput,
+  type LessonChargeFailure,
   type LessonChargeStatus,
   type LessonScheduledCharge,
 } from '@maple/ts/domain';
@@ -39,6 +41,8 @@ function docToCharge(
     chargedByUid: data.chargedByUid,
     note: data.note,
     lastError: data.lastError,
+    failure: data.failure,
+    retries: data.retries,
     waivedReason: data.waivedReason,
     waivedByUid: data.waivedByUid,
     resolvedAt: data.resolvedAt ? toDate(data.resolvedAt) : undefined,
@@ -186,22 +190,28 @@ export const LessonScheduledChargeRepository = {
    * exactly one caller through. Nothing automatic ever calls this: a failed
    * charge waits for someone to decide it is worth trying again.
    *
-   * The document keeps its original `idempotencyKey`. That is the point of the
-   * retry: if the first attempt actually reached Square and we only failed to
-   * record it, Square returns that same payment instead of taking a second one.
+   * Resolves to the idempotency key to send, or null when the claim is lost.
+   * After a decline that is a new key, saved in this same transaction before
+   * any money moves, so a retry that then goes quiet is itself retried under
+   * it. After anything else it is the original key: if the first attempt did
+   * reach Square, Square returns that payment instead of taking a second one.
    */
-  async tryClaimRetry(id: string): Promise<boolean> {
+  async tryClaimRetry(id: string): Promise<string | null> {
     const database = getDb();
     const docRef = database.collection(COLLECTION).doc(id);
     return database.runTransaction(async (tx) => {
-      const snap = await tx.get(docRef);
-      if (!snap.exists || snap.data()?.status !== 'failed') return false;
+      const charge = docToCharge(await tx.get(docRef));
+      if (charge?.status !== 'failed') return null;
+      const { idempotencyKey, retries } = retryIdempotencyKey(charge);
       tx.update(docRef, {
         status: 'charging',
+        idempotencyKey,
+        retries,
         lastError: FieldValue.delete(),
+        failure: FieldValue.delete(),
         updatedAt: new Date(),
       });
-      return true;
+      return idempotencyKey;
     });
   },
 
@@ -215,10 +225,15 @@ export const LessonScheduledChargeRepository = {
   },
 
   /** Failures are loud and terminal — never silently retried. */
-  async markFailed(id: string, lastError: string): Promise<void> {
+  async markFailed(
+    id: string,
+    lastError: string,
+    failure: LessonChargeFailure
+  ): Promise<void> {
     await db.collection(COLLECTION).doc(id).update({
       status: 'failed',
       lastError,
+      failure,
       resolvedAt: new Date(),
       updatedAt: new Date(),
     });

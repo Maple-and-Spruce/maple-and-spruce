@@ -80,24 +80,26 @@ export function useLessonBilling(studentId?: string) {
     [queryClient]
   );
 
+  /** Resolves to the error message when it could not be stopped, else null. */
   const stopCharge = useCallback(
     async (
       id: string,
       status: 'cancelled' | 'waived',
       waivedReason?: string
-    ): Promise<void> => {
+    ): Promise<string | null> => {
       setPendingId(id);
       setActionError(null);
       try {
         await callRoute<UpdateLessonScheduledChargeRequest, UpdateLessonScheduledChargeResponse>(
           'lessons', 'updateLessonScheduledCharge', { id, status, waivedReason });
         await refetch();
+        return null;
       } catch (error) {
-        setActionError(
-          errorMessageFor(error, 'Could not stop that charge')
-        );
+        const message = errorMessageFor(error, 'Could not stop that charge');
+        setActionError(message);
         // Often because it already moved on. Show where it got to.
         await refetch();
+        return message;
       } finally {
         setPendingId(null);
       }
@@ -116,9 +118,9 @@ export function useLessonBilling(studentId?: string) {
    * those lessons differently it refuses rather than charging an amount nobody
    * agreed to.
    *
-   * A refusal does not reload billing. The server keeps a declined charge
-   * holding its lessons, so a reload here would make the student page offer the
-   * *following* lessons right under "declined".
+   * Reloads either way. A failed charge is kept and holds its lessons, and the
+   * student page has to know, so it can offer to settle that charge instead of
+   * charging for the lessons after it.
    */
   const chargeNow = useCallback(
     async (input: {
@@ -147,6 +149,7 @@ export function useLessonBilling(studentId?: string) {
         const message =
           errorMessageFor(error, 'Could not take that payment');
         setActionError(message);
+        await refetch();
         return message;
       } finally {
         setPendingId(null);
