@@ -62,6 +62,7 @@ import {
 } from './firebase-init';
 import {
   trackAddClassToCart,
+  trackBeginClassRegistration,
   trackPurchaseClass,
   trackViewClass,
 } from './lib/class-analytics';
@@ -564,6 +565,17 @@ export function RegistrationWidget({
     fetchClass();
   }, [classId, functions]);
 
+  // Counted once per class page, on the first change to any field.
+  const startedClassId = useRef<string | null>(null);
+  const handleFormStarted = useCallback((cls: PublicClass): void => {
+    if (startedClassId.current === cls.id) return;
+    startedClassId.current = cls.id;
+    trackBeginClassRegistration(
+      typeof window !== 'undefined' ? window : null,
+      { classId: cls.id, className: cls.name, priceCents: cls.priceCents }
+    );
+  }, []);
+
   const handleCalculateCost = useCallback(
     async (
       calcClassId: string,
@@ -805,7 +817,7 @@ export function RegistrationWidget({
                 katie@mapleandsprucefolkarts.com to register.
               </Alert>
             ) : (
-              <Box>
+              <Box onChangeCapture={() => handleFormStarted(state.publicClass)}>
                 <RegistrationCheckoutForm
                   publicClass={state.publicClass}
                   squareApplicationId={squareAppId}
