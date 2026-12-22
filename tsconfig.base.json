@@ -178,6 +178,7 @@
         "libs/firebase/maple-functions/sync-invoice-to-square/src/index.ts"
       ],
       "@maple/react/theme": ["libs/react/theme/src/index.ts"],
+      "@maple/react/ui/data-table": ["libs/react/ui/src/data-table.ts"],
       "@maple/react/ui": ["libs/react/ui/src/index.ts"],
       "@maple/react/auth": ["libs/react/auth/src/index.ts"],
       "@maple/react/layout": ["libs/react/layout/src/index.ts"],

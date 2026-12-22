@@ -721,40 +721,39 @@ export function ArtistCard({ artist, onClick }: ArtistCardProps) {
 }
 ```
 
-### Data Tables: Material React Table + `brandTableOptions`
+### Data Tables: `DataTable`
 
-New tables use **Material React Table** (MIT), not MUI X `DataGrid`: column pinning is a paid
-MUI X Pro feature, and MRT has it free with MUI rendering (#87, #88). Always spread the shared
-options first:
+Tables use `DataTable` from `@maple/react/ui/data-table`: TanStack Table for sorting, pages and pinning, drawn
+with MUI (#412). Tables still on MUI X `DataGrid` move when they are next touched (#88).
 
-```typescript
-import { MaterialReactTable, useMaterialReactTable } from 'material-react-table';
-import { brandTableOptions, BRAND_TABLE_PAGE_SIZE } from '@maple/react/ui';
+```tsx
+import { DataTable, type DataTableColumn } from '@maple/react/ui/data-table';
 
-const table = useMaterialReactTable({
-  ...brandTableOptions<Row>(),
-  columns,
-  data: rows,
-  enableColumnPinning: true,
-  initialState: {
-    sorting: [{ id: 'dateMs', desc: false }],
-    columnPinning: { left: ['dateMs'], right: ['actions'] },
-    pagination: { pageIndex: 0, pageSize: BRAND_TABLE_PAGE_SIZE },
-  },
-});
+const columns: DataTableColumn<Row>[] = [
+  { accessorKey: 'dateMs', header: 'Date', size: 140, cell: ({ row }) => shortDate(row.original.date) },
+  { id: 'actions', header: 'Actions', size: 180, enableSorting: false, meta: { align: 'right' }, cell: ... },
+];
+
+<DataTable
+  label="Invoices and charges"
+  rowsState={rowsState}
+  columns={columns}
+  getRowId={(row) => row.id}
+  initialSort={{ id: 'dateMs', desc: false }}
+  pinned={{ start: ['dateMs'], end: ['actions'] }}
+  emptyMessage="No invoices yet."
+/>
 ```
 
-`brandTableOptions` carries two fixes that no test or build catches, only a screenshot of the
-table **scrolled hard right**: `mrtTheme.baseBackgroundColor` (pinned cells otherwise paint the
-cream page background) and `opacity: 1` on `[data-pinned="true"]` cells (MRT ships 0.97, so
-scrolled columns ghost through). Carry the pinning assertions from `StudentList.stories.tsx` into
-each new table's stories.
-
-Sort on a numeric accessor (`scheduledAtMs`, `dateMs`) and render the formatted value in `Cell`.
-`brandTableOptions` also sets `enableSortingRemoval: false`: MRT sorts numbers descending first, so
-without it one click on an ascending date column returns the table to unsorted load order.
-Hide history behind a switch in `renderTopToolbarCustomActions` by filtering `data`, not with MRT
-column filters (see `LessonList`, `BillingTable`).
+- **It takes a `RequestState`** and draws loading, error, empty and data itself.
+- **Pin only what must not scroll away,** usually what names the row and its actions. The end side is
+  pinned only when the table is wide enough; on a phone both sides would cover everything between.
+- **Look at it scrolled hard right,** on desktop and phone widths. It is the only state where a
+  pinning mistake shows, and no test catches it.
+- **Sort on a number** (`dateMs`, `amountCents`) and format it in `cell`.
+- **`cell` is a plain function, not a component,** so a re-render never closes a menu open in a row.
+  Return a component if you need hooks.
+- **Hide history behind a switch** in `toolbar` by filtering the rows you pass in.
 
 ### Webflow Code Components: `shadowDomEmotionDecorator`
 
