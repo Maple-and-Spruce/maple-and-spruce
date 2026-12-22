@@ -2090,3 +2090,111 @@ no cached project graph it skips every file and passes.
 - Unused variables starting with `_` are no longer reported.
 - `eslint` stays installed because the SonarJS and Nx plugins load it.
 - TypeScript 7 still waits on Nx, whose packages accept only TypeScript 5 and 6.
+
+
+## ADR-041: A Typed API Contract of Our Own, Not oRPC
+
+**Status:** Proposed. Nothing is built. The trial on `discounts` (#414) decides it.
+**Date:** 2026-12-22
+
+### Context
+The browser names a function by a string and states its types by hand:
+`callRoute<GetDiscountsRequest, GetDiscountsResponse>('discounts', 'getDiscounts', …)`. Nothing
+checks that the name exists or that the types belong to it. The types also say `Date` where text
+arrives. About 25 hooks convert it back by hand, and about 15 more return types with dates in them
+and convert nothing. Not every one of those is a bug, but one was: Sync Conflicts showed a dash for every
+detected time (#441).
+
+#414 proposed oRPC. Three designs were tried in a throwaway project against oRPC 1.17.4 and Vest 6.3.5:
+
+- **A. oRPC throughout:** its contract, client and server handler.
+- **B. oRPC's contract and client** over our own request pipeline and message format.
+- **C. A contract of our own** over the same pipeline. About 50 lines, no dependency.
+
+| | A | B | C |
+|---|---|---|---|
+| Wrong route, request or answer is a compile error | Yes | Yes | Yes, all five planted mistakes caught |
+| Dates arrive as dates | Yes | Yes | Yes |
+| Our errors reach the person | **No.** A plain `Error` becomes "Internal server error" | Yes | Yes |
+| A page loaded before a deploy keeps working | **No.** The old message is not refused; the handler runs with no input | Yes | Yes |
+| Sign-in, roles, App Check, throttles, CORS, warmup | Rebuilt as oRPC middleware | Unchanged | Unchanged |
+| `check-callable-roles.ts` | Rewritten | Unchanged | Unchanged |
+| Added to a page, gzipped | 8.1 KB | 3.2 KB | 0.4 KB |
+| Added to a function | 37 KB, loads in 2.7 ms | 23 KB, 2.0 ms | 0.5 KB, 0.3 ms |
+
+Size does not decide this. Two things do:
+
+- **oRPC is between major versions.** v2 is in beta, and its migration guide says a v1 RPC client and
+  a v2 server cannot talk to each other, so both sides must deploy together. Ours never do: the
+  site and the functions deploy separately, sometimes hours apart, and a tab can stay open for days.
+- **The pipeline is what we would have to replace, and it is the part that works.** What we lack is
+  the contract.
+
+### Decision
+Take the idea, not the library: **design C**, tried on `discounts`.
+
+```ts
+// @maple/ts/firebase/api-contract — shared. No React, no Firebase.
+export const discountsApi = defineApi('discounts', {
+  getDiscounts: route<GetDiscountsRequest, GetDiscountsResponse>(),
+  deleteDiscount: route<DeleteDiscountRequest, DeleteDiscountResponse>(),
+});
+
+// Server. A missing route, or a handler with the wrong answer, does not compile.
+export const discounts = Functions.router(discountsApi, {
+  getDiscounts: Functions.endpoint
+    .requiringRole([Role.Admin, Role.MtTeacher])
+    .asRoute(async (data, context) => { … }),
+  …
+});
+
+// Browser.
+const { discounts } = await api(discountsApi).getDiscounts({ status });
+```
+
+How each existing part carries over:
+
+| Part | In the trial |
+|---|---|
+| Sign-in, `requiringRole`, App Check, throttling, CORS, warmup, secrets | Same code, same order. The contract only adds types |
+| Role check tool | Still reads the gate written on each route. A test must prove it fails on an ungated route written the new way |
+| `{ data }` envelope and the Firebase client | Unchanged, so the emulator, tokens and old tabs all keep working |
+| Dates | Sent as the same text as now, with a `__dates` list of where they are, beside the data. An old client ignores the list. Text that only looks like a date is left alone |
+| Errors | Unchanged messages and statuses |
+| Input checks | **The existing Vest suites, called in the handler as now** |
+| TanStack Query | Unchanged. The client returns plain promises, so an Angular app can use it too |
+
+**Why Vest stays, for both repos.** The same suites check the forms and the server, and partial
+updates need the stored record, which only the handler has. Vest can be passed to oRPC as a schema
+and did not leak errors between the calls tried, but it hands back what it was given: an unknown
+field and a text date both came through unchanged. So neither the contract nor Vest drops fields
+that should not be there, and `createDiscount` stores whatever it is sent. That is true today and
+is a separate decision, about using Valibot (1.1 KB) at the door for routes the public can call.
+
+### The trial
+1. **Server first.** The contract library, and `Functions.router` accepting a contract. Existing
+   routers keep working as they are. `discounts` moves to it and starts sending `__dates`.
+2. **Then the browser, only once step 1 is live in production.** A new page must never meet an old
+   server: the old one would store the `__dates` list on the discount. `useDiscounts` uses the typed
+   client and its hand-written types go.
+3. **Then this record** becomes Accepted, Adjusted or Rejected, with what was learned.
+
+It is a success if:
+- the integration and role tests for discounts pass without being changed;
+- an ungated route still fails the build;
+- a wrong route name or field is a compile error in both places;
+- a discount's dates are dates in the browser with no conversion code; and
+- the hook and router are shorter than they were.
+
+### When to look at oRPC again
+If v2 is stable and any of these is true: someone outside our two repos needs the API, we want a
+published OpenAPI description, or we need streaming. A contract makes that later move easier.
+
+### Consequences
+- About 50 lines to own, with tests, in place of a dependency. The date handling is the only part
+  with real logic.
+- The types are a promise the compiler checks, not a check at run time. That is what we have now.
+- **Mountain SOL** can copy the contract file: it uses the same envelope, and nothing in it needs
+  React. Its server needs the same small change to its router.
+- If accepted, epic #415 phase 7 converts the other domains one at a time, combining functions (#61)
+  in the same pass. If rejected, #61 carries on by itself.
