@@ -14,6 +14,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
 }));
 
+import { queryWrapper } from './testing/query-wrapper';
 import { useTeacherPayouts } from './useTeacherPayouts';
 
 const FROM = new Date('2026-09-01T04:00:00.000Z');
@@ -35,7 +36,7 @@ describe('useTeacherPayouts', () => {
   });
 
   it('loads the period from the payouts router, with lesson dates rehydrated', async () => {
-    const { result } = renderHook(() => useTeacherPayouts({ from: FROM, to: TO, teacherId: 'inst-1' }));
+    const { result } = renderHook(() => useTeacherPayouts({ from: FROM, to: TO, teacherId: 'inst-1' }), { wrapper: queryWrapper().wrapper });
 
     await waitFor(() => expect(result.current.payoutsState.status).toBe('success'));
     expect(mocks.routes['payouts/getTeacherPayouts']).toHaveBeenCalledWith({
@@ -51,7 +52,7 @@ describe('useTeacherPayouts', () => {
   it('reports a failed load as an error, not an empty report', async () => {
     mocks.routes['payouts/getTeacherPayouts'].mockRejectedValue(new Error('permission-denied'));
 
-    const { result } = renderHook(() => useTeacherPayouts({ from: FROM, to: TO }));
+    const { result } = renderHook(() => useTeacherPayouts({ from: FROM, to: TO }), { wrapper: queryWrapper().wrapper });
 
     await waitFor(() =>
       expect(result.current.payoutsState).toEqual({ status: 'error', error: 'permission-denied' })

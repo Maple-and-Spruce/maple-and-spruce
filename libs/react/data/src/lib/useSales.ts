@@ -1,16 +1,16 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallable } from 'firebase/functions';
-import { getMapleFunctions } from '@maple/ts/firebase/firebase-config';
-import type { RequestState, Sale, SaleSource } from '@maple/ts/domain';
+import { useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Sale, SaleSource } from '@maple/ts/domain';
 import type {
   GetSalesRequest,
   GetSalesResponse,
   RecordProductSaleRequest,
   RecordProductSaleResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { callFunction } from './call-route';
+import { useConfirmedRequestState } from './use-request-state';
 import { useRefreshProducts } from './useProducts';
 
 export interface UseSalesOptions {
@@ -20,8 +20,6 @@ export interface UseSalesOptions {
   from?: string;
   /** ISO date string */
   to?: string;
-  /** Autofetch on mount and when filters change. Defaults true. */
-  autoFetch?: boolean;
 }
 
 function hydrateSale(sale: Sale): Sale {
@@ -32,80 +30,48 @@ function hydrateSale(sale: Sale): Sale {
   };
 }
 
+const SALES_KEY = ['sales'];
+
 /**
  * Hook for fetching and recording sales. Filters are passed straight
  * through to `getSales`; manual sales are recorded via `recordSale`.
+ *
+ * Confirmed, never remembered: the totals say what artists are owed.
  */
-export function useSales({
-  artistId,
-  source,
-  from,
-  to,
-  autoFetch = true,
-}: UseSalesOptions = {}) {
-  const [salesState, setSalesState] = useState<RequestState<Sale[]>>({
-    status: 'idle',
+export function useSales({ artistId, source, from, to }: UseSalesOptions = {}) {
+  const queryClient = useQueryClient();
+  const refreshProducts = useRefreshProducts();
+  const query = useQuery({
+    queryKey: [...SALES_KEY, { artistId, source, from, to }],
+    queryFn: async () =>
+      (
+        await callFunction<GetSalesRequest, GetSalesResponse>('getSales', {
+          artistId,
+          source,
+          from,
+          to,
+        })
+      ).sales.map(hydrateSale),
+    // The register and Etsy sell too.
+    staleTime: 0,
   });
 
-  const fetchSales = useCallback(async () => {
-    setSalesState({ status: 'loading' });
-    try {
-      const functions = getMapleFunctions();
-      const get = httpsCallable<GetSalesRequest, GetSalesResponse>(
-        functions,
-        'getSales'
-      );
-
-      const result = await get({ artistId, source, from, to });
-      setSalesState({
-        status: 'success',
-        data: result.data.sales.map(hydrateSale),
-      });
-    } catch (error) {
-      console.error('Failed to fetch sales:', error);
-      setSalesState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch sales'),
-      });
-    }
-  }, [artistId, source, from, to]);
-
-  useEffect(() => {
-    if (autoFetch) {
-      fetchSales();
-    }
-  }, [autoFetch, fetchSales]);
-
-  const refreshProducts = useRefreshProducts();
+  /**
+   * Resolves once the list has reloaded, so the totals include the sale only
+   * if it falls inside the filters. A failed reload does not fail the sale.
+   */
   const recordSale = useCallback(
     async (request: RecordProductSaleRequest): Promise<Sale> => {
-      const functions = getMapleFunctions();
-      const record = httpsCallable<
-        RecordProductSaleRequest,
-        RecordProductSaleResponse
-      >(functions, 'recordSale');
-
-      const result = await record(request);
-      const sale = hydrateSale(result.data.sale);
-
-      // Optimistically prepend so the table reflects it without a refetch.
-      setSalesState((prev) => {
-        if (prev.status !== 'success') return prev;
-        return { ...prev, data: [sale, ...prev.data] };
-      });
-
+      const { sale } = await callFunction<RecordProductSaleRequest, RecordProductSaleResponse>(
+        'recordSale', request
+      );
       // The sale took stock off the product.
       void refreshProducts();
-
-      return sale;
+      await queryClient.invalidateQueries({ queryKey: SALES_KEY });
+      return hydrateSale(sale);
     },
-    [refreshProducts]
+    [queryClient, refreshProducts]
   );
 
-  return {
-    salesState,
-    fetchSales,
-    recordSale,
-  };
+  return { salesState: useConfirmedRequestState(query, 'Failed to fetch sales'), recordSale };
 }

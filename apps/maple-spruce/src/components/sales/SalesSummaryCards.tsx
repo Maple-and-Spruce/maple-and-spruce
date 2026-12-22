@@ -1,10 +1,10 @@
 'use client';
 
-import { Box, Paper, Typography } from '@mui/material';
-import type { Sale } from '@maple/ts/domain';
+import { Box, Paper, Skeleton, Typography } from '@mui/material';
+import type { RequestState, Sale } from '@maple/ts/domain';
 
 interface SalesSummaryCardsProps {
-  sales: Sale[];
+  salesState: RequestState<Sale[]>;
 }
 
 function formatCurrency(amount: number): string {
@@ -14,7 +14,14 @@ function formatCurrency(amount: number): string {
   });
 }
 
-export function SalesSummaryCards({ sales }: SalesSummaryCardsProps) {
+/**
+ * Totals for the sales in view. While they load, or if they cannot, there are
+ * no totals: $0.00 would read as "nothing sold, nobody owed".
+ */
+export function SalesSummaryCards({ salesState }: SalesSummaryCardsProps) {
+  if (salesState.status === 'error') return null;
+  const known = salesState.status === 'success';
+  const sales = known ? salesState.data : [];
   const totalRevenue = sales.reduce((sum, s) => sum + s.salePrice, 0);
   const totalCommission = sales.reduce((sum, s) => sum + s.commission, 0);
   const totalArtistEarnings = sales.reduce(
@@ -33,6 +40,7 @@ export function SalesSummaryCards({ sales }: SalesSummaryCardsProps) {
 
   return (
     <Box
+      aria-busy={!known}
       sx={{
         display: 'grid',
         gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
@@ -46,9 +54,9 @@ export function SalesSummaryCards({ sales }: SalesSummaryCardsProps) {
             {c.label}
           </Typography>
           <Typography variant="h4" component="div" sx={{ mt: 0.5 }}>
-            {c.value}
+            {known ? c.value : <Skeleton width="60%" />}
           </Typography>
-          {c.sub && (
+          {known && c.sub && (
             <Typography variant="caption" color="textSecondary">
               {c.sub}
             </Typography>
