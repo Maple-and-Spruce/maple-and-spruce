@@ -52,7 +52,7 @@ function main() {
       // test output (failures, assertion errors) is visible in CI logs.
       // The Nx @nx/vitest:test executor captures stdout and only prints
       // a summary, which makes debugging CI failures very difficult.
-      const configPath = `apps/${suite}/vitest.config.ts`;
+      const configPath = `apps/${suite}/vitest.config.mts`;
       execSync(
         `pnpm exec vitest run --config ${configPath} --reporter=verbose`,
         { stdio: 'inherit' }

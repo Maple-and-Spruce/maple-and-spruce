@@ -1165,7 +1165,7 @@ fine as milliseconds.
 Now:
 
 - the Unit Tests job runs the suite a second time with `TZ=America/New_York`;
-- Storybook play tests render in `America/New_York` (`vitest.storybook.config.ts`);
+- Storybook play tests render in `America/New_York` (`vitest.storybook.config.mts`);
 - The linter flags the 24-hour shortcut in browser code (`maple/no-day-as-24-hours` in
   `tools/oxlint-maple-plugin.mjs`).
   Disable it on the line with a reason when it really is a duration.
@@ -1305,7 +1305,7 @@ test('admin can create an artist', async ({ page }) => {
 
 There is no hosted visual-regression service. Chromatic was removed in 2026-09 because the
 free snapshot quota kept running out. Storybook `play` tests in CI
-(`vitest.storybook.config.ts`) cover render and interaction; check how a change looks in
+(`vitest.storybook.config.mts`) cover render and interaction; check how a change looks in
 local Storybook or Chrome (see `.claude/rules/verification.md`).
 
 ---

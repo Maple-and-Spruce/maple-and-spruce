@@ -68,7 +68,7 @@ const config: StorybookConfig = {
           '@mui/icons-material/Today',
           'qrcode.react',
           // Student page tables (#84) + pay-ahead card (legacy #864). Keep in step with
-          // vitest.storybook.config.ts.
+          // vitest.storybook.config.mts.
           // Sort icon in the shared DataTable.
           '@mui/icons-material/UnfoldMore',
           '@mui/icons-material/Search',

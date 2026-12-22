@@ -32,11 +32,11 @@ const mtSquareApplicationId =
 const mtSquareLocationId = process.env['VITE_MT_SQUARE_LOCATION_ID'] ?? '';
 
 export default defineConfig({
-  root: __dirname,
+  root: import.meta.dirname,
   plugins: [
     react(),
     tsconfigPaths({
-      projects: [resolve(__dirname, '../../tsconfig.base.json')],
+      projects: [resolve(import.meta.dirname, '../../tsconfig.base.json')],
     }),
     nxReadySignal(),
   ],

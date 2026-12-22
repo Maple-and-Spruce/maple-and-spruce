@@ -187,7 +187,7 @@ fi
 if [ $# -gt 0 ]; then
   TEST_CMD=""
   for suite in "$@"; do
-    TEST_CMD="${TEST_CMD}pnpm exec vitest run --config apps/functions-integration-tests-${suite}/vitest.config.ts --reporter=verbose && "
+    TEST_CMD="${TEST_CMD}pnpm exec vitest run --config apps/functions-integration-tests-${suite}/vitest.config.mts --reporter=verbose && "
   done
   # Remove trailing " && "
   TEST_CMD="${TEST_CMD% && }"
@@ -221,7 +221,7 @@ else
   echo "Integration tests failed (exit code $EXIT_CODE)."
   echo ""
   echo "Tip: For verbose vitest output on a single suite, run:"
-  echo "  npx vitest run --config apps/functions-integration-tests-<suite>/vitest.config.ts --reporter=verbose"
+  echo "  npx vitest run --config apps/functions-integration-tests-<suite>/vitest.config.mts --reporter=verbose"
   echo "(while emulators + mock servers are running)"
 fi
 
