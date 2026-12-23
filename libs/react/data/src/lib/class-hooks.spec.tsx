@@ -46,24 +46,24 @@ describe('useClasses', () => {
     const save = (change: () => ReturnType<typeof on>) =>
       vi.fn(async () => ({ data: { class: change() } }));
     mocks.routes = {
-      getClasses: vi.fn(async ({ status }) => ({
+      'classes/getClasses': vi.fn(async ({ status }) => ({
         data: { classes: stored.filter((c) => !status || c.status === status) },
       })),
-      createClass: save(() => {
+      'classes/createClass': save(() => {
         const dyeing = on('dyeing', 3);
         stored = [...stored, dyeing];
         return dyeing;
       }),
-      updateClass: save(() => {
+      'classes/updateClass': save(() => {
         stored = [on('pottery', 9), weaving];
         return stored[0];
       }),
-      duplicateClass: save(() => {
+      'classes/duplicateClass': save(() => {
         const copy = on('copy', 2, 'draft');
         stored = [...stored, copy];
         return copy;
       }),
-      deleteClass: vi.fn(async ({ id }) => {
+      'classes/deleteClass': vi.fn(async ({ id }) => {
         stored = stored.filter((c) => c.id !== id);
         return { data: { success: true } };
       }),
@@ -101,8 +101,8 @@ describe('waitlists', () => {
   beforeEach(() => {
     let emailed = false;
     mocks.routes = {
-      getClassWaitlist: vi.fn(async () => ({ data: { entries: [{ id: 'w-1' }] } })),
-      getClassWaitlistCounts: vi.fn(async () => ({ data: { counts: { 'c-1': 2 } } })),
+      'classWaitlist/getClassWaitlist': vi.fn(async () => ({ data: { entries: [{ id: 'w-1' }] } })),
+      'classWaitlist/getClassWaitlistCounts': vi.fn(async () => ({ data: { counts: { 'c-1': 2 } } })),
       'classWaitlist/getWaitlistFollowUps': vi.fn(async () => ({
         data: { followUps: emailed ? [] : [{ categoryId: 'cat-1' }] },
       })),
@@ -119,10 +119,10 @@ describe('waitlists', () => {
       initialProps: { id: undefined as string | undefined },
     });
     expect(result.current.waitlistState).toEqual({ status: 'idle' });
-    expect(calls('getClassWaitlist')).toBe(0);
+    expect(calls('classWaitlist/getClassWaitlist')).toBe(0);
     rerender({ id: 'c-1' });
     await waitFor(() => expect(result.current.waitlistState).toEqual(success([{ id: 'w-1' }])));
-    expect(mocks.routes['getClassWaitlist']).toHaveBeenCalledWith({ classId: 'c-1' });
+    expect(mocks.routes['classWaitlist/getClassWaitlist']).toHaveBeenCalledWith({ classId: 'c-1' });
   });
 
   it('nobody emailed is still on the list by the time sending resolves', async () => {
@@ -141,7 +141,7 @@ describe('waitlists', () => {
       expect(calls('classWaitlist/getWaitlistFollowUps')).toBe(2);
     });
     await waitFor(() => expect(result.current.follow.followUpsState).toEqual(success([])));
-    expect(calls('getClassWaitlistCounts')).toBe(2);
+    expect(calls('classWaitlist/getClassWaitlistCounts')).toBe(2);
   });
 });
 

@@ -3,12 +3,11 @@
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { RegistrationActivity, RequestState } from '@maple/ts/domain';
-import type {
-  GetRegistrationRequest,
-  GetRegistrationResponse,
-} from '@maple/ts/firebase/api-types';
-import { callFunction } from './call-route';
+import { createClient, registrationsApi } from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
 import { useConfirmedRequestState } from './use-request-state';
+
+const api = createClient(registrationsApi, callRoute);
 
 const HISTORY_KEY = ['registrationHistory'];
 
@@ -28,10 +27,7 @@ export function useRegistrationHistory(registrationId: string | null): {
     queryFn: async () =>
       // Absent only while an older server is still deployed.
       (
-        await callFunction<GetRegistrationRequest, GetRegistrationResponse>(
-          'getRegistration',
-          { id: registrationId as string }
-        )
+        await api.getRegistration({ id: registrationId as string })
       ).activity ?? [],
     enabled: registrationId !== null,
     staleTime: 0,

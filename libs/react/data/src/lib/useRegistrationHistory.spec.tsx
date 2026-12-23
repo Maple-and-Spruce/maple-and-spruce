@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock('firebase/functions', () => ({
-  httpsCallable: () => mocks.call,
-  httpsCallableFromURL: vi.fn(),
+  httpsCallable: vi.fn(),
+  httpsCallableFromURL: () => mocks.call,
 }));
 vi.mock('@maple/ts/firebase/firebase-config', () => ({
   getMapleFunctions: () => ({}),

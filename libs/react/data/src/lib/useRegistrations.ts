@@ -8,17 +8,17 @@ import type {
   RegistrationStatus,
   RegistrationSource,
 } from '@maple/ts/domain';
-import type {
-  GetRegistrationsRequest,
-  GetRegistrationsResponse,
-  UpdateRegistrationRequest,
-  UpdateRegistrationResponse,
-  CancelRegistrationRequest,
-  CancelRegistrationResponse,
-} from '@maple/ts/firebase/api-types';
-import { callFunction } from './call-route';
+import {
+  createClient,
+  registrationPaymentsApi,
+  registrationsApi,
+} from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
 import { useConfirmedRequestState, useRequestState } from './use-request-state';
 import { WAITLIST_KEY } from './waitlist-key';
+
+const api = createClient(registrationsApi, callRoute);
+const payments = createClient(registrationPaymentsApi, callRoute);
 
 const REGISTRATIONS_KEY = ['registrations'];
 
@@ -57,12 +57,7 @@ export function useRegistrations(
   const query = useQuery({
     queryKey: [...REGISTRATIONS_KEY, { classId, status, customerEmail, source }],
     queryFn: async () =>
-      (
-        await callFunction<GetRegistrationsRequest, GetRegistrationsResponse>(
-          'getRegistrations',
-          { classId, status, customerEmail, source }
-        )
-      ).registrations,
+      (await api.getRegistrations({ classId, status, customerEmail, source })).registrations,
     // Families register from the public site and at the register.
     staleTime: 0,
   });
@@ -79,10 +74,7 @@ export function useRegistrations(
 
     return {
       updateRegistration: async (input: UpdateRegistrationInput): Promise<Registration> => {
-        const { registration } = await callFunction<
-          UpdateRegistrationRequest,
-          UpdateRegistrationResponse
-        >('updateRegistration', input);
+        const { registration } = await api.updateRegistration(input);
         await saved(registration);
         return registration;
       },
@@ -94,10 +86,7 @@ export function useRegistrations(
         /** Refund less than everything left; omit for a full refund. */
         refundCents?: number
       ): Promise<{ registration: Registration; refundId?: string }> => {
-        const { registration, refundId } = await callFunction<
-          CancelRegistrationRequest,
-          CancelRegistrationResponse
-        >('cancelRegistration', {
+        const { registration, refundId } = await payments.cancelRegistration({
           id,
           refund,
           ...(refundedInSquare && { refundedInSquare }),

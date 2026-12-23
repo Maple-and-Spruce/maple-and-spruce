@@ -10,7 +10,7 @@
     "firebase-maple-functions-sync-conflicts",
     "firebase-maple-functions-lesson-payments",
     "firebase-maple-functions-create-registration",
-    "firebase-maple-functions-cancel-registration",
+    "firebase-maple-functions-registration-payments",
     "firebase-maple-functions-sync-class-to-webflow",
     "firebase-maple-functions-sync-artist-to-webflow",
     "firebase-integration-test-utils",

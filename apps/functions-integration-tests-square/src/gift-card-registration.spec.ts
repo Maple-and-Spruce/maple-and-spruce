@@ -387,7 +387,7 @@ describe('createRegistration with a gift card (#301)', () => {
     expect(await balanceOf('gc-refund')).toBe(0);
 
     const result = await callFunction<CancelRegistrationRequest, CancelRegistrationResponse>({
-      functionName: 'cancelRegistration',
+      functionName: 'registrationPayments/cancelRegistration',
       data: { id: registration.id, refund: true },
       idToken: adminUser.idToken,
     });

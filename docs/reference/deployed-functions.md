@@ -96,8 +96,8 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
   `products/getEtsyTemplates`, `products/saveEtsyCategoryTemplate` and
   `products/saveEtsyArtistTemplate` (admin only, #70; nothing in the admin app calls these three yet), `products/getCategories`, `products/createCategory`,
   `products/updateCategory`, `products/reorderCategories`, `products/deleteCategory`. The
-  product writes that call Square are on the `productCatalog` router in `maple-square`; `uploadCategoryGalleryImage` serves class categories and waits for the
-  classes router (#74).
+  product writes that call Square are on the `productCatalog` router in `maple-square`; photos for class
+  categories go through `classes/uploadCategoryGalleryImage`.
 - The eight per-endpoint originals are gone: deleted from dev and prod by hand on 2026-10-08,
   then removed from the codebase. Their Hosting rewrites in `firebase.json` went with them,
   along with the five that had pointed at the retired artist functions since #127.
@@ -251,13 +251,24 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
   - `newsletter/getRecentNews` _(public; the last 4 newsletters sent to the whole list, 15-min cache)_
 
 ### Classes
-- `getClasses`, `getClass`, `createClass`, `updateClass`, `deleteClass`, `uploadClassImage`, `uploadClassGalleryImage`
+- `classes` — **domain router** in `maple-core` (ADR-029, #74) for staff:
+  - `classes/getClasses`, `classes/getClass` _(admin + clerk)_
+  - `classes/createClass`, `classes/updateClass`, `classes/deleteClass`, `classes/duplicateClass`,
+    `classes/uploadClassImage`, `classes/uploadClassGalleryImage` _(admin)_
+  - Categories: `classes/getClassCategories`, `classes/uploadCategoryGalleryImage` _(admin + clerk)_;
+    `classes/createClassCategory`, `classes/updateClassCategory`, `classes/deleteClassCategory`,
+    `classes/reorderClassCategories` _(admin)_
+- The twenty per-endpoint originals (these fourteen, the two waitlist reads, `getRegistrations`,
+  `getRegistration`, `updateRegistration` and `cancelRegistration`) are gone from the codebase. They
+  stay **deployed** until deleted by hand; CI does not prune. Only the admin app calls them.
+- `migrateClassSessions` _(admin)_ — a one-off migration, kept as it is. Its own notes say to delete it
+  once it has run in each project
 - `publicSite/getPublicClass` — see "Public widget reads" above
 - `addToClassWaitlist` _(public; idempotent email signup stored under `classes/{id}/waitlist/{emailKey}`)_
-- `getClassWaitlist` _(admin; returns a class's waitlist entries ordered earliest-signup-first plus a count; powers the portal roster's Waitlist section)_
-- `getClassWaitlistCounts` _(admin; `classId -> count` map for every class via a `waitlist` collection-group scan, filtered to `classes` parents; powers the classes-list Waitlist column)_
 - `notifyWaitlistOnSpotOpen` _(Firestore trigger on `registrations/{id}`; on active → inactive transition or delete, queues `class-spot-available` mail to every waitlist email then stamps them `notifiedAt`; the signups are kept for the follow-up)_
-- `classWaitlist` _(router; following up with past waitlisters, see `docs/guides/waitlist-follow-up.md`)_
+- `classWaitlist` _(router; who is waiting, and following up with them, see `docs/guides/waitlist-follow-up.md`)_
+  - `classWaitlist/getClassWaitlist` _(admin + clerk; returns a class's waitlist entries ordered earliest-signup-first plus a count; powers the portal roster's Waitlist section)_
+  - `classWaitlist/getClassWaitlistCounts` _(admin + clerk; `classId -> count` map for every class via a `waitlist` collection-group scan, filtered to `classes` parents; powers the classes-list Waitlist column)_
   - `classWaitlist/getWaitlistFollowUps` _(admin + clerk; who to tell about which open classes, by category)_
   - `classWaitlist/sendWaitlistFollowUp` _(admin; emails the ticked people once each)_
   - `classWaitlist/optOutOfWaitlistEmails` _(public; the email's "Stop these emails" link)_
@@ -269,7 +280,7 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
 - `getMusicTogetherInterest` _(admin; returns all interest entries, a per-section demand tally (highest first), and a section-id→name map; powers the MT admin "Interest list" dialog)_
 
 ### Class Categories
-- `getClassCategories`, `uploadCategoryGalleryImage`
+- On the `classes` router; see "Classes" above
 
 ### Discounts
 - `discounts` — **domain router** (ADR-029, #62) for the staff side: `discounts/getDiscounts`,
@@ -312,8 +323,10 @@ Codes are **globally unique across programs** — a customer types a code withou
   Refuses a charge that is already `charging`/`paid`/`failed`/`cancelled`, and refuses any charge on a cancelled or refunded registration — money has moved or the family is gone, and the fix there is a refund, not a status rewrite. Lives in `maple-core`, not `maple-square`: waiving takes no payment and needs no MT Square credentials._
 
 ### Registrations (read/update)
-- `getRegistrations`, `getRegistration`, `updateRegistration` (the public price preview,
-  `calculateRegistrationCost`, is on `publicSite`)
+- `registrations` — **domain router** in `maple-core` (ADR-029, #74), admin + clerk on every route:
+  `registrations/getRegistrations`, `registrations/getRegistration`,
+  `registrations/updateRegistration` (the public price preview, `calculateRegistrationCost`, is on
+  `publicSite`)
 - `sendClassReminders` _(scheduled, prod only — daily at 8:00 AM ET; queues a day-of reminder email per paid registration whose class has a session today; idempotent via `reminderSentForSessions[sessionIso]`. Also emails staff about classes a week out below their minimum, and emails each class's instructor the customer notes the day before its first session (#325))_
 
 ### Calendar Events
@@ -577,9 +590,11 @@ Square SDK integration for payments, catalog management, and sync conflict resol
 - `processPosSale` — Firestore trigger on `posSaleRequests/{paymentId}` _(memory: 512MiB)_. Turns a completed in-person Square POS class sale into a `source:'pos'` registration. Fetches the payment/order/customer from Square, skips web-originated orders (`referenceId` dedup) and already-processed orders (`squareOrderId` idempotency), creates a registration per class line item, and emails the admin via the `mail` collection when the sale has no customer email. Requires `payment.created` + `payment.updated` enabled on the Square webhook subscription (both sandbox and prod) — see `docs/guides/pos-class-registration.md`.
 
 ### Registration operations (Square payments)
-- `createRegistration`, `cancelRegistration` (also refunds a registration cancelled without one;
-  records every cancel, refund and failed refund in `registrations/{id}/activity`, which
-  `getRegistration` returns)
+- `createRegistration`
+- `registrationPayments` — **domain router** in `maple-square` (ADR-029, #74):
+  - `registrationPayments/cancelRegistration` _(admin + clerk)_ — cancels, with a full or partial
+    refund if asked. Also refunds a registration cancelled without one. Records every cancel, refund
+    and failed refund in `registrations/{id}/activity`, which `registrations/getRegistration` returns
 
 ### Sync conflicts (#69)
 - `syncConflicts` — **domain router** (ADR-029, ADR-012) in `maple-square` _(memory: 512MiB,

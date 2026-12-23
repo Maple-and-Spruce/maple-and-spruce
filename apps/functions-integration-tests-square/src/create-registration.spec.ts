@@ -1285,7 +1285,7 @@ describe('createRegistration', () => {
 
     const updateSessions = (starts: string[]) =>
       callFunction<UpdateClassRequest, UpdateClassResponse>({
-        functionName: 'updateClass',
+        functionName: 'classes/updateClass',
         data: {
           id: PER_DATE_CLASS_ID,
           sessions: starts.map((dateTime) => ({ dateTime: new Date(dateTime) })),

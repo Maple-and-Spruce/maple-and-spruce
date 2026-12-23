@@ -37,7 +37,7 @@ describe.each([
   },
   {
     name: 'useClassCategories',
-    prefix: '',
+    prefix: 'classes/',
     use: () => {
       const h = useClassCategories();
       return { state: h.categoriesState, create: h.createClassCategory, update: h.updateClassCategory, remove: h.deleteClassCategory, reorder: h.reorderClassCategories };

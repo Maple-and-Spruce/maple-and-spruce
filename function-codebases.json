@@ -24,7 +24,7 @@
     "firebase-maple-functions-process-pos-sale": "maple-square",
     "firebase-maple-functions-create-registration": "maple-square",
     "firebase-maple-functions-create-registration-checkout-link": "maple-square",
-    "firebase-maple-functions-cancel-registration": "maple-square",
+    "firebase-maple-functions-registration-payments": "maple-square",
     "firebase-maple-functions-sync-conflicts": "maple-square",
     "firebase-maple-functions-sync-invoice-to-square": "maple-square",
     "firebase-maple-functions-sync-artist-to-webflow": "maple-sync",
