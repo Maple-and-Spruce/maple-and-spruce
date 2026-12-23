@@ -103,10 +103,10 @@ const PUBLIC_ALLOWLIST = new Set<string>([
   // Subjects and public web links of newsletters sent to the whole list.
   'newsletter/getRecentNews',
   'addToMusicTogetherWaitlist',
-  'createCraftClubSubscription',
-  'cancelCraftClubSubscription',
-  'requestCraftClubAccess',
-  'checkCraftClubEligibility',
+  'craftClubSubscriptions/createCraftClubSubscription',
+  'craftClubSubscriptions/cancelCraftClubSubscription',
+  'craftClub/requestCraftClubAccess',
+  'craftClub/checkCraftClubEligibility',
   // The Webflow gift card buy page (#300). A customer pays with their own card
   // and gets a Square gift card for that amount, so like createRegistration it
   // cannot require a login. Gated by App Check (enforce) and the payment
@@ -130,10 +130,10 @@ const PUBLIC_ALLOWLIST = new Set<string>([
   'requestMusicTogetherManageLink',
   'startMusicTogetherManageSession',
   'updateMusicTogetherPaymentMethod',
-  'requestCraftClubManageLink',
-  'startCraftClubSession',
-  'updateCraftClubPaymentMethod',
-  'getCraftClubSubscription',
+  'craftClub/requestCraftClubManageLink',
+  'craftClub/startCraftClubSession',
+  'craftClubSubscriptions/updateCraftClubPaymentMethod',
+  'craftClub/getCraftClubSubscription',
   // Webhooks (signature-verified inside the handler)
   'squareWebhook',
   'tallyLeadWebhook',

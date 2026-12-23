@@ -20,30 +20,6 @@
       "@maple/firebase/functions/global-runtime-options": [
         "libs/firebase/functions/src/lib/global-runtime-options.ts"
       ],
-      "@maple/firebase/maple-functions/admin-pause-craft-club-subscription": [
-        "libs/firebase/maple-functions/admin-pause-craft-club-subscription/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/admin-resume-craft-club-subscription": [
-        "libs/firebase/maple-functions/admin-resume-craft-club-subscription/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/admin-cancel-craft-club-subscription": [
-        "libs/firebase/maple-functions/admin-cancel-craft-club-subscription/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/request-craft-club-manage-link": [
-        "libs/firebase/maple-functions/request-craft-club-manage-link/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/start-craft-club-session": [
-        "libs/firebase/maple-functions/start-craft-club-session/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/get-craft-club-subscription": [
-        "libs/firebase/maple-functions/get-craft-club-subscription/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/cancel-craft-club-subscription": [
-        "libs/firebase/maple-functions/cancel-craft-club-subscription/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/update-craft-club-payment-method": [
-        "libs/firebase/maple-functions/update-craft-club-payment-method/src/index.ts"
-      ],
       "@maple/firebase/maple-functions/request-registration-cancellation": [
         "libs/firebase/maple-functions/request-registration-cancellation/src/index.ts"
       ],
@@ -56,12 +32,6 @@
       "@maple/firebase/maple-functions/update-music-together-payment-method": [
         "libs/firebase/maple-functions/update-music-together-payment-method/src/index.ts"
       ],
-      "@maple/firebase/maple-functions/check-craft-club-eligibility": [
-        "libs/firebase/maple-functions/check-craft-club-eligibility/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/create-craft-club-subscription": [
-        "libs/firebase/maple-functions/create-craft-club-subscription/src/index.ts"
-      ],
       "@maple/firebase/maple-functions/create-music-together-registration": [
         "libs/firebase/maple-functions/create-music-together-registration/src/index.ts"
       ],
@@ -73,18 +43,6 @@
       ],
       "@maple/firebase/maple-functions/waive-music-together-installment": [
         "libs/firebase/maple-functions/waive-music-together-installment/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/request-craft-club-access": [
-        "libs/firebase/maple-functions/request-craft-club-access/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/get-craft-club-members": [
-        "libs/firebase/maple-functions/get-craft-club-members/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/approve-craft-club-member": [
-        "libs/firebase/maple-functions/approve-craft-club-member/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/update-craft-club-member": [
-        "libs/firebase/maple-functions/update-craft-club-member/src/index.ts"
       ],
       "@maple/firebase/maple-functions/health-check": [
         "libs/firebase/maple-functions/health-check/src/index.ts"
@@ -438,6 +396,12 @@
       ],
       "@maple/firebase/maple-functions/invoices": [
         "libs/firebase/maple-functions/invoices/src/index.ts"
+      ],
+      "@maple/firebase/maple-functions/craft-club": [
+        "libs/firebase/maple-functions/craft-club/src/index.ts"
+      ],
+      "@maple/firebase/maple-functions/craft-club-subscriptions": [
+        "libs/firebase/maple-functions/craft-club-subscriptions/src/index.ts"
       ],
       "@maple/firebase/maple-functions/etsy": [
         "libs/firebase/maple-functions/etsy/src/index.ts"

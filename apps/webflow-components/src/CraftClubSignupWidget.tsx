@@ -25,7 +25,6 @@ import {
   ThemeProvider,
 } from '@mui/material';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
-import { httpsCallable } from 'firebase/functions';
 import { theme, fonts } from '@maple/react/theme';
 import { SquareCardForm } from '@maple/react/registrations';
 import type { CardTokenizeResult } from '@maple/react/registrations';
@@ -38,7 +37,7 @@ import type {
   RequestCraftClubAccessRequest,
   RequestCraftClubAccessResponse,
 } from '@maple/ts/firebase/api-types';
-import { getWidgetFunctions } from './firebase-init';
+import { getWidgetFunctions, routeCallable } from './firebase-init';
 import { warmup } from './lib/warmup';
 
 type Step =
@@ -73,7 +72,7 @@ export function CraftClubSignupWidget({
 
   // Warm the eligibility check the family triggers seconds after landing.
   useEffect(() => {
-    warmup(functions, 'checkCraftClubEligibility');
+    warmup(functions, 'craftClub/checkCraftClubEligibility');
   }, [functions]);
 
   const [step, setStep] = useState<Step>('enterEmail');
@@ -94,14 +93,14 @@ export function CraftClubSignupWidget({
       setError(null);
       setBusy(true);
       try {
-        const call = httpsCallable<
+        const call = routeCallable<
           CheckCraftClubEligibilityRequest,
           CheckCraftClubEligibilityResponse
-        >(functions, 'checkCraftClubEligibility');
+        >(functions, 'craftClub', 'checkCraftClubEligibility');
         const res = await call({ email: email.trim() });
         // Warm the subscribe function — the user is about to need it.
         if (res.data.status === 'approved') {
-          warmup(functions, 'createCraftClubSubscription');
+          warmup(functions, 'craftClubSubscriptions/createCraftClubSubscription');
         }
         setStep(res.data.status);
       } catch (err) {
@@ -121,10 +120,10 @@ export function CraftClubSignupWidget({
     setBusy(true);
     try {
       const { nonce, verificationToken } = await tokenizeRef.current();
-      const call = httpsCallable<
+      const call = routeCallable<
         CreateCraftClubSubscriptionRequest,
         CreateCraftClubSubscriptionResponse
-      >(functions, 'createCraftClubSubscription');
+      >(functions, 'craftClubSubscriptions', 'createCraftClubSubscription');
       await call({
         email: email.trim(),
         name: name.trim(),
@@ -148,10 +147,10 @@ export function CraftClubSignupWidget({
       setError(null);
       setBusy(true);
       try {
-        const call = httpsCallable<
+        const call = routeCallable<
           RequestCraftClubAccessRequest,
           RequestCraftClubAccessResponse
-        >(functions, 'requestCraftClubAccess');
+        >(functions, 'craftClub', 'requestCraftClubAccess');
         await call({
           email: email.trim(),
           name: name.trim() || undefined,

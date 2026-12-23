@@ -173,7 +173,7 @@ describe('Public callable protection', () => {
       const email = 'protect-link@example.com';
       for (let i = 0; i < 3; i++) {
         const ok = await callFunction<{ email: string }, { ok: boolean }>({
-          functionName: 'requestCraftClubManageLink',
+          functionName: 'craftClub/requestCraftClubManageLink',
           data: { email },
           headers: fromIp(`203.0.113.${70 + i}`),
         });
@@ -181,7 +181,7 @@ describe('Public callable protection', () => {
       }
 
       const refused = await callFunction({
-        functionName: 'requestCraftClubManageLink',
+        functionName: 'craftClub/requestCraftClubManageLink',
         data: { email: email.toUpperCase() },
         headers: fromIp('203.0.113.80'),
       });
