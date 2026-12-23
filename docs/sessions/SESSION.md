@@ -104,8 +104,9 @@
 - **Tables (#88):** payouts, sales, sync conflicts, Etsy import, inventory and classes moved to
   `DataTable`, and `@mui/x-data-grid` is removed. Moving sync conflicts showed its Detected column
   had always been a dash: the hook never turned the time back into a date.
-- **Next:** the typed API trial on `discounts` (#414). ADR-041: a small contract of our own plus
-  `superjson`, not oRPC or tRPC (David, 2026-12-22). Server side first.
+- **Typed API contract (#414, ADR-041):** tried on `discounts`, then adopted for the whole admin app
+  (David, 2026-12-23). A small contract of our own plus `superjson`, not oRPC or tRPC.
+- **Next:** phase 7 (#456), a few domains per pull request. `artists` and `instructors` are first.
 
 ### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
 

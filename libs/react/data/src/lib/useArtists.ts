@@ -7,21 +7,13 @@ import type {
   CreateArtistInput,
   UpdateArtistInput,
 } from '@maple/ts/domain';
-import type {
-  GetArtistsRequest,
-  GetArtistsResponse,
-  CreateArtistRequest,
-  CreateArtistResponse,
-  UpdateArtistRequest,
-  UpdateArtistResponse,
-  DeleteArtistRequest,
-  DeleteArtistResponse,
-} from '@maple/ts/firebase/api-types';
+import { createClient, artistsApi } from '@maple/ts/firebase/api-contract';
 import { cachedList } from './cached-list';
 import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
 
 const ARTISTS_KEY = ['artists'];
+const api = createClient(artistsApi, callRoute);
 
 /** Sorted here, not by whoever wrote last, so rows do not jump when a refresh lands. */
 const sortByName = (artists: Artist[]): Artist[] =>
@@ -37,9 +29,7 @@ export function useArtists() {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ARTISTS_KEY,
-    queryFn: async () =>
-      (await callRoute<GetArtistsRequest, GetArtistsResponse>('artists', 'getArtists', {}))
-        .artists,
+    queryFn: async () => (await api.getArtists({})).artists,
     select: sortByName,
   });
 
@@ -47,21 +37,17 @@ export function useArtists() {
     const list = cachedList<Artist>(queryClient, ARTISTS_KEY);
     return {
       createArtist: async (input: CreateArtistInput): Promise<Artist> => {
-        const { artist } = await callRoute<CreateArtistRequest, CreateArtistResponse>(
-          'artists', 'createArtist', input
-        );
+        const { artist } = await api.createArtist(input);
         list.add(artist);
         return artist;
       },
       updateArtist: async (input: UpdateArtistInput): Promise<Artist> => {
-        const { artist } = await callRoute<UpdateArtistRequest, UpdateArtistResponse>(
-          'artists', 'updateArtist', input
-        );
+        const { artist } = await api.updateArtist(input);
         list.replace(artist);
         return artist;
       },
       deleteArtist: async (id: string): Promise<void> => {
-        await callRoute<DeleteArtistRequest, DeleteArtistResponse>('artists', 'deleteArtist', { id });
+        await api.deleteArtist({ id });
         list.remove(id);
       },
     };

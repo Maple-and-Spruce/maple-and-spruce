@@ -2094,8 +2094,8 @@ no cached project graph it skips every file and passes.
 
 ## ADR-041: A Typed API Contract of Our Own, Not oRPC
 
-**Status:** Accepted for a trial on `discounts` (#414). The trial decides whether it spreads.
-**Date:** 2026-12-22
+**Status:** Accepted for the whole admin app, after a trial on `discounts` (#414). Rollout: epic #415, phase 7.
+**Date:** 2026-12-22, accepted 2026-12-23
 
 ### Context
 The browser names a function by a string and states its types by hand:
@@ -2191,6 +2191,27 @@ It is a success if:
 The goal of #415 is to modernize and streamline while keeping build and run time fast. If the code is
 not simpler, or something is slower, this does not go past discounts.
 
+### What the trial showed
+| | Before | After |
+|---|---|---|
+| `maple-core` build | 4.8 s | 4.6 s |
+| `maple-core` bundle | 855,863 bytes | 857,231 bytes |
+| `maple-core` load | 473 ms | 451 ms |
+| Type check | 2.6 s | 2.8 s |
+| `/discounts` JavaScript, gzipped | 375 KB | 380 KB |
+
+- The timing differences are noise. The 5 KB is `superjson`. Every admin page pays it once, because the
+  pages share the data library, and it does not grow as more domains move.
+- The existing discount and role tests passed unchanged. An ungated route still fails the build, and
+  nine planted type mistakes did not compile.
+- The hook is about 20 lines shorter and no page code converts a discount's dates.
+- **One pull request per change is enough.** The trial shipped the server and the page separately.
+  Production deploys functions before the admin app, and leaves the app alone if they fail, so a
+  router and its hooks can move together. A rollback still goes page first.
+
+**Scope:** routes the admin app calls. The Webflow widgets keep calling as they do now. They ship on
+their own schedule and the public waits for them to load, so the extra size needs its own case.
+
 ### tRPC, the established choice
 tRPC 11.37 has had a stable major version since March 2025 and about twice oRPC's downloads. It was
 tried two ways.
@@ -2218,5 +2239,4 @@ published OpenAPI description, or we need streaming. A contract makes that later
 - The types are a promise the compiler checks, not a check at run time. That is what we have now.
 - **Mountain SOL** can copy the contract file: it uses the same envelope, and nothing in it needs
   React. Its server needs the same small change to its router.
-- If accepted, epic #415 phase 7 converts the other domains one at a time, combining functions (#61)
-  in the same pass. If rejected, #61 carries on by itself.
+- Epic #415 phase 7 converts the other domains, combining functions (#61) in the same pass.
