@@ -3,17 +3,14 @@
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ManualInvoicePaymentSource } from '@maple/ts/domain';
-import type {
-  RecordInvoicePaymentRequest,
-  RecordInvoicePaymentResponse,
-} from '@maple/ts/firebase/api-types';
-import { createClient, lessonsApi } from '@maple/ts/firebase/api-contract';
-import { callFunction, callRoute } from './call-route';
+import { createClient, invoicesApi, lessonsApi } from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
 import { LESSONS_KEY } from './lesson-keys';
 import { today } from './today';
 import { useConfirmedRequestState } from './use-request-state';
 
 const api = createClient(lessonsApi, callRoute);
+const invoices = createClient(invoicesApi, callRoute);
 
 /**
  * Hook for the teacher "My Day" page (legacy #631): the signed-in teacher's
@@ -36,9 +33,7 @@ export function useMyDay() {
   /** Resolves once the day has reloaded, so "Paid" is what the server says. */
   const recordPayment = useCallback(
     async (invoiceId: string, source: ManualInvoicePaymentSource): Promise<void> => {
-      await callFunction<RecordInvoicePaymentRequest, RecordInvoicePaymentResponse>(
-        'recordInvoicePayment', { id: invoiceId, source }
-      );
+      await invoices.recordInvoicePayment({ id: invoiceId, source });
       await queryClient.invalidateQueries({ queryKey: LESSONS_KEY });
     },
     [queryClient]

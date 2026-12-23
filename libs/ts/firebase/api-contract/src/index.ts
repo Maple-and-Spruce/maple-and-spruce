@@ -8,6 +8,7 @@ export * from './lib/etsy.contract';
 export * from './lib/gift-cards.contract';
 export * from './lib/hope.contract';
 export * from './lib/instructors.contract';
+export * from './lib/invoices.contract';
 export * from './lib/lesson-payments.contract';
 export * from './lib/lessons.contract';
 export * from './lib/payouts.contract';

@@ -3,6 +3,7 @@ import {
   clearAuthEmulator,
   clearFirestoreEmulator,
   setFirestoreDoc,
+  getFirestoreDoc,
   callFunction,
 } from '@maple/firebase/integration-test-utils';
 import type { TestUser } from '@maple/firebase/integration-test-utils';
@@ -26,6 +27,7 @@ import type {
   DeleteInvoiceRequest,
   DeleteInvoiceResponse,
 } from '@maple/ts/firebase/api-types';
+import { createClient, invoicesApi } from '@maple/ts/firebase/api-contract';
 
 const privatePayStudent: CreateStudentRequest = {
   name: 'Private-pay Kid',
@@ -114,7 +116,7 @@ describe('Invoice Functions', () => {
   describe('Auth guard', () => {
     it('rejects unauthenticated createInvoice', async () => {
       const result = await callFunction<CreateInvoiceRequest>({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: sampleInvoice(privateStudentId),
       });
       expect(result.status).toBe(401);
@@ -122,7 +124,7 @@ describe('Invoice Functions', () => {
 
     it('rejects non-admin createInvoice', async () => {
       const result = await callFunction<CreateInvoiceRequest>({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: sampleInvoice(privateStudentId),
         idToken: nonAdminUser.idToken,
       });
@@ -133,7 +135,7 @@ describe('Invoice Functions', () => {
   describe('Hope Scholarship guard', () => {
     it('rejects createInvoice for a Hope Scholarship student', async () => {
       const result = await callFunction<CreateInvoiceRequest>({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: sampleInvoice(hopeStudentId),
         idToken: adminUser.idToken,
       });
@@ -142,7 +144,7 @@ describe('Invoice Functions', () => {
 
     it('rejects createInvoice for a non-existent student', async () => {
       const result = await callFunction<CreateInvoiceRequest>({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: sampleInvoice('nonexistent-student'),
         idToken: adminUser.idToken,
       });
@@ -158,7 +160,7 @@ describe('Invoice Functions', () => {
         CreateInvoiceRequest,
         CreateInvoiceResponse
       >({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: {
           studentId: privateStudentId,
           lineItems: [
@@ -190,7 +192,7 @@ describe('Invoice Functions', () => {
         GetInvoicesRequest,
         GetInvoicesResponse
       >({
-        functionName: 'getInvoices',
+        functionName: 'invoices/getInvoices',
         data: { studentId: privateStudentId },
         idToken: adminUser.idToken,
       });
@@ -207,7 +209,7 @@ describe('Invoice Functions', () => {
         UpdateInvoiceRequest,
         UpdateInvoiceResponse
       >({
-        functionName: 'updateInvoice',
+        functionName: 'invoices/updateInvoice',
         data: {
           id: invoiceId,
           lineItems: [
@@ -240,7 +242,7 @@ describe('Invoice Functions', () => {
         UpdateInvoiceRequest,
         UpdateInvoiceResponse
       >({
-        functionName: 'updateInvoice',
+        functionName: 'invoices/updateInvoice',
         data: { id: invoiceId, status: 'sent' },
         idToken: adminUser.idToken,
       });
@@ -256,7 +258,7 @@ describe('Invoice Functions', () => {
         UpdateInvoiceRequest,
         UpdateInvoiceResponse
       >({
-        functionName: 'updateInvoice',
+        functionName: 'invoices/updateInvoice',
         data: { id: invoiceId, status: 'paid' },
         idToken: adminUser.idToken,
       });
@@ -273,7 +275,7 @@ describe('Invoice Functions', () => {
 
     it('rejects paid → sent (invalid transition)', async () => {
       const result = await callFunction<UpdateInvoiceRequest>({
-        functionName: 'updateInvoice',
+        functionName: 'invoices/updateInvoice',
         data: { id: invoiceId, status: 'sent' },
         idToken: adminUser.idToken,
       });
@@ -285,7 +287,7 @@ describe('Invoice Functions', () => {
         UpdateInvoiceRequest,
         UpdateInvoiceResponse
       >({
-        functionName: 'updateInvoice',
+        functionName: 'invoices/updateInvoice',
         data: { id: invoiceId, status: 'void' },
         idToken: adminUser.idToken,
       });
@@ -295,7 +297,7 @@ describe('Invoice Functions', () => {
 
     it('rejects void → anything (terminal)', async () => {
       const result = await callFunction<UpdateInvoiceRequest>({
-        functionName: 'updateInvoice',
+        functionName: 'invoices/updateInvoice',
         data: { id: invoiceId, status: 'draft' },
         idToken: adminUser.idToken,
       });
@@ -304,7 +306,7 @@ describe('Invoice Functions', () => {
 
     it('rejects deleteInvoice once voided (must stay draft for hard delete)', async () => {
       const result = await callFunction<DeleteInvoiceRequest>({
-        functionName: 'deleteInvoice',
+        functionName: 'invoices/deleteInvoice',
         data: { id: invoiceId },
         idToken: adminUser.idToken,
       });
@@ -318,7 +320,7 @@ describe('Invoice Functions', () => {
         CreateInvoiceRequest,
         CreateInvoiceResponse
       >({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: sampleInvoice(privateStudentId),
         idToken: adminUser.idToken,
       });
@@ -328,7 +330,7 @@ describe('Invoice Functions', () => {
         DeleteInvoiceRequest,
         DeleteInvoiceResponse
       >({
-        functionName: 'deleteInvoice',
+        functionName: 'invoices/deleteInvoice',
         data: { id },
         idToken: adminUser.idToken,
       });
@@ -336,7 +338,7 @@ describe('Invoice Functions', () => {
       expect(del.data!.success).toBe(true);
 
       const get = await callFunction<GetInvoicesRequest, GetInvoicesResponse>({
-        functionName: 'getInvoices',
+        functionName: 'invoices/getInvoices',
         data: {},
         idToken: adminUser.idToken,
       });
@@ -348,20 +350,20 @@ describe('Invoice Functions', () => {
         CreateInvoiceRequest,
         CreateInvoiceResponse
       >({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: sampleInvoice(privateStudentId),
         idToken: adminUser.idToken,
       });
       const id = created.data!.invoice.id;
 
       await callFunction<UpdateInvoiceRequest>({
-        functionName: 'updateInvoice',
+        functionName: 'invoices/updateInvoice',
         data: { id, status: 'sent' },
         idToken: adminUser.idToken,
       });
 
       const del = await callFunction<DeleteInvoiceRequest>({
-        functionName: 'deleteInvoice',
+        functionName: 'invoices/deleteInvoice',
         data: { id },
         idToken: adminUser.idToken,
       });
@@ -372,7 +374,7 @@ describe('Invoice Functions', () => {
   describe('Validation', () => {
     it('rejects an empty lineItems list', async () => {
       const result = await callFunction<Partial<CreateInvoiceRequest>>({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: {
           studentId: privateStudentId,
           lineItems: [],
@@ -384,7 +386,7 @@ describe('Invoice Functions', () => {
 
     it('rejects a line item with zero quantity', async () => {
       const result = await callFunction<Partial<CreateInvoiceRequest>>({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: {
           studentId: privateStudentId,
           lineItems: [
@@ -409,13 +411,13 @@ describe('Invoice Functions', () => {
         CreateInvoiceRequest,
         CreateInvoiceResponse
       >({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: sampleInvoice(privateStudentId),
         idToken: adminUser.idToken,
       });
       const id = created.data!.invoice.id;
       await callFunction<UpdateInvoiceRequest>({
-        functionName: 'updateInvoice',
+        functionName: 'invoices/updateInvoice',
         data: { id, status: 'sent' },
         idToken: adminUser.idToken,
       });
@@ -429,7 +431,7 @@ describe('Invoice Functions', () => {
         RecordInvoicePaymentRequest,
         RecordInvoicePaymentResponse
       >({
-        functionName: 'recordInvoicePayment',
+        functionName: 'invoices/recordInvoicePayment',
         data: { id, source: 'venmo-manual', note: '@casey-nguyen' },
         idToken: adminUser.idToken,
       });
@@ -451,7 +453,7 @@ describe('Invoice Functions', () => {
         RecordInvoicePaymentRequest,
         RecordInvoicePaymentResponse
       >({
-        functionName: 'recordInvoicePayment',
+        functionName: 'invoices/recordInvoicePayment',
         data: { id, source: 'admin-manual' },
         idToken: adminUser.idToken,
       });
@@ -464,7 +466,7 @@ describe('Invoice Functions', () => {
       const id = await createSentInvoice();
 
       await callFunction<RecordInvoicePaymentRequest>({
-        functionName: 'recordInvoicePayment',
+        functionName: 'invoices/recordInvoicePayment',
         data: { id, source: 'venmo-manual' },
         idToken: adminUser.idToken,
       });
@@ -472,7 +474,7 @@ describe('Invoice Functions', () => {
         RecordInvoicePaymentRequest,
         RecordInvoicePaymentResponse
       >({
-        functionName: 'recordInvoicePayment',
+        functionName: 'invoices/recordInvoicePayment',
         data: { id, source: 'admin-manual' },
         idToken: adminUser.idToken,
       });
@@ -487,12 +489,12 @@ describe('Invoice Functions', () => {
         CreateInvoiceRequest,
         CreateInvoiceResponse
       >({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: sampleInvoice(privateStudentId),
         idToken: adminUser.idToken,
       });
       const result = await callFunction<RecordInvoicePaymentRequest>({
-        functionName: 'recordInvoicePayment',
+        functionName: 'invoices/recordInvoicePayment',
         data: { id: created.data!.invoice.id, source: 'venmo-manual' },
         idToken: adminUser.idToken,
       });
@@ -504,7 +506,7 @@ describe('Invoice Functions', () => {
       const result = await callFunction<
         Record<string, unknown>
       >({
-        functionName: 'recordInvoicePayment',
+        functionName: 'invoices/recordInvoicePayment',
         data: { id, source: 'square-webhook' },
         idToken: adminUser.idToken,
       });
@@ -515,13 +517,13 @@ describe('Invoice Functions', () => {
       const id = await createSentInvoice();
 
       const unauth = await callFunction<RecordInvoicePaymentRequest>({
-        functionName: 'recordInvoicePayment',
+        functionName: 'invoices/recordInvoicePayment',
         data: { id, source: 'venmo-manual' },
       });
       expect(unauth.status).toBe(401);
 
       const nonAdmin = await callFunction<RecordInvoicePaymentRequest>({
-        functionName: 'recordInvoicePayment',
+        functionName: 'invoices/recordInvoicePayment',
         data: { id, source: 'venmo-manual' },
         idToken: nonAdminUser.idToken,
       });
@@ -549,13 +551,13 @@ describe('Invoice Functions', () => {
     });
     const create = (data: CreateInvoiceRequest) =>
       callFunction<CreateInvoiceRequest, CreateInvoiceResponse>({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data,
         idToken: adminUser.idToken,
       });
     const update = (data: UpdateInvoiceRequest) =>
       callFunction<UpdateInvoiceRequest, UpdateInvoiceResponse>({
-        functionName: 'updateInvoice',
+        functionName: 'invoices/updateInvoice',
         data,
         idToken: adminUser.idToken,
       });
@@ -613,7 +615,7 @@ describe('Invoice Functions', () => {
         CreateInvoiceRequest,
         CreateInvoiceResponse
       >({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: paidFor('lesson-paid-venmo'),
         idToken: adminUser.idToken,
       });
@@ -630,7 +632,7 @@ describe('Invoice Functions', () => {
       // emailed a bill they have already settled.
       await new Promise((r) => setTimeout(r, 2000));
       const listed = await callFunction<GetInvoicesRequest, GetInvoicesResponse>({
-        functionName: 'getInvoices',
+        functionName: 'invoices/getInvoices',
         data: { studentId: privateStudentId },
         idToken: adminUser.idToken,
       });
@@ -641,14 +643,14 @@ describe('Invoice Functions', () => {
 
     it('refuses to record a lesson that is already paid for', async () => {
       const first = await callFunction<CreateInvoiceRequest, CreateInvoiceResponse>({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: paidFor('lesson-paid-twice'),
         idToken: adminUser.idToken,
       });
       expect(first.status).toBe(200);
 
       const second = await callFunction<CreateInvoiceRequest, CreateInvoiceResponse>({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: paidFor('lesson-paid-twice'),
         idToken: adminUser.idToken,
       });
@@ -684,7 +686,7 @@ describe('Invoice Functions', () => {
         GetInvoicesRequest,
         GetInvoicesResponse
       >({
-        functionName: 'getInvoices',
+        functionName: 'invoices/getInvoices',
         data: { studentId },
         idToken: adminUser.idToken,
       });
@@ -700,7 +702,7 @@ describe('Invoice Functions', () => {
         CreateInvoiceRequest,
         CreateInvoiceResponse
       >({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: {
           studentId: privateStudentId,
           lineItems: [
@@ -717,7 +719,7 @@ describe('Invoice Functions', () => {
       });
       const invId = created.data!.invoice.id;
       await callFunction<UpdateInvoiceRequest>({
-        functionName: 'updateInvoice',
+        functionName: 'invoices/updateInvoice',
         data: { id: invId, status: 'sent' },
         idToken: adminUser.idToken,
       });
@@ -823,7 +825,7 @@ describe('Invoice Functions', () => {
         GetInvoicesRequest,
         GetInvoicesResponse
       >({
-        functionName: 'getInvoices',
+        functionName: 'invoices/getInvoices',
         data: { status: 'void' },
         idToken: adminUser.idToken,
       });
@@ -832,6 +834,36 @@ describe('Invoice Functions', () => {
       expect(
         result.data!.invoices.every((i) => i.status === 'void')
       ).toBe(true);
+    });
+  });
+
+  // The rest of this file calls the way a page without the contract does. This
+  // is the way the portal does (ADR-041).
+  describe('With the typed contract', () => {
+    it('takes one payment for an invoice, with dates as dates', async () => {
+      const api = createClient(invoicesApi, async (router, route, data) => {
+        const result = await callFunction<unknown, unknown>({
+          functionName: `${router}/${route}`,
+          data,
+          idToken: adminUser.idToken,
+        });
+        if (result.status !== 200) throw new Error(JSON.stringify(result.error));
+        return result.data;
+      });
+      const { invoice } = await api.createInvoice(sampleInvoice(privateStudentId));
+      expect(invoice.createdAt).toBeInstanceOf(Date);
+      const sent = await api.updateInvoice({ id: invoice.id, status: 'sent' });
+      expect(sent.invoice.issuedAt).toBeInstanceOf(Date);
+
+      const paid = await api.recordInvoicePayment({ id: invoice.id, source: 'admin-manual' });
+      expect(paid.invoice.status).toBe('paid');
+      expect(paid.invoice.paymentRecord?.recordedAt).toBeInstanceOf(Date);
+      // A second tap keeps the first payment as it was recorded.
+      const again = await api.recordInvoicePayment({ id: invoice.id, source: 'venmo-manual' });
+      expect(again.invoice.paymentRecord).toEqual(paid.invoice.paymentRecord);
+
+      await expect(api.deleteInvoice({ id: invoice.id })).rejects.toThrow('cannot be deleted');
+      expect(await getFirestoreDoc('invoices', invoice.id)).not.toHaveProperty('__meta');
     });
   });
 });

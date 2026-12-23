@@ -8,40 +8,15 @@ import type {
   ManualInvoicePaymentSource,
   UpdateInvoiceInput,
 } from '@maple/ts/domain';
-import type {
-  GetInvoicesRequest,
-  GetInvoicesResponse,
-  CreateInvoiceRequest,
-  CreateInvoiceResponse,
-  UpdateInvoiceRequest,
-  UpdateInvoiceResponse,
-  RecordInvoicePaymentRequest,
-  RecordInvoicePaymentResponse,
-  DeleteInvoiceRequest,
-  DeleteInvoiceResponse,
-} from '@maple/ts/firebase/api-types';
-import { callFunction } from './call-route';
+import { createClient, invoicesApi } from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
 import { useConfirmedRequestState } from './use-request-state';
+
+const api = createClient(invoicesApi, callRoute);
 
 export interface UseInvoicesOptions {
   /** Scope the list to a single student. */
   studentId?: string;
-}
-
-function hydrateInvoice(invoice: Invoice): Invoice {
-  return {
-    ...invoice,
-    issuedAt: invoice.issuedAt ? new Date(invoice.issuedAt) : undefined,
-    paidAt: invoice.paidAt ? new Date(invoice.paidAt) : undefined,
-    paymentRecord: invoice.paymentRecord
-      ? {
-          ...invoice.paymentRecord,
-          recordedAt: new Date(invoice.paymentRecord.recordedAt),
-        }
-      : undefined,
-    createdAt: new Date(invoice.createdAt),
-    updatedAt: new Date(invoice.updatedAt),
-  };
 }
 
 const INVOICES_KEY = ['invoices'];
@@ -59,10 +34,7 @@ export function useInvoices({ studentId }: UseInvoicesOptions = {}) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: [...INVOICES_KEY, { studentId }],
-    queryFn: async () =>
-      (
-        await callFunction<GetInvoicesRequest, GetInvoicesResponse>('getInvoices', { studentId })
-      ).invoices.map(hydrateInvoice),
+    queryFn: async () => (await api.getInvoices({ studentId })).invoices,
     // Families pay from Square's email.
     staleTime: 0,
   });
@@ -74,8 +46,7 @@ export function useInvoices({ studentId }: UseInvoicesOptions = {}) {
       await queryClient.cancelQueries({ queryKey: key });
       queryClient.setQueryData<Invoice[]>(key, (invoices) => invoices && edit(invoices));
     };
-    const saved = async (response: { invoice: Invoice }): Promise<Invoice> => {
-      const invoice = hydrateInvoice(response.invoice);
+    const saved = async ({ invoice }: { invoice: Invoice }): Promise<Invoice> => {
       await change((invoices) =>
         invoices.some((i) => i.id === invoice.id)
           ? invoices.map((i) => (i.id === invoice.id ? invoice : i))
@@ -88,25 +59,17 @@ export function useInvoices({ studentId }: UseInvoicesOptions = {}) {
       /** Reloads the list; resolves when it has. */
       fetchInvoices: () => queryClient.invalidateQueries({ queryKey: key }),
       createInvoice: async (input: CreateInvoiceInput): Promise<Invoice> =>
-        saved(
-          await callFunction<CreateInvoiceRequest, CreateInvoiceResponse>('createInvoice', input)
-        ),
+        saved(await api.createInvoice(input)),
       updateInvoice: async (input: UpdateInvoiceInput): Promise<Invoice> =>
-        saved(
-          await callFunction<UpdateInvoiceRequest, UpdateInvoiceResponse>('updateInvoice', input)
-        ),
+        saved(await api.updateInvoice(input)),
       recordPayment: async (input: {
         id: string;
         source: ManualInvoicePaymentSource;
         note?: string;
       }): Promise<Invoice> =>
-        saved(
-          await callFunction<RecordInvoicePaymentRequest, RecordInvoicePaymentResponse>(
-            'recordInvoicePayment', input
-          )
-        ),
+        saved(await api.recordInvoicePayment(input)),
       deleteInvoice: async (id: string): Promise<void> => {
-        await callFunction<DeleteInvoiceRequest, DeleteInvoiceResponse>('deleteInvoice', { id });
+        await api.deleteInvoice({ id });
         await change((invoices) => invoices.filter((i) => i.id !== id));
       },
     };

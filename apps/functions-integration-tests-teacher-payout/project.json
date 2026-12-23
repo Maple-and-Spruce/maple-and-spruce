@@ -8,8 +8,7 @@
   ],
   "implicitDependencies": [
     "firebase-maple-functions-payouts",
-    "firebase-maple-functions-create-invoice",
-    "firebase-maple-functions-update-invoice",
+    "firebase-maple-functions-invoices",
     "firebase-maple-functions-people",
     "firebase-maple-functions-instructors",
     "firebase-maple-functions-lessons",
