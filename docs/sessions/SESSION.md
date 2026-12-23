@@ -16,7 +16,10 @@
 - Homepage, Upcoming Classes, Calendar, class pages, and the new header, menu and footer on the other pages.
   Built in Webflow; sources, checks and undo steps are in `docs/design/site-facelift/launch/README.md`.
 - The photo-wall test was dropped: everyone gets the photo wall, so compare against the weeks before launch.
-- **Next:** step 2, the remaining pages, starting with Music and Shop.
+- Phones: ten pages show their main action in the bottom bar, as class pages do (the `DO` list in the shared menu).
+- Private Events still embeds the craft class interest form (Tally `68xA8k`); it needs its own. Its bar opens the contact panel.
+- Step 2 has started: Shop and Music are live. Run `launch/check-links.py` at every page swap.
+- **Next:** the rest of step 2 (lessons, jams, repair, Visit, Our Story, Private Events, Craft Club).
 
 ### Short class registration form (2026-12-22)
 
