@@ -187,7 +187,7 @@ describe('useCraftClubMembers', () => {
     );
     // Only the full list reloads: the filtered one keeps the row just changed.
     expect(mocks.calls.getCraftClubMembers).toHaveBeenCalledTimes(3);
-    expect(mocks.calls.getCraftClubMembers).toHaveBeenLastCalledWith({ status: undefined });
+    expect(mocks.calls.getCraftClubMembers).toHaveBeenLastCalledWith({ status: null });
   });
 
   it('a cancel that fails is not shown as cancelled and is not retried', async () => {
