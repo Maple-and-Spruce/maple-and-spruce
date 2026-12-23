@@ -7,17 +7,12 @@ import type {
   AgreementRequest,
   AgreementRequestStatus,
 } from '@maple/ts/domain';
-import type {
-  GetAgreementRequestsRequest,
-  GetAgreementRequestsResponse,
-  SendAgreementRequestRequest,
-  SendAgreementRequestResponse,
-  ResendAgreementRequestRequest,
-  ResendAgreementRequestResponse,
-} from '@maple/ts/firebase/api-types';
+import { createClient, agreementsApi } from '@maple/ts/firebase/api-contract';
 import { cachedList } from './cached-list';
 import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
+
+const api = createClient(agreementsApi, callRoute);
 
 export interface UseAgreementRequestsFilters {
   status?: AgreementRequestStatus;
@@ -38,11 +33,7 @@ export function useAgreementRequests(filters?: UseAgreementRequestsFilters) {
   const query = useQuery({
     queryKey: [...REQUESTS_KEY, { status, signerEmail, instructorId }],
     queryFn: async () =>
-      (
-        await callRoute<GetAgreementRequestsRequest, GetAgreementRequestsResponse>(
-          'agreements', 'getAgreementRequests', { status, signerEmail, instructorId }
-        )
-      ).requests,
+      (await api.getAgreementRequests({ status, signerEmail, instructorId })).requests,
     // People sign on the public page, at any time.
     staleTime: 0,
   });
@@ -65,18 +56,12 @@ export function useAgreementRequests(filters?: UseAgreementRequestsFilters) {
         studentId?: string;
         instructorId?: string;
       }): Promise<AgreementRequest> => {
-        const { request } = await callRoute<
-          SendAgreementRequestRequest,
-          SendAgreementRequestResponse
-        >('agreements', 'sendAgreementRequest', input);
+        const { request } = await api.sendAgreementRequest(input);
         list.add(request);
         return request;
       },
       resendRequest: async (id: string): Promise<void> => {
-        const { request } = await callRoute<
-          ResendAgreementRequestRequest,
-          ResendAgreementRequestResponse
-        >('agreements', 'resendAgreementRequest', { id });
+        const { request } = await api.resendAgreementRequest({ id });
         list.replace(request);
       },
     };

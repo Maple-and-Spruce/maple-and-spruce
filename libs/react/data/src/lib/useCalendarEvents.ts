@@ -8,20 +8,13 @@ import type {
   CreateCalendarEventInput,
   UpdateCalendarEventInput,
 } from '@maple/ts/domain';
-import type {
-  GetCalendarEventsRequest,
-  GetCalendarEventsResponse,
-  CreateCalendarEventRequest,
-  CreateCalendarEventResponse,
-  UpdateCalendarEventRequest,
-  UpdateCalendarEventResponse,
-  DeleteCalendarEventRequest,
-  DeleteCalendarEventResponse,
-} from '@maple/ts/firebase/api-types';
+import { createClient, calendarApi } from '@maple/ts/firebase/api-contract';
 import { cachedList } from './cached-list';
 import { callRoute } from './call-route';
 import { ROOM_SCHEDULE_KEY } from './useRoomSchedule';
 import { useRequestState } from './use-request-state';
+
+const api = createClient(calendarApi, callRoute);
 
 /**
  * Filters for fetching calendar events
@@ -33,10 +26,8 @@ export interface UseCalendarEventsFilters {
 
 export const CALENDAR_EVENTS_KEY = ['calendarEvents'];
 
-const startOf = (e: CalendarEvent): number => new Date(e.startDateTime).getTime();
-
 const sortByStart = (events: CalendarEvent[]): CalendarEvent[] =>
-  [...events].sort((a, b) => startOf(a) - startOf(b));
+  [...events].sort((a, b) => a.startDateTime.getTime() - b.startDateTime.getTime());
 
 /** Calendar events matching the filters, and the calls that change them. */
 export function useCalendarEvents(filters?: UseCalendarEventsFilters) {
@@ -47,11 +38,7 @@ export function useCalendarEvents(filters?: UseCalendarEventsFilters) {
   const query = useQuery({
     queryKey: [...CALENDAR_EVENTS_KEY, { type, publicOnly }],
     queryFn: async () =>
-      (
-        await callRoute<GetCalendarEventsRequest, GetCalendarEventsResponse>(
-          'calendar', 'getCalendarEvents', { type, publicOnly }
-        )
-      ).calendarEvents,
+      (await api.getCalendarEvents({ type, publicOnly })).calendarEvents,
     select: sortByStart,
     // Saving a class, lesson or Music Together section adds events on the
     // server a moment later, so nothing here can know when to refresh.
@@ -69,27 +56,19 @@ export function useCalendarEvents(filters?: UseCalendarEventsFilters) {
       queryClient.invalidateQueries({ queryKey: ROOM_SCHEDULE_KEY });
     return {
       createCalendarEvent: async (input: CreateCalendarEventInput): Promise<CalendarEvent> => {
-        const { calendarEvent } = await callRoute<
-          CreateCalendarEventRequest,
-          CreateCalendarEventResponse
-        >('calendar', 'createCalendarEvent', input);
+        const { calendarEvent } = await api.createCalendarEvent(input);
         list.add(calendarEvent);
         void refreshRooms();
         return calendarEvent;
       },
       updateCalendarEvent: async (input: UpdateCalendarEventInput): Promise<CalendarEvent> => {
-        const { calendarEvent } = await callRoute<
-          UpdateCalendarEventRequest,
-          UpdateCalendarEventResponse
-        >('calendar', 'updateCalendarEvent', input);
+        const { calendarEvent } = await api.updateCalendarEvent(input);
         list.replace(calendarEvent);
         void refreshRooms();
         return calendarEvent;
       },
       deleteCalendarEvent: async (id: string): Promise<void> => {
-        await callRoute<DeleteCalendarEventRequest, DeleteCalendarEventResponse>(
-          'calendar', 'deleteCalendarEvent', { id }
-        );
+        await api.deleteCalendarEvent({ id });
         list.remove(id);
         void refreshRooms();
       },

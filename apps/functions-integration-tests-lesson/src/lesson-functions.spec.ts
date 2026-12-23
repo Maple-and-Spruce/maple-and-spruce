@@ -697,8 +697,8 @@ describe('Lesson Functions', () => {
 
   describe('Room schedule derivation (onLessonWrite + getRoomSchedule)', () => {
     const SCHEDULED_AT = new Date('2026-07-01T15:00:00Z');
-    const DAY_START = '2026-07-01T00:00:00.000Z';
-    const DAY_END = '2026-07-02T00:00:00.000Z';
+    const DAY_START = new Date('2026-07-01T00:00:00.000Z');
+    const DAY_END = new Date('2026-07-02T00:00:00.000Z');
     let roomLessonId: string;
 
     async function getSpruceWindows() {

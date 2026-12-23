@@ -53,8 +53,8 @@ export interface InstructorAgreementPanelProps {
   now?: Date;
 }
 
-function formatDay(value: Date | string): string {
-  return new Date(value).toLocaleDateString('en-US', {
+function formatDay(value: Date): string {
+  return value.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',

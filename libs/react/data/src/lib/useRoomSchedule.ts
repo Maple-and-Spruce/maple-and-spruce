@@ -2,12 +2,11 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type { Room, RoomBusyWindow } from '@maple/ts/domain';
-import type {
-  GetRoomScheduleRequest,
-  GetRoomScheduleResponse,
-} from '@maple/ts/firebase/api-types';
+import { calendarApi, createClient } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
+
+const api = createClient(calendarApi, callRoute);
 
 /** Prefix of every room schedule query. */
 export const ROOM_SCHEDULE_KEY = ['roomSchedule'];
@@ -17,20 +16,8 @@ export const localDayKey = (d: Date): string =>
   `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
 async function fetchRoomWindows(room: Room, start: Date, end: Date): Promise<RoomBusyWindow[]> {
-  const { windows } = await callRoute<GetRoomScheduleRequest, GetRoomScheduleResponse>(
-    'calendar', 'getRoomSchedule',
-    { room, start: start.toISOString(), end: end.toISOString() }
-  );
-  return windows
-    .map((w) => ({
-      eventId: w.eventId,
-      title: w.title,
-      type: w.type,
-      sourceRef: w.sourceRef,
-      start: new Date(w.start),
-      end: new Date(w.end),
-    }))
-    .sort((a, b) => a.start.getTime() - b.start.getTime());
+  const { windows } = await api.getRoomSchedule({ room, start, end });
+  return windows.sort((a, b) => a.start.getTime() - b.start.getTime());
 }
 
 export interface RoomWindowsQuery {
