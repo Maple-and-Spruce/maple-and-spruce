@@ -136,6 +136,26 @@ describe('useDiscounts', () => {
       expect(result.current.discountsState).toEqual({ status: 'success', data: [] })
     );
   });
+
+  it('gives and takes dates as dates', async () => {
+    const at = '2027-01-02T03:04:05.000Z';
+    const list = { values: { 'discount.expiresAt': ['Date'] }, v: 1 };
+    mocks.routes['discounts/createDiscount'] = vi.fn(async () => ({
+      data: { discount: { ...shop, expiresAt: at }, __meta: list },
+    }));
+    const { result } = renderHook(() => useDiscounts(), {
+      wrapper: queryWrapper().wrapper,
+    });
+    const created = await act(() =>
+      result.current.createDiscount({ code: 'SHOP', expiresAt: new Date(at) } as never)
+    );
+    expect(created.expiresAt).toEqual(new Date(at));
+    expect(mocks.routes['discounts/createDiscount']).toHaveBeenCalledWith({
+      code: 'SHOP',
+      expiresAt: at,
+      __meta: { values: { expiresAt: ['Date'] }, v: 1 },
+    });
+  });
 });
 
 describe('useInstruments', () => {

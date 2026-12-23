@@ -51,3 +51,29 @@ export function defineApi<TRoutes extends RouteContracts>(
 ): ApiContract<TRoutes> {
   return { router, routes, wire: { encode: encodeDates, decode: decodeDates } };
 }
+
+/** Sends one request to a route and returns its answer. */
+export type SendRequest = (
+  router: string,
+  route: string,
+  data: unknown
+) => Promise<unknown>;
+
+/** One function per route, taking and returning what the contract says. */
+export type ApiClient<TRoutes extends RouteContracts> = {
+  readonly [K in keyof TRoutes]: (
+    request: RequestOf<TRoutes[K]>
+  ) => Promise<ResponseOf<TRoutes[K]>>;
+};
+
+/** Builds a client from a contract. The caller supplies the transport. */
+export function createClient<TRoutes extends RouteContracts>(
+  api: ApiContract<TRoutes>,
+  send: SendRequest
+): ApiClient<TRoutes> {
+  const call = (name: string) => async (request: unknown) =>
+    api.wire.decode(await send(api.router, name, api.wire.encode(request)));
+  return Object.fromEntries(
+    Object.keys(api.routes).map((name) => [name, call(name)])
+  ) as ApiClient<TRoutes>;
+}

@@ -137,9 +137,7 @@ export function DiscountForm({
         // a sensible starting value.
         nthSlot.value = discount.nthSlot >= 2 ? discount.nthSlot : 2;
         usageLimit.value = discount.usageLimit;
-        expiresAt.value = discount.expiresAt
-          ? new Date(discount.expiresAt)
-          : undefined;
+        expiresAt.value = discount.expiresAt ?? undefined;
         percent.value =
           discount.type === 'percent' ? discount.percent : undefined;
         amountCents.value =
@@ -148,7 +146,7 @@ export function DiscountForm({
             : undefined;
         cutoffDate.value =
           discount.type === 'amount-before-date'
-            ? new Date(discount.cutoffDate)
+            ? discount.cutoffDate
             : undefined;
         showValidationErrors.value = false;
         submitError.value = null;
