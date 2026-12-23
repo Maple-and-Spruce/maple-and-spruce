@@ -6,6 +6,19 @@
 
 ## Current Status
 
+### Studio photo tool, prototype (2026-12-22)
+
+- **Why:** makers want clean product photos without AI-generated images. A visitor outlines a
+  piece in a real photo and gets it on a plain background with a soft shadow.
+- `StudioPhotoWidget` in `apps/webflow-components`, engine in `src/lib/studio-photo/`. All in the
+  browser, no upload, no image library (the edge fitting is a small graph cut). See the story.
+- **Not on the site:** there is no `.webflow.tsx` yet, on purpose. Add one once Katie can get a good
+  result without help. Then give it a page and make the footer's "Free tools" link cover both tools.
+- **Known limits:** clear glass, chains, HEIC photos outside Safari, and window glare that tints
+  metal.
+- **Webflow:** "Free tools" (to `/pattern-scaling-tool`) was added to the `New footer` component,
+  because the new menu dropped the old link. Live.
+
 ### Craft Club: copy active members' emails (2026-12-22)
 
 - `/craft-club` has a "Copy active emails" button. It copies every member whose status is Active,

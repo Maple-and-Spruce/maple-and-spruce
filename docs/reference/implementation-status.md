@@ -206,6 +206,14 @@ class, shown only while it is ahead. See `docs/guides/free-cancellation.md`.
 | Cancel page widget | **In Review** | `apps/webflow-components/src/CancelRegistrationWidget.tsx` |
 | Request → Katie (email + Inbox) | **In Review** | `requestRegistrationCancellation`, Inbox `cancellation-request` |
 
+### Studio Photo Widget (prototype, not on the site)
+
+| Component | Status | Location |
+|-----------|--------|----------|
+| Edge fitting, wire tracing, rendering (pure browser) | **Prototype** | `apps/webflow-components/src/lib/studio-photo/` |
+| Widget + play story | **Prototype** | `apps/webflow-components/src/StudioPhotoWidget.tsx` |
+| Webflow component declaration and page | Not started | Waiting on a trial with Katie |
+
 ### Image2Pages Widget (PR pending)
 
 | Feature | Status | Location |
