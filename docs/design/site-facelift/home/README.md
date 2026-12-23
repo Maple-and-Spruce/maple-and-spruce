@@ -1,6 +1,7 @@
 # New homepage: the three embeds
 
-Source of the three HtmlEmbeds on the Webflow draft page `/home-new`. The rest of that page is
+Source of three HtmlEmbeds on the Webflow homepage, live since 2026-12-22. They sit in shared
+components, so every page with the new menu uses the same copy. The rest of the homepage is
 native Webflow elements with `hm-*` classes. To change one, edit it here, then paste it into its
 embed.
 
@@ -12,7 +13,3 @@ embed.
 
 Sign-ups and the news list come from the `newsletter` function: see
 `docs/guides/newsletter-signup.md`.
-
-**Before this page goes live**, take the typed-in newsletters out of `#hmb-items` and hide
-`#hmb-feed` until the live list has loaded. They are there so the draft can be judged before the
-function is deployed.

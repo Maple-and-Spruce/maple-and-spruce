@@ -45,6 +45,8 @@
 .hmb-act{display:flex;align-items:center;justify-content:center;gap:8px;min-height:58px;margin-bottom:10px;border:1.5px solid #8b8f78;border-radius:999px;color:#4a3728;font:700 16px/1.2 Archivo,sans-serif;text-decoration:none}
 .hmb-note{text-align:center;font-family:Archivo,sans-serif;color:#5f594d;overflow-wrap:anywhere}
 .hmb-link{display:inline-flex;align-items:center;min-height:44px;color:#4f6143;font:700 16px/1.2 Archivo,sans-serif}
+.hmb-panel:focus{outline:0}
+.hmb-bone{display:block;height:60px;margin:11px 0;border-radius:16px;background:#eeeee4}
 .hmb button:focus-visible,.hmb a:focus-visible{outline:3px solid #4f6143;outline-offset:-3px}
 @media(max-width:767px){.hmb-card{display:flex}.hmb-num{display:none}}
 @media(max-width:349px){.hmb-card{padding-left:22px}.hmb-faces img:first-child{display:none}}
@@ -67,7 +69,7 @@
 <h2 id="hmb-title">Hear what's coming up</h2><p id="hmb-sub">New classes, jam dates and music sessions, by email.</p>
 <div id="hmb-ask"><form class="hm-join" novalidate><input type="email" name="email" autocomplete="email" aria-label="Your email" placeholder="Your email" required><input type="text" name="website" class="hmb-pot" tabindex="-1" autocomplete="off" aria-hidden="true"><button type="submit">Sign up</button></form><p class="hmb-err" role="alert"></p></div>
 <div id="hmb-tally" hidden><iframe title="Email sign-up form" data-tally-src="https://tally.so/embed/0QPRq9?alignLeft=1&amp;hideTitle=1&amp;transparentBackground=1&amp;formEventsForwarding=1"></iframe></div>
-<div id="hmb-feed"><h3>Our latest news</h3><div id="hmb-items"><a class="hmb-row" href="https://preview.mailerlite.io/preview/2209619/emails/206470064738666320" target="_blank" rel="noopener"><span class="hmb-day"><b>15</b>Dec</span><span>Christmas concert this Saturday!</span></a><a class="hmb-row" href="https://preview.mailerlite.io/preview/2209619/emails/205564368106030819" target="_blank" rel="noopener"><span class="hmb-day"><b>3</b>Dec</span><span>Winter stained glass, a Christmas concert, and an easy gift</span></a><a class="hmb-row" href="https://preview.mailerlite.io/preview/2209619/emails/203933641350317242" target="_blank" rel="noopener"><span class="hmb-day"><b>23</b>Nov</span><span>Vote for us, make ornaments with cocoa, and meet a new teacher</span></a></div></div></div>
+<div id="hmb-feed"><h3>Our latest news</h3><div id="hmb-items" aria-busy="true"><span class="hmb-bone"></span><span class="hmb-bone"></span><span class="hmb-bone"></span></div></div></div>
 <div class="hmb-panel" id="hmb-mail" role="dialog" aria-modal="true" aria-label="Contact us"><div class="hmb-grip"><button type="button" class="hmb-x" aria-label="Close"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <h2>Have a question?</h2><p class="hmb-phone">Texting works best for us. You can also stop by the shop Wednesday or Saturday, 12&nbsp;to&nbsp;6.</p>
 <div class="hmb-phone"><a class="hmb-act hmb-text" href="sms:+13043144506"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 8.7h8M8 12.3h5"/></svg>Text 304-314-4506</a><div class="hmb-two"><a class="hmb-act" href="tel:+13043144506"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"/></svg>Call</a><a class="hmb-act" href="mailto:katie@mapleandsprucefolkarts.com"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z"/><path d="M3.5 7.5L12 13l8.5-5.5"/></svg>Email</a></div><p class="hmb-note">katie@mapleandsprucefolkarts.com</p></div>
@@ -85,13 +87,14 @@
   }
   function show(p,by){
     if(cur&&cur!==p)cur.classList.remove('on');
-    load(p);if(by&&!root.contains(by)||by===card)from=by;
+    load(p);if(p.id==='hmb-news')news();if(by&&!root.contains(by)||by===card)from=by;
     // From a tablet up, contact is a small panel under its button, not a sheet.
     var small=p.id==='hmb-mail'&&by&&window.innerWidth>767;
     p.style.top=small?Math.max(8,by.getBoundingClientRect().bottom+10)+'px':'';
     cur=p;p.classList.remove('drag');p.style.transform='';p.classList.add('on');dim.classList.toggle('on',!small);
     document.documentElement.style.overflow=small?'':'hidden';
-    p.querySelector('.hmb-x').focus({preventScroll:true});
+    // The panel, not its X: Safari draws a focus box on a button focused after a drag.
+    p.tabIndex=-1;p.focus({preventScroll:true});
   }
   function hide(p){
     p=p||cur;if(!p)return;
@@ -133,7 +136,7 @@
       if(e.key==='Escape')return hide();
       if(e.key!=='Tab')return;
       var f=Array.prototype.filter.call(p.querySelectorAll('a,button,input:not(.hmb-pot),iframe'),function(x){return x.offsetParent;}),a=f[0],z=f[f.length-1];
-      if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus();}
+      if(e.shiftKey&&(document.activeElement===a||document.activeElement===p)){e.preventDefault();z.focus();}
       else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus();}
     });
   });
@@ -161,6 +164,8 @@
     (window.dataLayer=window.dataLayer||[]).push({event:'generate_lead',form_id:'newsletter',form_name:'email-signup'});
     if(typeof window.fbq==='function')window.fbq('trackSingle',PIXEL,'Lead',{content_name:'email-signup',content_category:'newsletter'},id?{eventID:id}:undefined);
   }
+  // The function sleeps when unused and takes seconds to wake, so wake it when someone reaches for the banner or the box.
+  var top=$('hmt');if(top)['pointerenter','focusin'].forEach(function(e){top.addEventListener(e,news,{once:true});});
   document.querySelectorAll('.hm-join').forEach(function(f){
     f.addEventListener('input',function(){root.querySelector('.hmb-err').textContent='';});
     f.addEventListener('submit',function(e){
@@ -169,26 +174,34 @@
       err.textContent='';
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){f.elements.email.setAttribute('aria-invalid','true');f.elements.email.focus();if(root.contains(f))err.textContent='Please enter your full email address.';return;}
       f.elements.email.removeAttribute('aria-invalid');go.disabled=true;
-      call('joinNewsletter',{email:email,website:pot?pot.value:'',utm:utm(),metaAttribution:{fbp:cookie('_fbp'),fbc:cookie('_fbc'),eventSourceUrl:location.origin+location.pathname}},15000).then(function(r){joined(r.eventId);},function(x){
+      var label=go.querySelector('span')||go,was=label.textContent;label.textContent='Signing up\u2026';go.setAttribute('aria-live','polite');
+      call('joinNewsletter',{email:email,website:pot?pot.value:'',utm:utm(),metaAttribution:{fbp:cookie('_fbp'),fbc:cookie('_fbc'),eventSourceUrl:location.origin+location.pathname}},25000).then(function(r){joined(r.eventId);},function(x){
         if(x.status===400){err.textContent='That address did not work. Please check it.';return;}
         // Our own form could not be reached: the Tally form still takes the sign-up.
         $('hmb-ask').hidden=true;$('hmb-tally').hidden=false;$('hmb-sub').textContent='Please add your email here to finish.';load($('hmb-news'));
-      }).then(function(){go.disabled=false;if(cur!==$('hmb-news'))show($('hmb-news'),go);});
+      }).then(function(){go.disabled=false;label.textContent=was;if(cur!==$('hmb-news'))show($('hmb-news'),go);});
     });
   });
+  // Asked for when the panel first opens. Nothing to show, or no answer: the whole section goes.
+  var asked=false;
   function news(){
-    call('getRecentNews',{},15000).then(function(r){
-      var box=$('hmb-items'),n=r.items||[];if(!n.length)return;
-      box.textContent='';
+    if(asked)return;asked=true;
+    call('getRecentNews',{},25000).then(function(r){
+      var box=$('hmb-items'),n=(r.items||[]).filter(function(i){return /^https:\/\/preview\.mailerlite\.io\//.test(i.url);});
+      if(!n.length)throw new Error('none');
+      box.textContent='';box.removeAttribute('aria-busy');
       n.forEach(function(i){
-        if(!/^https:\/\/preview\.mailerlite\.io\//.test(i.url))return;
         var a=document.createElement('a'),d=document.createElement('span'),b=document.createElement('b'),t=document.createElement('span'),w=new Date(i.sentAt);
         a.className='hmb-row';a.href=i.url;a.target='_blank';a.rel='noopener';d.className='hmb-day';
         b.textContent=w.getDate();d.appendChild(b);d.appendChild(document.createTextNode(w.toLocaleDateString('en-US',{month:'short'})));t.textContent=i.title;a.appendChild(d);a.appendChild(t);box.appendChild(a);
       });
-    }).catch(function(){});
+    }).catch(function(){$('hmb-feed').hidden=true;});
   }
-  if(document.readyState==='complete')setTimeout(news,2000);else window.addEventListener('load',function(){setTimeout(news,2000);});
+
+  // Test site only: the new pages still have temporary addresses there.
+  if(/\.webflow\.io$/.test(location.hostname))document.addEventListener('click',function(e){
+    var a=e.target.closest('a[href]'),to=a&&{'/':'/home-new','/calendar':'/calendar-new'}[a.getAttribute('href')];if(to)a.href=to;
+  },true);
 
   // "Next with seats" under Craft classes, read from the class list so it never goes stale.
   var next=document.querySelector('[data-hm-next]');
