@@ -24,15 +24,17 @@
 - `/craft-club` has a "Copy active emails" button. It copies every member whose status is Active,
   comma-separated, whatever the table is filtered to. Past due and paused members are left out.
 
-### New site design, step 1 live (2026-12-22)
+### New site design, all pages live (2026-12-22)
 
 - Homepage, Upcoming Classes, Calendar, class pages, and the new header, menu and footer on the other pages.
   Built in Webflow; sources, checks and undo steps are in `docs/design/site-facelift/launch/README.md`.
 - The photo-wall test was dropped: everyone gets the photo wall, so compare against the weeks before launch.
-- Phones: ten pages show their main action in the bottom bar, as class pages do (the `DO` list in the shared menu).
-- Private Events still embeds the craft class interest form (Tally `68xA8k`); it needs its own. Its bar opens the contact panel.
-- Step 2 has started: Shop and Music are live. Run `launch/check-links.py` at every page swap.
-- **Next:** the rest of step 2 (lessons, jams, repair, Visit, Our Story, Private Events, Craft Club).
+- Phones: eleven pages show their main action in the bottom bar, as class pages do (the `DO` list in the shared menu).
+- Step 2 is done: Shop, Music, Music Lessons, Suzuki, Old-Time Jams (new), Fiddle Repair, Visit, Our Story, Private
+  Events and Craft Club. Smaller pages are restyled. Gallery, Our Artists and artist pages redirect; Blog is hidden.
+- Private Events now uses the contact form (Tally `VL8vpJ`).
+- Run `launch/check-links.py` at every page swap.
+- **Next:** Apple Pay and Google Pay test, then the Webflow library update and the short signup form.
 
 ### Short class registration form (2026-12-22)
 
