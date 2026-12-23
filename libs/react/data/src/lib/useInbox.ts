@@ -3,15 +3,12 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RequestStateUtil, type InboxItem } from '@maple/ts/domain';
-import type {
-  DismissInboxItemRequest,
-  DismissInboxItemResponse,
-  GetInboxRequest,
-  GetInboxResponse,
-} from '@maple/ts/firebase/api-types';
+import { createClient, lessonsApi } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { INBOX_KEY } from './lesson-keys';
 import { useRequestState } from './use-request-state';
+
+const api = createClient(lessonsApi, callRoute);
 
 /**
  * The studio-wide inbox on the admin Home dashboard (#235).
@@ -32,8 +29,7 @@ export function useInbox(enabled = true) {
 
   const query = useQuery({
     queryKey: INBOX_KEY,
-    queryFn: async () =>
-      (await callRoute<GetInboxRequest, GetInboxResponse>('lessons', 'getInbox', {})).items,
+    queryFn: async () => (await api.getInbox({})).items,
     enabled,
     staleTime: 0,
   });
@@ -44,9 +40,7 @@ export function useInbox(enabled = true) {
       setDismissError(null);
       setHidden((keys) => new Set(keys).add(key));
       try {
-        await callRoute<DismissInboxItemRequest, DismissInboxItemResponse>(
-          'lessons', 'dismissInboxItem', { key }
-        );
+        await api.dismissInboxItem({ key });
         queryClient.setQueryData<InboxItem[]>(INBOX_KEY, (items) =>
           items?.filter((i) => i.key !== key)
         );

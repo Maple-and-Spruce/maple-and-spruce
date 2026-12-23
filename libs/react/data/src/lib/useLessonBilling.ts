@@ -16,18 +16,16 @@ import type {
 import type {
   ChargeLessonsNowRequest,
   ChargeLessonsNowResponse,
-  GetLessonBillingRequest,
-  GetLessonBillingResponse,
-  UpdateLessonScheduledChargeRequest,
-  UpdateLessonScheduledChargeResponse,
   SaveLessonBillingRuleRequest,
-  SaveLessonBillingRuleResponse,
   RunLessonBillingRequest,
   RunLessonBillingResult,
 } from '@maple/ts/firebase/api-types';
 import { errorMessageFor } from '@maple/ts/domain';
+import { createClient, lessonsApi } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { useConfirmedRequestState } from './use-request-state';
+
+const api = createClient(lessonsApi, callRoute);
 
 const BILLING_KEY = ['lessonBilling'];
 
@@ -36,16 +34,6 @@ export interface LessonBillingData {
   charges: LessonScheduledCharge[];
   /** The studio rate table, so a prepayment can be priced before it is taken. */
   rateByLength: LessonRateByLength;
-}
-
-function hydrate(charge: LessonScheduledCharge): LessonScheduledCharge {
-  return {
-    ...charge,
-    dueAt: new Date(charge.dueAt),
-    createdAt: new Date(charge.createdAt),
-    updatedAt: new Date(charge.updatedAt),
-    resolvedAt: charge.resolvedAt ? new Date(charge.resolvedAt) : undefined,
-  };
 }
 
 /**
@@ -62,12 +50,10 @@ export function useLessonBilling(studentId?: string) {
   const query = useQuery({
     queryKey: [...BILLING_KEY, { studentId }],
     queryFn: async (): Promise<LessonBillingData> => {
-      const billing = await callRoute<GetLessonBillingRequest, GetLessonBillingResponse>(
-        'lessons', 'getLessonBilling', studentId ? { studentId } : {}
-      );
+      const billing = await api.getLessonBilling(studentId ? { studentId } : {});
       return {
         rules: billing.rules ?? [],
-        charges: (billing.charges ?? []).map(hydrate),
+        charges: billing.charges ?? [],
         rateByLength: billing.rateByLength ?? {},
       };
     },
@@ -90,8 +76,7 @@ export function useLessonBilling(studentId?: string) {
       setPendingId(id);
       setActionError(null);
       try {
-        await callRoute<UpdateLessonScheduledChargeRequest, UpdateLessonScheduledChargeResponse>(
-          'lessons', 'updateLessonScheduledCharge', { id, status, waivedReason });
+        await api.updateLessonScheduledCharge({ id, status, waivedReason });
         await refetch();
         return null;
       } catch (error) {
@@ -170,8 +155,7 @@ export function useLessonBilling(studentId?: string) {
       setPendingId(input.id ?? 'new-rule');
       setActionError(null);
       try {
-        await callRoute<SaveLessonBillingRuleRequest, SaveLessonBillingRuleResponse>(
-          'lessons', 'saveLessonBillingRule', input);
+        await api.saveLessonBillingRule(input);
         await refetch();
         return null;
       } catch (error) {

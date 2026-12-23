@@ -8,6 +8,10 @@ export default defineConfig({
         import.meta.dirname,
         '../../libs/firebase/integration-test-utils/src/index.ts'
       ),
+      '@maple/ts/firebase/api-contract': path.resolve(
+        import.meta.dirname,
+        '../../libs/ts/firebase/api-contract/src/index.ts'
+      ),
       '@maple/ts/firebase/api-types': path.resolve(
         import.meta.dirname,
         '../../libs/ts/firebase/api-types/src/index.ts'

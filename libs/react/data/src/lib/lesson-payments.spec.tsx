@@ -14,6 +14,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
 }));
 
+import { lessonsApi } from '@maple/ts/firebase/api-contract';
 import { queryWrapper } from './testing/query-wrapper';
 import { useLessons } from './useLessons';
 import { useLessonBlocks } from './useLessonBlocks';
@@ -22,19 +23,21 @@ import { useMyDay } from './useMyDay';
 const lesson = (id: string, day: number, more = {}) => ({
   id,
   status: 'scheduled',
-  scheduledAt: `2026-06-${String(day).padStart(2, '0')}T21:00:00.000Z`,
-  createdAt: '2026-06-01T00:00:00.000Z',
-  updatedAt: '2026-06-01T00:00:00.000Z',
+  scheduledAt: new Date(`2026-06-${String(day).padStart(2, '0')}T21:00:00.000Z`),
+  createdAt: new Date('2026-06-01T00:00:00.000Z'),
+  updatedAt: new Date('2026-06-01T00:00:00.000Z'),
   ...more,
 });
-const respond = (data: () => unknown) => vi.fn(async (_request?: unknown) => ({ data: data() }));
+/** What the server sends: dates as text, with a list of where they are. */
+const sent = (data: unknown) => ({ data: lessonsApi.wire.encode(data) });
+const respond = (data: () => unknown) => vi.fn(async (_request?: unknown) => sent(data()));
 /** A call that waits until it is told how to end. */
 const held = () => {
   let settle!: { resolve: (data: unknown) => void; reject: (error: Error) => void };
   const call = vi.fn(
     (_request?: unknown) =>
       new Promise((resolve, reject) => {
-        settle = { resolve: (data) => resolve({ data }), reject };
+        settle = { resolve: (data) => resolve(sent(data)), reject };
       })
   );
   return { call, resolve: (d: unknown) => settle.resolve(d), reject: (e: Error) => settle.reject(e) };
@@ -90,7 +93,7 @@ describe('useLessons', () => {
     const state = result.current.lessonsState;
     expect(state.status === 'success' && state.data[0].status).toBe('cancelled');
     expect(server.call).toHaveBeenCalledTimes(1);
-    expect(server.call).toHaveBeenCalledWith(input);
+    expect(server.call).toHaveBeenCalledWith(lessonsApi.wire.encode(input));
   });
 
   it('a refused move is not retried, reaches the caller, and changes nothing', async () => {

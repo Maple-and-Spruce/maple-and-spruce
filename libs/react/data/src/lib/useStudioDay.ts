@@ -1,29 +1,13 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import type {
-  GetStudioDayRequest,
-  GetStudioDayResponse,
-} from '@maple/ts/firebase/api-types';
+import { createClient, lessonsApi } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { LESSONS_KEY } from './lesson-keys';
 import { today } from './today';
 import { useRequestState } from './use-request-state';
 
-/** The wire carries dates as ISO strings; give the lessons real Dates back. */
-function hydrateStudioDay(data: GetStudioDayResponse): GetStudioDayResponse {
-  return {
-    lessons: data.lessons.map((entry) => ({
-      ...entry,
-      lesson: {
-        ...entry.lesson,
-        scheduledAt: new Date(entry.lesson.scheduledAt),
-        createdAt: new Date(entry.lesson.createdAt),
-        updatedAt: new Date(entry.lesson.updatedAt),
-      },
-    })),
-  };
-}
+const api = createClient(lessonsApi, callRoute);
 
 /**
  * Every teacher's lessons for today (#235), for the admin Home dashboard.
@@ -34,12 +18,7 @@ export function useStudioDay(enabled = true) {
   const { key, from, to } = today();
   const query = useQuery({
     queryKey: [...LESSONS_KEY, 'studioDay', key],
-    queryFn: async () =>
-      hydrateStudioDay(
-        await callRoute<GetStudioDayRequest, GetStudioDayResponse>(
-          'lessons', 'getStudioDay', { from, to }
-        )
-      ),
+    queryFn: () => api.getStudioDay({ from, to }),
     enabled,
     staleTime: 0,
   });

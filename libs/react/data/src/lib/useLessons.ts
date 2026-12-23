@@ -4,41 +4,21 @@ import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Lesson, UpdateLessonInput } from '@maple/ts/domain';
 import type {
-  GetLessonsRequest,
-  GetLessonsResponse,
   CreateLessonRequest,
-  CreateLessonResponse,
   CreateLessonSeriesRequest,
-  CreateLessonSeriesResponse,
-  UpdateLessonRequest,
-  UpdateLessonResponse,
-  DeleteLessonRequest,
-  DeleteLessonResponse,
-  PushLessonsBackRequest,
-  PushLessonsBackResponse,
   RescheduleLessonWithCreditRequest,
   RescheduleLessonWithCreditResponse,
 } from '@maple/ts/firebase/api-types';
+import { createClient, lessonsApi } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { refreshLessons, LESSONS_KEY } from './lesson-keys';
 import { useConfirmedRequestState } from './use-request-state';
 
+const api = createClient(lessonsApi, callRoute);
+
 export interface UseLessonsOptions {
   /** If provided, scopes the list to a single student. */
   studentId?: string;
-}
-
-/**
- * Coerce a lesson's date fields back to Date instances. Cloud functions
- * return them as ISO strings in the JSON response.
- */
-function hydrateLesson(lesson: Lesson): Lesson {
-  return {
-    ...lesson,
-    scheduledAt: new Date(lesson.scheduledAt),
-    createdAt: new Date(lesson.createdAt),
-    updatedAt: new Date(lesson.updatedAt),
-  };
 }
 
 const byTime = (a: Lesson, b: Lesson) =>
@@ -66,12 +46,7 @@ export function useLessons({ studentId }: UseLessonsOptions = {}) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: [...LESSONS_KEY, 'list', { studentId }],
-    queryFn: async () =>
-      (
-        await callRoute<GetLessonsRequest, GetLessonsResponse>(
-          'lessons', 'getLessons', { studentId }
-        )
-      ).lessons.map(hydrateLesson),
+    queryFn: async () => (await api.getLessons({ studentId })).lessons,
     select: sortByTime,
     staleTime: 0,
   });
@@ -91,10 +66,7 @@ export function useLessons({ studentId }: UseLessonsOptions = {}) {
       // The request, not just the domain input: it may carry a blockStrategy
       // for a lesson no existing block covers (legacy #835).
       createLesson: async (input: CreateLessonRequest): Promise<Lesson> => {
-        const result = await callRoute<CreateLessonRequest, CreateLessonResponse>(
-          'lessons', 'createLesson', input
-        );
-        const lesson = hydrateLesson(result.lesson);
+        const { lesson } = await api.createLesson(input);
         saved((lessons) => merge(lessons, [lesson]));
         return lesson;
       },
@@ -102,28 +74,19 @@ export function useLessons({ studentId }: UseLessonsOptions = {}) {
       createLessonSeries: async (
         input: CreateLessonSeriesRequest
       ): Promise<{ lessons: Lesson[]; seriesId: string }> => {
-        const result = await callRoute<
-          CreateLessonSeriesRequest,
-          CreateLessonSeriesResponse
-        >('lessons', 'createLessonSeries', input);
-        const created = result.lessons.map(hydrateLesson);
-        saved((lessons) => merge(lessons, created));
-        return { lessons: created, seriesId: result.seriesId };
+        const result = await api.createLessonSeries(input);
+        saved((lessons) => merge(lessons, result.lessons));
+        return result;
       },
 
       updateLesson: async (input: UpdateLessonInput): Promise<Lesson> => {
-        const result = await callRoute<UpdateLessonRequest, UpdateLessonResponse>(
-          'lessons', 'updateLesson', input
-        );
-        const lesson = hydrateLesson(result.lesson);
+        const { lesson } = await api.updateLesson(input);
         saved((lessons) => merge(lessons, [lesson]));
         return lesson;
       },
 
       deleteLesson: async (id: string): Promise<void> => {
-        await callRoute<DeleteLessonRequest, DeleteLessonResponse>(
-          'lessons', 'deleteLesson', { id }
-        );
+        await api.deleteLesson({ id });
         saved((lessons) => lessons.filter((l) => l.id !== id));
       },
 
@@ -134,14 +97,9 @@ export function useLessons({ studentId }: UseLessonsOptions = {}) {
       rescheduleLessonWithCredit: async (
         input: RescheduleLessonWithCreditRequest
       ): Promise<RescheduleLessonWithCreditResponse> => {
-        const result = await callRoute<
-          RescheduleLessonWithCreditRequest,
-          RescheduleLessonWithCreditResponse
-        >('lessons', 'rescheduleLessonWithCredit', input);
-        const cancelled = hydrateLesson(result.cancelled);
-        const replacement = hydrateLesson(result.replacement);
-        saved((lessons) => merge(lessons, [cancelled, replacement]));
-        return { ...result, cancelled, replacement };
+        const result = await api.rescheduleLessonWithCredit(input);
+        saved((lessons) => merge(lessons, [result.cancelled, result.replacement]));
+        return result;
       },
 
       /**
@@ -149,10 +107,7 @@ export function useLessons({ studentId }: UseLessonsOptions = {}) {
        * Payments stay with the lessons, so only the lessons change.
        */
       pushLessonsBack: async (lessonId: string, weeks = 1): Promise<Lesson[]> => {
-        const result = await callRoute<PushLessonsBackRequest, PushLessonsBackResponse>(
-          'lessons', 'pushLessonsBack', { lessonId, weeks }
-        );
-        const moved = result.lessons.map(hydrateLesson);
+        const { lessons: moved } = await api.pushLessonsBack({ lessonId, weeks });
         saved((lessons) => merge(lessons, moved));
         return moved;
       },
