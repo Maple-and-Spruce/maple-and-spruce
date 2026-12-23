@@ -4,7 +4,7 @@ Audited 2026-12-22 against the live site (110 sitemap addresses, all Webflow pag
 13 phone designs. "People" is distinct visitors from the GA4 BigQuery export,
 2026-09-22 to 2026-12-21.
 
-The homepage, Upcoming Classes, Calendar and class pages went live on 2026-12-22 (see `launch/`). The
+The homepage, Upcoming Classes, Calendar, class, Shop and Music pages went live on 2026-12-22 (see `launch/`). The
 lists below are the audit as it stood before that.
 
 ## Pages with no new design yet

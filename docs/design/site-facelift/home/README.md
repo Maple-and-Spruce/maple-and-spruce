@@ -13,3 +13,7 @@ embed.
 
 Sign-ups and the news list come from the `newsletter` function: see
 `docs/guides/newsletter-signup.md`.
+
+**Main action on phones:** the `DO` list in `menu-and-sheets.html` gives a page its own green button in the bottom bar, with
+the menu as a round button beside it, as on class pages. Add a page there when it has one main thing to do, and keep the
+words true to the page. The bar steps aside while the page's form fills the screen.
