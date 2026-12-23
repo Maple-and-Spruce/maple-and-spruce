@@ -367,13 +367,14 @@ duplicate volume in GA4, the dedupe key to use is
 ## Dev / prod isolation
 
 **GA4 is separate.** `.env.dev` sets a made-up measurement id (`G-DEV0000000`). GA4 answers 204 and drops the
-event, so dev's test purchases and leads never reach the real reports. `ga4-dev-isolation.spec.ts` fails if dev is
+event, so dev's test purchases and leads never reach the real reports. `dev-tracking-isolation.spec.ts` fails if dev is
 pointed back at the real stream. GA4 `purchase` counts from 2026-10-14 until this shipped include E2E test sales.
 
-**Meta is not.** Both projects still send to the production pixel (`1625932185289127`), so dev test submissions land
-in production attribution and feed Meta's ad delivery (#78).
+**So is Meta.** `.env.dev` sets both pixel ids to `dev-no-pixel`. Meta refuses the event and the function logs
+"Meta CAPI ... failed", which is expected on dev. The caller is unaffected. To see events arrive from dev, use a real
+test pixel, option 2 below.
 
-Three ways to handle this, in order of how much work they are:
+If dev ever needs its own destinations, in order of how much work they are:
 
 1. **Do nothing** — at low test volume the noise is rounding-error. Fine
    to defer until you actually start running Meta Lead-optimization
