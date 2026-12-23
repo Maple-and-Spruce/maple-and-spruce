@@ -7,21 +7,12 @@ import type {
   CreateClassCategoryInput,
   UpdateClassCategoryInput,
 } from '@maple/ts/domain';
-import type {
-  GetClassCategoriesRequest,
-  GetClassCategoriesResponse,
-  CreateClassCategoryRequest,
-  CreateClassCategoryResponse,
-  UpdateClassCategoryRequest,
-  UpdateClassCategoryResponse,
-  DeleteClassCategoryRequest,
-  DeleteClassCategoryResponse,
-  ReorderClassCategoriesRequest,
-  ReorderClassCategoriesResponse,
-} from '@maple/ts/firebase/api-types';
+import { classesApi, createClient } from '@maple/ts/firebase/api-contract';
 import { cachedList } from './cached-list';
-import { callFunction } from './call-route';
+import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
+
+const api = createClient(classesApi, callRoute);
 
 const CLASS_CATEGORIES_KEY = ['classCategories'];
 
@@ -36,12 +27,7 @@ export function useClassCategories() {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: CLASS_CATEGORIES_KEY,
-    queryFn: async () =>
-      (
-        await callFunction<GetClassCategoriesRequest, GetClassCategoriesResponse>(
-          'getClassCategories', {}
-        )
-      ).categories,
+    queryFn: async () => (await api.getClassCategories({})).categories,
     select: sortByOrder,
   });
 
@@ -49,32 +35,21 @@ export function useClassCategories() {
     const list = cachedList<ClassCategory>(queryClient, CLASS_CATEGORIES_KEY);
     return {
       createClassCategory: async (input: CreateClassCategoryInput): Promise<ClassCategory> => {
-        const { category } = await callFunction<
-          CreateClassCategoryRequest,
-          CreateClassCategoryResponse
-        >('createClassCategory', input);
+        const { category } = await api.createClassCategory(input);
         list.add(category);
         return category;
       },
       updateClassCategory: async (input: UpdateClassCategoryInput): Promise<ClassCategory> => {
-        const { category } = await callFunction<
-          UpdateClassCategoryRequest,
-          UpdateClassCategoryResponse
-        >('updateClassCategory', input);
+        const { category } = await api.updateClassCategory(input);
         list.replace(category);
         return category;
       },
       deleteClassCategory: async (id: string): Promise<void> => {
-        await callFunction<DeleteClassCategoryRequest, DeleteClassCategoryResponse>(
-          'deleteClassCategory', { id }
-        );
+        await api.deleteClassCategory({ id });
         list.remove(id);
       },
       reorderClassCategories: async (categoryIds: string[]): Promise<ClassCategory[]> => {
-        const { categories } = await callFunction<
-          ReorderClassCategoriesRequest,
-          ReorderClassCategoriesResponse
-        >('reorderClassCategories', { categoryIds });
+        const { categories } = await api.reorderClassCategories({ categoryIds });
         list.replaceAll(categories);
         return categories;
       },

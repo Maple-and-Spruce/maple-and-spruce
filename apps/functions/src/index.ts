@@ -67,14 +67,7 @@ export { triggerLessonInquirySync } from '@maple/firebase/maple-functions/trigge
 export { invoices } from '@maple/firebase/maple-functions/invoices';
 
 // Class functions
-export { getClasses } from '@maple/firebase/maple-functions/get-classes';
-export { getClass } from '@maple/firebase/maple-functions/get-class';
-export { createClass } from '@maple/firebase/maple-functions/create-class';
-export { updateClass } from '@maple/firebase/maple-functions/update-class';
-export { deleteClass } from '@maple/firebase/maple-functions/delete-class';
-export { duplicateClass } from '@maple/firebase/maple-functions/duplicate-class';
-export { uploadClassImage } from '@maple/firebase/maple-functions/upload-class-image';
-export { uploadClassGalleryImage } from '@maple/firebase/maple-functions/upload-class-gallery-image';
+export { classes } from '@maple/firebase/maple-functions/classes';
 export { migrateClassSessions } from '@maple/firebase/maple-functions/migrate-class-sessions';
 
 // Public reads for the Webflow widgets, on one warm router (ADR-029). The
@@ -108,8 +101,6 @@ export { createMusicTogetherDemo } from '@maple/firebase/maple-functions/create-
 export { updateMusicTogetherDemo } from '@maple/firebase/maple-functions/update-music-together-demo';
 export { deleteMusicTogetherDemo } from '@maple/firebase/maple-functions/delete-music-together-demo';
 export { addToClassWaitlist } from '@maple/firebase/maple-functions/add-to-class-waitlist';
-export { getClassWaitlist } from '@maple/firebase/maple-functions/get-class-waitlist';
-export { getClassWaitlistCounts } from '@maple/firebase/maple-functions/get-class-waitlist-counts';
 // Waitlist follow-up: review, send, and the public opt-out (ADR-029 router).
 export { classWaitlist } from '@maple/firebase/maple-functions/class-waitlist';
 export { notifyWaitlistOnSpotOpen } from '@maple/firebase/maple-functions/notify-waitlist-on-spot-open';
@@ -118,12 +109,6 @@ export { notifyWaitlistOnSpotOpen } from '@maple/firebase/maple-functions/notify
 export { classCatalogFeed } from '@maple/firebase/maple-functions/class-catalog-feed';
 
 // Class category functions
-export { getClassCategories } from '@maple/firebase/maple-functions/get-class-categories';
-export { createClassCategory } from '@maple/firebase/maple-functions/create-class-category';
-export { updateClassCategory } from '@maple/firebase/maple-functions/update-class-category';
-export { deleteClassCategory } from '@maple/firebase/maple-functions/delete-class-category';
-export { reorderClassCategories } from '@maple/firebase/maple-functions/reorder-class-categories';
-export { uploadCategoryGalleryImage } from '@maple/firebase/maple-functions/upload-category-gallery-image';
 
 // Calendar Event functions
 // Calendar domain router: events, room schedule, embed config (ADR-029, #73).
@@ -144,9 +129,7 @@ export { onMusicTogetherDemoWrite } from '@maple/firebase/maple-functions/on-mus
 export { calendarEmbed } from '@maple/firebase/maple-functions/calendar-embed';
 
 // Registration functions (read/update only — create/cancel are in maple-square codebase)
-export { getRegistrations } from '@maple/firebase/maple-functions/get-registrations';
-export { getRegistration } from '@maple/firebase/maple-functions/get-registration';
-export { updateRegistration } from '@maple/firebase/maple-functions/update-registration';
+export { registrations } from '@maple/firebase/maple-functions/registrations';
 
 // Agreements kept off the `agreements` router: the public signing page and the
 // expiry schedule. The widget's required-agreements lookup is on `publicSite`.

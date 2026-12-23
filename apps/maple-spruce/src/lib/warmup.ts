@@ -18,13 +18,14 @@ type CallableTarget = string | { router: string; route: string };
  * Keep this in sync with the functions the shell + dashboard call on mount:
  * - RolesProvider        -> getMyRoles
  * - AppShell             -> syncConflicts/getSyncConflictSummary
- * - DashboardPage        -> getClasses / getRegistrations / lessons/getStudioDay
+ * - DashboardPage        -> classes/getClasses, registrations/getRegistrations,
+ *                           lessons/getStudioDay
  * - room schedule widget -> getRoomSchedule (teachers' Home)
  */
 export const DASHBOARD_WARMUP_FUNCTIONS: readonly CallableTarget[] = [
   'getMyRoles',
-  'getClasses',
-  'getRegistrations',
+  { router: 'classes', route: 'getClasses' },
+  { router: 'registrations', route: 'getRegistrations' },
   { router: 'syncConflicts', route: 'getSyncConflictSummary' },
   { router: 'lessons', route: 'getStudioDay' },
   { router: 'calendar', route: 'getRoomSchedule' },

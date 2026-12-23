@@ -1,10 +1,9 @@
 /**
- * classWaitlist: following up with class waitlisters, as one Cloud Function
- * (ADR-029).
+ * classWaitlist: who is waiting for a class, and following up with them, as one
+ * Cloud Function (ADR-029).
  *
- * The older single-purpose waitlist functions (`addToClassWaitlist`,
- * `getClassWaitlist`, `getClassWaitlistCounts`) are still their own
- * functions; new waitlist endpoints belong here.
+ * `addToClassWaitlist`, which the website calls, is still its own function; new
+ * waitlist endpoints belong here.
  *
  * Each route spells its gate out in full: `tools/check-callable-roles.ts`
  * reads `requiringRole` off the AST and cannot see through a helper.
@@ -18,10 +17,22 @@ import {
 } from '@maple/firebase/functions';
 import { EmailOptOutRepository } from '@maple/firebase/database';
 import { classWaitlistApi } from '@maple/ts/firebase/api-contract';
+import { getClassWaitlist } from './get-class-waitlist';
+import { getClassWaitlistCounts } from './get-class-waitlist-counts';
 import { loadMailableFollowUps } from './load-mailable-follow-ups';
 import { sendWaitlistFollowUp } from './send-waitlist-follow-up';
 
 export const classWaitlist = Functions.router(classWaitlistApi, {
+  /** Who is waiting for one class, first to join first. */
+  getClassWaitlist: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute(getClassWaitlist),
+
+  /** How many are waiting for each class. */
+  getClassWaitlistCounts: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute(getClassWaitlistCounts),
+
   /**
    * Who to tell about which open classes, by category. Still answers when
    * MailerLite is down; the send checks again and is the one that must know.

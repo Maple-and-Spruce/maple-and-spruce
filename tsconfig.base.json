@@ -200,71 +200,14 @@
       "@maple/firebase/maple-functions/sync-lesson-inquiries": [
         "libs/firebase/maple-functions/sync-lesson-inquiries/src/index.ts"
       ],
-      "@maple/firebase/maple-functions/get-classes": [
-        "libs/firebase/maple-functions/get-classes/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/get-class": [
-        "libs/firebase/maple-functions/get-class/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/create-class": [
-        "libs/firebase/maple-functions/create-class/src/index.ts"
-      ],
       "@maple/firebase/maple-functions/migrate-class-sessions": [
         "libs/firebase/maple-functions/migrate-class-sessions/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/update-class": [
-        "libs/firebase/maple-functions/update-class/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/delete-class": [
-        "libs/firebase/maple-functions/delete-class/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/upload-class-image": [
-        "libs/firebase/maple-functions/upload-class-image/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/upload-class-gallery-image": [
-        "libs/firebase/maple-functions/upload-class-gallery-image/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/upload-category-gallery-image": [
-        "libs/firebase/maple-functions/upload-category-gallery-image/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/duplicate-class": [
-        "libs/firebase/maple-functions/duplicate-class/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/get-class-categories": [
-        "libs/firebase/maple-functions/get-class-categories/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/create-class-category": [
-        "libs/firebase/maple-functions/create-class-category/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/update-class-category": [
-        "libs/firebase/maple-functions/update-class-category/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/delete-class-category": [
-        "libs/firebase/maple-functions/delete-class-category/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/reorder-class-categories": [
-        "libs/firebase/maple-functions/reorder-class-categories/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/get-registrations": [
-        "libs/firebase/maple-functions/get-registrations/src/index.ts"
       ],
       "@maple/firebase/maple-functions/class-waitlist": [
         "libs/firebase/maple-functions/class-waitlist/src/index.ts"
       ],
       "@maple/firebase/maple-functions/newsletter": [
         "libs/firebase/maple-functions/newsletter/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/get-class-waitlist": [
-        "libs/firebase/maple-functions/get-class-waitlist/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/get-class-waitlist-counts": [
-        "libs/firebase/maple-functions/get-class-waitlist-counts/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/get-registration": [
-        "libs/firebase/maple-functions/get-registration/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/update-registration": [
-        "libs/firebase/maple-functions/update-registration/src/index.ts"
       ],
       "@maple/firebase/maple-functions/create-registration": [
         "libs/firebase/maple-functions/create-registration/src/index.ts"
@@ -274,9 +217,6 @@
       ],
       "@maple/firebase/maple-functions/release-stale-registration-holds": [
         "libs/firebase/maple-functions/release-stale-registration-holds/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/cancel-registration": [
-        "libs/firebase/maple-functions/cancel-registration/src/index.ts"
       ],
       "@maple/firebase/maple-functions/get-music-together-semesters": [
         "libs/firebase/maple-functions/get-music-together-semesters/src/index.ts"
@@ -402,6 +342,15 @@
       ],
       "@maple/firebase/maple-functions/craft-club-subscriptions": [
         "libs/firebase/maple-functions/craft-club-subscriptions/src/index.ts"
+      ],
+      "@maple/firebase/maple-functions/classes": [
+        "libs/firebase/maple-functions/classes/src/index.ts"
+      ],
+      "@maple/firebase/maple-functions/registrations": [
+        "libs/firebase/maple-functions/registrations/src/index.ts"
+      ],
+      "@maple/firebase/maple-functions/registration-payments": [
+        "libs/firebase/maple-functions/registration-payments/src/index.ts"
       ],
       "@maple/firebase/maple-functions/etsy": [
         "libs/firebase/maple-functions/etsy/src/index.ts"

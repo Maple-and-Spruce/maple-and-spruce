@@ -1,4 +1,8 @@
 import type {
+  GetClassWaitlistCountsRequest,
+  GetClassWaitlistCountsResponse,
+  GetClassWaitlistRequest,
+  GetClassWaitlistResponse,
   GetWaitlistFollowUpsRequest,
   GetWaitlistFollowUpsResponse,
   OptOutOfWaitlistEmailsRequest,
@@ -8,8 +12,13 @@ import type {
 } from '@maple/ts/firebase/api-types';
 import { defineApi, route } from './contract';
 
-/** Following up with class waitlisters. The opt-out is public. */
+/** Class waitlists, and following up with the people on them. The opt-out is public. */
 export const classWaitlistApi = defineApi('classWaitlist', {
+  getClassWaitlist: route<GetClassWaitlistRequest, GetClassWaitlistResponse>(),
+  getClassWaitlistCounts: route<
+    GetClassWaitlistCountsRequest,
+    GetClassWaitlistCountsResponse
+  >(),
   getWaitlistFollowUps: route<
     GetWaitlistFollowUpsRequest,
     GetWaitlistFollowUpsResponse

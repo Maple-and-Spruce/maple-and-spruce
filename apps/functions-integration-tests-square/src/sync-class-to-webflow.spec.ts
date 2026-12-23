@@ -90,7 +90,7 @@ async function getClassWebflowItemId(
   adminToken: string
 ): Promise<string | undefined> {
   const result = await callFunction<{ id: string }, GetClassResponse>({
-    functionName: 'getClass',
+    functionName: 'classes/getClass',
     data: { id: classId },
     idToken: adminToken,
   });
@@ -168,7 +168,7 @@ describe('syncClassToWebflow Trigger', () => {
     afterAll(async () => {
       if (classId) {
         await callFunction<DeleteClassRequest>({
-          functionName: 'deleteClass',
+          functionName: 'classes/deleteClass',
           data: { id: classId },
           idToken: adminUser.idToken,
         });
@@ -181,7 +181,7 @@ describe('syncClassToWebflow Trigger', () => {
         CreateClassRequest,
         CreateClassResponse
       >({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           name: 'Webflow Sync Test Class',
           description:
@@ -220,7 +220,7 @@ describe('syncClassToWebflow Trigger', () => {
     afterAll(async () => {
       if (classId) {
         await callFunction<DeleteClassRequest>({
-          functionName: 'deleteClass',
+          functionName: 'classes/deleteClass',
           data: { id: classId },
           idToken: adminUser.idToken,
         });
@@ -244,7 +244,7 @@ describe('syncClassToWebflow Trigger', () => {
         CreateClassRequest,
         CreateClassResponse
       >({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           name: 'Webflow Gallery Sync Test',
           description: 'A class with gallery images for sync verification.',
@@ -295,7 +295,7 @@ describe('syncClassToWebflow Trigger', () => {
     afterAll(async () => {
       if (classId) {
         await callFunction<DeleteClassRequest>({
-          functionName: 'deleteClass',
+          functionName: 'classes/deleteClass',
           data: { id: classId },
           idToken: adminUser.idToken,
         });
@@ -322,7 +322,7 @@ describe('syncClassToWebflow Trigger', () => {
         CreateClassRequest,
         CreateClassResponse
       >({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           name: 'Related Classes Field Test',
           description: 'Verifies the fields the CMS related list binds to.',
@@ -389,7 +389,7 @@ describe('syncClassToWebflow Trigger', () => {
         UpdateClassRequest,
         UpdateClassResponse
       >({
-        functionName: 'updateClass',
+        functionName: 'classes/updateClass',
         data: { id: classId, shortDescription: 'Now full.' },
         idToken: adminUser.idToken,
       });
@@ -413,7 +413,7 @@ describe('syncClassToWebflow Trigger', () => {
     afterAll(async () => {
       if (classId) {
         await callFunction<DeleteClassRequest>({
-          functionName: 'deleteClass',
+          functionName: 'classes/deleteClass',
           data: { id: classId },
           idToken: adminUser.idToken,
         });
@@ -426,7 +426,7 @@ describe('syncClassToWebflow Trigger', () => {
         CreateClassRequest,
         CreateClassResponse
       >({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           name: 'Draft Webflow Test',
           description: 'This draft class should not be synced to Webflow.',
@@ -462,7 +462,7 @@ describe('syncClassToWebflow Trigger', () => {
         CreateClassRequest,
         CreateClassResponse
       >({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           name: 'Unpublish Sync Test',
           description:
@@ -494,7 +494,7 @@ describe('syncClassToWebflow Trigger', () => {
         UpdateClassRequest,
         UpdateClassResponse
       >({
-        functionName: 'updateClass',
+        functionName: 'classes/updateClass',
         data: { id: classId, status: 'cancelled' },
         idToken: adminUser.idToken,
       });

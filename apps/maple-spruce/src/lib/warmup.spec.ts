@@ -37,7 +37,7 @@ describe('warmupDashboard', () => {
   it('warms standalone functions by name and router routes by URL', () => {
     warmupDashboard();
 
-    expect(mocks.httpsCallable).toHaveBeenCalledWith('functions', 'getClasses');
+    expect(mocks.httpsCallable).toHaveBeenCalledWith('functions', 'getMyRoles');
     expect(mocks.httpsCallableFromURL).toHaveBeenCalledWith(
       'functions',
       'https://fn.test/lessons/getStudioDay'

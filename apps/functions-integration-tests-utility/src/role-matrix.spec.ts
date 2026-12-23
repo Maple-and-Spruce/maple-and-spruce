@@ -51,8 +51,8 @@ const CASES: MatrixCase[] = [
     expect: 200,
   },
   { as: 'stephanie', functionName: 'products/getProducts', expect: 403 },
-  { as: 'stephanie', functionName: 'getClasses', expect: 403 },
-  { as: 'stephanie', functionName: 'getRegistrations', expect: 403 },
+  { as: 'stephanie', functionName: 'classes/getClasses', expect: 403 },
+  { as: 'stephanie', functionName: 'registrations/getRegistrations', expect: 403 },
   { as: 'stephanie', functionName: 'people/getStudents', expect: 403 },
   // getStudent (singular) was auth-only until legacy #620; now admin + lesson-teacher.
   { as: 'stephanie', functionName: 'people/getStudent', expect: 403 },
@@ -71,7 +71,7 @@ const CASES: MatrixCase[] = [
   { as: 'stephanie', functionName: 'classWaitlist/getWaitlistFollowUps', expect: 403 },
   { as: 'stephanie', functionName: 'people/listUsers', expect: 403 },
   { as: 'stephanie', functionName: 'instructors/getInstructors', expect: 403 },
-  { as: 'stephanie', functionName: 'createClass', expect: 403 },
+  { as: 'stephanie', functionName: 'classes/createClass', expect: 403 },
   { as: 'stephanie', functionName: 'syncConflicts/getSyncConflictSummary', expect: 403 },
   // Music Together discounts are hers to run (legacy #791) — the function is open to
   // her, and per-program authorization inside it keeps her off class codes
@@ -82,9 +82,9 @@ const CASES: MatrixCase[] = [
   { as: 'nathan', functionName: 'products/getProducts', expect: 200 },
   { as: 'nathan', functionName: 'products/getCategories', expect: 200 },
   { as: 'nathan', functionName: 'products/getSales', expect: 200 },
-  { as: 'nathan', functionName: 'getClasses', expect: 200 },
-  { as: 'nathan', functionName: 'getRegistrations', expect: 200 },
-  { as: 'nathan', functionName: 'getClassWaitlistCounts', expect: 200 },
+  { as: 'nathan', functionName: 'classes/getClasses', expect: 200 },
+  { as: 'nathan', functionName: 'registrations/getRegistrations', expect: 200 },
+  { as: 'nathan', functionName: 'classWaitlist/getClassWaitlistCounts', expect: 200 },
   { as: 'nathan', functionName: 'classWaitlist/getWaitlistFollowUps', expect: 200 },
   // Marketing email to customers: admin only.
   {
@@ -118,8 +118,8 @@ const CASES: MatrixCase[] = [
     data: { chargeId: 'irrelevant' },
     expect: 403,
   },
-  { as: 'nathan', functionName: 'createClass', expect: 403 },
-  { as: 'nathan', functionName: 'updateClass', expect: 403 },
+  { as: 'nathan', functionName: 'classes/createClass', expect: 403 },
+  { as: 'nathan', functionName: 'classes/updateClass', expect: 403 },
   // Artists moved onto a domain router (ADR-029). The gate is declared per
   // route, so the matrix has to name routes — a router whose dispatch ran
   // before its gates would show up right here.

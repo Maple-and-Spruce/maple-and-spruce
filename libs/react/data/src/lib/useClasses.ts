@@ -8,21 +8,12 @@ import type {
   UpdateClassInput,
   ClassStatus,
 } from '@maple/ts/domain';
-import type {
-  GetClassesRequest,
-  GetClassesResponse,
-  CreateClassRequest,
-  CreateClassResponse,
-  UpdateClassRequest,
-  UpdateClassResponse,
-  DeleteClassRequest,
-  DeleteClassResponse,
-  DuplicateClassRequest,
-  DuplicateClassResponse,
-} from '@maple/ts/firebase/api-types';
+import { classesApi, createClient } from '@maple/ts/firebase/api-contract';
 import { cachedList } from './cached-list';
-import { callFunction } from './call-route';
+import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
+
+const api = createClient(classesApi, callRoute);
 
 /**
  * Filters for fetching classes
@@ -53,12 +44,7 @@ export function useClasses(filters?: UseClassesFilters) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: [...CLASSES_KEY, { status, categoryId, instructorId, upcoming }],
-    queryFn: async () =>
-      (
-        await callFunction<GetClassesRequest, GetClassesResponse>('getClasses', {
-          status, categoryId, instructorId, upcoming,
-        })
-      ).classes,
+    queryFn: async () => (await api.getClasses({ status, categoryId, instructorId, upcoming })).classes,
     select: sortByFirstSession,
   });
 
@@ -70,29 +56,22 @@ export function useClasses(filters?: UseClassesFilters) {
     );
     return {
       createClass: async (input: CreateClassInput): Promise<Class> => {
-        const { class: created } = await callFunction<CreateClassRequest, CreateClassResponse>(
-          'createClass', input
-        );
+        const { class: created } = await api.createClass(input);
         list.add(created);
         return created;
       },
       updateClass: async (input: UpdateClassInput): Promise<Class> => {
-        const { class: updated } = await callFunction<UpdateClassRequest, UpdateClassResponse>(
-          'updateClass', input
-        );
+        const { class: updated } = await api.updateClass(input);
         list.replace(updated);
         return updated;
       },
       duplicateClass: async (sourceClassId: string): Promise<Class> => {
-        const { class: copy } = await callFunction<
-          DuplicateClassRequest,
-          DuplicateClassResponse
-        >('duplicateClass', { sourceClassId });
+        const { class: copy } = await api.duplicateClass({ sourceClassId });
         list.add(copy);
         return copy;
       },
       deleteClass: async (id: string): Promise<void> => {
-        await callFunction<DeleteClassRequest, DeleteClassResponse>('deleteClass', { id });
+        await api.deleteClass({ id });
         list.remove(id);
       },
     };

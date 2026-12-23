@@ -43,7 +43,7 @@ export { syncEtsySaleToSquare } from '@maple/firebase/maple-functions/sync-etsy-
 // Registration operations (Square payments)
 export { createRegistration } from '@maple/firebase/maple-functions/create-registration';
 export { createRegistrationCheckoutLink } from '@maple/firebase/maple-functions/create-registration-checkout-link';
-export { cancelRegistration } from '@maple/firebase/maple-functions/cancel-registration';
+export { registrationPayments } from '@maple/firebase/maple-functions/registration-payments';
 
 // Sync conflicts with Square and Etsy (ADR-029, #69)
 export { syncConflicts } from '@maple/firebase/maple-functions/sync-conflicts';

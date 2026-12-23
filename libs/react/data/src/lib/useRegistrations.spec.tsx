@@ -6,12 +6,12 @@ const mocks = vi.hoisted(() => ({
   calls: {} as Record<string, ReturnType<typeof vi.fn>>,
 }));
 vi.mock('firebase/functions', () => ({
-  httpsCallable: (_functions: unknown, name: string) => mocks.calls[name],
-  httpsCallableFromURL: vi.fn(),
+  httpsCallable: vi.fn(),
+  httpsCallableFromURL: (_functions: unknown, route: string) => mocks.calls[route],
 }));
 vi.mock('@maple/ts/firebase/firebase-config', () => ({
   getMapleFunctions: () => ({}),
-  routerCallableUrl: vi.fn(),
+  routerCallableUrl: (router: string, route: string) => `${router}/${route}`,
 }));
 
 import { queryWrapper } from './testing/query-wrapper';
@@ -31,7 +31,7 @@ const rows = (state: { status: string; data?: unknown }) =>
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   stored = [{ id: 'a', status: 'confirmed' }, { id: 'b', status: 'confirmed' }];
-  mocks.calls = { getRegistrations: list() };
+  mocks.calls = { 'registrations/getRegistrations': list() };
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -49,7 +49,7 @@ describe('refunding a registration', () => {
   it('keeps it on screen as the server left it, even when it no longer fits the filter', async () => {
     const { result } = await open('confirmed');
     let finish!: () => void;
-    mocks.calls.cancelRegistration = vi.fn(async ({ id }) => {
+    mocks.calls['registrationPayments/cancelRegistration'] = vi.fn(async ({ id }) => {
       await new Promise<void>((resolve) => {
         finish = resolve;
       });
@@ -70,14 +70,14 @@ describe('refunding a registration', () => {
     await waitFor(() =>
       expect(rows(result.current.registrationsState)).toEqual(['a:refunded', 'b:confirmed'])
     );
-    expect(mocks.calls.getRegistrations).toHaveBeenCalledTimes(1);
-    expect(mocks.calls.cancelRegistration).toHaveBeenCalledTimes(1);
+    expect(mocks.calls['registrations/getRegistrations']).toHaveBeenCalledTimes(1);
+    expect(mocks.calls['registrationPayments/cancelRegistration']).toHaveBeenCalledTimes(1);
   });
 
   it('sends exactly the refund that was chosen', async () => {
     const { result } = await open();
     const cancel = vi.fn(async (_request: unknown) => ({ data: { registration: stored[0] } }));
-    mocks.calls.cancelRegistration = cancel;
+    mocks.calls['registrationPayments/cancelRegistration'] = cancel;
     await act(() => result.current.cancelRegistration('a', true));
     await act(() => result.current.cancelRegistration('a', true, false, 1250));
     await act(() => result.current.cancelRegistration('a', false, true));
@@ -93,13 +93,13 @@ describe('refunding a registration', () => {
   it('a failed refund reaches the caller, is not retried, and changes nothing', async () => {
     const { result } = await open();
     // The kind of error a read would retry once.
-    mocks.calls.cancelRegistration = vi
+    mocks.calls['registrationPayments/cancelRegistration'] = vi
       .fn()
       .mockRejectedValue(Object.assign(new Error('unavailable'), { code: 'functions/unavailable' }));
     await act(async () => {
       await expect(result.current.cancelRegistration('a', true)).rejects.toThrow('unavailable');
     });
-    expect(mocks.calls.cancelRegistration).toHaveBeenCalledTimes(1);
+    expect(mocks.calls['registrationPayments/cancelRegistration']).toHaveBeenCalledTimes(1);
     expect(rows(result.current.registrationsState)).toEqual(['a:confirmed', 'b:confirmed']);
   });
 });
@@ -107,7 +107,7 @@ describe('refunding a registration', () => {
 describe('useRegistrations', () => {
   it('saves a staff note onto the registration on screen', async () => {
     const { result } = await open();
-    mocks.calls.updateRegistration = vi.fn(async () => ({
+    mocks.calls['registrations/updateRegistration'] = vi.fn(async () => ({
       data: { registration: { id: 'b', status: 'no-show' } },
     }));
     await act(() => result.current.updateRegistration({ id: 'b' } as never));
@@ -119,7 +119,7 @@ describe('useRegistrations', () => {
   it('a page that refunds waits for the server; one that only counts does not', async () => {
     const { wrapper, unmount } = await open();
     unmount();
-    mocks.calls.getRegistrations = vi.fn(() => new Promise(() => undefined));
+    mocks.calls['registrations/getRegistrations'] = vi.fn(() => new Promise(() => undefined));
     const { result } = renderHook(
       () => ({
         refunds: useRegistrations({}, { confirmed: true }),
@@ -130,6 +130,6 @@ describe('useRegistrations', () => {
     expect(result.current.refunds.registrationsState.status).toBe('loading');
     expect(rows(result.current.counts.registrationsState)).toHaveLength(2);
     // Both use one request.
-    await waitFor(() => expect(mocks.calls.getRegistrations).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.calls['registrations/getRegistrations']).toHaveBeenCalledTimes(1));
   });
 });
