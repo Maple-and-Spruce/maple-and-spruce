@@ -3,25 +3,12 @@
 import { useCallback, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LessonInquiry, LessonInquiryStatus } from '@maple/ts/domain';
-import type {
-  GetLessonInquiriesRequest,
-  GetLessonInquiriesResponse,
-  UpdateLessonInquiryStatusRequest,
-  UpdateLessonInquiryStatusResponse,
-} from '@maple/ts/firebase/api-types';
+import { createClient, lessonsApi } from '@maple/ts/firebase/api-contract';
 import { cachedList } from './cached-list';
 import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
 
-/** Callables serialise Dates to ISO strings; bring them back. */
-function hydrate(inquiry: LessonInquiry): LessonInquiry {
-  return {
-    ...inquiry,
-    submittedAt: new Date(inquiry.submittedAt),
-    createdAt: new Date(inquiry.createdAt),
-    updatedAt: new Date(inquiry.updatedAt),
-  };
-}
+const api = createClient(lessonsApi, callRoute);
 
 /** Newest first — the queue is worked from the top. */
 function byNewest(a: LessonInquiry, b: LessonInquiry): number {
@@ -50,11 +37,8 @@ export function useLessonInquiries({ status }: UseLessonInquiriesOptions = {}) {
   const query = useQuery({
     queryKey: [...INQUIRIES_KEY, { status }],
     queryFn: async () => {
-      const { inquiries } = await callRoute<
-        GetLessonInquiriesRequest,
-        GetLessonInquiriesResponse
-      >('lessons', 'getLessonInquiries', status ? { status } : {});
-      return (inquiries ?? []).map(hydrate);
+      const { inquiries } = await api.getLessonInquiries(status ? { status } : {});
+      return inquiries ?? [];
     },
     select: sortByNewest,
     // People write in from the public site.
@@ -69,11 +53,7 @@ export function useLessonInquiries({ status }: UseLessonInquiriesOptions = {}) {
     ): Promise<LessonInquiry> => {
       setUpdatingId(id);
       try {
-        const result = await callRoute<
-          UpdateLessonInquiryStatusRequest,
-          UpdateLessonInquiryStatusResponse
-        >('lessons', 'updateLessonInquiryStatus', { id, status: nextStatus, ...extra });
-        const inquiry = hydrate(result.inquiry);
+        const { inquiry } = await api.updateLessonInquiryStatus({ id, status: nextStatus, ...extra });
         const list = cachedList<LessonInquiry>(
           queryClient,
           [...INQUIRIES_KEY, { status }],

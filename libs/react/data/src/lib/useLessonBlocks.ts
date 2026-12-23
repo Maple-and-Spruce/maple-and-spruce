@@ -7,29 +7,13 @@ import type {
   CreateLessonBlockInput,
   UpdateLessonBlockInput,
 } from '@maple/ts/domain';
-import type {
-  GetLessonBlocksRequest,
-  GetLessonBlocksResponse,
-  CreateLessonBlockRequest,
-  CreateLessonBlockResponse,
-  UpdateLessonBlockRequest,
-  UpdateLessonBlockResponse,
-  DeleteLessonBlockRequest,
-  DeleteLessonBlockResponse,
-} from '@maple/ts/firebase/api-types';
+import { createClient, lessonsApi } from '@maple/ts/firebase/api-contract';
 import { cachedList } from './cached-list';
 import { callRoute } from './call-route';
 import { LESSON_BLOCKS_KEY } from './lesson-keys';
 import { useRequestState } from './use-request-state';
 
-/** Coerce ISO timestamps from the callable back to Date. */
-function hydrateBlock(block: LessonBlock): LessonBlock {
-  return {
-    ...block,
-    createdAt: new Date(block.createdAt),
-    updatedAt: new Date(block.updatedAt),
-  };
-}
+const api = createClient(lessonsApi, callRoute);
 
 /** Weekday-then-start ordering for stable listing. */
 function byWeekdayThenStart(a: LessonBlock, b: LessonBlock): number {
@@ -53,12 +37,7 @@ export function useLessonBlocks({ teacherId }: UseLessonBlocksOptions = {}) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: [...LESSON_BLOCKS_KEY, { teacherId }],
-    queryFn: async () =>
-      (
-        await callRoute<GetLessonBlocksRequest, GetLessonBlocksResponse>(
-          'lessons', 'getLessonBlocks', { teacherId }
-        )
-      ).blocks.map(hydrateBlock),
+    queryFn: async () => (await api.getLessonBlocks({ teacherId })).blocks,
     select: sortByDay,
     // Booking a lesson outside every block can add one on the server.
     staleTime: 0,
@@ -72,25 +51,17 @@ export function useLessonBlocks({ teacherId }: UseLessonBlocksOptions = {}) {
     );
     return {
       createLessonBlock: async (input: CreateLessonBlockInput): Promise<LessonBlock> => {
-        const result = await callRoute<CreateLessonBlockRequest, CreateLessonBlockResponse>(
-          'lessons', 'createLessonBlock', input
-        );
-        const block = hydrateBlock(result.block);
+        const { block } = await api.createLessonBlock(input);
         list.add(block);
         return block;
       },
       updateLessonBlock: async (input: UpdateLessonBlockInput): Promise<LessonBlock> => {
-        const result = await callRoute<UpdateLessonBlockRequest, UpdateLessonBlockResponse>(
-          'lessons', 'updateLessonBlock', input
-        );
-        const block = hydrateBlock(result.block);
+        const { block } = await api.updateLessonBlock(input);
         list.replace(block);
         return block;
       },
       deleteLessonBlock: async (id: string): Promise<void> => {
-        await callRoute<DeleteLessonBlockRequest, DeleteLessonBlockResponse>(
-          'lessons', 'deleteLessonBlock', { id }
-        );
+        await api.deleteLessonBlock({ id });
         list.remove(id);
       },
     };

@@ -3,16 +3,13 @@
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PosLessonAttribution } from '@maple/ts/domain';
-import type {
-  GetPosLessonAttributionsRequest,
-  GetPosLessonAttributionsResponse,
-  PosLessonResolution,
-  ResolvePosLessonAttributionRequest,
-  ResolvePosLessonAttributionResponse,
-} from '@maple/ts/firebase/api-types';
+import type { PosLessonResolution } from '@maple/ts/firebase/api-types';
+import { createClient, lessonsApi } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { useConfirmedRequestState } from './use-request-state';
 import { usePosLessonAttributionSummary } from './usePosLessonAttributionSummary';
+
+const api = createClient(lessonsApi, callRoute);
 
 const ATTRIBUTIONS_KEY = ['posLessonAttributions', 'list'];
 
@@ -28,12 +25,7 @@ export function usePosLessonAttributions() {
   const { summaryState, fetchSummary } = usePosLessonAttributionSummary();
   const query = useQuery({
     queryKey: ATTRIBUTIONS_KEY,
-    queryFn: async () =>
-      (
-        await callRoute<GetPosLessonAttributionsRequest, GetPosLessonAttributionsResponse>(
-          'lessons', 'getPosLessonAttributions', {}
-        )
-      ).attributions,
+    queryFn: async () => (await api.getPosLessonAttributions({})).attributions,
     // The register adds them.
     staleTime: 0,
   });
@@ -44,10 +36,7 @@ export function usePosLessonAttributions() {
       action: PosLessonResolution,
       opts?: { studentId?: string; notes?: string }
     ): Promise<PosLessonAttribution> => {
-      const { attribution } = await callRoute<
-        ResolvePosLessonAttributionRequest,
-        ResolvePosLessonAttributionResponse
-      >('lessons', 'resolvePosLessonAttribution', {
+      const { attribution } = await api.resolvePosLessonAttribution({
         attributionId,
         action,
         studentId: opts?.studentId,

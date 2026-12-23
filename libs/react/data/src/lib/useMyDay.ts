@@ -4,15 +4,16 @@ import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ManualInvoicePaymentSource } from '@maple/ts/domain';
 import type {
-  GetMyDayLessonsRequest,
-  GetMyDayLessonsResponse,
   RecordInvoicePaymentRequest,
   RecordInvoicePaymentResponse,
 } from '@maple/ts/firebase/api-types';
+import { createClient, lessonsApi } from '@maple/ts/firebase/api-contract';
 import { callFunction, callRoute } from './call-route';
 import { LESSONS_KEY } from './lesson-keys';
 import { today } from './today';
 import { useConfirmedRequestState } from './use-request-state';
+
+const api = createClient(lessonsApi, callRoute);
 
 /**
  * Hook for the teacher "My Day" page (legacy #631): the signed-in teacher's
@@ -28,9 +29,7 @@ export function useMyDay() {
   const query = useQuery({
     queryKey: [...LESSONS_KEY, 'myDay', key],
     queryFn: () =>
-      callRoute<GetMyDayLessonsRequest, GetMyDayLessonsResponse>(
-        'lessons', 'getMyDayLessons', { from, to }
-      ),
+      api.getMyDayLessons({ from, to }),
     staleTime: 0,
   });
 

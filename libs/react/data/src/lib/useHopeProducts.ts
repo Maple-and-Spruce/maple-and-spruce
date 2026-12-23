@@ -6,23 +6,12 @@ import type {
   HopeProduct,
   SaveHopeProductInput,
 } from '@maple/ts/domain';
-import type {
-  GetHopeProductsRequest,
-  GetHopeProductsResponse,
-  SaveHopeProductRequest,
-  SaveHopeProductResponse,
-} from '@maple/ts/firebase/api-types';
+import { createClient, hopeApi } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { HOPE_PRODUCTS_KEY, HOPE_QUEUE_KEY } from './hope-keys';
 import { useConfirmedRequestState } from './use-request-state';
 
-function hydrate(product: HopeProduct): HopeProduct {
-  return {
-    ...product,
-    createdAt: new Date(product.createdAt),
-    updatedAt: new Date(product.updatedAt),
-  };
-}
+const api = createClient(hopeApi, callRoute);
 
 const sortByName = (products: HopeProduct[]): HopeProduct[] =>
   [...products].sort((a, b) => a.name.localeCompare(b.name));
@@ -38,12 +27,7 @@ export function useHopeProducts() {
   const [isSaving, setIsSaving] = useState(false);
   const query = useQuery({
     queryKey: HOPE_PRODUCTS_KEY,
-    queryFn: async () =>
-      (
-        await callRoute<GetHopeProductsRequest, GetHopeProductsResponse>(
-          'hope', 'getHopeProducts', {}
-        )
-      ).products.map(hydrate),
+    queryFn: async () => (await api.getHopeProducts({})).products,
     select: sortByName,
     staleTime: 0,
   });
@@ -53,10 +37,7 @@ export function useHopeProducts() {
     async (input: SaveHopeProductInput): Promise<HopeProduct> => {
       setIsSaving(true);
       try {
-        const response = await callRoute<SaveHopeProductRequest, SaveHopeProductResponse>(
-          'hope', 'saveHopeProduct', input
-        );
-        const saved = hydrate(response.product);
+        const { product: saved } = await api.saveHopeProduct(input);
         queryClient.setQueryData<HopeProduct[]>(
           HOPE_PRODUCTS_KEY,
           (products) => products && [...products.filter((p) => p.id !== saved.id), saved]

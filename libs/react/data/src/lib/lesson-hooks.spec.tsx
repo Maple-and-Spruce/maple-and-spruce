@@ -13,6 +13,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
 }));
 
+import { lessonsApi } from '@maple/ts/firebase/api-contract';
 import { queryWrapper } from './testing/query-wrapper';
 import { useInbox } from './useInbox';
 import { useLessonBlocks } from './useLessonBlocks';
@@ -24,8 +25,10 @@ import {
 } from './useStudentLessonSchedules';
 import { useStudents } from './useStudents';
 
-const stamps = { createdAt: '2026-06-01T00:00:00.000Z', updatedAt: '2026-06-01T00:00:00.000Z' };
-const answer = <T,>(data: () => T) => vi.fn(async (_request?: unknown) => ({ data: data() }));
+const stamps = { createdAt: new Date('2026-06-01T00:00:00.000Z'), updatedAt: new Date('2026-06-01T00:00:00.000Z') };
+/** What the server sends: dates as text, with a list of where they are. */
+const sent = (data: unknown) => ({ data: lessonsApi.wire.encode(data) });
+const answer = <T,>(data: () => T) => vi.fn(async (_request?: unknown) => sent(data()));
 const render = <T,>(use: () => T) => renderHook(use, { wrapper: queryWrapper().wrapper });
 const ids = (state: { status: string; data?: { id: string }[] }) =>
   state.status === 'success' ? state.data?.map((x) => x.id) : state.status;
@@ -123,15 +126,15 @@ describe('students where money is taken', () => {
 
 describe('standing schedules', () => {
   const schedule = (id: string, studentId: string) => ({
-    id, studentId, startsOn: '2026-06-02T00:00:00.000Z', ...stamps,
+    id, studentId, startsOn: new Date('2026-06-02T00:00:00.000Z'), ...stamps,
   });
   let stored: ReturnType<typeof schedule>[];
   beforeEach(() => {
     stored = [schedule('one', 's-1'), schedule('two', 's-2')];
     mocks.routes = {
-      'lessons/getStudentLessonSchedules': vi.fn(async ({ studentId }) => ({
-        data: { schedules: stored.filter((s) => !studentId || s.studentId === studentId) },
-      })),
+      'lessons/getStudentLessonSchedules': vi.fn(async ({ studentId }) =>
+        sent({ schedules: stored.filter((s) => !studentId || s.studentId === studentId) })
+      ),
       'lessons/createStudentLessonSchedule': answer(() => {
         stored = [...stored, schedule('new', 's-1')];
         return {};
@@ -215,17 +218,17 @@ describe('useLessonBlocks', () => {
 
 describe('useLessonInquiries', () => {
   const inquiry = (id: string, day: number, status = 'new') => ({
-    id, status, submittedAt: `2026-06-0${day}T00:00:00.000Z`, ...stamps,
+    id, status, submittedAt: new Date(`2026-06-0${day}T00:00:00.000Z`), ...stamps,
   });
   it('shows the newest first, and one that moved on leaves a filtered list', async () => {
     let stored = [inquiry('old', 1), inquiry('recent', 5)];
     mocks.routes = {
-      'lessons/getLessonInquiries': vi.fn(async ({ status }) => ({
-        data: { inquiries: stored.filter((i) => !status || i.status === status) },
-      })),
+      'lessons/getLessonInquiries': vi.fn(async ({ status }) =>
+        sent({ inquiries: stored.filter((i) => !status || i.status === status) })
+      ),
       'lessons/updateLessonInquiryStatus': vi.fn(async ({ id, status }) => {
         stored = stored.map((i) => (i.id === id ? { ...i, status } : i));
-        return { data: { inquiry: stored.find((i) => i.id === id) } };
+        return sent({ inquiry: stored.find((i) => i.id === id) });
       }),
     };
     const { result } = render(() => ({

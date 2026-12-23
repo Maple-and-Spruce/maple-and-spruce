@@ -2,12 +2,11 @@
 
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type {
-  GetPosLessonAttributionSummaryRequest,
-  GetPosLessonAttributionSummaryResponse,
-} from '@maple/ts/firebase/api-types';
+import { createClient, lessonsApi } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
+
+const api = createClient(lessonsApi, callRoute);
 
 const SUMMARY_KEY = ['posLessonAttributions', 'summary'];
 
@@ -22,13 +21,7 @@ export function usePosLessonAttributionSummary(enabled = true) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: SUMMARY_KEY,
-    queryFn: async () =>
-      (
-        await callRoute<
-          GetPosLessonAttributionSummaryRequest,
-          GetPosLessonAttributionSummaryResponse
-        >('lessons', 'getPosLessonAttributionSummary', {})
-      ).summary,
+    queryFn: async () => (await api.getPosLessonAttributionSummary({})).summary,
     enabled,
   });
   return {

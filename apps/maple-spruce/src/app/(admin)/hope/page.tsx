@@ -3,15 +3,8 @@
 import { useState } from 'react';
 import { Alert, Box, Button, Skeleton, Stack, Typography } from '@mui/material';
 import HistoryIcon from '@mui/icons-material/History';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
-import type {
-  CreateLessonSeriesRequest,
-  CreateLessonSeriesResponse,
-} from '@maple/ts/firebase/api-types';
+import { callRoute } from '@maple/react/data/call-route';
+import { createClient, lessonsApi } from '@maple/ts/firebase/api-contract';
 import {
   BackfillLessonsDialog,
   HopeProductsCard,
@@ -25,6 +18,8 @@ import {
   useStudents,
   useInstructors,
 } from '../../../hooks';
+
+const api = createClient(lessonsApi, callRoute);
 
 /**
  * Hope Scholarship billing (legacy #799).
@@ -90,11 +85,7 @@ export default function HopePage() {
     setIsBackfilling(true);
     setBackfillError(null);
     try {
-      const fn = httpsCallableFromURL<
-        CreateLessonSeriesRequest,
-        CreateLessonSeriesResponse
-      >(getMapleFunctions(), routerCallableUrl('lessons', 'createLessonSeries'));
-      await fn({
+      await api.createLessonSeries({
         ...input,
         // Already taught. This is what makes the lessons claimable, and what
         // exempts them from block attribution server-side.

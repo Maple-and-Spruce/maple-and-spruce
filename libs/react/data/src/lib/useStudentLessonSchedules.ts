@@ -7,37 +7,22 @@ import type {
   StudentLessonSchedule,
 } from '@maple/ts/domain';
 import type {
-  CreateStudentLessonScheduleRequest,
-  CreateStudentLessonScheduleResponse,
   GetStudentLessonSchedulesRequest,
-  GetStudentLessonSchedulesResponse,
   UpdateStudentLessonScheduleRequest,
-  UpdateStudentLessonScheduleResponse,
 } from '@maple/ts/firebase/api-types';
+import { createClient, lessonsApi } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { useConfirmedRequestState, useRequestState } from './use-request-state';
 
-const SCHEDULES_KEY = ['lessonSchedules'];
+const api = createClient(lessonsApi, callRoute);
 
-/** Callables serialise Dates to ISO strings; bring them back. */
-function hydrate(s: StudentLessonSchedule): StudentLessonSchedule {
-  return {
-    ...s,
-    startsOn: new Date(s.startsOn),
-    endsOn: s.endsOn ? new Date(s.endsOn) : undefined,
-    createdAt: new Date(s.createdAt),
-    updatedAt: new Date(s.updatedAt),
-  };
-}
+const SCHEDULES_KEY = ['lessonSchedules'];
 
 async function fetchSchedules(
   scope: GetStudentLessonSchedulesRequest
 ): Promise<StudentLessonSchedule[]> {
-  const { schedules } = await callRoute<
-    GetStudentLessonSchedulesRequest,
-    GetStudentLessonSchedulesResponse
-  >('lessons', 'getStudentLessonSchedules', scope);
-  return (schedules ?? []).map(hydrate);
+  const { schedules } = await api.getStudentLessonSchedules(scope);
+  return schedules ?? [];
 }
 
 /**
@@ -76,18 +61,14 @@ export function useStudentLessonSchedules(studentId?: string) {
     createSchedule: useCallback(
       (input: CreateStudentLessonScheduleInput) =>
         save('new', () =>
-          callRoute<CreateStudentLessonScheduleRequest, CreateStudentLessonScheduleResponse>(
-            'lessons', 'createStudentLessonSchedule', input
-          )
+          api.createStudentLessonSchedule(input)
         ),
       [save]
     ),
     updateSchedule: useCallback(
       (input: UpdateStudentLessonScheduleRequest) =>
         save(input.id, () =>
-          callRoute<UpdateStudentLessonScheduleRequest, UpdateStudentLessonScheduleResponse>(
-            'lessons', 'updateStudentLessonSchedule', input
-          )
+          api.updateStudentLessonSchedule(input)
         ),
       [save]
     ),

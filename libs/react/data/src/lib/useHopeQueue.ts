@@ -9,56 +9,20 @@ import type {
   SaveHopeOrderInput,
 } from '@maple/ts/domain';
 import type {
-  GetHopeQueueRequest,
-  GetHopeQueueResponse,
   HopeOrderWithRoom,
-  RecordHopeSubmissionsRequest,
   RecordHopeSubmissionsResponse,
-  SaveHopeOrderRequest,
-  SaveHopeOrderResponse,
 } from '@maple/ts/firebase/api-types';
+import { createClient, hopeApi } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { HOPE_QUEUE_KEY } from './hope-keys';
 import { useLiveRequestState } from './use-request-state';
+
+const api = createClient(hopeApi, callRoute);
 
 export interface HopeQueueData {
   entries: HopeQueueEntry[];
   totals: HopeQueueTotals;
   orders: HopeOrderWithRoom[];
-}
-
-function hydrateOrder(order: HopeOrderWithRoom): HopeOrderWithRoom {
-  return {
-    ...order,
-    orderedOn: new Date(order.orderedOn),
-    createdAt: new Date(order.createdAt),
-    updatedAt: new Date(order.updatedAt),
-  };
-}
-
-/** Callables serialise Dates to ISO strings; bring them back. */
-function hydrate(entry: HopeQueueEntry): HopeQueueEntry {
-  return {
-    ...entry,
-    lesson: {
-      ...entry.lesson,
-      scheduledAt: new Date(entry.lesson.scheduledAt),
-      createdAt: new Date(entry.lesson.createdAt),
-      updatedAt: new Date(entry.lesson.updatedAt),
-    },
-    submission: entry.submission
-      ? {
-          ...entry.submission,
-          lessonDate: new Date(entry.submission.lessonDate),
-          submittedAt: new Date(entry.submission.submittedAt),
-          paidAt: entry.submission.paidAt
-            ? new Date(entry.submission.paidAt)
-            : undefined,
-          createdAt: new Date(entry.submission.createdAt),
-          updatedAt: new Date(entry.submission.updatedAt),
-        }
-      : undefined,
-  };
 }
 
 export interface UseHopeQueueOptions {
@@ -84,13 +48,11 @@ export function useHopeQueue({ studentId, enabled = true }: UseHopeQueueOptions 
   const query = useQuery({
     queryKey: [...HOPE_QUEUE_KEY, { studentId }],
     queryFn: async (): Promise<HopeQueueData> => {
-      const queue = await callRoute<GetHopeQueueRequest, GetHopeQueueResponse>(
-        'hope', 'getHopeQueue', studentId ? { studentId } : {}
-      );
+      const queue = await api.getHopeQueue(studentId ? { studentId } : {});
       return {
-        entries: (queue.entries ?? []).map(hydrate),
+        entries: queue.entries ?? [],
         totals: queue.totals,
-        orders: (queue.orders ?? []).map(hydrateOrder),
+        orders: queue.orders ?? [],
       };
     },
     enabled,
@@ -110,10 +72,7 @@ export function useHopeQueue({ studentId, enabled = true }: UseHopeQueueOptions 
     ): Promise<RecordHopeSubmissionsResponse> => {
       setRecording(new Set(lessonIds));
       try {
-        const result = await callRoute<
-          RecordHopeSubmissionsRequest,
-          RecordHopeSubmissionsResponse
-        >('hope', 'recordHopeSubmissions', { lessonIds, status, ...extra });
+        const result = await api.recordHopeSubmissions({ lessonIds, status, ...extra });
         await fetchQueue();
         return result;
       } finally {
@@ -131,9 +90,7 @@ export function useHopeQueue({ studentId, enabled = true }: UseHopeQueueOptions 
     async (input: SaveHopeOrderInput) => {
       setIsSavingOrder(true);
       try {
-        const { order } = await callRoute<SaveHopeOrderRequest, SaveHopeOrderResponse>(
-          'hope', 'saveHopeOrder', input
-        );
+        const { order } = await api.saveHopeOrder(input);
         await fetchQueue();
         return order;
       } finally {
