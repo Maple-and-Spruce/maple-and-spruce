@@ -11,13 +11,18 @@
 - **Why:** makers want clean product photos without AI-generated images. A visitor outlines a
   piece in a real photo and gets it on a plain background with a soft shadow.
 - `StudioPhotoWidget` in `apps/webflow-components`, engine in `src/lib/studio-photo/`. All in the
-  browser, no upload, no image library (the edge fitting is a small graph cut). See the story.
+  browser: no upload, no AI, no image library.
+- It asks one question at a time, since a toolbox left people unsure how to reach a good result.
+  Photos on plain paper take a short route (`clean-paper.ts`): the paper is evened out to white and
+  nothing is cut out, which is the only way clear glass works. Everything else is outlined, wires
+  are traced, and gaps, stray spots and metal glare are asked about in turn.
+- Wire width is a slider on purpose. Three ways of measuring it from the photo were unreliable for
+  copper on wood.
 - **Going live:** `studio-photo.webflow.tsx` puts it in the Webflow library as "Studio Photo Maker".
   After "Deploy on merge" finishes, accept the library update, add it to the draft page
   `/studio-photo-maker` (id `6b2b23b177f66e93f58bff3c`) in place of the copied scaling tool, link the
   two tool pages to each other, take the page out of draft and publish.
-- **Known limits:** clear glass, chains, HEIC photos outside Safari, and window glare that tints
-  metal.
+- **Known limits:** clear glass that is not on paper, chains, and HEIC photos outside Safari.
 - **Webflow:** "Free tools" (to `/pattern-scaling-tool`) was added to the `New footer` component,
   because the new menu dropped the old link. Live.
 

@@ -1,6 +1,14 @@
 import { minCut } from './min-cut';
 import { buildPalette, cost, type Palette } from './palette';
-import { blur, createMask, distanceWhere, fillPolygon, type Mask, type Point, type Raster } from './raster';
+import {
+  blur,
+  createMask,
+  distanceWhere,
+  fillPolygon,
+  type Mask,
+  type Point,
+  type Raster,
+} from './raster';
 
 const TILE = 48;
 const SMOOTHNESS = 18;
@@ -15,7 +23,11 @@ const BACKDROP = 40;
  * both sides, and a minimum cut picks the cleanest border. Sampling nearby
  * matters: copper on wood is only separable a small patch at a time.
  */
-export function refineOutline(image: Raster, outline: readonly Point[], reach: number): Mask {
+export function refineOutline(
+  image: Raster,
+  outline: readonly Point[],
+  reach: number,
+): Mask {
   const out = createMask(image.width, image.height);
   if (outline.length < 3) return out;
   const pad = Math.ceil(reach + BACKDROP + 2);
@@ -45,14 +57,16 @@ export function refineOutline(image: Raster, outline: readonly Point[], reach: n
   // Sort samples into tiles, surest first, so each patch learns its own colours.
   const cols = Math.ceil(w / TILE);
   const rows = Math.ceil(h / TILE);
-  const bucket = (): number[][] => Array.from({ length: cols * rows }, () => []);
+  const bucket = (): number[][] =>
+    Array.from({ length: cols * rows }, () => []);
   const sure = bucket();
   const likely = bucket();
   const back = bucket();
   const nodeOf = new Int32Array(w * h).fill(-1);
   const pixels: number[] = [];
   for (let i = 0; i < w * h; i++) {
-    const tile = Math.floor(Math.floor(i / w) / TILE) * cols + Math.floor((i % w) / TILE);
+    const tile =
+      Math.floor(Math.floor(i / w) / TILE) * cols + Math.floor((i % w) / TILE);
     if (drawn.data[i]) {
       if (toOutside[i] > reach) sure[tile].push(i);
       else if (toOutside[i] > reach / 2) likely[tile].push(i);
@@ -68,8 +82,16 @@ export function refineOutline(image: Raster, outline: readonly Point[], reach: n
     const tx = tile % cols;
     const ty = Math.floor(tile / cols);
     const found: number[] = [];
-    for (let y = Math.max(0, ty - radius); y <= Math.min(rows - 1, ty + radius); y++) {
-      for (let x = Math.max(0, tx - radius); x <= Math.min(cols - 1, tx + radius); x++) {
+    for (
+      let y = Math.max(0, ty - radius);
+      y <= Math.min(rows - 1, ty + radius);
+      y++
+    ) {
+      for (
+        let x = Math.max(0, tx - radius);
+        x <= Math.min(cols - 1, tx + radius);
+        x++
+      ) {
         for (const i of from[y * cols + x]) found.push(i);
       }
     }
@@ -82,7 +104,8 @@ export function refineOutline(image: Raster, outline: readonly Point[], reach: n
       let piece = around(sure, tile, 1);
       // Thin parts have no sure middle, so settle for "probably inside".
       if (piece.length < 60) piece = piece.concat(around(likely, tile, 1));
-      if (piece.length < 20) piece = around(sure, tile, 4).concat(around(likely, tile, 4));
+      if (piece.length < 20)
+        piece = around(sure, tile, 4).concat(around(likely, tile, 4));
       let backdrop = around(back, tile, 1);
       if (backdrop.length < 20) backdrop = around(back, tile, 4);
       pair = [buildPalette(rgba, piece), buildPalette(rgba, backdrop)];
@@ -118,7 +141,8 @@ export function refineOutline(image: Raster, outline: readonly Point[], reach: n
   const capacity = new Float32Array(pixels.length * 8);
   const terminal = new Float32Array(pixels.length);
   pixels.forEach((i, node) => {
-    const tile = Math.floor(Math.floor(i / w) / TILE) * cols + Math.floor((i % w) / TILE);
+    const tile =
+      Math.floor(Math.floor(i / w) / TILE) * cols + Math.floor((i % w) / TILE);
     const [piece, backdrop] = paletteFor(tile);
     const p = i * 4;
     const side = drawn.data[i] ? toOutside[i] : -toInside[i];
@@ -136,7 +160,8 @@ export function refineOutline(image: Raster, outline: readonly Point[], reach: n
       if (j < 0) continue;
       const diagonal = dx[k] !== 0 && Math.abs(offsets[k]) !== 1;
       const weight =
-        (SMOOTHNESS * Math.exp(-beta * difference(i, j))) / (diagonal ? Math.SQRT2 : 1);
+        (SMOOTHNESS * Math.exp(-beta * difference(i, j))) /
+        (diagonal ? Math.SQRT2 : 1);
       if (nodeOf[j] >= 0) {
         neighbours[node * 8 + k] = nodeOf[j];
         capacity[node * 8 + k] = weight;
@@ -157,7 +182,9 @@ export function refineOutline(image: Raster, outline: readonly Point[], reach: n
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const v = (smooth[y * w + x] - 0.5) * 2.2 + 0.42;
-      out.data[(y + y0) * out.width + x + x0] = Math.round(Math.max(0, Math.min(1, v)) * 255);
+      out.data[(y + y0) * out.width + x + x0] = Math.round(
+        Math.max(0, Math.min(1, v)) * 255,
+      );
     }
   }
   return out;
