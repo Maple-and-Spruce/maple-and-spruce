@@ -12,7 +12,7 @@ import { StudioPhotoWidget } from './StudioPhotoWidget';
 export default declareComponent(StudioPhotoWidget, {
   name: 'Studio Photo Maker',
   description:
-    'Lets visitors outline a piece in a real photo and download it on a plain background. Runs entirely in the browser, with no upload and no AI image generator.',
+    'Lets visitors outline a piece in a real photo and download it on a plain background. Runs entirely in the browser, asking one question at a time, with no upload and no AI.',
   decorators: [shadowDomEmotionDecorator],
   props: {
     heading: props.Text({
@@ -22,7 +22,7 @@ export default declareComponent(StudioPhotoWidget, {
     intro: props.Text({
       name: 'Intro text',
       defaultValue:
-        'Put a photo of something you made on a clean, plain background. No AI image generator: it is your real photo, and it never leaves your device.',
+        'Put a photo of something you made on a clean, plain background. You make the choices, one at a time. No AI: it is your real photo, and it never leaves your device.',
     }),
   },
 });

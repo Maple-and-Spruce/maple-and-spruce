@@ -20,7 +20,11 @@ const SOURCE = 1;
 const SINK = 2;
 
 /** Returns 1 for nodes left on the source side of the minimum cut. */
-export function minCut({ neighbours, capacity: cap, terminal }: PixelGraph): Uint8Array {
+export function minCut({
+  neighbours,
+  capacity: cap,
+  terminal,
+}: PixelGraph): Uint8Array {
   const n = terminal.length;
   const parent = new Int32Array(n).fill(NONE);
   const tree = new Uint8Array(n);
@@ -43,7 +47,9 @@ export function minCut({ neighbours, capacity: cap, terminal }: PixelGraph): Uin
   };
   /** Can flow still pass between `i` and its neighbour in slot `k`, in tree `t`'s direction? */
   const open = (i: number, k: number, t: number): boolean =>
-    t === SOURCE ? cap[i * 8 + k] > 0 : cap[neighbours[i * 8 + k] * 8 + 7 - k] > 0;
+    t === SOURCE
+      ? cap[i * 8 + k] > 0
+      : cap[neighbours[i * 8 + k] * 8 + 7 - k] > 0;
 
   for (let i = 0; i < n; i++) {
     if (terminal[i] === 0) continue;
@@ -192,7 +198,11 @@ export function minCut({ neighbours, capacity: cap, terminal }: PixelGraph): Uin
         from = t === SOURCE ? i : j;
         slot = t === SOURCE ? k : 7 - k;
         break;
-      } else if (stamp[j] <= stamp[i] && depth[j] > depth[i] && parent[j] >= 0) {
+      } else if (
+        stamp[j] <= stamp[i] &&
+        depth[j] > depth[i] &&
+        parent[j] >= 0
+      ) {
         parent[j] = 7 - k;
         stamp[j] = stamp[i];
         depth[j] = depth[i] + 1;
