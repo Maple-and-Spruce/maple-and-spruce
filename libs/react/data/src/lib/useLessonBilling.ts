@@ -14,18 +14,16 @@ import type {
   LessonScheduledCharge,
 } from '@maple/ts/domain';
 import type {
-  ChargeLessonsNowRequest,
-  ChargeLessonsNowResponse,
   SaveLessonBillingRuleRequest,
-  RunLessonBillingRequest,
   RunLessonBillingResult,
 } from '@maple/ts/firebase/api-types';
 import { errorMessageFor } from '@maple/ts/domain';
-import { createClient, lessonsApi } from '@maple/ts/firebase/api-contract';
+import { createClient, lessonPaymentsApi, lessonsApi } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { useConfirmedRequestState } from './use-request-state';
 
 const api = createClient(lessonsApi, callRoute);
+const payments = createClient(lessonPaymentsApi, callRoute);
 
 const BILLING_KEY = ['lessonBilling'];
 
@@ -119,8 +117,7 @@ export function useLessonBilling(studentId?: string) {
       setPendingId(input.retryChargeId ?? input.studentId);
       setActionError(null);
       try {
-        await callRoute<ChargeLessonsNowRequest, ChargeLessonsNowResponse>(
-          'lessonPayments', 'chargeLessonsNow', {
+        await payments.chargeLessonsNow({
           studentId: input.studentId,
           lessonIds: input.lessonIds,
           lessonCount: input.lessonCount,
@@ -182,8 +179,7 @@ export function useLessonBilling(studentId?: string) {
       setPendingId(opts.dryRun ? 'preview-run' : 'billing-run');
       setActionError(null);
       try {
-        const result = await callRoute<RunLessonBillingRequest, RunLessonBillingResult>(
-          'lessonPayments', 'triggerLessonBilling', { dryRun: opts.dryRun });
+        const result = await payments.triggerLessonBilling({ dryRun: opts.dryRun });
         // A real run plans and takes charges, so the screen behind it is stale.
         if (!opts.dryRun) await refetch();
         return result;

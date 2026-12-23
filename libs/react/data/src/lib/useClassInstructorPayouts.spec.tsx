@@ -14,13 +14,17 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
 }));
 
+import { payoutsApi } from '@maple/ts/firebase/api-contract';
 import { queryWrapper } from './testing/query-wrapper';
 import {
   useClassInstructorPayouts,
   useClassInstructorStatement,
 } from './useClassInstructorPayouts';
 
-const wireStatement = {
+/** What the server sends: dates as text, with a list of where they are. */
+const sent = (data: unknown) => ({ data: payoutsApi.wire.encode(data) });
+
+const statement = {
   id: 'stmt-1',
   instructorId: 'inst-1',
   instructorName: 'Test Instructor',
@@ -32,7 +36,7 @@ const wireStatement = {
       classId: 'class-1',
       className: 'Stained Glass Basics',
       totalSessions: 1,
-      sessions: [{ index: 0, at: '2026-10-07T22:00:00.000Z' }],
+      sessions: [{ index: 0, at: new Date('2026-10-07T22:00:00.000Z') }],
       includesEarlierMonths: false,
       headcount: 1,
       registrationIds: ['reg-1'],
@@ -41,7 +45,7 @@ const wireStatement = {
     },
   ],
   adjustments: [
-    { kind: 'refund', registrationId: 'reg-0', classId: 'c0', className: 'Weaving', refundedAt: '2026-10-20T12:00:00.000Z', shareCents: -1000 },
+    { kind: 'refund', registrationId: 'reg-0', classId: 'c0', className: 'Weaving', refundedAt: new Date('2026-10-20T12:00:00.000Z'), shareCents: -1000 },
     { kind: 'refund', registrationId: 'reg-9', classId: 'c0', className: 'Weaving', shareCents: -500 },
   ],
   grossCents: 5000,
@@ -49,12 +53,12 @@ const wireStatement = {
   adjustmentsCents: -1500,
   totalOwedCents: 2500,
   entryIds: [],
-  createdAt: '2026-11-02T12:00:00.000Z',
-  updatedAt: '2026-11-02T12:00:00.000Z',
-  voidedAt: '2026-11-03T12:00:00.000Z',
+  createdAt: new Date('2026-11-02T12:00:00.000Z'),
+  updatedAt: new Date('2026-11-02T12:00:00.000Z'),
+  voidedAt: new Date('2026-11-03T12:00:00.000Z'),
 };
 
-const wirePreview = { ...wireStatement, missingRateConfig: false };
+const unpaid = { ...statement, missingRateConfig: false };
 
 describe('useClassInstructorPayouts', () => {
   beforeEach(() => {
@@ -62,22 +66,22 @@ describe('useClassInstructorPayouts', () => {
     mocks.routes = {
       'payouts/previewClassInstructorPayouts': vi
         .fn()
-        .mockResolvedValue({ data: { previews: [wirePreview] } }),
-      'payouts/getClassInstructorStatements': vi.fn().mockResolvedValue({
-        data: { statements: [wireStatement], paidThisYearByInstructor: { 'inst-1': 9000 } },
-      }),
+        .mockResolvedValue(sent({ previews: [unpaid] })),
+      'payouts/getClassInstructorStatements': vi.fn().mockResolvedValue(
+        sent({ statements: [statement], paidThisYearByInstructor: { 'inst-1': 9000 } })
+      ),
       'payouts/generateClassInstructorStatement': vi
         .fn()
-        .mockResolvedValue({ data: { statement: wireStatement } }),
+        .mockResolvedValue(sent({ statement })),
       'payouts/markClassInstructorStatementPaid': vi.fn().mockResolvedValue({ data: {} }),
       'payouts/voidClassInstructorStatement': vi.fn().mockResolvedValue({ data: {} }),
       'payouts/getClassInstructorStatement': vi
         .fn()
-        .mockResolvedValue({ data: { statement: wireStatement, staleReasons: [] } }),
+        .mockResolvedValue(sent({ statement, staleReasons: [] })),
     };
   });
 
-  it('loads the preview and the statements, turning wire strings back into dates', async () => {
+  it('loads the preview and the statements, with dates as dates', async () => {
     const { result } = renderHook(() => useClassInstructorPayouts(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.previewState.status).toBe('success'));
     await waitFor(() => expect(result.current.statementsState.status).toBe('success'));

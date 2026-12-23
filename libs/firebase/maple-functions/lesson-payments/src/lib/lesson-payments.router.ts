@@ -28,27 +28,18 @@ import {
   SQUARE_SECRET_NAMES,
   SQUARE_STRING_NAMES,
 } from '@maple/firebase/square';
-import type {
-  ChargeLessonsNowRequest,
-  ChargeLessonsNowResponse,
-  GetSquareCardCandidatesRequest,
-  GetSquareCardCandidatesResponse,
-  RunLessonBillingRequest,
-  RunLessonBillingResult,
-  UpdateStudentSquareCardRequest,
-  UpdateStudentSquareCardResponse,
-} from '@maple/ts/firebase/api-types';
+import { lessonPaymentsApi } from '@maple/ts/firebase/api-contract';
 import { chargeLessonsNow } from './charge-lessons-now';
 import { getSquareCardCandidates } from './get-square-card-candidates';
 import { triggerLessonBilling } from './trigger-lesson-billing';
 import { updateStudentSquareCard } from './update-student-square-card';
 
-export const lessonPayments = Functions.router('lessonPayments', {
+export const lessonPayments = Functions.router(lessonPaymentsApi, {
   chargeLessonsNow: Functions.endpoint
     .requiringRole(Role.Admin)
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<ChargeLessonsNowRequest, ChargeLessonsNowResponse>(
+    .asRoute(
       chargeLessonsNow
     ),
 
@@ -56,7 +47,7 @@ export const lessonPayments = Functions.router('lessonPayments', {
     .requiringRole(Role.Admin)
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<RunLessonBillingRequest, RunLessonBillingResult>(
+    .asRoute(
       triggerLessonBilling
     ),
 
@@ -65,7 +56,7 @@ export const lessonPayments = Functions.router('lessonPayments', {
     .requiringRole(Role.Admin)
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<GetSquareCardCandidatesRequest, GetSquareCardCandidatesResponse>(
+    .asRoute(
       getSquareCardCandidates
     ),
 
@@ -73,7 +64,7 @@ export const lessonPayments = Functions.router('lessonPayments', {
     .requiringRole(Role.Admin)
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<UpdateStudentSquareCardRequest, UpdateStudentSquareCardResponse>(
+    .asRoute(
       updateStudentSquareCard
     ),
 });

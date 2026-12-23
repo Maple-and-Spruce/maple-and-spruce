@@ -68,10 +68,25 @@ function withDateList(data: unknown): unknown {
   return { ...json, [META]: meta };
 }
 
+/**
+ * The list as `encodeDates` writes it: paths, each marked as a date. Superjson
+ * can also rebuild sets, patterns and more, which no handler expects.
+ */
+function onlyDates(meta: unknown): Record<string, ['Date']> {
+  const values = isPlainObject(meta) ? meta['values'] : undefined;
+  const isDate = (type: unknown) =>
+    Array.isArray(type) && type.length === 1 && type[0] === 'Date';
+  if (!isPlainObject(values) || !Object.values(values).every(isDate)) {
+    throw new TypeError('The list of dates is not valid');
+  }
+  return values as Record<string, ['Date']>;
+}
+
 export function decodeDates(data: unknown): unknown {
   if (!isPlainObject(data) || !(META in data)) return data;
   const { [META]: meta, ...json } = data;
-  return superjson.deserialize({ json, meta } as Parameters<
-    typeof superjson.deserialize
-  >[0]);
+  return superjson.deserialize({
+    json,
+    meta: { values: onlyDates(meta), v: 1 },
+  } as Parameters<typeof superjson.deserialize>[0]);
 }

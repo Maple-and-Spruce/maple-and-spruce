@@ -4,94 +4,62 @@ import { useCallback, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessageFor, type RequestState } from '@maple/ts/domain';
 import type {
-  GetCertificateBatchRequest,
-  GetCertificateBatchResponse,
-  GetGiftCardBuyerRequest,
-  GetGiftCardBuyerResponse,
-  GetGiftCardRequest,
-  GetGiftCardResponse,
-  GetGiftCardsRequest,
-  GetGiftCardsResponse,
-  GetPrintableGiftCardRequest,
   GetPrintableGiftCardResponse,
   IssueGiftCardRequest,
-  IssueGiftCardResponse,
   MarkClassCertificateRequest,
-  MarkClassCertificateResponse,
   PrintGiftCertificatesRequest,
-  PrintGiftCertificatesResponse,
   ReplaceGiftCardRequest,
   CloseGiftCardRequest,
-  CloseGiftCardResponse,
-  ReplaceGiftCardResponse,
-  RevealGiftCardCodeRequest,
-  RevealGiftCardCodeResponse,
-  SearchGiftCardsByCustomerRequest,
-  SearchGiftCardsByCustomerResponse,
 } from '@maple/ts/firebase/api-types';
+import { createClient, giftCardsApi } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { useConfirmedRequestState, useLiveRequestState } from './use-request-state';
 
-const GIFT_CARDS_KEY = ['giftCards'];
+const api = createClient(giftCardsApi, callRoute);
 
-const call = <Req, Res>(route: string, request: Req): Promise<Res> =>
-  callRoute<Req, Res>('giftCards', route, request);
+const GIFT_CARDS_KEY = ['giftCards'];
 
 /** Everything the page asks for or changes when told to. Nothing here is cached. */
 const actions = {
   /** The card's full code. Each call is logged on the server. */
   revealGiftCardCode: async (id: string): Promise<string> =>
-    (await call<RevealGiftCardCodeRequest, RevealGiftCardCodeResponse>('revealGiftCardCode', { id }))
-      .code,
+    (await api.revealGiftCardCode({ id })).code,
 
   /**
    * Make a register-sold card a class certificate (#310). Writes our record
    * only; nothing changes in Square.
    */
-  markClassCertificate: (request: MarkClassCertificateRequest) =>
-    call<MarkClassCertificateRequest, MarkClassCertificateResponse>(
-      'markClassCertificate', request
-    ),
+  markClassCertificate: (request: MarkClassCertificateRequest) => api.markClassCertificate(request),
 
   /** Give a free card (#310): makes and loads a card in Square. */
-  issueGiftCard: (request: IssueGiftCardRequest) =>
-    call<IssueGiftCardRequest, IssueGiftCardResponse>('issueGiftCard', request),
+  issueGiftCard: (request: IssueGiftCardRequest) => api.issueGiftCard(request),
 
   /**
    * Print a batch of certificates (#314): makes and loads each card in Square.
    * A partial batch comes back with `error` set, not as a throw.
    */
-  printGiftCertificates: (request: PrintGiftCertificatesRequest) =>
-    call<PrintGiftCertificatesRequest, PrintGiftCertificatesResponse>(
-      'printGiftCertificates', request
-    ),
+  printGiftCertificates: (request: PrintGiftCertificatesRequest) => api.printGiftCertificates(request),
 
   /**
    * Who bought a card at the register (#332), read live from Square. Nothing
    * about the customer is stored.
    */
-  fetchGiftCardBuyer: (id: string) =>
-    call<GetGiftCardBuyerRequest, GetGiftCardBuyerResponse>('getGiftCardBuyer', { id }),
+  fetchGiftCardBuyer: (id: string) => api.getGiftCardBuyer({ id }),
 
   /** Cards found by a customer's name, email or phone (#332). */
-  searchGiftCardsByCustomer: (query: string) =>
-    call<SearchGiftCardsByCustomerRequest, SearchGiftCardsByCustomerResponse>(
-      'searchGiftCardsByCustomer', { query }
-    ),
+  searchGiftCardsByCustomer: (query: string) => api.searchGiftCardsByCustomer({ query }),
 
   /**
    * Replace a lost card (#332): moves its balance to a new card and turns the
    * lost one off. Retry with the same key to finish a half-done replacement.
    */
-  replaceGiftCard: (request: ReplaceGiftCardRequest) =>
-    call<ReplaceGiftCardRequest, ReplaceGiftCardResponse>('replaceGiftCard', request),
+  replaceGiftCard: (request: ReplaceGiftCardRequest) => api.replaceGiftCard(request),
 
   /**
    * Refund a card bought online (left at $0), or turn any card off.
    * Retrying finishes a half-done one; the server keys every step by the card.
    */
-  closeGiftCard: (request: CloseGiftCardRequest) =>
-    call<CloseGiftCardRequest, CloseGiftCardResponse>('closeGiftCard', request),
+  closeGiftCard: (request: CloseGiftCardRequest) => api.closeGiftCard(request),
 };
 
 /**
@@ -103,7 +71,7 @@ export function useGiftCards() {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: [...GIFT_CARDS_KEY, 'list'],
-    queryFn: () => call<GetGiftCardsRequest, GetGiftCardsResponse>('getGiftCards', {}),
+    queryFn: () => api.getGiftCards({}),
     staleTime: 0,
   });
   return {
@@ -126,7 +94,7 @@ export function useGiftCard(id: string | null) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: [...GIFT_CARDS_KEY, 'card', id],
-    queryFn: () => call<GetGiftCardRequest, GetGiftCardResponse>('getGiftCard', { id: id as string }),
+    queryFn: () => api.getGiftCard({ id: id as string }),
     enabled: id !== null,
     staleTime: 0,
     gcTime: 0,
@@ -150,10 +118,7 @@ export function useGiftCard(id: string | null) {
 export function useCertificateBatch(batchId: string) {
   const query = useQuery({
     queryKey: [...GIFT_CARDS_KEY, 'batch', batchId],
-    queryFn: () =>
-      call<GetCertificateBatchRequest, GetCertificateBatchResponse>('getCertificateBatch', {
-        batchId,
-      }),
+    queryFn: () => api.getCertificateBatch({ batchId }),
     enabled: batchId !== '',
     staleTime: 0,
     gcTime: 0,
@@ -186,9 +151,7 @@ export function usePrintableGiftCard(token: string | undefined) {
     }
     let cancelled = false;
     setCardState({ status: 'loading' });
-    callRoute<GetPrintableGiftCardRequest, GetPrintableGiftCardResponse>(
-      'giftCards', 'getPrintableGiftCard', { token }
-    )
+    api.getPrintableGiftCard({ token })
       .then((data) => {
         if (!cancelled) setCardState({ status: 'success', data });
       })

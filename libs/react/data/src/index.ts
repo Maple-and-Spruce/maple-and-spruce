@@ -60,7 +60,6 @@ export {
 export {
   useClassInstructorPayouts,
   useClassInstructorStatement,
-  hydrateStatement,
 } from './lib/useClassInstructorPayouts';
 
 // Phase 4.5: Calendar
