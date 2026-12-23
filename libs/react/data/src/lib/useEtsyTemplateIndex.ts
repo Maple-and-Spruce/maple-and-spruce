@@ -2,12 +2,11 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { indexEtsyTemplates } from '@maple/ts/domain';
-import type {
-  ListEtsyTemplatesRequest,
-  ListEtsyTemplatesResponse,
-} from '@maple/ts/firebase/api-types';
+import { createClient, productsApi } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
+
+const api = createClient(productsApi, callRoute);
 
 /**
  * Every category and artist Etsy template, indexed by id (#383), so the
@@ -17,10 +16,7 @@ export function useEtsyTemplateIndex() {
   const query = useQuery({
     queryKey: ['etsyTemplates'],
     queryFn: async () => {
-      const { categoryTemplates, artistTemplates } = await callRoute<
-        ListEtsyTemplatesRequest,
-        ListEtsyTemplatesResponse
-      >('products', 'listEtsyTemplates', {});
+      const { categoryTemplates, artistTemplates } = await api.listEtsyTemplates({});
       return indexEtsyTemplates(categoryTemplates, artistTemplates);
     },
     // Edited on the category and artist forms, outside these hooks.

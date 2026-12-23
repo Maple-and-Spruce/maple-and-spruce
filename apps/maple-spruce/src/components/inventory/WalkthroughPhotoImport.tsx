@@ -22,11 +22,8 @@ import {
 } from '@mui/material';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { callRoute } from '@maple/react/data/call-route';
+import { createClient, productCatalogApi } from '@maple/ts/firebase/api-contract';
 import { useRefreshProducts } from '@maple/react/data/refresh-products';
 import {
   errorMessageFor,
@@ -34,10 +31,8 @@ import {
   type Product,
   type RequestState,
 } from '@maple/ts/domain';
-import type {
-  UploadProductPhotoRequest,
-  UploadProductPhotoResponse,
-} from '@maple/ts/firebase/api-types';
+
+const api = createClient(productCatalogApi, callRoute);
 
 export interface WalkthroughPhotoImportProps {
   productsState: RequestState<Product[]>;
@@ -55,11 +50,7 @@ function readAsBase64(file: File): Promise<string> {
 }
 
 async function callUpload(productId: string, file: File): Promise<void> {
-  const upload = httpsCallableFromURL<UploadProductPhotoRequest, UploadProductPhotoResponse>(
-    getMapleFunctions(),
-    routerCallableUrl('productCatalog', 'uploadProductPhoto'),
-  );
-  await upload({
+  await api.uploadProductPhoto({
     productId,
     kind: 'identification',
     imageBase64: await readAsBase64(file),

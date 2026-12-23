@@ -36,12 +36,9 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
-import { httpsCallableFromURL } from 'firebase/functions';
 import { useRefreshProducts } from '@maple/react/data/refresh-products';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { callRoute } from '@maple/react/data/call-route';
+import { createClient, productCatalogApi } from '@maple/ts/firebase/api-contract';
 import type {
   Product,
   CreateProductInput,
@@ -59,10 +56,6 @@ import {
   identifyingImageUrl,
 } from '@maple/ts/domain';
 import { ListingPhotos } from './ListingPhotos';
-import type {
-  UploadProductPhotoRequest,
-  UploadProductPhotoResponse,
-} from '@maple/ts/firebase/api-types';
 import { ImageUpload, type ImageUploadState } from '@maple/react/ui';
 import { ProductEtsySection } from './ProductEtsySection';
 import { productValidation } from '@maple/ts/validation';
@@ -72,6 +65,8 @@ import {
   batch,
   useSignals,
 } from '@maple/react/signals';
+
+const api = createClient(productCatalogApi, callRoute);
 
 /**
  * Editable shape for a single variant row in the form. SKU is optional —
@@ -371,23 +366,15 @@ export function ProductForm({
    * draft can have one; once the product is in Square it is Square's image too.
    */
   const uploadImage = async (file: File, productId: string): Promise<string> => {
-    const functions = getMapleFunctions();
-    const upload = httpsCallableFromURL<
-      UploadProductPhotoRequest,
-      UploadProductPhotoResponse
-    >(functions, routerCallableUrl('productCatalog', 'uploadProductPhoto'));
-
-    const imageBase64 = await readFileAsBase64(file);
-
-    const result = await upload({
+    const { photo } = await api.uploadProductPhoto({
       productId,
       kind: 'identification',
-      imageBase64,
+      imageBase64: await readFileAsBase64(file),
       contentType: file.type,
     });
     void refreshProducts();
 
-    return result.data.photo.url;
+    return photo.url;
   };
 
   const handleSwitchToMulti = useCallback(() => {
