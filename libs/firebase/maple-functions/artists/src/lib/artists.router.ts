@@ -37,6 +37,7 @@ import { artistValidation } from '@maple/ts/validation';
 import { artistsApi } from '@maple/ts/firebase/api-contract';
 import type { CreateArtistRequest } from '@maple/ts/firebase/api-types';
 import { assertCodeLetterAllowed, normalizeCodeLetter } from './artist-code-letter';
+import { uploadArtistImage } from './upload-artist-image';
 
 /*
  * Every route spells its gate out in full rather than sharing an `admin()`
@@ -132,4 +133,9 @@ export const artists = Functions.router(artistsApi, {
       return { success: true };
     }
   ),
+
+  /** Can be sent before the artist is saved. */
+  uploadArtistImage: Functions.endpoint
+    .requiringRole(Role.Admin)
+    .asRoute(uploadArtistImage),
 });

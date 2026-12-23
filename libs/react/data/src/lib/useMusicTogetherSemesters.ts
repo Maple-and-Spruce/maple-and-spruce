@@ -2,8 +2,9 @@
 
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { createClient, musicTogetherApi } from '@maple/ts/firebase/api-contract';
 import { cachedList } from './cached-list';
-import { callFunction } from './call-route';
+import { callRoute } from './call-route';
 import { MT_SEMESTERS_KEY } from './music-together-keys';
 import { useRequestState } from './use-request-state';
 import {
@@ -12,36 +13,8 @@ import {
   type CreateMusicTogetherSemesterInput,
   type UpdateMusicTogetherSemesterInput,
 } from '@maple/ts/domain';
-import type {
-  GetMusicTogetherSemestersRequest,
-  GetMusicTogetherSemestersResponse,
-  CreateMusicTogetherSemesterRequest,
-  CreateMusicTogetherSemesterResponse,
-  UpdateMusicTogetherSemesterRequest,
-  UpdateMusicTogetherSemesterResponse,
-} from '@maple/ts/firebase/api-types';
 
-/** Hydrate ISO date strings (callable serialization) back into Dates. */
-function hydrateSemester(
-  semester: MusicTogetherSemester
-): MusicTogetherSemester {
-  return {
-    ...semester,
-    startDate: semester.startDate ? new Date(semester.startDate) : undefined,
-    endDate: semester.endDate ? new Date(semester.endDate) : undefined,
-    enrollmentOpensAt: semester.enrollmentOpensAt
-      ? new Date(semester.enrollmentOpensAt)
-      : undefined,
-    breaks: semester.breaks?.map((b) => ({
-      label: b.label,
-      startDate: new Date(b.startDate),
-      endDate: new Date(b.endDate),
-    })),
-    weatherMakeupDates: semester.weatherMakeupDates?.map((d) => new Date(d)),
-    createdAt: new Date(semester.createdAt),
-    updatedAt: new Date(semester.updatedAt),
-  };
-}
+const api = createClient(musicTogetherApi, callRoute);
 
 const sortByTerm = (semesters: MusicTogetherSemester[]): MusicTogetherSemester[] =>
   [...semesters].sort((a, b) => mtSemesterSortValue(a) - mtSemesterSortValue(b));
@@ -51,12 +24,7 @@ export function useMusicTogetherSemesters() {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: MT_SEMESTERS_KEY,
-    queryFn: async () =>
-      (
-        await callFunction<GetMusicTogetherSemestersRequest, GetMusicTogetherSemestersResponse>(
-          'getMusicTogetherSemesters', {}
-        )
-      ).semesters.map(hydrateSemester),
+    queryFn: async () => (await api.getMusicTogetherSemesters({})).semesters,
     select: sortByTerm,
   });
 
@@ -66,22 +34,14 @@ export function useMusicTogetherSemesters() {
       createSemester: async (
         input: CreateMusicTogetherSemesterInput
       ): Promise<MusicTogetherSemester> => {
-        const result = await callFunction<
-          CreateMusicTogetherSemesterRequest,
-          CreateMusicTogetherSemesterResponse
-        >('createMusicTogetherSemester', input);
-        const semester = hydrateSemester(result.semester);
+        const { semester } = await api.createMusicTogetherSemester(input);
         list.add(semester);
         return semester;
       },
       updateSemester: async (
         input: UpdateMusicTogetherSemesterInput
       ): Promise<MusicTogetherSemester> => {
-        const result = await callFunction<
-          UpdateMusicTogetherSemesterRequest,
-          UpdateMusicTogetherSemesterResponse
-        >('updateMusicTogetherSemester', input);
-        const semester = hydrateSemester(result.semester);
+        const { semester } = await api.updateMusicTogetherSemester(input);
         list.replace(semester);
         return semester;
       },

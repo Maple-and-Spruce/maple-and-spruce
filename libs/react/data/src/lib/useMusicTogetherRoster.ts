@@ -2,55 +2,21 @@
 
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { callFunction } from './call-route';
-import { hydrateMusicTogetherSection } from './hydrate-music-together';
+import {
+  createClient,
+  musicTogetherApi,
+  musicTogetherPaymentsApi,
+} from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
 import { MT_ROSTER_KEY, MT_SECTIONS_KEY } from './music-together-keys';
 import { useLiveRequestState } from './use-request-state';
 import type {
-  GetMusicTogetherRosterRequest,
-  GetMusicTogetherRosterResponse,
-  MusicTogetherRosterEntry,
-  CancelMusicTogetherRegistrationRequest,
   CancelMusicTogetherRegistrationResponse,
-  WaiveMusicTogetherInstallmentRequest,
   WaiveMusicTogetherInstallmentResponse,
 } from '@maple/ts/firebase/api-types';
 
-/** Hydrate ISO date strings in a roster entry back into Dates. */
-function hydrateEntry(entry: MusicTogetherRosterEntry): MusicTogetherRosterEntry {
-  return {
-    ...entry,
-    registration: {
-      ...entry.registration,
-      children: (entry.registration.children ?? []).map((c) => ({
-        name: c.name,
-        dob: new Date(c.dob),
-      })),
-      createdAt: new Date(entry.registration.createdAt),
-      updatedAt: new Date(entry.registration.updatedAt),
-    },
-    charges: (entry.charges ?? []).map((c) => ({
-      ...c,
-      dueAt: new Date(c.dueAt),
-    })),
-  };
-}
-
-/** The response with its dates back, ready for the refund sums. */
-function hydrateRoster(roster: GetMusicTogetherRosterResponse): GetMusicTogetherRosterResponse {
-  return {
-    // MUST be hydrated, not passed through: RosterDialog feeds this section to
-    // `mtSectionFirstSessionAt` -> `mtRefundCents`, which calls `.getTime()`.
-    // A raw callable response leaves the sessions as ISO strings and that call
-    // throws, taking the page down when an admin opens Cancel / refund.
-    section: hydrateMusicTogetherSection(roster.section),
-    entries: roster.entries.map(hydrateEntry),
-    waitlist: (roster.waitlist ?? []).map((w) => ({
-      ...w,
-      createdAt: new Date(w.createdAt),
-    })),
-  };
-}
+const api = createClient(musicTogetherApi, callRoute);
+const payments = createClient(musicTogetherPaymentsApi, callRoute);
 
 /**
  * Hook that loads a Music Together section's roster (enrolled families +
@@ -63,12 +29,7 @@ export function useMusicTogetherRoster(sectionId: string | undefined) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: [...MT_ROSTER_KEY, sectionId],
-    queryFn: async () =>
-      hydrateRoster(
-        await callFunction<GetMusicTogetherRosterRequest, GetMusicTogetherRosterResponse>(
-          'getMusicTogetherRoster', { sectionId: sectionId as string }
-        )
-      ),
+    queryFn: () => api.getMusicTogetherRoster({ sectionId: sectionId as string }),
     enabled: !!sectionId,
     staleTime: 0,
     gcTime: 0,
@@ -87,10 +48,7 @@ export function useMusicTogetherRoster(sectionId: string | undefined) {
       registrationId: string,
       refundCents?: number
     ): Promise<CancelMusicTogetherRegistrationResponse> => {
-      const result = await callFunction<
-        CancelMusicTogetherRegistrationRequest,
-        CancelMusicTogetherRegistrationResponse
-      >('cancelMusicTogetherRegistration', {
+      const result = await payments.cancelMusicTogetherRegistration({
         registrationId,
         ...(refundCents !== undefined ? { refundCents } : {}),
       });
@@ -110,10 +68,10 @@ export function useMusicTogetherRoster(sectionId: string | undefined) {
    */
   const waiveInstallment = useCallback(
     async (chargeId: string, reason?: string): Promise<WaiveMusicTogetherInstallmentResponse> => {
-      const result = await callFunction<
-        WaiveMusicTogetherInstallmentRequest,
-        WaiveMusicTogetherInstallmentResponse
-      >('waiveMusicTogetherInstallment', { chargeId, ...(reason ? { reason } : {}) });
+      const result = await api.waiveMusicTogetherInstallment({
+        chargeId,
+        ...(reason ? { reason } : {}),
+      });
       await queryClient.invalidateQueries({ queryKey: MT_ROSTER_KEY });
       return result;
     },

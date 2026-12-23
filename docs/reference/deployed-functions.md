@@ -74,17 +74,14 @@ hosted-checkout testing leaves a class short a spot, run the hold tool above (it
 Core CRUD operations, auth, triggers, and admin functions. No heavy third-party dependencies.
 
 ### Artists
-- `artists` — **domain router** (ADR-029). One function serving five routes:
+- `artists` — **domain router** (ADR-029). One function serving six routes:
   `artists/getArtists`, `artists/getArtist`, `artists/createArtist`,
   `artists/updateArtist`, `artists/deleteArtist`. Each route keeps its own role gate,
   validation and uniqueness checks.
   The five per-endpoint originals (`getArtists`, `getArtist`, `createArtist`,
   `updateArtist`, `deleteArtist`) were deleted once the router was verified in dev —
   five Cloud Run services replaced by one.
-- `uploadArtistImage` — left off the router in this pilot to keep the change to the five
-  CRUD endpoints. It is built with `createAdminFunction` rather than the
-  `Functions.endpoint` chain, and it takes a base64 image body, so whether it wants its own
-  memory limit is worth measuring before it moves.
+- `artists/uploadArtistImage` _(admin)_ — joined the router in #75
 
 ### Products and categories (#68)
 - `products` — **domain router** (ADR-029) for shop inventory in `maple-core`, every route
@@ -274,10 +271,27 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
   - `classWaitlist/optOutOfWaitlistEmails` _(public; the email's "Stop these emails" link)_
 - `classCatalogFeed` _(public RSS 2.0 feed at `/catalog/classes.xml`; consumed by Meta Commerce Manager + Google Merchant Center; 15-min cache)_
 
+### Music Together — staff (#75)
+- `musicTogether` — **domain router** in `maple-core` (ADR-029), admin + mt-teacher on every route:
+  - Semesters: `musicTogether/getMusicTogetherSemesters`, `musicTogether/createMusicTogetherSemester`,
+    `musicTogether/updateMusicTogetherSemester`
+  - Sections: `musicTogether/getMusicTogetherSections`, `musicTogether/createMusicTogetherSection`,
+    `musicTogether/updateMusicTogetherSection`, `musicTogether/duplicateMusicTogetherSection`
+  - Demo classes: `musicTogether/getMusicTogetherDemos`, `musicTogether/createMusicTogetherDemo`,
+    `musicTogether/updateMusicTogetherDemo`, `musicTogether/deleteMusicTogetherDemo`,
+    `musicTogether/getMusicTogetherDemoRsvps`
+  - Families: `musicTogether/getMusicTogetherRoster`, and the interest list and waived payments below
+- `musicTogetherPayments` — **domain router** in `maple-square` (ADR-029), holding Music Together's own
+  Square credentials and not the shop's:
+  - `musicTogetherPayments/cancelMusicTogetherRegistration` _(admin + mt-teacher)_ — cancels, refunds
+    the policy amount or the one given, and drops payments still to come
+- The sixteen per-endpoint originals, and `uploadArtistImage`, are gone from the codebase. They stay
+  **deployed** until deleted by hand; CI does not prune. Only the admin app calls them.
+
 ### Music Together — cross-section interest list (legacy #602)
 - `publicSite/getPublicMusicTogetherSections` _(public, on the `publicSite` router; customer-safe list of visible section options — id, name, first-session, location, derived status — drives the interest form's checkboxes)_
 - `addMusicTogetherInterest` _(public; idempotent-per-email upsert to `musicTogetherInterest/{emailKey}` capturing `interestedSectionIds[]` + preference/alternate-time/notes; validates + verifies referenced sections before writing. Broader than the per-section `addToMusicTogetherWaitlist` — works even when nothing is full. Also persists Meta attribution and sends a server-side `Lead` — see "Top-of-funnel attribution" below)_
-- `getMusicTogetherInterest` _(admin; returns all interest entries, a per-section demand tally (highest first), and a section-id→name map; powers the MT admin "Interest list" dialog)_
+- `musicTogether/getMusicTogetherInterest` _(admin + mt-teacher; returns all interest entries, a per-section demand tally (highest first), and a section-id→name map; powers the MT admin "Interest list" dialog)_
 
 ### Class Categories
 - On the `classes` router; see "Classes" above
@@ -316,7 +330,7 @@ Codes are **globally unique across programs** — a customer types a code withou
 `lookupDiscount` is public and called by **both** checkout widgets, each passing its own `program` (an omitted program defaults to `classes`, so a widget bundle deployed before scoping keeps working). A discount with `appliesTo: 'nth-slot-onward'` is additionally **rejected** by the MT path (`mtApplyDiscount` throws) and hidden from the MT admin form — MT prices a family, not slots, and additional children already get the sibling discount (legacy #599).
 
 ### Music Together — comped installments (legacy #791)
-- `waiveMusicTogetherInstallment` _(admin + mt-teacher; flips one `musicTogetherScheduledCharges` doc `scheduled → waived` inside a transaction, recording `waivedReason` + `waivedByUid`. The family stays enrolled and every other charge stands — only this one is never taken._
+- `musicTogether/waiveMusicTogetherInstallment` _(admin + mt-teacher; flips one `musicTogetherScheduledCharges` doc `scheduled → waived` inside a transaction, recording `waivedReason` + `waivedByUid`. The family stays enrolled and every other charge stands — only this one is never taken._
 
   `waived` is a **new terminal status, deliberately distinct from `cancelled`**: both stop `chargeMusicTogetherInstallments` (which queries `status == 'scheduled'`), but `cancelled` is written by `cancelMusicTogetherRegistration` and means the family left. Collapsing them would make a comped installment unreadable on the roster.
 

@@ -117,14 +117,16 @@
   pull requests. Hooks no longer turn text back into dates for them.
 - **Phase 7, part 2:** Etsy (#70), sync conflicts (#69) and lesson invoices (#72) are one router
   each, Craft Club (#71) is two, and the staff side of classes and registrations (#74) is three more
-  plus two routes on `classWaitlist`: 161 functions down to 111. The fifty-eight old functions are to
+  plus two routes on `classWaitlist`, and the staff side of Music Together (#75) is two: 161 functions
+  down to 96. The seventy-five old functions are to
   be deleted by hand from dev and prod once nothing can still call them
   (`docs/reference/deployed-functions.md` lists them). The website keeps calling seven of the Craft
   Club ones until its library update is accepted and published.
 - **Left as they are:** the website's checkout functions (`createRegistration`,
-  `createRegistrationCheckoutLink`), `addToClassWaitlist` and `requestRegistrationCancellation`. The
+  `createRegistrationCheckoutLink`), `addToClassWaitlist`, `requestRegistrationCancellation`, and
+  Music Together's sign-up, demo RSVP, waitlist, interest and card-change functions. The
   admin app does not call them, and they take live payments and sign-ups.
-- **Next:** Music Together, and `uploadArtistImage`, which belongs on `artists`.
+- **Next:** merge the stack one at a time, checking each live, then delete the old functions.
 
 ### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
 

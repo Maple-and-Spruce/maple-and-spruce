@@ -111,7 +111,7 @@ describe('MT demo admin CRUD', () => {
       CreateMusicTogetherDemoRequest,
       CreateMusicTogetherDemoResponse
     >({
-      functionName: 'createMusicTogetherDemo',
+      functionName: 'musicTogether/createMusicTogetherDemo',
       data: createInput({ location: 'Created Library', notes: 'bring a shaker' }),
       idToken: admin.idToken,
     });
@@ -126,7 +126,7 @@ describe('MT demo admin CRUD', () => {
       GetMusicTogetherDemosRequest,
       GetMusicTogetherDemosResponse
     >({
-      functionName: 'getMusicTogetherDemos',
+      functionName: 'musicTogether/getMusicTogetherDemos',
       data: {},
       idToken: admin.idToken,
     });
@@ -139,7 +139,7 @@ describe('MT demo admin CRUD', () => {
       UpdateMusicTogetherDemoRequest,
       UpdateMusicTogetherDemoResponse
     >({
-      functionName: 'updateMusicTogetherDemo',
+      functionName: 'musicTogether/updateMusicTogetherDemo',
       data: { id: createdId, location: 'Renamed Library', capacityFamilies: 5 },
       idToken: admin.idToken,
     });
@@ -151,7 +151,7 @@ describe('MT demo admin CRUD', () => {
       GetMusicTogetherDemosRequest,
       GetMusicTogetherDemosResponse
     >({
-      functionName: 'getMusicTogetherDemos',
+      functionName: 'musicTogether/getMusicTogetherDemos',
       data: {},
       idToken: admin.idToken,
     });
@@ -165,7 +165,7 @@ describe('MT demo admin CRUD', () => {
       DeleteMusicTogetherDemoRequest,
       DeleteMusicTogetherDemoResponse
     >({
-      functionName: 'deleteMusicTogetherDemo',
+      functionName: 'musicTogether/deleteMusicTogetherDemo',
       data: { id: createdId },
       idToken: admin.idToken,
     });
@@ -176,7 +176,7 @@ describe('MT demo admin CRUD', () => {
       GetMusicTogetherDemosRequest,
       GetMusicTogetherDemosResponse
     >({
-      functionName: 'getMusicTogetherDemos',
+      functionName: 'musicTogether/getMusicTogetherDemos',
       data: {},
       idToken: admin.idToken,
     });
@@ -185,7 +185,7 @@ describe('MT demo admin CRUD', () => {
 
   it('rejects create for a non-admin', async () => {
     const result = await callFunction<CreateMusicTogetherDemoRequest>({
-      functionName: 'createMusicTogetherDemo',
+      functionName: 'musicTogether/createMusicTogetherDemo',
       data: createInput(),
       idToken: nonAdmin.idToken,
     });
@@ -194,7 +194,7 @@ describe('MT demo admin CRUD', () => {
 
   it('rejects create for an unauthenticated caller', async () => {
     const result = await callFunction<CreateMusicTogetherDemoRequest>({
-      functionName: 'createMusicTogetherDemo',
+      functionName: 'musicTogether/createMusicTogetherDemo',
       data: createInput(),
     });
     expect(result.status).not.toBe(200);
@@ -202,7 +202,7 @@ describe('MT demo admin CRUD', () => {
 
   it('rejects a demo with a blank location', async () => {
     const result = await callFunction<CreateMusicTogetherDemoRequest>({
-      functionName: 'createMusicTogetherDemo',
+      functionName: 'musicTogether/createMusicTogetherDemo',
       data: createInput({ location: '' }),
       idToken: admin.idToken,
     });
@@ -211,7 +211,7 @@ describe('MT demo admin CRUD', () => {
 
   it('404s an update to an unknown demo', async () => {
     const result = await callFunction<UpdateMusicTogetherDemoRequest>({
-      functionName: 'updateMusicTogetherDemo',
+      functionName: 'musicTogether/updateMusicTogetherDemo',
       data: { id: 'does-not-exist', location: 'X' },
       idToken: admin.idToken,
     });
@@ -245,7 +245,7 @@ describe('createMusicTogetherDemo blank-duration regression (legacy #714)', () =
       CreateMusicTogetherDemoRequest,
       CreateMusicTogetherDemoResponse
     >({
-      functionName: 'createMusicTogetherDemo',
+      functionName: 'musicTogether/createMusicTogetherDemo',
       data: input,
       idToken: admin.idToken,
     });
@@ -267,7 +267,7 @@ describe('createMusicTogetherDemo blank-duration regression (legacy #714)', () =
       CreateMusicTogetherDemoRequest,
       CreateMusicTogetherDemoResponse
     >({
-      functionName: 'createMusicTogetherDemo',
+      functionName: 'musicTogether/createMusicTogetherDemo',
       // Pre-fix, the Vest guard used a strict `!== undefined`, so this null
       // reached enforce() and the create 400'd.
       data: createInput({
@@ -289,7 +289,7 @@ describe('createMusicTogetherDemo blank-duration regression (legacy #714)', () =
 
   it('still rejects durationMinutes: 0 (not a valid duration)', async () => {
     const result = await callFunction<CreateMusicTogetherDemoRequest>({
-      functionName: 'createMusicTogetherDemo',
+      functionName: 'musicTogether/createMusicTogetherDemo',
       data: createInput({ location: 'Zero Duration', durationMinutes: 0 }),
       idToken: admin.idToken,
     });
@@ -315,7 +315,7 @@ describe('getPublicMusicTogetherDemos', () => {
       CreateMusicTogetherDemoRequest,
       CreateMusicTogetherDemoResponse
     >({
-      functionName: 'createMusicTogetherDemo',
+      functionName: 'musicTogether/createMusicTogetherDemo',
       data: createInput({ location: 'Visible Upcoming Library' }),
       idToken: admin.idToken,
     });
@@ -323,14 +323,14 @@ describe('getPublicMusicTogetherDemos', () => {
 
     // Past + visible → excluded (date filter).
     await callFunction<CreateMusicTogetherDemoRequest>({
-      functionName: 'createMusicTogetherDemo',
+      functionName: 'musicTogether/createMusicTogetherDemo',
       data: createInput({ location: 'Past Library', dateTime: past }),
       idToken: admin.idToken,
     });
 
     // Upcoming + invisible → excluded (visibility filter).
     await callFunction<CreateMusicTogetherDemoRequest>({
-      functionName: 'createMusicTogetherDemo',
+      functionName: 'musicTogether/createMusicTogetherDemo',
       data: createInput({ location: 'Hidden Library', visible: false }),
       idToken: admin.idToken,
     });
@@ -402,7 +402,7 @@ describe('addMusicTogetherDemoRsvp capacity → waitlist', () => {
       CreateMusicTogetherDemoRequest,
       CreateMusicTogetherDemoResponse
     >({
-      functionName: 'createMusicTogetherDemo',
+      functionName: 'musicTogether/createMusicTogetherDemo',
       data: createInput({ location: 'RSVP Library', capacityFamilies: 2 }),
       idToken: admin.idToken,
     });
@@ -454,7 +454,7 @@ describe('addMusicTogetherDemoRsvp capacity → waitlist', () => {
       GetMusicTogetherDemoRsvpsRequest,
       GetMusicTogetherDemoRsvpsResponse
     >({
-      functionName: 'getMusicTogetherDemoRsvps',
+      functionName: 'musicTogether/getMusicTogetherDemoRsvps',
       data: {},
       idToken: admin.idToken,
     });
@@ -477,7 +477,7 @@ describe('addMusicTogetherDemoRsvp capacity → waitlist', () => {
       NON_ADMIN_USER.password
     );
     const result = await callFunction<GetMusicTogetherDemoRsvpsRequest>({
-      functionName: 'getMusicTogetherDemoRsvps',
+      functionName: 'musicTogether/getMusicTogetherDemoRsvps',
       data: {},
       idToken: nonAdmin.idToken,
     });
@@ -508,7 +508,7 @@ describe('onMusicTogetherDemoWrite calendar trigger', () => {
       CreateMusicTogetherDemoRequest,
       CreateMusicTogetherDemoResponse
     >({
-      functionName: 'createMusicTogetherDemo',
+      functionName: 'musicTogether/createMusicTogetherDemo',
       data: createInput({ location: 'Trigger Library' }),
       idToken: admin.idToken,
     });
@@ -530,7 +530,7 @@ describe('onMusicTogetherDemoWrite calendar trigger', () => {
       UpdateMusicTogetherDemoRequest,
       UpdateMusicTogetherDemoResponse
     >({
-      functionName: 'updateMusicTogetherDemo',
+      functionName: 'musicTogether/updateMusicTogetherDemo',
       data: { id: demoId, visible: false },
       idToken: admin.idToken,
     });
@@ -540,7 +540,7 @@ describe('onMusicTogetherDemoWrite calendar trigger', () => {
 
     // Re-showing brings the event back, then deleting removes it for good.
     await callFunction<UpdateMusicTogetherDemoRequest>({
-      functionName: 'updateMusicTogetherDemo',
+      functionName: 'musicTogether/updateMusicTogetherDemo',
       data: { id: demoId, visible: true },
       idToken: admin.idToken,
     });
@@ -548,7 +548,7 @@ describe('onMusicTogetherDemoWrite calendar trigger', () => {
     expect(afterShow).not.toBeNull();
 
     const deleted = await callFunction<DeleteMusicTogetherDemoRequest>({
-      functionName: 'deleteMusicTogetherDemo',
+      functionName: 'musicTogether/deleteMusicTogetherDemo',
       data: { id: demoId },
       idToken: admin.idToken,
     });

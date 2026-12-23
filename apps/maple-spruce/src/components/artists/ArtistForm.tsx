@@ -29,13 +29,9 @@ import {
   InputAdornment,
   Alert,
 } from '@mui/material';
-import { httpsCallable } from 'firebase/functions';
-import { getMapleFunctions } from '@maple/ts/firebase/firebase-config';
+import { callRoute } from '@maple/react/data/call-route';
+import { artistsApi, createClient } from '@maple/ts/firebase/api-contract';
 import type { Artist, CreateArtistInput, ArtistStatus } from '@maple/ts/domain';
-import type {
-  UploadArtistImageRequest,
-  UploadArtistImageResponse,
-} from '@maple/ts/firebase/api-types';
 import { ImageUpload, type ImageUploadState } from '@maple/react/ui';
 import { artistValidation } from '@maple/ts/validation';
 import {
@@ -45,6 +41,8 @@ import {
   useSignals,
 } from '@maple/react/signals';
 import { errorMessageFor } from '@maple/ts/domain';
+
+const api = createClient(artistsApi, callRoute);
 
 interface ArtistFormProps {
   open: boolean;
@@ -220,25 +218,17 @@ export function ArtistForm({
    * Upload image to Firebase Storage
    */
   const uploadImage = async (file: File, artistId?: string): Promise<string> => {
-    const functions = getMapleFunctions();
-    const upload = httpsCallable<
-      UploadArtistImageRequest,
-      UploadArtistImageResponse
-    >(functions, 'uploadArtistImage');
-
-    const imageBase64 = await readFileAsBase64(file);
-
-    const result = await upload({
+    const { success, url } = await api.uploadArtistImage({
       artistId,
-      imageBase64,
+      imageBase64: await readFileAsBase64(file),
       contentType: file.type,
     });
 
-    if (!result.data.success) {
+    if (!success) {
       throw new Error('Image upload failed');
     }
 
-    return result.data.url;
+    return url;
   };
 
   const handleSubmit = async () => {
