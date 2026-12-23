@@ -22,7 +22,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * `null` or text in their place. A page without a decoder would then see `null`
  * for a field that used to be absent.
  */
-function asJsonWould(value: unknown): unknown {
+function asJsonWould(value: unknown, keepMissing = false): unknown {
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? null : new Date(value);
   }
@@ -30,20 +30,37 @@ function asJsonWould(value: unknown): unknown {
     return Number.isFinite(value) ? value + 0 : null;
   }
   if (Array.isArray(value)) {
-    return value.map((item) => (item === undefined ? null : asJsonWould(item)));
+    return value.map((item) => (item === undefined ? null : asJsonWould(item, keepMissing)));
   }
   if (isPlainObject(value)) {
     return Object.fromEntries(
       Object.entries(value)
-        .filter(([, item]) => item !== undefined)
-        .map(([key, item]) => [key, asJsonWould(item)])
+        .filter(([, item]) => keepMissing || item !== undefined)
+        .map(([key, item]) => [
+          key,
+          item === undefined ? null : asJsonWould(item, keepMissing),
+        ])
     );
   }
   return value;
 }
 
+/** A server's answer. A missing field is left out, as `res.json` does. */
 export function encodeDates(data: unknown): unknown {
-  const { json, meta } = superjson.serialize(asJsonWould(data));
+  return withDateList(asJsonWould(data));
+}
+
+/**
+ * A browser's request. A missing field is sent as `null`, as Firebase's own
+ * client does: a form that empties a box sends `undefined`, and `null` is what
+ * tells the server to clear the field rather than leave it alone.
+ */
+export function encodeRequest(data: unknown): unknown {
+  return withDateList(asJsonWould(data ?? null, true));
+}
+
+function withDateList(data: unknown): unknown {
+  const { json, meta } = superjson.serialize(data);
   if (!meta) return json;
   if (!isPlainObject(json)) {
     throw new TypeError('Only an object can carry dates over the wire');

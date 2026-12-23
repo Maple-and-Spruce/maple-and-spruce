@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeDates, encodeDates } from './date-wire';
+import { decodeDates, encodeDates, encodeRequest } from './date-wire';
 
 const overTheWire = (value: unknown) =>
   JSON.parse(JSON.stringify(encodeDates(value)));
@@ -35,6 +35,18 @@ describe('dates over the wire', () => {
     expect(__meta).toBeDefined();
     expect(rest).toEqual(JSON.parse(JSON.stringify(data)));
     expect(rest).not.toHaveProperty('missing');
+  });
+
+  it('tells the server to clear a field the form emptied', () => {
+    expect(
+      encodeRequest({ id: 'a', phone: undefined, more: { note: undefined, at: when } })
+    ).toEqual({
+      id: 'a',
+      phone: null,
+      more: { note: null, at: when.toISOString() },
+      __meta: expect.anything(),
+    });
+    expect(encodeRequest(undefined)).toBeNull();
   });
 
   it('adds nothing when there are no dates', () => {
