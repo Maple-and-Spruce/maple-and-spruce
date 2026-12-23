@@ -304,7 +304,7 @@ describe('payouts/getTeacherPayouts integration', () => {
         CreateInvoiceRequest,
         { invoice: { id: string } }
       >({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: {
           studentId: privateStudentId,
           lineItems: privateLessonIds.map((lessonId, i) => ({
@@ -321,12 +321,12 @@ describe('payouts/getTeacherPayouts integration', () => {
       const invoiceId = invoice.data!.invoice.id;
 
       await callFunction<UpdateInvoiceRequest>({
-        functionName: 'updateInvoice',
+        functionName: 'invoices/updateInvoice',
         data: { id: invoiceId, status: 'sent' },
         idToken: adminUser.idToken,
       });
       await callFunction<UpdateInvoiceRequest>({
-        functionName: 'updateInvoice',
+        functionName: 'invoices/updateInvoice',
         data: { id: invoiceId, status: 'paid' },
         idToken: adminUser.idToken,
       });

@@ -281,7 +281,7 @@ describe('Lesson Functions', () => {
         CreateInvoiceRequest,
         CreateInvoiceResponse
       >({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: {
           studentId,
           status: 'sent',
@@ -302,7 +302,7 @@ describe('Lesson Functions', () => {
 
       // The unlinked lesson-teacher (no instructor) is denied.
       const deniedUnlinked = await callFunction<RecordInvoicePaymentRequest>({
-        functionName: 'recordInvoicePayment',
+        functionName: 'invoices/recordInvoicePayment',
         data: { id: invoiceId, source: 'venmo-manual' },
         idToken: unlinkedTeacher.idToken,
       });
@@ -313,7 +313,7 @@ describe('Lesson Functions', () => {
         RecordInvoicePaymentRequest,
         RecordInvoicePaymentResponse
       >({
-        functionName: 'recordInvoicePayment',
+        functionName: 'invoices/recordInvoicePayment',
         data: { id: invoiceId, source: 'venmo-manual' },
         idToken: teacherUser.idToken,
       });
@@ -1303,7 +1303,7 @@ describe('Lesson Functions', () => {
       ).toBe(false);
 
       await callFunction<UpdateInvoiceRequest>({
-        functionName: 'updateInvoice',
+        functionName: 'invoices/updateInvoice',
         data: { id: `inv-${lessonId}`, status: 'void' },
         idToken: adminUser.idToken,
       });

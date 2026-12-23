@@ -1,5 +1,5 @@
 /**
- * products — shop inventory and its categories in `maple-core`, as one Cloud
+ * products — shop inventory, its categories and its sales in `maple-core`, as one Cloud
  * Function (ADR-029, #68).
  *
  * Every route is gated `[Admin, Clerk]`: the clerk runs the shop floor. Only
@@ -22,7 +22,9 @@ import {
 import { mergeEtsyTemplates } from '@maple/ts/domain';
 import { categoryValidation } from '@maple/ts/validation';
 import { productsApi } from '@maple/ts/firebase/api-contract';
+import { getSales } from './get-sales';
 import { importProducts } from './import-products';
+import { recordSale } from './record-sale';
 import { splitProduct } from './split-product';
 
 export const products = Functions.router(productsApi, {
@@ -154,6 +156,16 @@ export const products = Functions.router(productsApi, {
 
       return { template };
     }),
+
+  /** Sales from the register, Etsy and by hand, by artist, source or date. */
+  getSales: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute(getSales),
+
+  /** A sale entered by hand: takes it off the stock and splits the commission. */
+  recordSale: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute(recordSale),
 
   /** All categories, in display order. */
   getCategories: Functions.endpoint

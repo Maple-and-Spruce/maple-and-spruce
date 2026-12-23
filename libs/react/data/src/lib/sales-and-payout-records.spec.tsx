@@ -12,12 +12,15 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (_router: string, name: string) => name,
 }));
 
+import { productsApi } from '@maple/ts/firebase/api-contract';
 import { queryWrapper } from './testing/query-wrapper';
 import { useArtistPayouts } from './useArtistPayouts';
 import { useClassInstructorPayouts } from './useClassInstructorPayouts';
 import { useSales } from './useSales';
 
-const day = '2026-06-02T00:00:00.000Z';
+const day = new Date('2026-06-02T00:00:00.000Z');
+/** What the server sends: dates as text, with a list of where they are. */
+const sent = (data: unknown) => ({ data: productsApi.wire.encode(data) });
 /** The kind of error a read would retry once. */
 const unavailable = () =>
   Object.assign(new Error('unavailable'), { code: 'functions/unavailable' });
@@ -29,10 +32,10 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('useSales', () => {
-  let stored: { id: string; soldAt: string; createdAt: string }[];
+  let stored: { id: string; soldAt: Date; createdAt: Date }[];
   const open = async (options = {}) => {
     stored = [{ id: 'old', soldAt: day, createdAt: day }];
-    mocks.calls.getSales = vi.fn(async (_request: unknown) => ({ data: { sales: stored } }));
+    mocks.calls.getSales = vi.fn(async (_request: unknown) => sent({ sales: stored }));
     const view = renderHook(() => useSales(options), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(view.result.current.salesState.status).toBe('success'));
     return view.result;
@@ -40,7 +43,7 @@ describe('useSales', () => {
   const shown = (state: { status: string; data?: { id: string }[] }) =>
     state.status === 'success' ? state.data?.map((s) => s.id) : state.status;
 
-  it('asks for the filters given and brings dates back', async () => {
+  it('asks for the filters given and gives dates as dates', async () => {
     const result = await open({ artistId: 'a', from: '2026-06-01' });
     expect(mocks.calls.getSales.mock.calls[0][0]).toMatchObject({ artistId: 'a', from: '2026-06-01' });
     const state = result.current.salesState;
@@ -49,9 +52,9 @@ describe('useSales', () => {
 
   it('records a sale once; one outside the filters does not join the totals', async () => {
     const result = await open({ to: '2026-06-03' });
-    mocks.calls.recordSale = vi.fn(async () => ({
-      data: { sale: { id: 'new', soldAt: '2026-07-01T00:00:00.000Z', createdAt: day } },
-    }));
+    mocks.calls.recordSale = vi.fn(async () =>
+      sent({ sale: { id: 'new', soldAt: new Date('2026-07-01T00:00:00.000Z'), createdAt: day } })
+    );
     const sale = await act(() => result.current.recordSale({ productId: 'p' } as never));
     expect(sale.id).toBe('new');
     expect(mocks.calls.recordSale).toHaveBeenCalledTimes(1);
@@ -61,9 +64,9 @@ describe('useSales', () => {
 
   it('a recorded sale is not reported as failed because the list could not reload', async () => {
     const result = await open();
-    mocks.calls.recordSale = vi.fn(async () => ({
-      data: { sale: { id: 'new', soldAt: day, createdAt: day } },
-    }));
+    mocks.calls.recordSale = vi.fn(async () =>
+      sent({ sale: { id: 'new', soldAt: day, createdAt: day } })
+    );
     mocks.calls.getSales = vi.fn().mockRejectedValue(new Error('offline'));
     expect((await act(() => result.current.recordSale({} as never))).id).toBe('new');
     await waitFor(() => expect(result.current.salesState.status).toBe('error'));

@@ -3,15 +3,13 @@
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Sale, SaleSource } from '@maple/ts/domain';
-import type {
-  GetSalesRequest,
-  GetSalesResponse,
-  RecordProductSaleRequest,
-  RecordProductSaleResponse,
-} from '@maple/ts/firebase/api-types';
-import { callFunction } from './call-route';
+import type { RecordProductSaleRequest } from '@maple/ts/firebase/api-types';
+import { createClient, productsApi } from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
 import { useConfirmedRequestState } from './use-request-state';
 import { useRefreshProducts } from './useProducts';
+
+const api = createClient(productsApi, callRoute);
 
 export interface UseSalesOptions {
   artistId?: string;
@@ -20,14 +18,6 @@ export interface UseSalesOptions {
   from?: string;
   /** ISO date string */
   to?: string;
-}
-
-function hydrateSale(sale: Sale): Sale {
-  return {
-    ...sale,
-    soldAt: new Date(sale.soldAt),
-    createdAt: new Date(sale.createdAt),
-  };
 }
 
 const SALES_KEY = ['sales'];
@@ -43,15 +33,7 @@ export function useSales({ artistId, source, from, to }: UseSalesOptions = {}) {
   const refreshProducts = useRefreshProducts();
   const query = useQuery({
     queryKey: [...SALES_KEY, { artistId, source, from, to }],
-    queryFn: async () =>
-      (
-        await callFunction<GetSalesRequest, GetSalesResponse>('getSales', {
-          artistId,
-          source,
-          from,
-          to,
-        })
-      ).sales.map(hydrateSale),
+    queryFn: async () => (await api.getSales({ artistId, source, from, to })).sales,
     // The register and Etsy sell too.
     staleTime: 0,
   });
@@ -62,13 +44,11 @@ export function useSales({ artistId, source, from, to }: UseSalesOptions = {}) {
    */
   const recordSale = useCallback(
     async (request: RecordProductSaleRequest): Promise<Sale> => {
-      const { sale } = await callFunction<RecordProductSaleRequest, RecordProductSaleResponse>(
-        'recordSale', request
-      );
+      const { sale } = await api.recordSale(request);
       // The sale took stock off the product.
       void refreshProducts();
       await queryClient.invalidateQueries({ queryKey: SALES_KEY });
-      return hydrateSale(sale);
+      return sale;
     },
     [queryClient, refreshProducts]
   );

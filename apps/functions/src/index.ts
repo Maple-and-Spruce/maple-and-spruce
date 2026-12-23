@@ -63,14 +63,8 @@ export { getNeedsAttention } from '@maple/firebase/maple-functions/get-needs-att
 export { syncLessonInquiries } from '@maple/firebase/maple-functions/sync-lesson-inquiries';
 export { triggerLessonInquirySync } from '@maple/firebase/maple-functions/trigger-lesson-inquiry-sync';
 
-// Music lesson invoice functions (Phase 4)
-export { getInvoices } from '@maple/firebase/maple-functions/get-invoices';
-export { createInvoice } from '@maple/firebase/maple-functions/create-invoice';
-export { updateInvoice } from '@maple/firebase/maple-functions/update-invoice';
-export { recordInvoicePayment } from '@maple/firebase/maple-functions/record-invoice-payment';
-export { deleteInvoice } from '@maple/firebase/maple-functions/delete-invoice';
-
-// Teacher payout aggregation (Phase 4, legacy #283)
+// Lesson invoices domain router (ADR-029, #72).
+export { invoices } from '@maple/firebase/maple-functions/invoices';
 
 // Class functions
 export { getClasses } from '@maple/firebase/maple-functions/get-classes';
@@ -170,10 +164,6 @@ export { triggerClassReminders } from '@maple/firebase/maple-functions/trigger-c
 // Music Together scheduled functions
 export { sendMusicTogetherReminders } from '@maple/firebase/maple-functions/send-music-together-reminders';
 export { triggerMusicTogetherReminders } from '@maple/firebase/maple-functions/trigger-music-together-reminders';
-
-// Phase 5: Sales tracking
-export { recordSale } from '@maple/firebase/maple-functions/record-sale';
-export { getSales } from '@maple/firebase/maple-functions/get-sales';
 
 // User & role administration (admin /users page)
 export { getMyRoles } from '@maple/firebase/maple-functions/get-my-roles';

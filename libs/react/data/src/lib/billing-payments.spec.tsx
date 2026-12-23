@@ -14,16 +14,19 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (_router: string, name: string) => name,
 }));
 
+import { invoicesApi } from '@maple/ts/firebase/api-contract';
 import { queryWrapper } from './testing/query-wrapper';
 import { useInvoices } from './useInvoices';
 import { useLessonBilling } from './useLessonBilling';
 import { useSquareCardCandidates } from './useSquareCardCandidates';
 
-const day = '2026-06-02T00:00:00.000Z';
+const day = new Date('2026-06-02T00:00:00.000Z');
 /** The kind of error a read would retry once. */
 const unavailable = () =>
   Object.assign(new Error('Square did not answer'), { code: 'functions/unavailable' });
-const respond = (data: () => unknown) => vi.fn(async (_request?: unknown) => ({ data: data() }));
+/** What the server sends: dates as text, with a list of where they are. */
+const respond = (data: () => unknown) =>
+  vi.fn(async (_request?: unknown) => ({ data: invoicesApi.wire.encode(data()) }));
 
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);

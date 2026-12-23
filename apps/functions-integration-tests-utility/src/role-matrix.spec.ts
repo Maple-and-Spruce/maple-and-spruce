@@ -81,7 +81,7 @@ const CASES: MatrixCase[] = [
   // ── Nathan: clerk + lesson-teacher (multi-role union) ─────────────
   { as: 'nathan', functionName: 'products/getProducts', expect: 200 },
   { as: 'nathan', functionName: 'products/getCategories', expect: 200 },
-  { as: 'nathan', functionName: 'getSales', expect: 200 },
+  { as: 'nathan', functionName: 'products/getSales', expect: 200 },
   { as: 'nathan', functionName: 'getClasses', expect: 200 },
   { as: 'nathan', functionName: 'getRegistrations', expect: 200 },
   { as: 'nathan', functionName: 'getClassWaitlistCounts', expect: 200 },
@@ -106,7 +106,7 @@ const CASES: MatrixCase[] = [
     expect: 403,
   },
   { as: 'nathan', functionName: 'people/getStudents', expect: 200 },
-  { as: 'nathan', functionName: 'getInvoices', expect: 200 },
+  { as: 'nathan', functionName: 'invoices/getInvoices', expect: 200 },
   { as: 'nathan', functionName: 'calendar/getCalendarEvents', expect: 200 },
   { as: 'nathan', functionName: 'getMusicTogetherSections', expect: 403 },
   { as: 'nathan', functionName: 'getMusicTogetherRoster', expect: 403 },

@@ -195,8 +195,15 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
 - Claims live in `hopeSubmissions`, keyed by lesson id — one lesson, one claim. `Invoice` remains closed to Hope students.
 
 ### Music Lesson Invoices (private-pay)
-- `getInvoices`, `createInvoice`, `updateInvoice`, `deleteInvoice`
-- `recordInvoicePayment` _(records an off-Square payment against a sent invoice — `admin-manual` (cash/check) or `venmo-manual` (Venmo QR witnessed at a lesson); idempotent, admin-gated; see epic #51)_
+- `invoices` — **domain router** (ADR-029, #72) in `maple-core`. Hope students are refused:
+  - `invoices/getInvoices` _(admin + lesson-teacher)_
+  - `invoices/createInvoice`, `invoices/updateInvoice`, `invoices/deleteInvoice` _(admin; only a
+    draft can be deleted)_
+  - `invoices/recordInvoicePayment` _(admin + lesson-teacher, a teacher only for a lesson they
+    taught)_: an off-Square payment against a sent invoice, `admin-manual` (cash/check) or
+    `venmo-manual` (Venmo QR witnessed at a lesson); idempotent; see epic #51
+- The five per-endpoint originals, and `getSales` and `recordSale`, are gone from the codebase. They
+  stay **deployed** in `maple-core` until deleted by hand; CI does not prune.
 - `syncInvoiceToSquare` _(Firestore trigger on `invoices/{id}` — sends via Square Invoices API on draft → sent, cancels on sent → void)_
 - `squareWebhook` now additionally handles `invoice.payment_made` → flips matching invoice to `paid` with `paymentRecord.source = 'square-webhook'`
 
@@ -332,8 +339,8 @@ Codes are **globally unique across programs** — a customer types a code withou
 - `calendarEmbed` — HTTP: `/calendar/embed`
 
 ### Sales (Phase 5)
-- `recordSale` — manually record a product sale with automatic commission calculation, inventory movement, and quantity decrement
-- `getSales` — retrieve sales with optional filters (artistId, source, date range)
+- `products/recordSale` _(admin + clerk, #72)_ — manually record a product sale with automatic commission calculation, inventory movement, and quantity decrement
+- `products/getSales` _(admin + clerk, #72)_ — retrieve sales with optional filters (artistId, source, date range)
 
 ### Agreements & Waivers
 - `agreements` — **domain router** (ADR-029, #66), admin-only on every route:

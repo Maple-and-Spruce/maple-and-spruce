@@ -197,7 +197,7 @@ describe('useMyDay', () => {
   it('shows paid only after the server has recorded it, and records it once', async () => {
     const result = await open();
     const server = held();
-    mocks.routes.recordInvoicePayment = server.call;
+    mocks.routes['invoices/recordInvoicePayment'] = server.call;
     let recording!: Promise<void>;
     act(() => {
       recording = result.current.recordPayment('inv-1', 'venmo-manual');
@@ -216,17 +216,17 @@ describe('useMyDay', () => {
   it('a payment that fails to record stays due and is not retried', async () => {
     const result = await open();
     const refusal = Object.assign(new Error('unavailable'), { code: 'functions/unavailable' });
-    mocks.routes.recordInvoicePayment = vi.fn().mockRejectedValue(refusal);
+    mocks.routes['invoices/recordInvoicePayment'] = vi.fn().mockRejectedValue(refusal);
     await act(async () => {
       await expect(result.current.recordPayment('inv-1', 'admin-manual')).rejects.toThrow();
     });
-    expect(mocks.routes.recordInvoicePayment).toHaveBeenCalledTimes(1);
+    expect(mocks.routes['invoices/recordInvoicePayment']).toHaveBeenCalledTimes(1);
     expect(invoiceStatus(result.current.dayState)).toBe('sent');
   });
 
   it('is an error, not the old "due", when it cannot reload after a payment', async () => {
     const result = await open();
-    mocks.routes.recordInvoicePayment = respond(() => ({}));
+    mocks.routes['invoices/recordInvoicePayment'] = respond(() => ({}));
     mocks.routes['lessons/getMyDayLessons'] = vi.fn().mockRejectedValue(new Error('offline'));
     await act(() => result.current.recordPayment('inv-1', 'venmo-manual'));
     await waitFor(() => expect(result.current.dayState.status).toBe('error'));

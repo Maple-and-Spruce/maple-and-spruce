@@ -148,10 +148,10 @@ describe('products changed elsewhere', () => {
     stored = [bowl];
     mocks.routes = {
       'products/getProducts': vi.fn(async () => ({ data: { products: stored } })),
-      getSales: answer({ sales: [] }),
+      'products/getSales': answer({ sales: [] }),
       'syncConflicts/getSyncConflicts': answer({ conflicts: [] }),
       'syncConflicts/getSyncConflictSummary': answer({ summary: {} }),
-      recordSale: answer({ sale: { id: 's-1', soldAt: 0, createdAt: 0 } }, change),
+      'products/recordSale': answer({ sale: { id: 's-1', soldAt: 0, createdAt: 0 } }, change),
       'etsy/pushProductToEtsy': answer({ success: true }, change),
       'etsy/updateEtsyListing': answer({ success: true }, change),
       'syncConflicts/resolveSyncConflict': answer({ conflict: { id: 'c-1' } }, change),

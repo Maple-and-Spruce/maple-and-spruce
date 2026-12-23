@@ -242,21 +242,6 @@
       "@maple/firebase/maple-functions/sync-lesson-inquiries": [
         "libs/firebase/maple-functions/sync-lesson-inquiries/src/index.ts"
       ],
-      "@maple/firebase/maple-functions/create-invoice": [
-        "libs/firebase/maple-functions/create-invoice/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/get-invoices": [
-        "libs/firebase/maple-functions/get-invoices/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/update-invoice": [
-        "libs/firebase/maple-functions/update-invoice/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/record-invoice-payment": [
-        "libs/firebase/maple-functions/record-invoice-payment/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/delete-invoice": [
-        "libs/firebase/maple-functions/delete-invoice/src/index.ts"
-      ],
       "@maple/firebase/maple-functions/get-classes": [
         "libs/firebase/maple-functions/get-classes/src/index.ts"
       ],
@@ -451,6 +436,9 @@
       "@maple/firebase/maple-functions/sync-conflicts": [
         "libs/firebase/maple-functions/sync-conflicts/src/index.ts"
       ],
+      "@maple/firebase/maple-functions/invoices": [
+        "libs/firebase/maple-functions/invoices/src/index.ts"
+      ],
       "@maple/firebase/maple-functions/etsy": [
         "libs/firebase/maple-functions/etsy/src/index.ts"
       ],
@@ -474,12 +462,6 @@
       ],
       "@maple/firebase/maple-functions/sync-class-inventory-to-square": [
         "libs/firebase/maple-functions/sync-class-inventory-to-square/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/record-sale": [
-        "libs/firebase/maple-functions/record-sale/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/get-sales": [
-        "libs/firebase/maple-functions/get-sales/src/index.ts"
       ],
       "@maple/firebase/maple-functions/expire-agreement-requests": [
         "libs/firebase/maple-functions/expire-agreement-requests/src/index.ts"
