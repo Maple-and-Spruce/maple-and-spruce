@@ -1,7 +1,7 @@
 {
-  "name": "firebase-maple-functions-get-sync-conflicts",
+  "name": "firebase-maple-functions-sync-conflicts",
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "libs/firebase/maple-functions/get-sync-conflicts/src",
+  "sourceRoot": "libs/firebase/maple-functions/sync-conflicts/src",
   "projectType": "library",
   "tags": ["scope:firebase", "type:feature"],
   "targets": {}

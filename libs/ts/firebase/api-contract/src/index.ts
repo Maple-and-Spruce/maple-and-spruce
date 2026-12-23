@@ -15,3 +15,4 @@ export * from './lib/people.contract';
 export * from './lib/product-catalog.contract';
 export * from './lib/products.contract';
 export * from './lib/settings.contract';
+export * from './lib/sync-conflicts.contract';

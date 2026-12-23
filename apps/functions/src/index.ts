@@ -47,9 +47,6 @@ export { uploadArtistImage } from '@maple/firebase/maple-functions/upload-artist
 
 // Product functions (read/delete only — writes are in maple-square codebase)
 
-// Sync conflict functions (read-only — resolution is in maple-square codebase)
-export { getSyncConflicts } from '@maple/firebase/maple-functions/get-sync-conflicts';
-export { getSyncConflictSummary } from '@maple/firebase/maple-functions/get-sync-conflict-summary';
 // POS lesson attribution review queue + config (legacy #628)
 // Lessons domain router (ADR-029, #67).
 export { lessons } from '@maple/firebase/maple-functions/lessons';

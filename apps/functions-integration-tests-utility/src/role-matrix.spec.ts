@@ -72,7 +72,7 @@ const CASES: MatrixCase[] = [
   { as: 'stephanie', functionName: 'people/listUsers', expect: 403 },
   { as: 'stephanie', functionName: 'instructors/getInstructors', expect: 403 },
   { as: 'stephanie', functionName: 'createClass', expect: 403 },
-  { as: 'stephanie', functionName: 'getSyncConflictSummary', expect: 403 },
+  { as: 'stephanie', functionName: 'syncConflicts/getSyncConflictSummary', expect: 403 },
   // Music Together discounts are hers to run (legacy #791) — the function is open to
   // her, and per-program authorization inside it keeps her off class codes
   // (proved in the discount suite).

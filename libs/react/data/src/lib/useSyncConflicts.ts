@@ -3,30 +3,17 @@
 import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SyncConflict, SyncResolution } from '@maple/ts/domain';
-import type {
-  GetSyncConflictsRequest,
-  GetSyncConflictsResponse,
-  ResolveSyncConflictRequest,
-  ResolveSyncConflictResponse,
-  DetectSyncConflictsRequest,
-  DetectSyncConflictsResponse,
-} from '@maple/ts/firebase/api-types';
+import type { DetectSyncConflictsRequest } from '@maple/ts/firebase/api-types';
+import { createClient, syncConflictsApi } from '@maple/ts/firebase/api-contract';
 import { cachedList } from './cached-list';
-import { callFunction } from './call-route';
+import { callRoute } from './call-route';
 import { useRefreshProducts } from './useProducts';
 import { SYNC_CONFLICTS_KEY, useSyncConflictSummary } from './useSyncConflictSummary';
 import { useActionState, useRequestState } from './use-request-state';
 
-const LIST_KEY = [...SYNC_CONFLICTS_KEY, 'list'];
+const api = createClient(syncConflictsApi, callRoute);
 
-/** Callables serialise Dates to ISO strings; bring them back. */
-function hydrate(conflict: SyncConflict): SyncConflict {
-  return {
-    ...conflict,
-    detectedAt: new Date(conflict.detectedAt),
-    resolvedAt: conflict.resolvedAt ? new Date(conflict.resolvedAt) : undefined,
-  };
-}
+const LIST_KEY = [...SYNC_CONFLICTS_KEY, 'list'];
 
 /**
  * Sync conflicts between our products and Square or Etsy: the list, the
@@ -40,12 +27,7 @@ export function useSyncConflicts() {
   const { summaryState } = useSyncConflictSummary();
   const query = useQuery({
     queryKey: LIST_KEY,
-    queryFn: async () =>
-      (
-        await callFunction<GetSyncConflictsRequest, GetSyncConflictsResponse>(
-          'getSyncConflicts', {}
-        )
-      ).conflicts.map(hydrate),
+    queryFn: async () => (await api.getSyncConflicts({})).conflicts,
     // Square's webhook and the scheduled checks add conflicts on their own.
     staleTime: 0,
   });
@@ -56,11 +38,7 @@ export function useSyncConflicts() {
       resolution: SyncResolution,
       notes?: string
     ): Promise<SyncConflict> => {
-      const response = await callFunction<
-        ResolveSyncConflictRequest,
-        ResolveSyncConflictResponse
-      >('resolveSyncConflict', { conflictId, resolution, notes });
-      const conflict = hydrate(response.conflict);
+      const { conflict } = await api.resolveSyncConflict({ conflictId, resolution, notes });
       cachedList<SyncConflict>(queryClient, LIST_KEY, SYNC_CONFLICTS_KEY).replace(conflict);
       // Resolving can rewrite the product from Square.
       void refreshProducts();
@@ -71,10 +49,7 @@ export function useSyncConflicts() {
 
   const detection = useMutation({
     mutationFn: async (options: DetectSyncConflictsRequest) => {
-      const { detected, updated } = await callFunction<
-        DetectSyncConflictsRequest,
-        DetectSyncConflictsResponse
-      >('detectSyncConflicts', options);
+      const { detected, updated } = await api.detectSyncConflicts(options);
       return { detected, updated };
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: SYNC_CONFLICTS_KEY }),

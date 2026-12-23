@@ -37,7 +37,7 @@
 | Unit testing (Vitest) | Complete | `libs/ts/validation/`, `libs/ts/domain/` |
 | Unit tests in CI | Complete | `.github/workflows/build-check.yml` |
 | Signals state management | Complete | `libs/react/signals/` (see ADR-015) |
-| Sync conflict detection | Complete | `libs/firebase/maple-functions/detect-sync-conflicts/`, UI at `/sync-conflicts` |
+| Sync conflict detection | Complete | `libs/firebase/maple-functions/sync-conflicts/`, UI at `/sync-conflicts` |
 
 ## Phase 1 Features (COMPLETE)
 

@@ -25,6 +25,7 @@ import { createProduct } from './create-product';
 import { makeProductSellable } from './make-product-sellable';
 import { makeProductsSellable } from './make-products-sellable';
 import { removeProductPhoto, uploadProductPhoto } from './product-photos';
+import { syncInventoryToSquare } from './sync-inventory-to-square';
 import { updateProduct } from './update-product';
 import { uploadProductImage } from './upload-product-image';
 
@@ -70,6 +71,13 @@ export const productCatalog = Functions.router(productCatalogApi,
       .asRoute(
         makeProductsSellable,
       ),
+
+    /** One product's quantities, sent to Square again by hand. */
+    syncInventoryToSquare: Functions.endpoint
+      .requiringRole([Role.Admin, Role.Clerk])
+      .usingSecrets(...SQUARE_SECRET_NAMES)
+      .usingStrings(...SQUARE_STRING_NAMES)
+      .asRoute(syncInventoryToSquare),
 
     /** The product's primary image, stored on Square's CDN. */
     uploadProductImage: Functions.endpoint

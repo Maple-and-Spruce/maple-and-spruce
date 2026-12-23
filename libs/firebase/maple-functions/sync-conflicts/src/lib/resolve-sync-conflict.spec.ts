@@ -26,7 +26,6 @@ const mocks = vi.hoisted(() => {
     // Square mocks
     squareSetQuantity: vi.fn(),
     squareUpdateItem: vi.fn(),
-    capturedHandler: null as ((...args: unknown[]) => Promise<unknown>) | null,
   };
 });
 
@@ -75,18 +74,6 @@ vi.mock('@maple/ts/validation', () => ({
 }));
 
 vi.mock('@maple/firebase/functions', () => ({
-  Functions: {
-    endpoint: {
-      usingSecrets: vi.fn().mockReturnThis(),
-      usingStrings: vi.fn().mockReturnThis(),
-      requiringRole: vi.fn().mockReturnThis(),
-      handle: vi.fn((handler: (...args: unknown[]) => Promise<unknown>) => {
-        mocks.capturedHandler = handler;
-        return 'mock-function';
-      }),
-    },
-  },
-  Role: { Admin: 'admin' },
   throwNotFound: vi.fn((entity: string, id: string) => {
     throw new Error(`${entity} ${id} not found`);
   }),
@@ -98,7 +85,11 @@ vi.mock('@maple/firebase/functions', () => ({
   }),
 }));
 
-import './resolve-sync-conflict';
+import { resolveSyncConflict } from './resolve-sync-conflict';
+
+const handler = resolveSyncConflict as unknown as (
+  ...args: unknown[]
+) => Promise<unknown>;
 
 const secrets = {
   SQUARE_ACCESS_TOKEN: 'sq-token',
@@ -176,7 +167,7 @@ describe('resolveSyncConflict — Etsy', () => {
       mocks.findById.mockResolvedValue(makeProduct());
       mocks.etsySetQuantity.mockResolvedValue({});
 
-      await mocks.capturedHandler!(
+      await handler(
         { conflictId: 'conflict-1', resolution: 'use_local' },
         context,
         secrets,
@@ -205,7 +196,7 @@ describe('resolveSyncConflict — Etsy', () => {
       });
       mocks.etsyUpdateInventory.mockResolvedValue({});
 
-      await mocks.capturedHandler!(
+      await handler(
         { conflictId: 'conflict-1', resolution: 'use_local' },
         context,
         secrets,
@@ -222,7 +213,7 @@ describe('resolveSyncConflict — Etsy', () => {
       mocks.findById.mockResolvedValue(makeProduct());
 
       await expect(
-        mocks.capturedHandler!(
+        handler(
           { conflictId: 'conflict-1', resolution: 'use_local' },
           context,
           secrets,
@@ -239,7 +230,7 @@ describe('resolveSyncConflict — Etsy', () => {
       mocks.findById.mockResolvedValue(makeProduct());
       mocks.updateVariantQuantity.mockResolvedValue(undefined);
 
-      await mocks.capturedHandler!(
+      await handler(
         { conflictId: 'conflict-1', resolution: 'use_external' },
         context,
         secrets,
@@ -256,7 +247,7 @@ describe('resolveSyncConflict — Etsy', () => {
       mocks.findById.mockResolvedValue(product);
       mocks.updateVariants.mockResolvedValue(undefined);
 
-      await mocks.capturedHandler!(
+      await handler(
         { conflictId: 'conflict-1', resolution: 'use_external' },
         context,
         secrets,
@@ -277,7 +268,7 @@ describe('resolveSyncConflict — Etsy', () => {
       const conflict = makeEtsyConflict('quantity_mismatch');
       mocks.findConflictById.mockResolvedValue(conflict);
 
-      await mocks.capturedHandler!(
+      await handler(
         {
           conflictId: 'conflict-1',
           resolution: 'manual',
@@ -302,7 +293,7 @@ describe('resolveSyncConflict — Etsy', () => {
       const conflict = makeEtsyConflict('price_mismatch');
       mocks.findConflictById.mockResolvedValue(conflict);
 
-      await mocks.capturedHandler!(
+      await handler(
         { conflictId: 'conflict-1', resolution: 'ignored' },
         context,
         secrets,

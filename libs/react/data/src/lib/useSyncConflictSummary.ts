@@ -1,12 +1,11 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import type {
-  GetSyncConflictSummaryRequest,
-  GetSyncConflictSummaryResponse,
-} from '@maple/ts/firebase/api-types';
-import { callFunction } from './call-route';
+import { createClient, syncConflictsApi } from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
+
+const api = createClient(syncConflictsApi, callRoute);
 
 /** Prefix of every sync conflict query, the counts included. */
 export const SYNC_CONFLICTS_KEY = ['syncConflicts'];
@@ -24,12 +23,7 @@ export const SYNC_CONFLICTS_KEY = ['syncConflicts'];
 export function useSyncConflictSummary(enabled = true) {
   const query = useQuery({
     queryKey: [...SYNC_CONFLICTS_KEY, 'summary'],
-    queryFn: async () =>
-      (
-        await callFunction<GetSyncConflictSummaryRequest, GetSyncConflictSummaryResponse>(
-          'getSyncConflictSummary', {}
-        )
-      ).summary,
+    queryFn: async () => (await api.getSyncConflictSummary({})).summary,
     enabled,
   });
   return { summaryState: useRequestState(query, 'Failed to fetch sync conflict summary') };

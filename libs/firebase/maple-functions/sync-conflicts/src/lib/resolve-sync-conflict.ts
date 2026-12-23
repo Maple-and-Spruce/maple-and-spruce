@@ -1,5 +1,5 @@
 /**
- * Resolve Sync Conflict Cloud Function
+ * Resolve Sync Conflict
  *
  * Resolves a sync conflict between Firestore and an external system (Square/Etsy).
  * Applies the chosen resolution and marks the conflict as resolved.
@@ -13,8 +13,7 @@
  * @see ADR-012 for sync conflict detection and resolution strategy
  */
 import {
-  Functions,
-  Role,
+  type FunctionContext,
   throwNotFound,
   throwInvalidArgument,
   throwFailedPrecondition,
@@ -35,68 +34,65 @@ import type {
   ResolveSyncConflictRequest,
   ResolveSyncConflictResponse,
 } from '@maple/ts/firebase/api-types';
+import type { SyncSecrets, SyncStrings } from './sync-credentials';
 
-const ETSY_SECRET_NAMES = ['ETSY_API_KEY', 'ETSY_SHARED_SECRET'] as const;
-const ETSY_STRING_NAMES = ['ETSY_REDIRECT_URI'] as const;
+export async function resolveSyncConflict(
+  data: ResolveSyncConflictRequest,
+  context: FunctionContext,
+  secrets: SyncSecrets,
+  strings: SyncStrings,
+): Promise<ResolveSyncConflictResponse> {
+  // Validate input
+  const validationResult = syncConflictResolutionValidation(data);
+  if (!validationResult.isValid()) {
+    const errors = validationResult.getErrors();
+    const errorMessages = Object.entries(errors)
+      .map(([field, msgs]) => `${field}: ${msgs.join(', ')}`)
+      .join('; ');
+    throwInvalidArgument(`Validation failed: ${errorMessages}`);
+  }
 
-export const resolveSyncConflict = Functions.endpoint
-  .usingSecrets(...SQUARE_SECRET_NAMES, ...ETSY_SECRET_NAMES)
-  .usingStrings(...SQUARE_STRING_NAMES, ...ETSY_STRING_NAMES)
-  .requiringRole(Role.Admin)
-  .handle<ResolveSyncConflictRequest, ResolveSyncConflictResponse>(
-    async (data, context, secrets, strings) => {
-      // Validate input
-      const validationResult = syncConflictResolutionValidation(data);
-      if (!validationResult.isValid()) {
-        const errors = validationResult.getErrors();
-        const errorMessages = Object.entries(errors)
-          .map(([field, msgs]) => `${field}: ${msgs.join(', ')}`)
-          .join('; ');
-        throwInvalidArgument(`Validation failed: ${errorMessages}`);
-      }
+  // Get the conflict
+  const conflict = await SyncConflictRepository.findById(data.conflictId);
+  if (!conflict) {
+    throwNotFound('SyncConflict', data.conflictId);
+  }
 
-      // Get the conflict
-      const conflict = await SyncConflictRepository.findById(data.conflictId);
-      if (!conflict) {
-        throwNotFound('SyncConflict', data.conflictId);
-      }
+  // Check conflict is still pending
+  if (conflict.status !== 'pending') {
+    throwFailedPrecondition(
+      `Conflict is already ${conflict.status}. Cannot resolve again.`
+    );
+  }
 
-      // Check conflict is still pending
-      if (conflict.status !== 'pending') {
-        throwFailedPrecondition(
-          `Conflict is already ${conflict.status}. Cannot resolve again.`
-        );
-      }
+  const resolvedBy = context.uid ?? 'unknown';
 
-      const resolvedBy = context.uid ?? 'unknown';
+  // Handle resolution based on type
+  switch (data.resolution) {
+    case 'use_local':
+      await applyUseLocal(conflict, secrets, strings);
+      break;
 
-      // Handle resolution based on type
-      switch (data.resolution) {
-        case 'use_local':
-          await applyUseLocal(conflict, secrets, strings);
-          break;
+    case 'use_external':
+      await applyUseExternal(conflict);
+      break;
 
-        case 'use_external':
-          await applyUseExternal(conflict);
-          break;
+    case 'manual':
+    case 'ignored':
+      // No data sync needed, just mark resolved
+      break;
+  }
 
-        case 'manual':
-        case 'ignored':
-          // No data sync needed, just mark resolved
-          break;
-      }
-
-      // Mark conflict as resolved
-      const resolved = await SyncConflictRepository.resolve(
-        data.conflictId,
-        data.resolution,
-        resolvedBy,
-        data.notes
-      );
-
-      return { conflict: resolved };
-    }
+  // Mark conflict as resolved
+  const resolved = await SyncConflictRepository.resolve(
+    data.conflictId,
+    data.resolution,
+    resolvedBy,
+    data.notes
   );
+
+  return { conflict: resolved };
+}
 
 /**
  * Apply "use_local" resolution - push Firestore data to external system
