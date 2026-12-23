@@ -132,6 +132,10 @@ export const artists = Functions.router('artists', {
 });
 ```
 
+**A router the admin app calls takes a typed contract** instead of a name:
+`Functions.router(artistsApi, { ... })`, with plain `.asRoute(handler)`. See "Typed API Contract" in
+`docs/architecture/PATTERNS-AND-PRACTICES.md`. The form above is for routers only the website calls.
+
 The route name is the **last path segment**, so `POST /artists/getArtists` runs the `getArtists`
 route. An unknown segment is a 404 naming the route; the bare router URL is a 404 too.
 

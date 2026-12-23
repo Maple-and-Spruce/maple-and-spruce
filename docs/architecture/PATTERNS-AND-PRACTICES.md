@@ -511,9 +511,9 @@ export interface UpdateArtistRequest extends Partial<CreateArtistRequest> {
 }
 ```
 
-### Typed API Contract (trial, ADR-041)
+### Typed API Contract (ADR-041)
 
-On trial with `discounts` only. Do not convert another router until the trial is decided (#414).
+Every new router the admin app calls starts with a contract. Existing ones are moving over (epic #415, phase 7).
 
 `@maple/ts/firebase/api-contract` names a router's routes and types in one place:
 
@@ -529,12 +529,23 @@ export const discounts = Functions.router(discountsApi, {
 });
 ```
 
+In the browser, a data hook builds its client from the same contract:
+
+```typescript
+const api = createClient(discountsApi, callRoute);
+const { discounts } = await api.getDiscounts({ status });
+```
+
+A component that calls a route itself imports `callRoute` from `@maple/react/data/call-route`, which
+does not load every data hook.
+
 - A missing route, an extra one, or a wrong request or answer does not compile.
 - Dates arrive as dates both ways. The data is sent as it always was, with a `__meta` list beside it
   that says which texts are dates. A page without the contract ignores the list.
 - **Types refuse nothing at run time.** Keep checking input with the Vest suites.
 - A page without the contract still sends dates as text, so a handler must accept both for now.
-- **Deploy the server first.** A server without the contract would store `__meta` as a field.
+- **The server goes live first.** A server without the contract would store `__meta` as a field. The
+  production deploy already runs in that order, so one pull request can hold both. Roll back the page first.
 
 ---
 

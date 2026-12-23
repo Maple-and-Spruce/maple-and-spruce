@@ -33,11 +33,8 @@ import {
   FormLabel,
   Checkbox,
 } from '@mui/material';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { callRoute } from '@maple/react/data/call-route';
+import { createClient, instructorsApi } from '@maple/ts/firebase/api-contract';
 import {
   INSTRUCTOR_PROGRAMS,
   INSTRUCTOR_PROGRAM_LABELS,
@@ -52,10 +49,6 @@ import type {
   AppUser,
   InstrumentOption,
 } from '@maple/ts/domain';
-import type {
-  UploadInstructorImageRequest,
-  UploadInstructorImageResponse,
-} from '@maple/ts/firebase/api-types';
 import { ImageUpload, type ImageUploadState } from '@maple/react/ui';
 import { instructorValidation } from '@maple/ts/validation';
 import {
@@ -76,6 +69,8 @@ import {
   readinessFromFormValues,
   type ReadinessFormValues,
 } from './readiness-form';
+
+const api = createClient(instructorsApi, callRoute);
 
 interface InstructorFormProps {
   open: boolean;
@@ -304,25 +299,17 @@ export function InstructorForm({
     file: File,
     existingInstructorId?: string
   ): Promise<string> => {
-    const functions = getMapleFunctions();
-    const upload = httpsCallableFromURL<
-      UploadInstructorImageRequest,
-      UploadInstructorImageResponse
-    >(functions, routerCallableUrl('instructors', 'uploadInstructorImage'));
-
-    const imageBase64 = await readFileAsBase64(file);
-
-    const result = await upload({
+    const { success, url } = await api.uploadInstructorImage({
       instructorId: existingInstructorId,
-      imageBase64,
+      imageBase64: await readFileAsBase64(file),
       contentType: file.type,
     });
 
-    if (!result.data.success) {
+    if (!success) {
       throw new Error('Image upload failed');
     }
 
-    return result.data.url;
+    return url;
   };
 
   const handleSubmit = useCallback(async () => {
