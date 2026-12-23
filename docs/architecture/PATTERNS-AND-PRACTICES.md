@@ -513,7 +513,7 @@ export interface UpdateArtistRequest extends Partial<CreateArtistRequest> {
 
 ### Typed API Contract (ADR-041)
 
-Every new router the admin app calls starts with a contract. Existing ones are moving over (epic #415, phase 7).
+Every new router the admin app calls starts with a contract. Every router the admin app calls has one. The areas still on one function per call are next (#456, part 2).
 
 `@maple/ts/firebase/api-contract` names a router's routes and types in one place:
 
@@ -542,6 +542,7 @@ does not load every data hook.
 - A missing route, an extra one, or a wrong request or answer does not compile.
 - Dates arrive as dates both ways. The data is sent as it always was, with a `__meta` list beside it
   that says which texts are dates. A page without the contract ignores the list.
+- The list can only mark dates. A request whose list says anything else is refused.
 - **Types refuse nothing at run time.** Keep checking input with the Vest suites.
 - A page without the contract still sends dates as text, so a handler must accept both for now.
 - **The server goes live first.** A server without the contract would store `__meta` as a field. The

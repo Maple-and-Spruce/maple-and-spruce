@@ -135,6 +135,8 @@ describe('giftCards/purchaseGiftCard', () => {
       deliverTo: 'recipient',
       sentTo: 'olive@example.com',
     });
+    // The website does not use the typed contract, so its answer has no date list.
+    expect(result.data).not.toHaveProperty('__meta');
     // The card has a MAPLE code, whose last 4 would be the whole code, so the
     // browser gets none of it.
     expect(result.data?.last4).toBe('');
@@ -399,6 +401,16 @@ describe('giftCards/purchaseGiftCard', () => {
       data: amountRequest({ amountCents: 60000 } as Partial<PurchaseGiftCardRequest>),
     });
     expect(result.status).toBe(400);
+    const requests = await squareRequests();
+    expect(requests.filter((r) => isPurchaseCall(r))).toHaveLength(0);
+  });
+
+  it('refuses a list of anything but dates before touching Square', async () => {
+    const result = await callFunction<unknown, PurchaseGiftCardResponse>({
+      functionName: ROUTE,
+      data: { ...amountRequest(), __meta: { values: { buyerEmail: ['regexp'] }, v: 1 } },
+    });
+    expect(result.status).not.toBe(200);
     const requests = await squareRequests();
     expect(requests.filter((r) => isPurchaseCall(r))).toHaveLength(0);
   });

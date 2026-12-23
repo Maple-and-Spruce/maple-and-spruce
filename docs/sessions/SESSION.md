@@ -113,7 +113,10 @@
   had always been a dash: the hook never turned the time back into a date.
 - **Typed API contract (#414, ADR-041):** tried on `discounts`, then adopted for the whole admin app
   (David, 2026-12-23). A small contract of our own plus `superjson`, not oRPC or tRPC.
-- **Next:** phase 7 (#456), a few domains per pull request. `artists` and `instructors` are first.
+- **Phase 7, part 1 (#456):** all 14 existing routers the admin app calls have a contract, in six
+  pull requests. Hooks no longer turn text back into dates for them.
+- **Next:** part 2, the areas still on one function per call: Etsy, Webflow sync, Square POS, Craft
+  Club, classes, Music Together.
 
 ### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
 

@@ -18,6 +18,7 @@ import type {
   MarkPayoutPaidRequest,
   MarkPayoutPaidResponse,
 } from '@maple/ts/firebase/api-types';
+import { createClient, payoutsApi } from '@maple/ts/firebase/api-contract';
 
 /**
  * Artist consignment payouts on the payouts router, against the emulator.
@@ -181,5 +182,29 @@ describe('artist payouts', () => {
     );
     expect(payTwice.status).toBe(400);
     expect(message(payTwice)).toMatch(/already marked as 'paid'/);
+  });
+
+  // The rest of this file calls the way a page without the contract does. This
+  // is the way the portal does (ADR-041).
+  it('with the typed contract: pays the same sales once, with dates as dates', async () => {
+    const api = createClient(payoutsApi, async (_router, name, data) => {
+      const result = await call<unknown, unknown>(name, data);
+      if (result.status !== 200) throw new Error(message(result));
+      return result.data;
+    });
+    const request = { artistId: 'artist-weaver', ...PERIOD };
+
+    const { payout } = await api.generateArtistPayout(request);
+    expect(payout).toMatchObject({
+      amountOwed: 56,
+      saleIds: ['sale-weaver'],
+      periodStart: new Date(PERIOD.periodStart),
+      periodEnd: new Date(PERIOD.periodEnd),
+    });
+    await expect(api.generateArtistPayout(request)).rejects.toThrow('No unpaid sales');
+
+    const paid = await api.markArtistPayoutPaid({ payoutId: payout.id, paymentMethod: 'check' });
+    expect(paid.payout.paidAt).toBeInstanceOf(Date);
+    expect(await getFirestoreDoc('payouts', payout.id)).not.toHaveProperty('__meta');
   });
 });

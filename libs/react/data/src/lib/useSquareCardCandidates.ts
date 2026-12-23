@@ -10,15 +10,12 @@
 import { useCallback, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SquareCardOnFile, Student } from '@maple/ts/domain';
-import type {
-  GetSquareCardCandidatesRequest,
-  GetSquareCardCandidatesResponse,
-  UpdateStudentSquareCardRequest,
-  UpdateStudentSquareCardResponse,
-} from '@maple/ts/firebase/api-types';
 import { errorMessageFor } from '@maple/ts/domain';
+import { createClient, lessonPaymentsApi } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { useConfirmedRequestState } from './use-request-state';
+
+const api = createClient(lessonPaymentsApi, callRoute);
 
 const CARDS_KEY = ['squareCardCandidates'];
 
@@ -34,10 +31,7 @@ export function useSquareCardCandidates() {
   const query = useQuery({
     queryKey: CARDS_KEY,
     queryFn: async (): Promise<SquareCardCandidates> => {
-      const { cards, linkedTo } = await callRoute<
-        GetSquareCardCandidatesRequest,
-        GetSquareCardCandidatesResponse
-      >('lessonPayments', 'getSquareCardCandidates', {});
+      const { cards, linkedTo } = await api.getSquareCardCandidates({});
       return { cards: cards ?? [], linkedTo: linkedTo ?? {} };
     },
     // Cards are saved in the Square app.
@@ -53,10 +47,7 @@ export function useSquareCardCandidates() {
       setIsSaving(true);
       setLinkError(null);
       try {
-        const { student } = await callRoute<
-          UpdateStudentSquareCardRequest,
-          UpdateStudentSquareCardResponse
-        >('lessonPayments', 'updateStudentSquareCard', { studentId, squareCardId });
+        const { student } = await api.updateStudentSquareCard({ studentId, squareCardId });
         // Refresh so "already linked to" is right for the next student.
         await queryClient.invalidateQueries({ queryKey: CARDS_KEY });
         return student;

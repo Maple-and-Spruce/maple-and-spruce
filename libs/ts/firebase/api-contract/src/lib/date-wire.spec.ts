@@ -57,6 +57,20 @@ describe('dates over the wire', () => {
     expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
   });
 
+  it.each([
+    ['a pattern', { values: { code: ['regexp'] } }],
+    ['a set', { values: { code: ['set'] } }],
+    ['a big number', { values: { code: ['bigint'] } }],
+    ['a type inside a type', { values: { code: ['Date', { a: ['Date'] }] } }],
+    ['no values', { referentialEqualities: { code: ['other'] } }],
+    ['text', 'code'],
+    ['nothing', null],
+  ])('reads dates and nothing else: refuses %s', (_name, __meta) => {
+    expect(() => decodeDates({ code: '5', __meta })).toThrow(
+      'The list of dates is not valid'
+    );
+  });
+
   it('refuses to send dates in something that cannot carry the list', () => {
     expect(() => encodeDates([when])).toThrow('Only an object');
   });
