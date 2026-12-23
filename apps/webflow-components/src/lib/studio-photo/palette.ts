@@ -5,12 +5,16 @@ const MAX_SAMPLES = 500;
 export type Palette = Float32Array;
 
 /** Small k-means. Deterministic, so the same outline always gives the same edge. */
-export function buildPalette(rgba: Uint8ClampedArray, samples: number[]): Palette | null {
+export function buildPalette(
+  rgba: Uint8ClampedArray,
+  samples: number[],
+): Palette | null {
   if (!samples.length) return null;
   const every = Math.max(1, Math.floor(samples.length / MAX_SAMPLES));
   const px = samples.filter((_, i) => i % every === 0);
   const k = Math.min(CLUSTERS, px.length);
-  const light = (i: number): number => rgba[i * 4] + rgba[i * 4 + 1] + rgba[i * 4 + 2];
+  const light = (i: number): number =>
+    rgba[i * 4] + rgba[i * 4 + 1] + rgba[i * 4 + 2];
   px.sort((a, b) => light(a) - light(b));
   const centre = new Float32Array(k * 3);
   for (let c = 0; c < k; c++) {
@@ -39,7 +43,9 @@ export function buildPalette(rgba: Uint8ClampedArray, samples: number[]): Palett
     }
     for (let c = 0; c < k; c++) {
       const count = sum[c * 5 + 4];
-      if (count) for (let ch = 0; ch < 3; ch++) centre[c * 3 + ch] = sum[c * 5 + ch] / count;
+      if (count)
+        for (let ch = 0; ch < 3; ch++)
+          centre[c * 3 + ch] = sum[c * 5 + ch] / count;
     }
   }
   const rows: number[] = [];
@@ -59,10 +65,18 @@ export function buildPalette(rgba: Uint8ClampedArray, samples: number[]): Palett
 }
 
 /** How badly a colour fits: low when it is close to one of the clusters. */
-export function cost(palette: Palette, r: number, g: number, b: number): number {
+export function cost(
+  palette: Palette,
+  r: number,
+  g: number,
+  b: number,
+): number {
   let best = Infinity;
   for (let c = 0; c < palette.length; c += 5) {
-    const d = (r - palette[c]) ** 2 + (g - palette[c + 1]) ** 2 + (b - palette[c + 2]) ** 2;
+    const d =
+      (r - palette[c]) ** 2 +
+      (g - palette[c + 1]) ** 2 +
+      (b - palette[c + 2]) ** 2;
     best = Math.min(best, d / (2 * palette[c + 3]) + palette[c + 4]);
   }
   return best;
