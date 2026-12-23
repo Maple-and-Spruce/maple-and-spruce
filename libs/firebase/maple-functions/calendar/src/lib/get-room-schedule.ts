@@ -24,10 +24,11 @@ export async function getRoomSchedule(
     throwInvalidArgument('A valid room is required');
   }
 
+  // Still parsed: a page without the contract sends text (ADR-041).
   const start = data.start ? new Date(data.start) : undefined;
   const end = data.end ? new Date(data.end) : undefined;
   if (!start || isNaN(start.getTime()) || !end || isNaN(end.getTime())) {
-    throwInvalidArgument('start and end must be valid ISO date strings');
+    throwInvalidArgument('start and end must be valid dates');
   }
   if (end.getTime() <= start.getTime()) {
     throwInvalidArgument('end must be after start');
@@ -45,8 +46,8 @@ export async function getRoomSchedule(
       title: e.title,
       type: e.type,
       sourceRef: e.sourceRef,
-      start: e.startDateTime.toISOString(),
-      end: e.endDateTime.toISOString(),
+      start: e.startDateTime,
+      end: e.endDateTime,
     })),
   };
 }

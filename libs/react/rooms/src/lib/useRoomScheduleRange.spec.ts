@@ -15,6 +15,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, route: string) => `${router}/${route}`,
 }));
 
+import { calendarApi } from '@maple/ts/firebase/api-contract';
 import { queryWrapper } from '@maple/react/data/testing';
 import { useRoomScheduleRange } from './useRoomScheduleRange';
 
@@ -25,28 +26,28 @@ const start = new Date(2026, 5, 26, 0, 0);
 const end = new Date(2026, 6, 24, 0, 0);
 
 describe('useRoomScheduleRange', () => {
-  it('fetches the range and re-hydrates windows to Dates, sorted by start', async () => {
+  it('fetches the range and gives windows as Dates, sorted by start', async () => {
     callable.mockResolvedValue({
-      data: {
+      data: calendarApi.wire.encode({
         windows: [
           {
             eventId: 'b',
             title: 'Later',
             type: 'event',
             sourceRef: null,
-            start: '2026-06-28T20:00:00.000Z',
-            end: '2026-06-28T21:00:00.000Z',
+            start: new Date('2026-06-28T20:00:00.000Z'),
+            end: new Date('2026-06-28T21:00:00.000Z'),
           },
           {
             eventId: 'a',
             title: 'Earlier',
             type: 'lesson',
             sourceRef: 'lessons/x',
-            start: '2026-06-26T20:00:00.000Z',
-            end: '2026-06-26T21:00:00.000Z',
+            start: new Date('2026-06-26T20:00:00.000Z'),
+            end: new Date('2026-06-26T21:00:00.000Z'),
           },
         ],
-      },
+      }),
     });
 
     const { result } = renderHook(() => useRoomScheduleRange('spruce', start, end), {
@@ -61,11 +62,13 @@ describe('useRoomScheduleRange', () => {
     if (state.status !== 'success') throw new Error('expected success');
     expect(state.data.map((w) => w.eventId)).toEqual(['a', 'b']);
     expect(state.data[0].start).toBeInstanceOf(Date);
-    expect(callable).toHaveBeenCalledWith({
-      room: 'spruce',
-      start: start.toISOString(),
-      end: end.toISOString(),
-    });
+    expect(callable).toHaveBeenCalledWith(
+      expect.objectContaining({
+        room: 'spruce',
+        start: start.toISOString(),
+        end: end.toISOString(),
+      })
+    );
   });
 
   it('surfaces an error state when the call rejects', async () => {

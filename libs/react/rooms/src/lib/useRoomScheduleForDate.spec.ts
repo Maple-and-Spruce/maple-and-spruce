@@ -15,6 +15,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, route: string) => `${router}/${route}`,
 }));
 
+import { calendarApi } from '@maple/ts/firebase/api-contract';
 import { queryWrapper } from '@maple/react/data/testing';
 import { useRoomScheduleForDate } from './useRoomScheduleForDate';
 
@@ -30,28 +31,28 @@ describe('useRoomScheduleForDate', () => {
     expect(callable).not.toHaveBeenCalled();
   });
 
-  it('fetches the day and re-hydrates windows to Dates, sorted', async () => {
+  it('fetches the day and gives windows as Dates, sorted', async () => {
     callable.mockResolvedValue({
-      data: {
+      data: calendarApi.wire.encode({
         windows: [
           {
             eventId: 'b',
             title: 'Late',
             type: 'event',
             sourceRef: null,
-            start: '2026-06-21T22:00:00.000Z',
-            end: '2026-06-21T23:00:00.000Z',
+            start: new Date('2026-06-21T22:00:00.000Z'),
+            end: new Date('2026-06-21T23:00:00.000Z'),
           },
           {
             eventId: 'a',
             title: 'Early',
             type: 'lesson',
             sourceRef: null,
-            start: '2026-06-21T20:00:00.000Z',
-            end: '2026-06-21T20:30:00.000Z',
+            start: new Date('2026-06-21T20:00:00.000Z'),
+            end: new Date('2026-06-21T20:30:00.000Z'),
           },
         ],
-      },
+      }),
     });
 
     const { result } = renderHook(() => useRoomScheduleForDate('spruce', new Date('2026-06-21T15:00:00Z')), {

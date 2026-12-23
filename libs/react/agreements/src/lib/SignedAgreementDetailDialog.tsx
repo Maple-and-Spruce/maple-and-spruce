@@ -19,8 +19,8 @@ import {
 import type { RequestState } from '@maple/ts/domain';
 import type { SignedAgreementDetail } from '@maple/react/data';
 
-function formatDate(date: Date | string): string {
-  return new Date(date).toLocaleDateString('en-US', {
+function formatDate(date: Date): string {
+  return date.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',

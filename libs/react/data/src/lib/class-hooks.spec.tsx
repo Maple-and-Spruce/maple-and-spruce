@@ -14,6 +14,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
 }));
 
+import { calendarApi } from '@maple/ts/firebase/api-contract';
 import { queryWrapper } from './testing/query-wrapper';
 import { useCalendarEmbedConfig } from './useCalendarEmbedConfig';
 import { useCalendarEvents } from './useCalendarEvents';
@@ -150,8 +151,8 @@ describe('calendar and rooms', () => {
     title,
     type: 'event',
     sourceRef: null,
-    start: '2026-06-21T20:00:00.000Z',
-    end: '2026-06-21T21:00:00.000Z',
+    start: new Date('2026-06-21T20:00:00.000Z'),
+    end: new Date('2026-06-21T21:00:00.000Z'),
   });
   const day = new Date('2026-06-21T12:00:00.000Z');
   const useDay = (forBooking: boolean) =>
@@ -168,7 +169,9 @@ describe('calendar and rooms', () => {
   beforeEach(() => {
     windows = [];
     mocks.routes = {
-      'calendar/getRoomSchedule': vi.fn(async () => ({ data: { windows } })),
+      'calendar/getRoomSchedule': vi.fn(async () => ({
+        data: calendarApi.wire.encode({ windows }),
+      })),
       'calendar/getCalendarEvents': vi.fn(async () => ({ data: { calendarEvents: [] } })),
       'calendar/createCalendarEvent': vi.fn(async () => {
         windows = [booking('Recital')];

@@ -135,14 +135,8 @@ export function CalendarEventForm({
       batch(() => {
         title.value = calendarEvent.title;
         description.value = calendarEvent.description;
-        startDateTime.value =
-          calendarEvent.startDateTime instanceof Date
-            ? calendarEvent.startDateTime
-            : new Date(calendarEvent.startDateTime);
-        endDateTime.value =
-          calendarEvent.endDateTime instanceof Date
-            ? calendarEvent.endDateTime
-            : new Date(calendarEvent.endDateTime);
+        startDateTime.value = calendarEvent.startDateTime;
+        endDateTime.value = calendarEvent.endDateTime;
 
         if (calendarEvent.recurrenceRule === null || calendarEvent.recurrenceRule === '') {
           recurrencePreset.value = '';

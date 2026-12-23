@@ -7,18 +7,11 @@ import type {
   UpdateCalendarEmbedSettingsInput,
   CreateCalendarEmbedSourceInput,
 } from '@maple/ts/domain';
-import type {
-  GetCalendarEmbedConfigRequest,
-  GetCalendarEmbedConfigResponse,
-  UpdateCalendarEmbedConfigRequest,
-  UpdateCalendarEmbedConfigResponse,
-  AddCalendarEmbedSourceRequest,
-  AddCalendarEmbedSourceResponse,
-  RemoveCalendarEmbedSourceRequest,
-  RemoveCalendarEmbedSourceResponse,
-} from '@maple/ts/firebase/api-types';
+import { createClient, calendarApi } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
+
+const api = createClient(calendarApi, callRoute);
 
 const EMBED_CONFIG_KEY = ['calendarEmbedConfig'];
 
@@ -27,12 +20,7 @@ export function useCalendarEmbedConfig() {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: EMBED_CONFIG_KEY,
-    queryFn: async () =>
-      (
-        await callRoute<GetCalendarEmbedConfigRequest, GetCalendarEmbedConfigResponse>(
-          'calendar', 'getCalendarEmbedConfig', {}
-        )
-      ).config,
+    queryFn: async () => (await api.getCalendarEmbedConfig({})).config,
   });
 
   const writes = useMemo(() => {
@@ -42,23 +30,11 @@ export function useCalendarEmbedConfig() {
     };
     return {
       updateSettings: async (input: UpdateCalendarEmbedSettingsInput) =>
-        show(
-          await callRoute<UpdateCalendarEmbedConfigRequest, UpdateCalendarEmbedConfigResponse>(
-            'calendar', 'updateCalendarEmbedConfig', input
-          )
-        ),
+        show(await api.updateCalendarEmbedConfig(input)),
       addSource: async (input: CreateCalendarEmbedSourceInput) =>
-        show(
-          await callRoute<AddCalendarEmbedSourceRequest, AddCalendarEmbedSourceResponse>(
-            'calendar', 'addCalendarEmbedSource', input
-          )
-        ),
+        show(await api.addCalendarEmbedSource(input)),
       removeSource: async (sourceId: string) =>
-        show(
-          await callRoute<RemoveCalendarEmbedSourceRequest, RemoveCalendarEmbedSourceResponse>(
-            'calendar', 'removeCalendarEmbedSource', { sourceId }
-          )
-        ),
+        show(await api.removeCalendarEmbedSource({ sourceId })),
     };
   }, [queryClient]);
 

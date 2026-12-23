@@ -4,18 +4,15 @@ import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AgreementTemplate, AgreementTemplateStatus } from '@maple/ts/domain';
 import type {
-  GetAgreementTemplatesRequest,
-  GetAgreementTemplatesResponse,
   CreateAgreementTemplateRequest,
-  CreateAgreementTemplateResponse,
   UpdateAgreementTemplateRequest,
-  UpdateAgreementTemplateResponse,
-  DeleteAgreementTemplateRequest,
-  DeleteAgreementTemplateResponse,
 } from '@maple/ts/firebase/api-types';
+import { createClient, agreementsApi } from '@maple/ts/firebase/api-contract';
 import { cachedList } from './cached-list';
 import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
+
+const api = createClient(agreementsApi, callRoute);
 
 export interface UseAgreementTemplatesFilters {
   status?: AgreementTemplateStatus;
@@ -30,11 +27,7 @@ export function useAgreementTemplates(filters?: UseAgreementTemplatesFilters) {
   const query = useQuery({
     queryKey: [...TEMPLATES_KEY, { status }],
     queryFn: async () =>
-      (
-        await callRoute<GetAgreementTemplatesRequest, GetAgreementTemplatesResponse>(
-          'agreements', 'getAgreementTemplates', { status }
-        )
-      ).templates,
+      (await api.getAgreementTemplates({ status })).templates,
   });
 
   const writes = useMemo(() => {
@@ -47,27 +40,19 @@ export function useAgreementTemplates(filters?: UseAgreementTemplatesFilters) {
       createTemplate: async (
         input: CreateAgreementTemplateRequest
       ): Promise<AgreementTemplate> => {
-        const { template } = await callRoute<
-          CreateAgreementTemplateRequest,
-          CreateAgreementTemplateResponse
-        >('agreements', 'createAgreementTemplate', input);
+        const { template } = await api.createAgreementTemplate(input);
         list.add(template);
         return template;
       },
       updateTemplate: async (
         input: UpdateAgreementTemplateRequest
       ): Promise<AgreementTemplate> => {
-        const { template } = await callRoute<
-          UpdateAgreementTemplateRequest,
-          UpdateAgreementTemplateResponse
-        >('agreements', 'updateAgreementTemplate', input);
+        const { template } = await api.updateAgreementTemplate(input);
         list.replace(template);
         return template;
       },
       deleteTemplate: async (id: string): Promise<void> => {
-        await callRoute<DeleteAgreementTemplateRequest, DeleteAgreementTemplateResponse>(
-          'agreements', 'deleteAgreementTemplate', { id }
-        );
+        await api.deleteAgreementTemplate({ id });
         list.remove(id);
       },
     };
