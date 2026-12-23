@@ -16,28 +16,7 @@
  * `requiringRole` off the AST and cannot see through a helper.
  */
 import { Functions, Role } from '@maple/firebase/functions';
-import type {
-  CreateStudentRequest,
-  CreateStudentResponse,
-  DeleteStudentRequest,
-  DeleteStudentResponse,
-  GetStudentRequest,
-  GetStudentResponse,
-  GetStudentsRequest,
-  GetStudentsResponse,
-  GetUsersRequest,
-  GetUsersResponse,
-  GrantAdminRoleRequest,
-  GrantAdminRoleResponse,
-  GrantRoleRequest,
-  GrantRoleResponse,
-  RevokeAdminRoleRequest,
-  RevokeAdminRoleResponse,
-  RevokeRoleRequest,
-  RevokeRoleResponse,
-  UpdateStudentRequest,
-  UpdateStudentResponse,
-} from '@maple/ts/firebase/api-types';
+import { peopleApi } from '@maple/ts/firebase/api-contract';
 import {
   createStudent,
   deleteStudent,
@@ -53,44 +32,44 @@ import {
   revokeRole,
 } from './users';
 
-export const people = Functions.router('people', {
+export const people = Functions.router(peopleApi, {
   getStudents: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<GetStudentsRequest, GetStudentsResponse>(getStudents),
+    .asRoute(getStudents),
 
   getStudent: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<GetStudentRequest, GetStudentResponse>(getStudent),
+    .asRoute(getStudent),
 
   createStudent: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<CreateStudentRequest, CreateStudentResponse>(createStudent),
+    .asRoute(createStudent),
 
   updateStudent: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<UpdateStudentRequest, UpdateStudentResponse>(updateStudent),
+    .asRoute(updateStudent),
 
   deleteStudent: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<DeleteStudentRequest, DeleteStudentResponse>(deleteStudent),
+    .asRoute(deleteStudent),
 
   listUsers: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetUsersRequest, GetUsersResponse>(listUsers),
+    .asRoute(listUsers),
 
   grantAdminRole: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GrantAdminRoleRequest, GrantAdminRoleResponse>(grantAdminRole),
+    .asRoute(grantAdminRole),
 
   revokeAdminRole: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<RevokeAdminRoleRequest, RevokeAdminRoleResponse>(revokeAdminRole),
+    .asRoute(revokeAdminRole),
 
   grantRole: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GrantRoleRequest, GrantRoleResponse>(grantRole),
+    .asRoute(grantRole),
 
   revokeRole: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<RevokeRoleRequest, RevokeRoleResponse>(revokeRole),
+    .asRoute(revokeRole),
 });

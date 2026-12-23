@@ -1,6 +1,5 @@
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { callRoute } from './call-route';
 import { useConfirmedRequestState } from './use-request-state';
 
 /**
@@ -9,25 +8,26 @@ import { useConfirmedRequestState } from './use-request-state';
  * Confirmed: a settings form is filled from it, and saving a form that started
  * from an old copy would undo someone else's change.
  */
-export function useSettingsConfig<Config, SaveRequest>(getRoute: string, saveRoute: string) {
+export function useSettingsConfig<Config, SaveRequest>(
+  name: string,
+  read: (request: Record<string, never>) => Promise<{ config: Config }>,
+  write: (request: SaveRequest) => Promise<{ config: Config }>
+) {
   const queryClient = useQueryClient();
   const query = useQuery({
-    queryKey: ['settings', getRoute],
-    queryFn: async () =>
-      (await callRoute<Record<string, never>, { config: Config }>('settings', getRoute, {})).config,
+    queryKey: ['settings', name],
+    queryFn: async () => (await read({})).config,
     staleTime: 0,
   });
 
   /** Saves and returns what the server stored; throws on a refusal. */
   const save = useCallback(
     async (request: SaveRequest): Promise<Config> => {
-      const { config } = await callRoute<SaveRequest, { config: Config }>(
-        'settings', saveRoute, request
-      );
-      queryClient.setQueryData(['settings', getRoute], config);
+      const { config } = await write(request);
+      queryClient.setQueryData(['settings', name], config);
       return config;
     },
-    [queryClient, getRoute, saveRoute]
+    [queryClient, name, write]
   );
 
   return { configState: useConfirmedRequestState(query, 'Failed to fetch config'), save };

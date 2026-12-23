@@ -1,8 +1,7 @@
 'use client';
 
 import { useCallback } from 'react';
-import type { BusinessPaymentConfig } from '@maple/ts/domain';
-import type { UpdateBusinessPaymentConfigRequest } from '@maple/ts/firebase/api-types';
+import { settingsApiClient as api } from './settings-api-client';
 import { useSettingsConfig } from './use-settings-config';
 
 /**
@@ -11,8 +10,8 @@ import { useSettingsConfig } from './use-settings-config';
  * Served by the `settings` router (#156).
  */
 export function useBusinessPaymentConfig() {
-  const { configState, save } = useSettingsConfig<BusinessPaymentConfig, UpdateBusinessPaymentConfigRequest>(
-    'getBusinessPaymentConfig', 'updateBusinessPaymentConfig'
+  const { configState, save } = useSettingsConfig(
+    'businessPayment', api.getBusinessPaymentConfig, api.updateBusinessPaymentConfig
   );
   return {
     configState,
