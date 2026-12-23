@@ -174,14 +174,6 @@ export { triggerClassReminders } from '@maple/firebase/maple-functions/trigger-c
 export { sendMusicTogetherReminders } from '@maple/firebase/maple-functions/send-music-together-reminders';
 export { triggerMusicTogetherReminders } from '@maple/firebase/maple-functions/trigger-music-together-reminders';
 
-// Etsy template functions (read/write Firestore only — no Etsy API dep)
-export { getEtsyTemplates } from '@maple/firebase/maple-functions/get-etsy-templates';
-export { saveEtsyCategoryTemplate } from '@maple/firebase/maple-functions/save-etsy-category-template';
-export { saveEtsyArtistTemplate } from '@maple/firebase/maple-functions/save-etsy-artist-template';
-
-// Etsy listing read (for import review UI — calls Etsy API, no Square dep)
-export { listEtsyListings } from '@maple/firebase/maple-functions/list-etsy-listings';
-
 // Phase 5: Sales tracking
 export { recordSale } from '@maple/firebase/maple-functions/record-sale';
 export { getSales } from '@maple/firebase/maple-functions/get-sales';

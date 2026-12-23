@@ -155,8 +155,8 @@ describe('Etsy', () => {
   it('shows the connection once the sign-in comes back', async () => {
     let connected = false;
     mocks.routes = {
-      getEtsyConnectionStatus: answer(() => ({ connected })),
-      etsyAuthCallback: answer(() => {
+      'etsy/getEtsyConnectionStatus': answer(() => ({ connected })),
+      'etsy/etsyAuthCallback': answer(() => {
         connected = true;
         return { shopId: '42' };
       }),
@@ -166,15 +166,15 @@ describe('Etsy', () => {
     await act(async () => {
       await expect(result.current.handleCallback('code', 'state')).resolves.toEqual({ shopId: '42' });
     });
-    expect(mocks.routes['etsyAuthCallback']).toHaveBeenCalledWith({ code: 'code', state: 'state' });
+    expect(mocks.routes['etsy/etsyAuthCallback']).toHaveBeenCalledWith({ code: 'code', state: 'state' });
     await waitFor(() => expect(dataOf(result.current.callbackState)).toEqual({ shopId: '42' }));
     await waitFor(() => expect(dataOf(result.current.connectionState)).toEqual({ connected: true }));
   });
 
   it('reports a refused sign-in link in its state and resolves to null', async () => {
     mocks.routes = {
-      getEtsyConnectionStatus: answer({ connected: false }),
-      etsyAuthUrl: vi.fn().mockRejectedValue(new Error('internal')),
+      'etsy/getEtsyConnectionStatus': answer({ connected: false }),
+      'etsy/etsyAuthUrl': vi.fn().mockRejectedValue(new Error('internal')),
     };
     const { result } = render(() => useEtsyConnection());
     await act(async () => {
@@ -190,7 +190,7 @@ describe('Etsy', () => {
 
   it('has the refreshed listings and total by the time a reload resolves', async () => {
     let listings = [{ id: 'l-1' }];
-    mocks.routes = { listEtsyListings: answer(() => ({ listings, total: listings.length })) };
+    mocks.routes = { 'etsy/listEtsyListings': answer(() => ({ listings, total: listings.length })) };
     const { result } = render(() => useEtsyListings());
     expect(result.current.total).toBe(0);
     await waitFor(() => expect(result.current.total).toBe(1));

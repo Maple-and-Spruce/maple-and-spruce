@@ -152,8 +152,8 @@ describe('products changed elsewhere', () => {
       getSyncConflicts: answer({ conflicts: [] }),
       getSyncConflictSummary: answer({ summary: {} }),
       recordSale: answer({ sale: { id: 's-1', soldAt: 0, createdAt: 0 } }, change),
-      pushProductToEtsy: answer({ success: true }, change),
-      updateEtsyListing: answer({ success: true }, change),
+      'etsy/pushProductToEtsy': answer({ success: true }, change),
+      'etsy/updateEtsyListing': answer({ success: true }, change),
       resolveSyncConflict: answer({ conflict: { id: 'c-1' } }, change),
       importEtsyListings: vi.fn(async () => {
         change();
@@ -174,7 +174,7 @@ describe('products changed elsewhere', () => {
     await act(() => result.current.other.pushToEtsy('prod-1'));
     await waitFor(() => expect(rows()).toEqual([soldOne]));
     stored = [bowl];
-    mocks.routes['updateEtsyListing'] = answer({ success: true });
+    mocks.routes['etsy/updateEtsyListing'] = answer({ success: true });
     await act(() => result.current.other.updateEtsyListing('prod-1'));
     await waitFor(() => expect(rows()).toEqual([bowl]));
   });

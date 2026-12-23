@@ -52,7 +52,7 @@ never fires schedules, and the suites drive the logic through the twins below.
 | `releaseStaleRegistrationHolds` | `npx tsx tools/release-stale-registration-holds.ts` (dry run), then `--execute` |
 | `expireAgreementRequests` | none; dev agreement requests just stay open past expiry |
 | `expirePastClassPages` | none; it was already a no-op in dev |
-| `pollEtsyOrdersScheduled` | `pollEtsyOrders` (admin callable, `maple-sync`): `{"data":{}}`, or `{"data":{"forceFullSync":true}}` to re-read every receipt |
+| `pollEtsyOrdersScheduled` | `etsy/pollEtsyOrders` (admin route, `maple-sync`): `{"data":{}}`, or `{"data":{"forceFullSync":true}}` to re-read every receipt |
 
 An admin callable without a UI button can be called with an admin's ID token. Sign in to the
 dev admin app, copy the `Authorization: Bearer …` value from any callable request in the
@@ -92,7 +92,9 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
   `products/deleteProduct`, `products/importProducts` (#382: walkthrough CSV rows as drafts,
   deduped by `importKey`, at most 500 a call), `products/splitProduct` (#382: a draft not in
   Square into more specific drafts, carrying the quantity), `products/listEtsyTemplates` (#383:
-  every category and artist Etsy template, so the pipeline shows each Etsy checklist), `products/getCategories`, `products/createCategory`,
+  every category and artist Etsy template, so the pipeline shows each Etsy checklist),
+  `products/getEtsyTemplates`, `products/saveEtsyCategoryTemplate` and
+  `products/saveEtsyArtistTemplate` (admin only, #70; nothing in the admin app calls these three yet), `products/getCategories`, `products/createCategory`,
   `products/updateCategory`, `products/reorderCategories`, `products/deleteCategory`. The
   product writes that call Square are on the `productCatalog` router in `maple-square`; `uploadCategoryGalleryImage` serves class categories and waits for the
   classes router (#74).
@@ -621,6 +623,81 @@ Webflow CMS synchronization. Isolates `webflow-api`.
 - `syncMusicTogetherDemoRsvpCount` — Firestore trigger on `musicTogetherDemos/{demoId}/rsvps/{rsvpId}`: re-syncs a Music Together demo to Webflow when an RSVP is created, deleted or changes status (spots remaining, `Full`). RSVPs are a subcollection the demo trigger never sees, so without this the public demo card kept the count from the last admin edit. Skips hidden and past demos.
 - `expirePastClassPages` _(scheduled — daily 3:30 AM ET)_ — keeps past class pages **live**: any published class whose last session has ended and whose Webflow item is not live is put back (draft flag cleared, item published). Past pages stay up as a record of what the studio has run, and the class page embed shows them as past with no registration. Until 2026-11 it did the opposite (unpublished them); it kept its name because the library name is the deploy filter. No-ops in dev.
 
+### Etsy (#70)
+- `etsy` — **domain router** (ADR-029) in `maple-sync` for everything staff do with the Etsy shop.
+  Every route is admin-only:
+  - `etsy/etsyAuthUrl`, `etsy/etsyAuthCallback`: connect the shop
+  - `etsy/getEtsyConnectionStatus`: whether it is connected
+  - `etsy/refreshEtsyShopId`: re-resolves the shop ID from the API
+  - `etsy/listEtsyListings`: the shop's listings, and which are already products. Moved here from
+    `maple-core`
+  - `etsy/pushProductToEtsy`: creates a draft listing from a Product, uploads images, sets variant
+    inventory. Since #383 it refuses a product whose Etsy checklist (`getEtsyReadiness`) is
+    incomplete, naming what is missing, and lists the product's own materials ahead of the template's
+  - `etsy/updateEtsyListing`: syncs a product's current title, description, prices and quantities
+  - `etsy/syncInventoryToEtsy`: re-pushes one product's quantities by hand
+  - `etsy/pollEtsyOrders`: polls Etsy receipts for new sales, creates Sale records and
+    InventoryMovements, decrements variant quantities. The dev path for the scheduled poll
+- `importEtsyListings` stays its own function in `maple-square`: 512MiB, 540s, and both Square's and
+  Etsy's secrets
+- `pollEtsyOrdersScheduled`: every 15 minutes (prod only), runs the order poll above
+- The twelve per-endpoint originals (`etsyAuthUrl`, `etsyAuthCallback`, `getEtsyConnectionStatus`,
+  `refreshEtsyShopId`, `pushProductToEtsy`, `updateEtsyListing`, `pollEtsyOrders`,
+  `syncInventoryToEtsy` in `maple-sync`; `listEtsyListings`, `getEtsyTemplates`,
+  `saveEtsyCategoryTemplate`, `saveEtsyArtistTemplate` in `maple-core`) are gone from the codebase.
+  They stay **deployed** until deleted by hand; CI does not prune.
+
+### Cross-Channel Inventory Sync
+- `syncInventoryToSquare` — pushes current Firestore product quantities to Square via physical count adjustments
+
+### Craft Club subscription (Square)
+- `createCraftClubSubscription` _(public)_ — re-checks the approval gate server-side, then upserts the Square customer, stores the card on file from the Web Payments nonce, enrolls it in the $30/mo subscription plan, and mirrors the result onto the member record
+- `cancelCraftClubSubscription` _(public, session-gated)_ — cancels the Square subscription at period end, marks the member cancelled, and emails a confirmation
+- `updateCraftClubPaymentMethod` _(public, session-gated)_ — files a new card from a Web Payments nonce and points the subscription at it
+- `updateMusicTogetherPaymentMethod` _(public, session-gated, MT Square account)_ — vaults a new card on file for an installment registration, repoints `registration.squareCardId` at it (retargets pending Week-5 scheduled charges), and disables the old card
+- `adminPauseCraftClubSubscription` / `adminResumeCraftClubSubscription` / `adminCancelCraftClubSubscription` _(admin-only)_ — Square pause/resume/cancel + mirror member status (cancel also emails)
+
+### Lesson billing (#81, legacy #864)
+- `runLessonBilling` _(scheduled — daily 09:00 ET)_ — **paused since #157 (`LESSON_AUTOPAY_PAUSED`)**: it fires and charges nothing, so no card is charged unless someone presses the button. `triggerLessonBilling` still runs the logic on demand. When enabled, it plans each eligible student's charges from their billing rule, then takes the ones that are due against the card on file. Daily rather than weekly because a charge anchored "the day before the first lesson" has to land on that day. Hope students are never touched (they bill through the EMA portal). Planning subtracts every lesson an existing charge already covers before blocking, so a prepaid block is not billed again and a cancelled first lesson cannot make a block re-form under a new id and charge twice.
+- `lessonPayments` — **domain router** in `maple-square` (ADR-029, #67), admin-only on every route, each holding the Square access token and strings (which every route already held as its own function, so nothing widened). The four per-endpoint originals were removed from the code in #67 and are deleted from each project by hand.
+- `lessonPayments/triggerLessonBilling` _(admin-only)_ — the callable twin: a manual catch-up, a dry run, and the only way integration tests can reach an `onSchedule`. Wraps `executeLessonBilling`, imported from the `run-lesson-billing` library. **Deliberately ignores `LESSON_AUTOPAY_PAUSED`**: it is the manual "run billing" override (ADR-034).
+- `lessonPayments/chargeLessonsNow` _(admin-only)_ — takes money on the spot for a block of lessons a family is paying ahead for. Produces the same `LessonScheduledCharge` record the scheduled job would, already `paid`, so there is no second ledger. The atomic `create` at the charge's deterministic id **is** the lease, claimed before the payment, so a double click cannot take a second payment. Also retries a `failed` charge. After a decline (`failure: 'declined'`) that is a new payment under a new idempotency key, because Square refuses a changed request, such as a new card, under a used one. After any other failure it reuses the key, so an attempt that did reach Square comes back as the same payment.
+- `lessons/getLessonBilling` _(admin-only, `maple-core`)_ — rules, charges and the studio rate table in one read, so the screen prices a prepayment from the same numbers the server charges from.
+- `lessonPayments/getSquareCardCandidates` / `lessonPayments/updateStudentSquareCard` _(admin-only)_ — find the card Katie already saved in the Square app and attach it to the right student. The read needs the Square SDK, which is why both live here.
+- `createCraftClubSubscription` also emails a welcome on success.
+
+`squareWebhook` additionally handles `subscription.created` / `subscription.updated` — reconciles the member's status (ACTIVE/PAUSED/CANCELED/DEACTIVATED) and paid-through date from Square; idempotent on no-change.
+
+`squareWebhook` (now in its own `maple-square-webhook` codebase) also handles `refund.created` / `refund.updated` (#144). A `COMPLETED` refund made in the Square dashboard is matched to **every** class registration on its payment (`findAllBySquarePaymentId`, falling back to the order id). Square's refund has an amount but no itemization, so it is applied only when it can be for one thing: **exactly one match that is not `source: 'pos'`** (a web checkout). Then `RegistrationRepository.applySquareRefund` folds it in, in one transaction. Refunds are cumulative: once they cover `pricePaidCents` the registration becomes `refunded`, and payouts, spots, Square inventory and the waitlist follow through the `registrations/{id}` triggers. A partial refund only records the amount, keeps the student enrolled and shows on the Home Inbox as "Part refund". **A POS sale, or any payment with more than one registration, is ambiguous**: `processPosSale` writes one registration per class line on one payment, and the sale may include shop items. Every match is then flagged instead (`refundReviewAt` / `refundReviewAmountCents` / `refundReviewId`; status and `refundedAmountCents` untouched), which shows on the Inbox as "Check refund". If the refund was for the class, cancel the registration with `cancelRegistration({ refundedInSquare: true })`; this also backfills dashboard refunds made before the subscription. Refund ids are kept in `squareRefundIds` and checked across all matches, so a redelivery, or the echo of a refund `cancelRegistration` made, is a no-op. Unmatched refunds (Music Together, lessons, shop-only sales) are skipped. **Requires `refund.created` + `refund.updated` on the Square webhook subscription, sandbox and prod.** Music Together's separate Square account has no webhook, so its refunds are out of scope.
+
+---
+
+## Codebase: `maple-webhooks` (`apps/functions-webhooks/`)
+
+Endpoints called by external SaaS platforms that enforce a short delivery
+timeout. Deliberately the smallest bundle in the repo (~90kb) because a
+codebase's cold start is set by its heaviest member — see ADR-031 before
+adding anything here.
+
+### Lead attribution (Tally → GA4 + Meta CAPI)
+- `tallyLeadWebhook` — HTTP endpoint (Tally newsletter-signup webhook). Verifies `tally-signature` HMAC, extracts hidden fields, fans out to GA4 Measurement Protocol (`generate_lead`) and Meta Conversions API (`Lead`), each bounded at 4s. _(concurrency: 80, memory: 256MiB.)_ Manual setup: `docs/guides/tally-lead-webhook-setup.md`. Moved out of `maple-core` in 2026-08 — that bundle cold-starts in ~14.4s against Tally's 10s cutoff, and Tally does not retry.
+
+---
+
+## Codebase: `maple-sync` (`apps/functions-sync/`)
+
+Webflow CMS synchronization. Isolates `webflow-api`.
+
+- `syncArtistToWebflow` — Firestore trigger: syncs artist data to Webflow CMS
+- `syncClassToWebflow` — Firestore trigger: syncs class data to Webflow CMS. Also links each class item to its category via the `category` Reference field, syncing the category on demand if it has no Webflow item yet. Writes `session-count` (number of sessions) so the /upcoming-classes listing can tell single-session classes from multi-session series; existing items are filled by `tools/backfill-webflow-session-count.ts`.
+- `syncClassCategoryToWebflow` — Firestore trigger: syncs `classCategories` to the Webflow Class Categories collection. That collection exists so classes can carry a `category` **Reference** field — Webflow can only filter a Collection List against the current item's field when that field is a reference, which is what renders related classes natively on the class template page instead of a callable (legacy #776).
+- `syncMusicTogetherSectionToWebflow` — Firestore trigger: syncs Music Together section data to Webflow CMS (`visible` sections; enriches spots-remaining from live family count; sends the derived section status)
+- `syncMusicTogetherSemesterToWebflow` — Firestore trigger: syncs Music Together semester (term) data to Webflow CMS (all statuses incl. `planned`; only removed on delete)
+- `syncRegistrationCount` — Firestore trigger: re-syncs class to Webflow when registrations change (spots remaining)
+- `syncMusicTogetherRegistrationCount` — Firestore trigger: re-syncs a Music Together section to Webflow when its registrations change (spots remaining, and the derived `open` → `full` status). The MT mirror of `syncRegistrationCount`: the section trigger above only fires on writes to the *section* document, so without this a family registering left the public card showing the count captured at the last admin edit.
+- `syncMusicTogetherDemoRsvpCount` — Firestore trigger on `musicTogetherDemos/{demoId}/rsvps/{rsvpId}`: re-syncs a Music Together demo to Webflow when an RSVP is created, deleted or changes status (spots remaining, `Full`). RSVPs are a subcollection the demo trigger never sees, so without this the public demo card kept the count from the last admin edit. Skips hidden and past demos.
+- `expirePastClassPages` _(scheduled — daily 3:30 AM ET)_ — keeps past class pages **live**: any published class whose last session has ended and whose Webflow item is not live is put back (draft flag cleared, item published). Past pages stay up as a record of what the studio has run, and the class page embed shows them as past with no registration. Until 2026-11 it did the opposite (unpublished them); it kept its name because the library name is the deploy filter. No-ops in dev.
+
 ### Etsy OAuth
 - `etsyAuthUrl` — generates OAuth authorization URL for Etsy
 - `etsyAuthCallback` — exchanges authorization code for tokens
@@ -649,5 +726,4 @@ No loop: the webhook writes nothing when Square's count equals the stored quanti
 - `sendQueuedMail` — `mail/{id}` trigger (`maple-sync`): sends each queued email through Gmail (`docs/guides/email-sending.md`)
 - `syncProductInventoryToEtsy` — `products/{id}` trigger (`maple-sync`): pushes a linked product's quantities to Etsy when one changes
 - `syncEtsySaleToSquare` — `sales/{id}` create trigger (`maple-square`): takes an Etsy sale off the Square variation's stock
-- `syncInventoryToEtsy` — admin callable: re-pushes one product's quantities to its listing by hand
 - `tools/backfill-product-square-variation-ids.ts` — one-off: fills `squareVariationIds` on products written before the field (until it runs, the webhook only sees their first variant)

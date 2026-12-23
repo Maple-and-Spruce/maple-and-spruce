@@ -315,7 +315,7 @@ describe('Etsy / Square / admin quantity sync', () => {
       { forceFullSync?: boolean },
       { processed: number; skipped: number; errors: string[] }
     >({
-      functionName: 'pollEtsyOrders',
+      functionName: 'etsy/pollEtsyOrders',
       data: {},
       idToken: adminUser.idToken,
     });
@@ -373,7 +373,7 @@ describe('Etsy / Square / admin quantity sync', () => {
       { forceFullSync?: boolean },
       { processed: number; skipped: number; errors: string[] }
     >({
-      functionName: 'pollEtsyOrders',
+      functionName: 'etsy/pollEtsyOrders',
       data: { forceFullSync: true },
       idToken: adminUser.idToken,
     });

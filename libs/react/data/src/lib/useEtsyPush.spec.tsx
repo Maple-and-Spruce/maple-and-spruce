@@ -5,10 +5,13 @@ import { act, renderHook } from '@testing-library/react';
 const mocks = vi.hoisted(() => ({ push: vi.fn(), update: vi.fn() }));
 
 vi.mock('firebase/functions', () => ({
-  httpsCallable: (_functions: unknown, name: string) =>
-    name === 'pushProductToEtsy' ? mocks.push : mocks.update,
+  httpsCallableFromURL: (_functions: unknown, url: string) =>
+    url === 'etsy/pushProductToEtsy' ? mocks.push : mocks.update,
 }));
-vi.mock('@maple/ts/firebase/firebase-config', () => ({ getMapleFunctions: () => ({}) }));
+vi.mock('@maple/ts/firebase/firebase-config', () => ({
+  getMapleFunctions: () => ({}),
+  routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
+}));
 
 import { queryWrapper } from './testing/query-wrapper';
 import { useEtsyPush } from './useEtsyPush';

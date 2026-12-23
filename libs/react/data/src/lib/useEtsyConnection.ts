@@ -2,19 +2,12 @@
 
 import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type {
-  EtsyAuthUrlRequest,
-  EtsyAuthUrlResponse,
-  EtsyAuthCallbackRequest,
-  EtsyAuthCallbackResponse,
-  GetEtsyConnectionStatusRequest,
-  GetEtsyConnectionStatusResponse,
-  RefreshEtsyShopIdRequest,
-  RefreshEtsyShopIdResponse,
-} from '@maple/ts/firebase/api-types';
-import { callFunction } from './call-route';
+import type { EtsyAuthCallbackRequest } from '@maple/ts/firebase/api-types';
+import { createClient, etsyApi } from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
 import { useActionState, useRequestState } from './use-request-state';
 
+const api = createClient(etsyApi, callRoute);
 const CONNECTION_KEY = ['etsyConnection'];
 
 /**
@@ -30,25 +23,20 @@ export function useEtsyConnection() {
 
   const connection = useQuery({
     queryKey: CONNECTION_KEY,
-    queryFn: () =>
-      callFunction<GetEtsyConnectionStatusRequest, GetEtsyConnectionStatusResponse>(
-        'getEtsyConnectionStatus', {}
-      ),
+    queryFn: () => api.getEtsyConnectionStatus({}),
     // The token expires on its own, so an old "connected" may be wrong.
     staleTime: 0,
   });
 
   const authUrl = useMutation({
-    mutationFn: () => callFunction<EtsyAuthUrlRequest, EtsyAuthUrlResponse>('etsyAuthUrl', {}),
+    mutationFn: () => api.etsyAuthUrl({}),
   });
   const callback = useMutation({
-    mutationFn: (request: EtsyAuthCallbackRequest) =>
-      callFunction<EtsyAuthCallbackRequest, EtsyAuthCallbackResponse>('etsyAuthCallback', request),
+    mutationFn: (request: EtsyAuthCallbackRequest) => api.etsyAuthCallback(request),
     onSuccess: refreshConnection,
   });
   const shopId = useMutation({
-    mutationFn: () =>
-      callFunction<RefreshEtsyShopIdRequest, RefreshEtsyShopIdResponse>('refreshEtsyShopId', {}),
+    mutationFn: () => api.refreshEtsyShopId({}),
     // So the page picks up the new shop ID.
     onSuccess: refreshConnection,
   });

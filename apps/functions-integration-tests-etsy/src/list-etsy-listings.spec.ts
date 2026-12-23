@@ -70,7 +70,7 @@ describe('listEtsyListings', () => {
     it('should reject unauthenticated requests', async () => {
       await setMockListings([makeListing({ listing_id: 1 })]);
       const result = await callFunction<ListEtsyListingsRequest>({
-        functionName: 'listEtsyListings',
+        functionName: 'etsy/listEtsyListings',
         data: {},
       });
       expect(result.status).not.toBe(200);
@@ -78,7 +78,7 @@ describe('listEtsyListings', () => {
 
     it('should reject non-admin users', async () => {
       const result = await callFunction<ListEtsyListingsRequest>({
-        functionName: 'listEtsyListings',
+        functionName: 'etsy/listEtsyListings',
         data: {},
         idToken: nonAdminUser.idToken,
       });
@@ -94,7 +94,7 @@ describe('listEtsyListings', () => {
         ListEtsyListingsRequest,
         ListEtsyListingsResponse
       >({
-        functionName: 'listEtsyListings',
+        functionName: 'etsy/listEtsyListings',
         data: {},
         idToken: adminUser.idToken,
       });
@@ -114,7 +114,7 @@ describe('listEtsyListings', () => {
         ListEtsyListingsRequest,
         ListEtsyListingsResponse
       >({
-        functionName: 'listEtsyListings',
+        functionName: 'etsy/listEtsyListings',
         data: {},
         idToken: adminUser.idToken,
       });
@@ -155,7 +155,7 @@ describe('listEtsyListings', () => {
         ListEtsyListingsRequest,
         ListEtsyListingsResponse
       >({
-        functionName: 'listEtsyListings',
+        functionName: 'etsy/listEtsyListings',
         data: {},
         idToken: adminUser.idToken,
       });
@@ -191,7 +191,7 @@ describe('listEtsyListings', () => {
         ListEtsyListingsRequest,
         ListEtsyListingsResponse
       >({
-        functionName: 'listEtsyListings',
+        functionName: 'etsy/listEtsyListings',
         data: {},
         idToken: adminUser.idToken,
       });

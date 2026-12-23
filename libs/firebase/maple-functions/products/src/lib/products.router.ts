@@ -2,7 +2,9 @@
  * products — shop inventory and its categories in `maple-core`, as one Cloud
  * Function (ADR-029, #68).
  *
- * Every route is gated `[Admin, Clerk]`: the clerk runs the shop floor. The
+ * Every route is gated `[Admin, Clerk]`: the clerk runs the shop floor. Only
+ * the Etsy template routes that came from their own functions (#70) stay
+ * admin-only, as they were. The
  * product writes that call Square (`createProduct`, `updateProduct`,
  * `uploadProductImage`) are on the `productCatalog` router in `maple-square` —
  * a router is per (domain × codebase). `uploadCategoryGalleryImage` serves
@@ -17,6 +19,7 @@ import {
   EtsyTemplateRepository,
   ProductRepository,
 } from '@maple/firebase/database';
+import { mergeEtsyTemplates } from '@maple/ts/domain';
 import { categoryValidation } from '@maple/ts/validation';
 import { productsApi } from '@maple/ts/firebase/api-contract';
 import { importProducts } from './import-products';
@@ -82,6 +85,74 @@ export const products = Functions.router(productsApi, {
         EtsyTemplateRepository.getAllArtistTemplates(),
       ]);
       return { categoryTemplates, artistTemplates };
+    }),
+
+  /** The Etsy defaults for one category and artist, merged. */
+  getEtsyTemplates: Functions.endpoint
+    .requiringRole(Role.Admin)
+    .asRoute(async (data) => {
+      const { categoryId, artistId } = data;
+
+      const [categoryTemplate, artistTemplate] = await Promise.all([
+        categoryId
+          ? EtsyTemplateRepository.getCategoryTemplate(categoryId)
+          : Promise.resolve(undefined),
+        artistId
+          ? EtsyTemplateRepository.getArtistTemplate(artistId)
+          : Promise.resolve(undefined),
+      ]);
+
+      const merged = mergeEtsyTemplates(categoryTemplate, artistTemplate);
+
+      return {
+        merged,
+        categoryTemplate,
+        artistTemplate,
+      };
+    }),
+
+  /** A category's Etsy defaults. */
+  saveEtsyCategoryTemplate: Functions.endpoint
+    .requiringRole(Role.Admin)
+    .asRoute(async (data) => {
+      const { categoryId, categoryName, defaults } = data;
+
+      if (!categoryId) {
+        throw new Error('categoryId is required');
+      }
+      if (!categoryName) {
+        throw new Error('categoryName is required');
+      }
+
+      const template = await EtsyTemplateRepository.saveCategoryTemplate(
+        categoryId,
+        categoryName,
+        defaults
+      );
+
+      return { template };
+    }),
+
+  /** An artist's Etsy defaults, which win over the category's. */
+  saveEtsyArtistTemplate: Functions.endpoint
+    .requiringRole(Role.Admin)
+    .asRoute(async (data) => {
+      const { artistId, artistName, defaults } = data;
+
+      if (!artistId) {
+        throw new Error('artistId is required');
+      }
+      if (!artistName) {
+        throw new Error('artistName is required');
+      }
+
+      const template = await EtsyTemplateRepository.saveArtistTemplate(
+        artistId,
+        artistName,
+        defaults
+      );
+
+      return { template };
     }),
 
   /** All categories, in display order. */

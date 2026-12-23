@@ -7,6 +7,8 @@ import type {
   DeleteProductResponse,
   GetCategoriesRequest,
   GetCategoriesResponse,
+  GetEtsyTemplatesRequest,
+  GetEtsyTemplatesResponse,
   GetProductRequest,
   GetProductResponse,
   GetProductsRequest,
@@ -17,6 +19,10 @@ import type {
   ListEtsyTemplatesResponse,
   ReorderCategoriesRequest,
   ReorderCategoriesResponse,
+  SaveEtsyArtistTemplateRequest,
+  SaveEtsyArtistTemplateResponse,
+  SaveEtsyCategoryTemplateRequest,
+  SaveEtsyCategoryTemplateResponse,
   SplitProductRequest,
   SplitProductResponse,
   UpdateCategoryRequest,
@@ -32,6 +38,15 @@ export const productsApi = defineApi('products', {
   importProducts: route<ImportProductsRequest, ImportProductsResponse>(),
   splitProduct: route<SplitProductRequest, SplitProductResponse>(),
   listEtsyTemplates: route<ListEtsyTemplatesRequest, ListEtsyTemplatesResponse>(),
+  getEtsyTemplates: route<GetEtsyTemplatesRequest, GetEtsyTemplatesResponse>(),
+  saveEtsyCategoryTemplate: route<
+    SaveEtsyCategoryTemplateRequest,
+    SaveEtsyCategoryTemplateResponse
+  >(),
+  saveEtsyArtistTemplate: route<
+    SaveEtsyArtistTemplateRequest,
+    SaveEtsyArtistTemplateResponse
+  >(),
   getCategories: route<GetCategoriesRequest, GetCategoriesResponse>(),
   createCategory: route<CreateCategoryRequest, CreateCategoryResponse>(),
   updateCategory: route<UpdateCategoryRequest, UpdateCategoryResponse>(),
