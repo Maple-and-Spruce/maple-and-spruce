@@ -15,8 +15,14 @@ export function smoothPath(points: readonly Point[]): Point[] {
       const t = k / n;
       const at = (a: number, b: number, c: number, d: number): number =>
         0.5 *
-        (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3);
-      out.push({ x: at(p0.x, p1.x, p2.x, p3.x), y: at(p0.y, p1.y, p2.y, p3.y) });
+        (2 * b +
+          (c - a) * t +
+          (2 * a - 5 * b + 4 * c - d) * t * t +
+          (3 * b - a - 3 * c + d) * t ** 3);
+      out.push({
+        x: at(p0.x, p1.x, p2.x, p3.x),
+        y: at(p0.y, p1.y, p2.y, p3.y),
+      });
     }
   }
   out.push(points[points.length - 1]);
@@ -67,7 +73,8 @@ function ridgeScore({ width, height, data }: Raster, wireWidth: number): Score {
     let left = 0;
     let right = 0;
     for (let c = 0; c < 3; c++) {
-      const at = (o: number): number => sample(p.x + normal.x * o, p.y + normal.y * o, c);
+      const at = (o: number): number =>
+        sample(p.x + normal.x * o, p.y + normal.y * o, c);
       const mid = at(offset);
       left += (mid - at(offset - shoulder)) ** 2;
       right += (mid - at(offset + shoulder)) ** 2;
@@ -95,8 +102,14 @@ function colourScore(
 ): Score {
   const { width, height, data } = image;
   const pixel = (p: Point, normal: Point, offset: number): number => {
-    const x = Math.max(0, Math.min(width - 1, Math.floor(p.x + normal.x * offset)));
-    const y = Math.max(0, Math.min(height - 1, Math.floor(p.y + normal.y * offset)));
+    const x = Math.max(
+      0,
+      Math.min(width - 1, Math.floor(p.x + normal.x * offset)),
+    );
+    const y = Math.max(
+      0,
+      Math.min(height - 1, Math.floor(p.y + normal.y * offset)),
+    );
     return y * width + x;
   };
   const indexOf = new Map(path.map((p, i) => [p, i]));
@@ -110,9 +123,13 @@ function colourScore(
     const last = Math.min(path.length, (block + 2) * STRETCH);
     for (let i = Math.max(0, (block - 1) * STRETCH); i < last; i++) {
       const core = Math.max(1, wireWidth / 2 - reach * 0.5);
-      for (let o = -core; o <= core; o++) wire.push(pixel(path[i], normals[i], o));
+      for (let o = -core; o <= core; o++)
+        wire.push(pixel(path[i], normals[i], o));
       for (let o = wireWidth / 2 + reach; o < wireWidth / 2 + reach + 8; o++) {
-        table.push(pixel(path[i], normals[i], o), pixel(path[i], normals[i], -o));
+        table.push(
+          pixel(path[i], normals[i], o),
+          pixel(path[i], normals[i], -o),
+        );
       }
     }
     const wirePalette = buildPalette(data, wire);
@@ -123,7 +140,9 @@ function colourScore(
       if (v === undefined) {
         const [r, g, b] = data.subarray(i * 4, i * 4 + 3);
         const gap =
-          wirePalette && tablePalette ? cost(tablePalette, r, g, b) - cost(wirePalette, r, g, b) : 0;
+          wirePalette && tablePalette
+            ? cost(tablePalette, r, g, b) - cost(wirePalette, r, g, b)
+            : 0;
         v = Math.max(-4, Math.min(4, gap));
         seen.set(i, v);
       }
@@ -132,12 +151,20 @@ function colourScore(
     scorers.set(block, evidence);
     return evidence;
   };
-  const inside = [-0.8, -0.5, -0.2, 0.2, 0.5, 0.8].map((k) => (k * wireWidth) / 2);
-  const outside = [1, 2.5].flatMap((k) => [-(wireWidth / 2 + k), wireWidth / 2 + k]);
+  const inside = [-0.8, -0.5, -0.2, 0.2, 0.5, 0.8].map(
+    (k) => (k * wireWidth) / 2,
+  );
+  const outside = [1, 2.5].flatMap((k) => [
+    -(wireWidth / 2 + k),
+    wireWidth / 2 + k,
+  ]);
   return (p, normal, offset) => {
     const evidence = evidenceNear(indexOf.get(p) ?? 0);
     const mean = (offsets: number[]): number =>
-      offsets.reduce((sum, o) => sum + evidence(pixel(p, normal, offset + o)), 0) / offsets.length;
+      offsets.reduce(
+        (sum, o) => sum + evidence(pixel(p, normal, offset + o)),
+        0,
+      ) / offsets.length;
     return 12 * (mean(inside) - mean(outside));
   };
 }
@@ -174,7 +201,8 @@ export function traceWire(
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < choices; j++) {
       const off = (j - half) * step;
-      raw[i * choices + j] = fit(path[i], normals[i], off) - 1.2 * Math.abs(off);
+      raw[i * choices + j] =
+        fit(path[i], normals[i], off) - 1.2 * Math.abs(off);
     }
   }
   const score = new Float32Array(n * choices);
@@ -184,7 +212,11 @@ export function traceWire(
     for (let j = 0; j < choices; j++) {
       let sum = 0;
       let count = 0;
-      for (let k = Math.max(0, i - window); k <= Math.min(n - 1, i + window); k++) {
+      for (
+        let k = Math.max(0, i - window);
+        k <= Math.min(n - 1, i + window);
+        k++
+      ) {
         sum += raw[k * choices + j];
         count++;
       }

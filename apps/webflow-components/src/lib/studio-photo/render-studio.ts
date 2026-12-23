@@ -2,11 +2,15 @@ import { blur, type Mask, type Raster } from './raster';
 
 export type ShadowKind = 'flat' | 'standing' | 'none';
 
+/** The metal whose bluish window reflections should be brought back to its own colour. */
+export type Glare = 'none' | 'copper' | 'silver';
+
 export interface StudioOptions {
   /** Multiplies light. 1 leaves the photo as it was. */
   brightness: number;
   /** -1 cooler to 1 warmer. */
   warmth: number;
+  glare: Glare;
   shadow: ShadowKind;
   /** 0 to 1. */
   shadowStrength: number;
@@ -18,6 +22,7 @@ export interface StudioOptions {
 export const DEFAULT_OPTIONS: StudioOptions = {
   brightness: 1.15,
   warmth: 0,
+  glare: 'none',
   shadow: 'flat',
   shadowStrength: 0.6,
   background: 'paper',
@@ -71,8 +76,10 @@ export function studioFrame(
   // A piece that runs off the photo has to run off the crop too.
   const left = x0 <= 1 ? 0 : Math.round(x0 * s) - margin;
   const top = y0 <= 1 ? 0 : Math.round(y0 * s) - margin;
-  const right = x1 >= mask.width - 2 ? photo.width : Math.round((x1 + 1) * s) + margin;
-  const bottom = y1 >= mask.height - 2 ? photo.height : Math.round((y1 + 1) * s) + margin;
+  const right =
+    x1 >= mask.width - 2 ? photo.width : Math.round((x1 + 1) * s) + margin;
+  const bottom =
+    y1 >= mask.height - 2 ? photo.height : Math.round((y1 + 1) * s) + margin;
   return { x: left, y: top, width: right - left, height: bottom - top, piece };
 }
 
@@ -105,7 +112,12 @@ function sampler(
  * Edge pixels still hold some of the table's colour. Replace it with the
  * colour of the nearest pixel that is safely inside the piece.
  */
-function removeFringe(rgb: Float32Array, alpha: Float32Array, w: number, h: number): void {
+function removeFringe(
+  rgb: Float32Array,
+  alpha: Float32Array,
+  w: number,
+  h: number,
+): void {
   const nearest = new Int32Array(w * h).fill(-1);
   let ring: number[] = [];
   for (let y = 0; y < h; y++) {
@@ -126,7 +138,12 @@ function removeFringe(rgb: Float32Array, alpha: Float32Array, w: number, h: numb
     const next: number[] = [];
     for (const i of ring) {
       const x = i % w;
-      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+      for (const j of [
+        x > 0 ? i - 1 : -1,
+        x < w - 1 ? i + 1 : -1,
+        i - w,
+        i + w,
+      ]) {
         if (j < 0 || j >= w * h || nearest[j] >= 0 || alpha[j] <= 0) continue;
         nearest[j] = nearest[i];
         next.push(j);
@@ -142,13 +159,42 @@ function removeFringe(rgb: Float32Array, alpha: Float32Array, w: number, h: numb
   }
 }
 
+/** Red, green and blue of each metal, relative to its brightness. */
+const METAL: Record<Exclude<Glare, 'none'>, [number, number, number]> = {
+  copper: [1.17, 0.94, 0.86],
+  silver: [1, 1, 1],
+};
+
+/** Recolours only what has turned bluish, keeping its light and dark. */
+export function removeGlare(rgb: Float32Array, glare: Glare): void {
+  if (glare === 'none') return;
+  const metal = METAL[glare];
+  for (let i = 0; i < rgb.length; i += 3) {
+    const g = rgb[i + 1];
+    const tint = Math.max(
+      0,
+      Math.min(1, (rgb[i + 2] - g * 0.92) / (g * 0.12 + 2)),
+    );
+    if (!tint) continue;
+    const light = 0.299 * rgb[i] + 0.587 * g + 0.114 * rgb[i + 2];
+    // Black cord and deep shadow have hardly any colour to correct.
+    const mix = tint * Math.max(0, Math.min(1, (light - 45) / 30));
+    for (let c = 0; c < 3; c++) {
+      rgb[i + c] += (Math.min(255, light * metal[c]) - rgb[i + c]) * mix;
+    }
+  }
+}
+
 /** Per-channel curve: light and warmth in linear light, highlights eased off. */
 export function toneCurve(gain: number): Float32Array {
   return Float32Array.from({ length: 256 }, (_, v) => {
     let light = (v / 255) ** 2.2 * gain;
     light /= 1 + Math.max(0, light - 0.75) * 0.6;
     const out = Math.min(1, light) ** (1 / 2.2);
-    return 255 * Math.max(0, Math.min(1, out + 0.02 * Math.sin((out - 0.5) * 2 * Math.PI)));
+    return (
+      255 *
+      Math.max(0, Math.min(1, out + 0.02 * Math.sin((out - 0.5) * 2 * Math.PI)))
+    );
   });
 }
 
@@ -162,14 +208,17 @@ export function suggestBrightness(photo: Raster, mask: Mask): number {
       if (mask.data[y * mask.width + x] < 250) continue;
       const i = (Math.floor(y * s) * photo.width + Math.floor(x * s)) * 4;
       const { data } = photo;
-      counts[Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2])]++;
+      counts[
+        Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2])
+      ]++;
       total++;
     }
   }
   if (!total) return DEFAULT_OPTIONS.brightness;
   let seen = 0;
   let level = 255;
-  while (level > 1 && seen + counts[level] < total * 0.1) seen += counts[level--];
+  while (level > 1 && seen + counts[level] < total * 0.1)
+    seen += counts[level--];
   const gain = (205 / level) ** 2.2;
   return Math.round(Math.max(1, Math.min(1.5, gain)) * 20) / 20;
 }
@@ -215,7 +264,10 @@ function castShadow(
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         lit[y * w + x] *=
-          1 - at(x + 0.5 - dx * unit, y + 0.5 - dy * unit) * dark * options.shadowStrength;
+          1 -
+          at(x + 0.5 - dx * unit, y + 0.5 - dy * unit) *
+            dark *
+            options.shadowStrength;
       }
     }
   }
@@ -242,7 +294,9 @@ export function renderStudio(
     for (let x = 0; x < w; x++) {
       const px = Math.max(0, Math.min(photo.width - 1, x + frame.x));
       const i = y * w + x;
-      alpha[i] = maskAt((x + frame.x + 0.5) * toMask, (y + frame.y + 0.5) * toMask) / 255;
+      alpha[i] =
+        maskAt((x + frame.x + 0.5) * toMask, (y + frame.y + 0.5) * toMask) /
+        255;
       const p = (py * photo.width + px) * 4;
       rgb[i * 3] = photo.data[p];
       rgb[i * 3 + 1] = photo.data[p + 1];
@@ -250,6 +304,7 @@ export function renderStudio(
     }
   }
   removeFringe(rgb, alpha, w, h);
+  removeGlare(rgb, options.glare);
 
   // Shadows are soft, so work them out small and scale up.
   const small = Math.min(1, 800 / Math.max(w, h));
@@ -268,8 +323,8 @@ export function renderStudio(
     sh,
   );
 
-  const curves = [1 + options.warmth * 0.18, 1, 1 - options.warmth * 0.18].map((g) =>
-    toneCurve(options.brightness * g),
+  const curves = [1 + options.warmth * 0.18, 1, 1 - options.warmth * 0.18].map(
+    (g) => toneCurve(options.brightness * g),
   );
   const paper = options.background === 'paper';
   // A trace of grain hides the bands that a very gentle gradient leaves in 8 bits.
@@ -278,7 +333,11 @@ export function renderStudio(
     seed = (seed * 48271) % 2147483647;
     return seed / 2147483647 - 0.5;
   };
-  const image = (): Raster => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
+  const image = (): Raster => ({
+    width: w,
+    height: h,
+    data: new Uint8ClampedArray(w * h * 4),
+  });
   const result = { photo: image(), cutout: image() };
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -290,7 +349,8 @@ export function renderStudio(
       for (let c = 0; c < 3; c++) {
         const base = paper ? 238.4 - c * 0.9 + fall * (10.2 + c * 0.6) : 255;
         const ground = base * (1 - shade * (1 - c * 0.04)) + speck;
-        const tone = curves[c][Math.max(0, Math.min(255, Math.round(rgb[i * 3 + c])))];
+        const tone =
+          curves[c][Math.max(0, Math.min(255, Math.round(rgb[i * 3 + c])))];
         result.photo.data[i * 4 + c] = tone * a + ground * (1 - a);
         result.cutout.data[i * 4 + c] = tone;
       }
