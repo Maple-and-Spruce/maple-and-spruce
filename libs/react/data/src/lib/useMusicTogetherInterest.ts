@@ -1,23 +1,12 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { callFunction } from './call-route';
+import { createClient, musicTogetherApi } from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
 import { MT_SECTIONS_KEY } from './music-together-keys';
 import { useRequestState } from './use-request-state';
-import type { MusicTogetherInterest } from '@maple/ts/domain';
-import type {
-  GetMusicTogetherInterestRequest,
-  GetMusicTogetherInterestResponse,
-} from '@maple/ts/firebase/api-types';
 
-/** Hydrate ISO date strings (callable serialization) back into Dates. */
-function hydrateEntry(entry: MusicTogetherInterest): MusicTogetherInterest {
-  return {
-    ...entry,
-    createdAt: new Date(entry.createdAt),
-    updatedAt: new Date(entry.updatedAt),
-  };
-}
+const api = createClient(musicTogetherApi, callRoute);
 
 /**
  * Loads the cross-section Music Together interest list for the admin demand
@@ -26,13 +15,7 @@ function hydrateEntry(entry: MusicTogetherInterest): MusicTogetherInterest {
 export function useMusicTogetherInterest() {
   const query = useQuery({
     queryKey: [...MT_SECTIONS_KEY, 'interest'],
-    queryFn: async () => {
-      const { entries, demand, sectionNames } = await callFunction<
-        GetMusicTogetherInterestRequest,
-        GetMusicTogetherInterestResponse
-      >('getMusicTogetherInterest', {});
-      return { entries: entries.map(hydrateEntry), demand, sectionNames };
-    },
+    queryFn: () => api.getMusicTogetherInterest({}),
     // Families add themselves on the public page.
     staleTime: 0,
   });

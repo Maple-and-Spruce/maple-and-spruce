@@ -14,6 +14,8 @@ export * from './lib/instructors.contract';
 export * from './lib/invoices.contract';
 export * from './lib/lesson-payments.contract';
 export * from './lib/lessons.contract';
+export * from './lib/music-together-payments.contract';
+export * from './lib/music-together.contract';
 export * from './lib/payouts.contract';
 export * from './lib/people.contract';
 export * from './lib/product-catalog.contract';

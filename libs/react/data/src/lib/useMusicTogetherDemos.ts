@@ -2,8 +2,9 @@
 
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { createClient, musicTogetherApi } from '@maple/ts/firebase/api-contract';
 import { cachedListIn } from './cached-list';
-import { callFunction } from './call-route';
+import { callRoute } from './call-route';
 import { MT_DEMOS_KEY } from './music-together-keys';
 import { useRequestState } from './use-request-state';
 import type {
@@ -11,27 +12,10 @@ import type {
   CreateMusicTogetherDemoInput,
   UpdateMusicTogetherDemoInput,
 } from '@maple/ts/domain';
-import type {
-  GetMusicTogetherDemosRequest,
-  GetMusicTogetherDemosResponse,
-  MusicTogetherDemoCounts,
-  CreateMusicTogetherDemoRequest,
-  CreateMusicTogetherDemoResponse,
-  UpdateMusicTogetherDemoRequest,
-  UpdateMusicTogetherDemoResponse,
-  DeleteMusicTogetherDemoRequest,
-  DeleteMusicTogetherDemoResponse,
-} from '@maple/ts/firebase/api-types';
+import type { MusicTogetherDemoCounts } from '@maple/ts/firebase/api-types';
 import { RequestStateUtil } from '@maple/ts/domain';
 
-/** Hydrate ISO date strings (callable serialization) back into Dates. */
-function hydrateDemo(demo: MusicTogetherDemo): MusicTogetherDemo {
-  return {
-    ...demo,
-    dateTime: new Date(demo.dateTime),
-    createdAt: new Date(demo.createdAt),
-  };
-}
+const api = createClient(musicTogetherApi, callRoute);
 
 function demoMs(demo: MusicTogetherDemo): number {
   return new Date(demo.dateTime).getTime();
@@ -46,13 +30,7 @@ export function useMusicTogetherDemos() {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: LIST_KEY,
-    queryFn: async () => {
-      const { demos, counts } = await callFunction<
-        GetMusicTogetherDemosRequest,
-        GetMusicTogetherDemosResponse
-      >('getMusicTogetherDemos', {});
-      return { demos: demos.map(hydrateDemo), counts: counts ?? {} };
-    },
+    queryFn: () => api.getMusicTogetherDemos({}),
     // Families RSVP on the public page, which changes the counts.
     staleTime: 0,
   });
@@ -64,27 +42,17 @@ export function useMusicTogetherDemos() {
     );
     return {
       createDemo: async (input: CreateMusicTogetherDemoInput): Promise<MusicTogetherDemo> => {
-        const result = await callFunction<
-          CreateMusicTogetherDemoRequest,
-          CreateMusicTogetherDemoResponse
-        >('createMusicTogetherDemo', input);
-        const demo = hydrateDemo(result.demo);
+        const { demo } = await api.createMusicTogetherDemo(input);
         list.add(demo);
         return demo;
       },
       updateDemo: async (input: UpdateMusicTogetherDemoInput): Promise<MusicTogetherDemo> => {
-        const result = await callFunction<
-          UpdateMusicTogetherDemoRequest,
-          UpdateMusicTogetherDemoResponse
-        >('updateMusicTogetherDemo', input);
-        const demo = hydrateDemo(result.demo);
+        const { demo } = await api.updateMusicTogetherDemo(input);
         list.replace(demo);
         return demo;
       },
       deleteDemo: async (id: string): Promise<void> => {
-        await callFunction<DeleteMusicTogetherDemoRequest, DeleteMusicTogetherDemoResponse>(
-          'deleteMusicTogetherDemo', { id }
-        );
+        await api.deleteMusicTogetherDemo({ id });
         list.remove(id);
       },
     };

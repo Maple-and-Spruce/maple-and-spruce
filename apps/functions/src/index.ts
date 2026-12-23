@@ -41,7 +41,6 @@ export { discounts } from '@maple/firebase/maple-functions/discounts';
 // Agreements domain router: templates, requests, signed agreements (ADR-029, #66).
 export { agreements } from '@maple/firebase/maple-functions/agreements';
 export { products } from '@maple/firebase/maple-functions/products';
-export { uploadArtistImage } from '@maple/firebase/maple-functions/upload-artist-image';
 
 // Category functions
 
@@ -80,26 +79,12 @@ export { newsletter } from '@maple/firebase/maple-functions/newsletter';
 // Public class API (no auth required - for Webflow integration)
 export { addToMusicTogetherWaitlist } from '@maple/firebase/maple-functions/add-to-music-together-waitlist';
 export { addMusicTogetherDemoRsvp } from '@maple/firebase/maple-functions/add-music-together-demo-rsvp';
-export { getMusicTogetherDemoRsvps } from '@maple/firebase/maple-functions/get-music-together-demo-rsvps';
 export { addMusicTogetherInterest } from '@maple/firebase/maple-functions/add-music-together-interest';
-export { getMusicTogetherInterest } from '@maple/firebase/maple-functions/get-music-together-interest';
 
 // Music Together admin section management
-export { getMusicTogetherSemesters } from '@maple/firebase/maple-functions/get-music-together-semesters';
-export { createMusicTogetherSemester } from '@maple/firebase/maple-functions/create-music-together-semester';
-export { updateMusicTogetherSemester } from '@maple/firebase/maple-functions/update-music-together-semester';
-export { getMusicTogetherSections } from '@maple/firebase/maple-functions/get-music-together-sections';
-export { createMusicTogetherSection } from '@maple/firebase/maple-functions/create-music-together-section';
-export { updateMusicTogetherSection } from '@maple/firebase/maple-functions/update-music-together-section';
-export { duplicateMusicTogetherSection } from '@maple/firebase/maple-functions/duplicate-music-together-section';
-export { getMusicTogetherRoster } from '@maple/firebase/maple-functions/get-music-together-roster';
-export { waiveMusicTogetherInstallment } from '@maple/firebase/maple-functions/waive-music-together-installment';
+export { musicTogether } from '@maple/firebase/maple-functions/music-together';
 
 // Music Together admin demo-class management
-export { getMusicTogetherDemos } from '@maple/firebase/maple-functions/get-music-together-demos';
-export { createMusicTogetherDemo } from '@maple/firebase/maple-functions/create-music-together-demo';
-export { updateMusicTogetherDemo } from '@maple/firebase/maple-functions/update-music-together-demo';
-export { deleteMusicTogetherDemo } from '@maple/firebase/maple-functions/delete-music-together-demo';
 export { addToClassWaitlist } from '@maple/firebase/maple-functions/add-to-class-waitlist';
 // Waitlist follow-up: review, send, and the public opt-out (ADR-029 router).
 export { classWaitlist } from '@maple/firebase/maple-functions/class-waitlist';

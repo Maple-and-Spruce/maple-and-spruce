@@ -38,12 +38,6 @@
       "@maple/firebase/maple-functions/charge-music-together-installments": [
         "libs/firebase/maple-functions/charge-music-together-installments/src/index.ts"
       ],
-      "@maple/firebase/maple-functions/cancel-music-together-registration": [
-        "libs/firebase/maple-functions/cancel-music-together-registration/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/waive-music-together-installment": [
-        "libs/firebase/maple-functions/waive-music-together-installment/src/index.ts"
-      ],
       "@maple/firebase/maple-functions/health-check": [
         "libs/firebase/maple-functions/health-check/src/index.ts"
       ],
@@ -106,9 +100,6 @@
       ],
       "@maple/firebase/maple-functions/send-registration-conversion": [
         "libs/firebase/maple-functions/send-registration-conversion/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/upload-artist-image": [
-        "libs/firebase/maple-functions/upload-artist-image/src/index.ts"
       ],
       "@maple/firebase/maple-functions/product-catalog": [
         "libs/firebase/maple-functions/product-catalog/src/index.ts"
@@ -218,59 +209,17 @@
       "@maple/firebase/maple-functions/release-stale-registration-holds": [
         "libs/firebase/maple-functions/release-stale-registration-holds/src/index.ts"
       ],
-      "@maple/firebase/maple-functions/get-music-together-semesters": [
-        "libs/firebase/maple-functions/get-music-together-semesters/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/create-music-together-semester": [
-        "libs/firebase/maple-functions/create-music-together-semester/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/update-music-together-semester": [
-        "libs/firebase/maple-functions/update-music-together-semester/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/get-music-together-sections": [
-        "libs/firebase/maple-functions/get-music-together-sections/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/create-music-together-section": [
-        "libs/firebase/maple-functions/create-music-together-section/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/update-music-together-section": [
-        "libs/firebase/maple-functions/update-music-together-section/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/duplicate-music-together-section": [
-        "libs/firebase/maple-functions/duplicate-music-together-section/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/get-music-together-roster": [
-        "libs/firebase/maple-functions/get-music-together-roster/src/index.ts"
-      ],
       "@maple/firebase/maple-functions/add-to-music-together-waitlist": [
         "libs/firebase/maple-functions/add-to-music-together-waitlist/src/index.ts"
       ],
       "@maple/firebase/maple-functions/add-music-together-demo-rsvp": [
         "libs/firebase/maple-functions/add-music-together-demo-rsvp/src/index.ts"
       ],
-      "@maple/firebase/maple-functions/get-music-together-demo-rsvps": [
-        "libs/firebase/maple-functions/get-music-together-demo-rsvps/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/get-music-together-demos": [
-        "libs/firebase/maple-functions/get-music-together-demos/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/create-music-together-demo": [
-        "libs/firebase/maple-functions/create-music-together-demo/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/update-music-together-demo": [
-        "libs/firebase/maple-functions/update-music-together-demo/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/delete-music-together-demo": [
-        "libs/firebase/maple-functions/delete-music-together-demo/src/index.ts"
-      ],
       "@maple/firebase/maple-functions/on-music-together-demo-write": [
         "libs/firebase/maple-functions/on-music-together-demo-write/src/index.ts"
       ],
       "@maple/firebase/maple-functions/add-music-together-interest": [
         "libs/firebase/maple-functions/add-music-together-interest/src/index.ts"
-      ],
-      "@maple/firebase/maple-functions/get-music-together-interest": [
-        "libs/firebase/maple-functions/get-music-together-interest/src/index.ts"
       ],
       "@maple/firebase/maple-functions/get-my-roles": [
         "libs/firebase/maple-functions/get-my-roles/src/index.ts"
@@ -351,6 +300,12 @@
       ],
       "@maple/firebase/maple-functions/registration-payments": [
         "libs/firebase/maple-functions/registration-payments/src/index.ts"
+      ],
+      "@maple/firebase/maple-functions/music-together": [
+        "libs/firebase/maple-functions/music-together/src/index.ts"
+      ],
+      "@maple/firebase/maple-functions/music-together-payments": [
+        "libs/firebase/maple-functions/music-together-payments/src/index.ts"
       ],
       "@maple/firebase/maple-functions/etsy": [
         "libs/firebase/maple-functions/etsy/src/index.ts"

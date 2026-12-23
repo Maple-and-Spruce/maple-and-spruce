@@ -62,7 +62,7 @@ describe('MT semester admin CRUD', () => {
       CreateMusicTogetherSemesterRequest,
       CreateMusicTogetherSemesterResponse
     >({
-      functionName: 'createMusicTogetherSemester',
+      functionName: 'musicTogether/createMusicTogetherSemester',
       data: createInput(),
       idToken: admin.idToken,
     });
@@ -77,7 +77,7 @@ describe('MT semester admin CRUD', () => {
       Record<string, never>,
       GetMusicTogetherSemestersResponse
     >({
-      functionName: 'getMusicTogetherSemesters',
+      functionName: 'musicTogether/getMusicTogetherSemesters',
       data: {},
       idToken: admin.idToken,
     });
@@ -90,7 +90,7 @@ describe('MT semester admin CRUD', () => {
       { id: string; notes: string },
       UpdateMusicTogetherSemesterResponse
     >({
-      functionName: 'updateMusicTogetherSemester',
+      functionName: 'musicTogether/updateMusicTogetherSemester',
       data: { id: createdId, notes: 'Enrollment opens mid-August.' },
       idToken: admin.idToken,
     });
@@ -100,7 +100,7 @@ describe('MT semester admin CRUD', () => {
 
   it('rejects create for a non-admin', async () => {
     const result = await callFunction<CreateMusicTogetherSemesterRequest>({
-      functionName: 'createMusicTogetherSemester',
+      functionName: 'musicTogether/createMusicTogetherSemester',
       data: createInput(),
       idToken: nonAdmin.idToken,
     });
@@ -109,7 +109,7 @@ describe('MT semester admin CRUD', () => {
 
   it('rejects create for an unauthenticated caller', async () => {
     const result = await callFunction<CreateMusicTogetherSemesterRequest>({
-      functionName: 'createMusicTogetherSemester',
+      functionName: 'musicTogether/createMusicTogetherSemester',
       data: createInput(),
     });
     expect(result.status).not.toBe(200);
@@ -117,7 +117,7 @@ describe('MT semester admin CRUD', () => {
 
   it('rejects an invalid semester (bad season)', async () => {
     const result = await callFunction<CreateMusicTogetherSemesterRequest>({
-      functionName: 'createMusicTogetherSemester',
+      functionName: 'musicTogether/createMusicTogetherSemester',
       data: createInput({ season: 'autumn' as never }),
       idToken: admin.idToken,
     });
@@ -126,7 +126,7 @@ describe('MT semester admin CRUD', () => {
 
   it('404s an update to an unknown semester', async () => {
     const result = await callFunction<{ id: string; name: string }>({
-      functionName: 'updateMusicTogetherSemester',
+      functionName: 'musicTogether/updateMusicTogetherSemester',
       data: { id: 'does-not-exist', name: 'X' },
       idToken: admin.idToken,
     });
@@ -174,7 +174,7 @@ describe('MT semester array-clear round-trip', () => {
       CreateMusicTogetherSemesterRequest,
       CreateMusicTogetherSemesterResponse
     >({
-      functionName: 'createMusicTogetherSemester',
+      functionName: 'musicTogether/createMusicTogetherSemester',
       data: createInput({
         name: 'Fall 2026 (breaks)',
         breaks: [halloweenBreak],
@@ -195,7 +195,7 @@ describe('MT semester array-clear round-trip', () => {
       { id: string; breaks: never[]; weatherMakeupDates: never[] },
       UpdateMusicTogetherSemesterResponse
     >({
-      functionName: 'updateMusicTogetherSemester',
+      functionName: 'musicTogether/updateMusicTogetherSemester',
       data: { id: semesterId, breaks: [], weatherMakeupDates: [] },
       idToken: admin.idToken,
     });
@@ -212,7 +212,7 @@ describe('MT semester array-clear round-trip', () => {
       Record<string, never>,
       GetMusicTogetherSemestersResponse
     >({
-      functionName: 'getMusicTogetherSemesters',
+      functionName: 'musicTogether/getMusicTogetherSemesters',
       data: {},
       idToken: admin.idToken,
     });

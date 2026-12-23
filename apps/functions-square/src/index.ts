@@ -59,7 +59,7 @@ export { craftClubSubscriptions } from '@maple/firebase/maple-functions/craft-cl
 
 // Music Together public checkout (routes to MT's separate Square account)
 export { createMusicTogetherRegistration } from '@maple/firebase/maple-functions/create-music-together-registration';
-export { cancelMusicTogetherRegistration } from '@maple/firebase/maple-functions/cancel-music-together-registration';
+export { musicTogetherPayments } from '@maple/firebase/maple-functions/music-together-payments';
 
 // Music Together self-service card-on-file update (MT's separate Square account)
 export { updateMusicTogetherPaymentMethod } from '@maple/firebase/maple-functions/update-music-together-payment-method';

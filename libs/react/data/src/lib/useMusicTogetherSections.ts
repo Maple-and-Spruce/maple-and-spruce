@@ -2,28 +2,20 @@
 
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { createClient, musicTogetherApi } from '@maple/ts/firebase/api-contract';
 import { cachedListIn } from './cached-list';
-import { callFunction } from './call-route';
-import { hydrateMusicTogetherSection as hydrateSection } from './hydrate-music-together';
+import { callRoute } from './call-route';
 import type {
   MusicTogetherSection,
   CreateMusicTogetherSectionInput,
   UpdateMusicTogetherSectionInput,
 } from '@maple/ts/domain';
-import type {
-  GetMusicTogetherSectionsRequest,
-  GetMusicTogetherSectionsResponse,
-  MusicTogetherSectionCounts,
-  CreateMusicTogetherSectionRequest,
-  CreateMusicTogetherSectionResponse,
-  UpdateMusicTogetherSectionRequest,
-  UpdateMusicTogetherSectionResponse,
-  DuplicateMusicTogetherSectionRequest,
-  DuplicateMusicTogetherSectionResponse,
-} from '@maple/ts/firebase/api-types';
+import type { MusicTogetherSectionCounts } from '@maple/ts/firebase/api-types';
 import { RequestStateUtil } from '@maple/ts/domain';
 import { MT_SECTIONS_KEY } from './music-together-keys';
 import { useRequestState } from './use-request-state';
+
+const api = createClient(musicTogetherApi, callRoute);
 
 export interface UseMusicTogetherSectionsFilters {
   /** Optionally scope to a single semester. */
@@ -46,13 +38,7 @@ export function useMusicTogetherSections(
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: [...MT_SECTIONS_KEY, 'list', { semesterId }],
-    queryFn: async () => {
-      const { sections, counts } = await callFunction<
-        GetMusicTogetherSectionsRequest,
-        GetMusicTogetherSectionsResponse
-      >('getMusicTogetherSections', { semesterId });
-      return { sections: sections.map(hydrateSection), counts: counts ?? {} };
-    },
+    queryFn: () => api.getMusicTogetherSections({ semesterId }),
     // Families register on the public page, which changes the counts.
     staleTime: 0,
   });
@@ -69,33 +55,21 @@ export function useMusicTogetherSections(
       createSection: async (
         input: CreateMusicTogetherSectionInput
       ): Promise<MusicTogetherSection> => {
-        const result = await callFunction<
-          CreateMusicTogetherSectionRequest,
-          CreateMusicTogetherSectionResponse
-        >('createMusicTogetherSection', input);
-        const section = hydrateSection(result.section);
+        const { section } = await api.createMusicTogetherSection(input);
         list.add(section);
         return section;
       },
       updateSection: async (
         input: UpdateMusicTogetherSectionInput
       ): Promise<MusicTogetherSection> => {
-        const result = await callFunction<
-          UpdateMusicTogetherSectionRequest,
-          UpdateMusicTogetherSectionResponse
-        >('updateMusicTogetherSection', input);
-        const section = hydrateSection(result.section);
+        const { section } = await api.updateMusicTogetherSection(input);
         list.replace(section);
         return section;
       },
       duplicateSection: async (
         sourceSectionId: string
       ): Promise<MusicTogetherSection> => {
-        const result = await callFunction<
-          DuplicateMusicTogetherSectionRequest,
-          DuplicateMusicTogetherSectionResponse
-        >('duplicateMusicTogetherSection', { sourceSectionId });
-        const section = hydrateSection(result.section);
+        const { section } = await api.duplicateMusicTogetherSection({ sourceSectionId });
         list.add(section);
         return section;
       },

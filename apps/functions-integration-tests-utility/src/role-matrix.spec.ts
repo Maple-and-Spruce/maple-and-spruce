@@ -40,9 +40,9 @@ const ROOM_SCHEDULE_REQ = {
 
 const CASES: MatrixCase[] = [
   // ── Stephanie: mt-teacher ─────────────────────────────────────────
-  { as: 'stephanie', functionName: 'getMusicTogetherSections', expect: 200 },
-  { as: 'stephanie', functionName: 'getMusicTogetherSemesters', expect: 200 },
-  { as: 'stephanie', functionName: 'getMusicTogetherInterest', expect: 200 },
+  { as: 'stephanie', functionName: 'musicTogether/getMusicTogetherSections', expect: 200 },
+  { as: 'stephanie', functionName: 'musicTogether/getMusicTogetherSemesters', expect: 200 },
+  { as: 'stephanie', functionName: 'musicTogether/getMusicTogetherInterest', expect: 200 },
   { as: 'stephanie', functionName: 'calendar/getCalendarEvents', expect: 200 },
   {
     as: 'stephanie',
@@ -108,13 +108,13 @@ const CASES: MatrixCase[] = [
   { as: 'nathan', functionName: 'people/getStudents', expect: 200 },
   { as: 'nathan', functionName: 'invoices/getInvoices', expect: 200 },
   { as: 'nathan', functionName: 'calendar/getCalendarEvents', expect: 200 },
-  { as: 'nathan', functionName: 'getMusicTogetherSections', expect: 403 },
-  { as: 'nathan', functionName: 'getMusicTogetherRoster', expect: 403 },
+  { as: 'nathan', functionName: 'musicTogether/getMusicTogetherSections', expect: 403 },
+  { as: 'nathan', functionName: 'musicTogether/getMusicTogetherRoster', expect: 403 },
   // Waiving an installment forgives money on Stephanie's Square account —
   // [Admin, MtTeacher] only, never the clerk/lesson-teacher union (legacy #791).
   {
     as: 'nathan',
-    functionName: 'waiveMusicTogetherInstallment',
+    functionName: 'musicTogether/waiveMusicTogetherInstallment',
     data: { chargeId: 'irrelevant' },
     expect: 403,
   },
@@ -282,7 +282,7 @@ const CASES: MatrixCase[] = [
   },
 
   // ── Admin: unchanged, everything passes (spot checks per group) ───
-  { as: 'admin', functionName: 'getMusicTogetherSections', expect: 200 },
+  { as: 'admin', functionName: 'musicTogether/getMusicTogetherSections', expect: 200 },
   { as: 'admin', functionName: 'products/getProducts', expect: 200 },
   { as: 'admin', functionName: 'agreements/getAgreementTemplates', expect: 200 },
   { as: 'admin', functionName: 'lessons/getLessons', expect: 200 },
@@ -311,7 +311,7 @@ const CASES: MatrixCase[] = [
   // ── No roles at all: nothing opens ────────────────────────────────
   { as: 'noRole', functionName: 'calendar/getCalendarEvents', expect: 403 },
   { as: 'noRole', functionName: 'products/getProducts', expect: 403 },
-  { as: 'noRole', functionName: 'getMusicTogetherSections', expect: 403 },
+  { as: 'noRole', functionName: 'musicTogether/getMusicTogetherSections', expect: 403 },
   { as: 'noRole', functionName: 'discounts/getDiscounts', expect: 403 },
   { as: 'noRole', functionName: 'settings/getInstruments', expect: 403 },
   { as: 'noRole', functionName: 'settings/getLessonRatesConfig', expect: 403 },
@@ -319,7 +319,7 @@ const CASES: MatrixCase[] = [
   { as: 'stephanie', functionName: 'payouts/getClassInstructorStatements', expect: 403 },
   {
     as: 'noRole',
-    functionName: 'waiveMusicTogetherInstallment',
+    functionName: 'musicTogether/waiveMusicTogetherInstallment',
     data: { chargeId: 'irrelevant' },
     expect: 403,
   },
