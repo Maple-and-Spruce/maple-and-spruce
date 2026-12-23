@@ -11,6 +11,13 @@
 - `/craft-club` has a "Copy active emails" button. It copies every member whose status is Active,
   comma-separated, whatever the table is filtered to. Past due and paused members are left out.
 
+### New site design, step 1 live (2026-12-22)
+
+- Homepage, Upcoming Classes, Calendar, class pages, and the new header, menu and footer on the other pages.
+  Built in Webflow; sources, checks and undo steps are in `docs/design/site-facelift/launch/README.md`.
+- The photo-wall test was dropped: everyone gets the photo wall, so compare against the weeks before launch.
+- **Next:** step 2, the remaining pages, starting with Music and Shop.
+
 ### Short class registration form (2026-12-22)
 
 - **Why:** the redesigned class page asks for name, email and number of people first and keeps the
@@ -33,7 +40,7 @@
 - **After deploy:** try a sign-up on the `/home-new` staging page, then see the README in
   `docs/design/site-facelift/home/` for what to do before it goes live.
 
-### Class funnel tracking, draft (2026-12-22)
+### Class funnel tracking (2026-12-22)
 
 - **Why:** the redesigned class page needs a "before" number, and neither choosing a class nor
   starting to register was measured.

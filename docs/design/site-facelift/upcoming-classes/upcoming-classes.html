@@ -1,0 +1,99 @@
+<style>
+/* Upcoming Classes, new design (2026-12). Only awake when the new menu is (html.ns).
+   Turns on the photo wall already built into the class list script, and matches it to the new pages.
+   Source: docs/design/site-facelift/upcoming-classes/ in the maple-and-spruce repo. */
+.uc body{background:#fbfaf5}
+.uc .cls-list-hero,.uc .cls-list-section,.uc .cls-calendar-section,.uc .msx-made,.uc .cls-cta-section,.uc [data-msx=about-head],.uc [data-msx=about],.uc .cls-policies-section{background:#fbfaf5!important}
+.uc .cls-list-hero{padding:8px 20px 0!important}.uc .cls-list-hero-inner,.uc .cls-list-container,.uc .msg,.uc .cls-policies-container{max-width:1112px!important;width:auto!important;margin:0 auto!important;padding:0!important;text-align:left!important}
+html.uc body .cls-list-hero .cls-list-hero-inner,html.uc body .cls-list-section .msx-filters,html.uc body .cls-policies-section .cls-policies-container{max-width:1112px!important;margin-left:auto!important;margin-right:auto!important;padding-left:0!important;padding-right:0!important}
+.uc .cls-list-title{margin:0 0 8px!important;font:400 36px/1.08 Georgia,Times,serif!important;color:#4a3728!important;text-align:left!important;text-wrap:balance}
+.uc .cls-list-subtitle{margin:0!important;max-width:none!important;font:400 17px/1.5 Georgia,Times,serif!important;color:#4a3728!important;text-align:left!important}
+.uc .cls-list-section{padding:16px 20px 0!important}
+.uc .msg-view{margin-bottom:20px}
+.uc .msg-tile b{font-size:19px;line-height:1.18}
+.uc .msg-tile:hover b{text-decoration:underline;text-underline-offset:3px}
+.uc .msg-date{border-color:#8b8f78}.uc .msg-date.is-full{border-color:#cfd2bf}
+.uc .msg-date[aria-pressed=true]{position:relative;border-color:#4f6143;box-shadow:inset 0 0 0 1px #4f6143;background:#f1f5ea;color:#4a3728}
+.uc .msg-date[aria-pressed=true]::after{content:"";position:absolute;top:12px;right:16px;width:6px;height:11px;border:solid #4f6143;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.uc .msx-bar{display:none!important}.uc body.msx-has-bar,.uc body.msg-has-bar{padding-bottom:0}
+.uc .msx-filters{margin-top:2px}.uc .msx-chip{min-height:46px;border-color:#8b8f78}.uc .msx-chip[aria-pressed=true]{background:#4f6143;border-color:#4f6143}.uc .msx-toggle[aria-pressed=true]::before{box-shadow:inset 0 0 0 3px #4f6143}
+.uc .msx-month{border-bottom:1px solid #cfd2bf;font-size:27px}
+.uc .msx .cls-card{border-bottom-color:#cfd2bf!important}
+.uc .msx .cls-card-image{border-radius:18px!important}.uc .msx .msx-feature .cls-card-link{border-radius:32px;background:#e6e8d9!important;color:#4a3728}
+.uc .msx .msx-feature .cls-card-image{border-radius:0!important}
+.uc .msx .msx-feature .cls-card-name,.uc .msx .msx-feature .cls-card-price,.uc .msx .msx-feature .cls-card-desc,.uc .msx .msx-feature .cls-card-meta>*,.uc .msx .msx-feature .msx-series-note{color:#4a3728!important}
+.uc .msx .msx-feature .msx-status{color:#4f6143}.uc .msx .msx-feature .cls-card-badge{background:#fff!important;color:#4a3728!important}
+.uc .msx-cta,.uc .msx .msx-feature .msx-cta{min-height:48px;background:#4f6143;border-color:#4f6143;color:#fff;font-weight:700}.uc .msx-full .msx-cta{background:#fff;border-color:#8b8f78;color:#4a3728}
+.uc .msx-date{box-shadow:none;background:#e6e8d9}
+.uc .cls-calendar-section{display:flex!important;flex-wrap:wrap;justify-content:flex-start!important;gap:0 24px;max-width:1152px;box-sizing:border-box;margin:0 auto!important;padding:22px 20px 0!important;text-align:left!important}
+.uc .cls-calendar-link{display:inline-flex!important;align-items:center;min-height:44px;margin:0!important;padding:0!important;font:700 16px/1.2 Archivo,sans-serif!important;color:#4f6143!important;text-decoration:underline!important}
+.uc .msx-made{padding:36px 20px 0!important;text-align:left}.uc .msx-made>*{max-width:1112px!important;margin-left:auto!important;margin-right:auto!important}
+.uc .msx-made h2,.uc [data-msx=about-head] h2,.uc [data-msx=about] h2{margin:0 auto 8px!important;font:400 27px/1.18 Georgia,Times,serif!important;color:#4a3728!important;text-align:left!important}
+.uc .msx-made .body-text,.uc [data-msx=about] .paragraph3,.uc .cls-policies-text{font:400 17px/1.55 Georgia,Times,serif!important;color:#4a3728!important;text-align:left!important}
+.uc .msx-made .instagram-media{margin:14px 0 0!important}
+html.uc body .cls-cta-section{gap:14px!important;max-width:1152px!important;box-sizing:border-box;margin:0 auto!important;padding:36px 20px 0!important}
+.uc .cls-cta-container{box-sizing:border-box;align-items:flex-start!important;padding:24px 22px!important;border-radius:32px!important;background:#e6e8d9!important;box-shadow:none!important;text-align:left!important}
+.uc .cls-cta-title{margin:0 0 6px!important;font:400 25px/1.18 Georgia,Times,serif!important;color:#4a3728!important}
+.uc .cls-cta-text{margin:0 0 16px!important;font:400 17px/1.5 Georgia,Times,serif!important;color:#4a3728!important;text-align:left!important}
+.uc .cls-cta-btn{display:inline-flex!important;align-items:center;min-height:50px;box-sizing:border-box;padding:0 22px!important;border:1.5px solid #8b8f78!important;border-radius:999px!important;background:#fff!important;color:#4a3728!important;font:700 16px/1.2 Archivo,sans-serif!important}
+.uc [data-msx=about-head],.uc [data-msx=about]{padding:0 20px!important}.uc [data-msx=about-head]{padding-top:40px!important}
+.uc [data-msx=about-head] .container,.uc [data-msx=about]>.w-container,.uc [data-msx=about]>.container{max-width:1112px!important;margin:0 auto!important;padding:0!important}
+.uc [data-msx=about] img{border-radius:32px!important}
+.uc .msx-path>*{border-radius:24px!important;background:#fff!important;border:1.5px solid #cfd2bf!important;box-shadow:none!important}
+.uc .cls-policies-section{padding:36px 20px 0!important}
+.uc .cls-policies-container{display:block!important}
+.uc .cls-policies-title{margin:0 0 8px!important;font:400 27px/1.18 Georgia,Times,serif!important;color:#4a3728!important}
+.uc .cls-policies-container a{display:inline-flex;align-items:center;min-height:44px;font:700 16px/1.2 Archivo,sans-serif!important;color:#4f6143!important}
+.uc .msg-bar b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:767px){
+.uc .msg-bar{left:10px;right:94px;bottom:12px;z-index:1090;justify-content:space-between;gap:8px;min-height:74px;box-sizing:border-box;padding:9px 10px 9px 20px;border-radius:38px;box-shadow:0 2px 6px rgba(74,55,40,.12),0 10px 30px rgba(74,55,40,.24)}
+.uc .msg-bar div{flex:1 1 0}.uc .msg-bar b{font-size:16px}.uc .msg-bar a{min-height:54px;padding:0 15px;line-height:1.15;text-align:center}
+.uc .msg-has-bar .hmb-card{left:auto;right:10px;width:74px;min-height:74px;height:74px;padding:0;border-radius:50%;justify-content:center}
+.uc .msg-has-bar .hmb-card::before,.uc .msg-has-bar .hmb-card>svg,.uc .msg-has-bar .hmb-faces,.uc .msg-has-bar .hmb-card i{display:none}
+.uc .msg-has-bar .hmb-card>span:first-child{flex:none;text-align:center}
+.uc .msg-has-bar .hmb-card b{font:700 15px/1.2 Archivo,sans-serif}
+.uc .msg-has-bar .hmb-card>span:first-child::before{content:"";display:block;width:20px;height:14px;margin:0 auto 5px;background:linear-gradient(#4a3728 0 0) 0 0/100% 2px,linear-gradient(#4a3728 0 0) 0 50%/100% 2px,linear-gradient(#4a3728 0 0) 0 100%/100% 2px;background-repeat:no-repeat}
+.uc .msg-panel{scroll-margin-bottom:104px}
+html.uc body .cls-cta-section{grid-template-columns:minmax(0,1fr)!important}
+}
+@media(max-width:374px){.uc .msg-date[aria-pressed=true]::after{display:none}.uc .msg-bar{padding-left:16px}.uc .msg-bar a{padding:0 12px;font-size:15px}}
+@media(max-width:335px){.uc .msg-bar a{width:88px;box-sizing:border-box;justify-content:center}}
+@media(min-width:768px){
+.uc .cls-list-hero{padding:18px 24px 0!important}.uc .cls-list-title{font-size:46px!important}.uc .cls-list-section{padding:22px 24px 0!important}
+.uc .msg-grid{gap:30px 20px}.uc .msg-tile img{height:200px}.uc .msg-tile b{font-size:21px}.uc .msg-panel{padding:24px 26px}
+html.uc body .cls-calendar-section,html.uc body .cls-cta-section{max-width:1160px!important;padding-left:24px!important;padding-right:24px!important}
+.uc .msx-made,.uc .cls-policies-section{padding:48px 24px 0!important}html.uc body .cls-cta-section{padding-top:48px!important;gap:20px!important}
+.uc .cls-cta-container{padding:30px 28px!important}
+.uc [data-msx=about-head],.uc [data-msx=about]{padding:0 24px!important}.uc [data-msx=about-head]{padding-top:56px!important}
+.uc .msg-bar{border-radius:38px;left:50%;right:auto;bottom:16px;width:min(720px,calc(100% - 48px));transform:translateX(-50%);box-sizing:border-box;padding:12px 14px 12px 28px;justify-content:space-between;box-shadow:0 2px 6px rgba(74,55,40,.12),0 10px 30px rgba(74,55,40,.24)}
+}
+@media(min-width:992px){.uc .cls-list-title{font-size:54px!important}.uc .msg-tile img{height:230px}}
+</style>
+<script>
+(function(){
+  var root=document.documentElement;if(!root.classList.contains('ns'))return;
+  root.classList.add('uc');
+  // The class list script reads this from the address once, when the page is ready. It is taken off again below.
+  var q=new URLSearchParams(location.search),asked=q.has('classpage');
+  if(!asked){q.set('classpage','grid');history.replaceState(null,'',location.pathname+'?'+q+location.hash);}
+  function tidy(n){
+    var p=n.replace(/\bTryIt( Class)?\b/ig,'').split(/\s+-\s+/).map(function(s){return s.replace(/\s+/g,' ').trim();}).filter(Boolean);
+    return p.length<2?p[0]||n:p[0]+(/^studio series$/i.test(p[1])?' ':': ')+p.slice(1).join(' ');
+  }
+  function names(sel,at){Array.prototype.forEach.call((at||document).querySelectorAll(sel),function(e){e.textContent=tidy(e.textContent);});}
+  document.addEventListener('DOMContentLoaded',function(){setTimeout(function(){
+    if(!asked){q.delete('classpage');var s=q.toString();history.replaceState(null,'',location.pathname+(s?'?'+s:'')+location.hash);}
+    names('.msg-tile b');names('.cls-card-name');
+    document.querySelectorAll('.cls-calendar-link').forEach(function(a){a.textContent=a.textContent.trim();});
+    document.querySelectorAll('a[href="/calendar-beta"]').forEach(function(a){a.setAttribute('href','/calendar');});
+    // The booking bar is added when a date is picked.
+    new MutationObserver(function(m){m.forEach(function(x){Array.prototype.forEach.call(x.addedNodes,function(n){
+      if(n.nodeType!==1||!n.classList.contains('msg-bar'))return;
+      names('b',n);var a=n.querySelector('a');if(/spot/i.test(a.textContent))a.textContent='Save my seat';
+      // A phone has room for the day or the name, not both, and the name is on screen just above.
+      var t=n.querySelector('div').lastChild,m=/^(\w+, \w+ \d+)(?:, (.*?))?(?: · (.*))?$/.exec(t.textContent);
+      if(m&&window.innerWidth<768){n.querySelector('b').textContent=m[1];t.textContent=[m[2],m[3]].filter(Boolean).join(', ');}
+    });});}).observe(document.body,{childList:true});
+  },0);});
+})();
+</script>

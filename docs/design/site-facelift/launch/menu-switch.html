@@ -1,0 +1,27 @@
+<style>
+/* The new menu on pages that still have their old content. Source: docs/design/site-facelift/launch/ */
+.ns #maple-nav,.ns footer.footer,.ns [data-ns-old]{display:none!important}
+@media(max-width:767px){.ns-form .hmb-card{visibility:hidden}}
+</style>
+<script>
+(function(){
+  var root=document.documentElement,shell=document.getElementById('ns-shell'),nav=document.getElementById('maple-nav');
+  if(!shell||!shell.content||!nav)return;
+  // Class pages carry their own copy of the new menu.
+  if(/^\/classes\/./.test(location.pathname))return;
+  root.classList.add('ns');
+  var parts=document.importNode(shell.content,true),after=document.createDocumentFragment(),low=false;
+  Array.prototype.slice.call(parts.childNodes).forEach(function(x){if(x.nodeType===1&&(x.matches('.hm-footer')||x.querySelector('.hm-footer')))low=true;if(low)after.appendChild(x);});
+  document.body.insertBefore(parts,document.body.firstChild);
+  function rest(){
+    document.querySelectorAll('.banner-signup-btn').forEach(function(b){var x=b;while(x.parentElement&&x.parentElement!==document.body)x=x.parentElement;if(x.parentElement===document.body&&!x.querySelector('h1')&&!x.contains(nav))x.setAttribute('data-ns-old','');});
+    document.body.appendChild(after);
+    // While a payment form fills the screen, the floating menu would sit on top of it.
+    if('IntersectionObserver' in window){
+      var seen=new Set(),io=new IntersectionObserver(function(es){es.forEach(function(e){e.isIntersecting?seen.add(e.target):seen.delete(e.target);});root.classList.toggle('ns-form',seen.size>0);},{rootMargin:'-45% 0px -45% 0px'});
+      document.querySelectorAll('code-island').forEach(function(i){io.observe(i.parentElement);});
+    }
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',rest);else rest();
+})();
+</script>

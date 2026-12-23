@@ -86,6 +86,8 @@ The redesign is built on the live /upcoming-classes page (Webflow page
   - **Workshop:** 2 sessions, "workshop" in the name or category, or duration text
     containing "each". Workshops get their own tag, a "Sessions: ..." fact and a
     "Workshops" filter chip, and stay in the normal rows.
+- **Photo wall:** the embed can also draw a photo-tile version (`grid`). Everyone has had it since
+  2026-12-22, through [the new design's layer](../site-facelift/upcoming-classes/README.md).
 - **Featured card:** see below. The layout CSS is scoped to `.msx-feature`.
 - **Made in the studio:** a separate small HtmlEmbed with the Instagram profile embed
   copied from /gallery. It tags its section `.msx-made` and sets `position: relative` +
