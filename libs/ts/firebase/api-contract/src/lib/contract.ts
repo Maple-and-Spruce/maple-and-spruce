@@ -9,7 +9,7 @@
  * only: nothing here refuses a bad request at run time. That stays with the
  * Vest suites in the handlers.
  */
-import { decodeDates, encodeDates } from './date-wire';
+import { decodeDates, encodeDates, encodeRequest } from './date-wire';
 
 /** One route's types. They exist for the compiler; the value is empty. */
 export interface RouteContract<TRequest, TResponse> {
@@ -34,6 +34,7 @@ export interface ApiContract<TRoutes extends RouteContracts> {
    */
   readonly wire: {
     readonly encode: (data: unknown) => unknown;
+    readonly encodeRequest: (data: unknown) => unknown;
     readonly decode: (data: unknown) => unknown;
   };
 }
@@ -49,7 +50,7 @@ export function defineApi<TRoutes extends RouteContracts>(
   router: string,
   routes: TRoutes
 ): ApiContract<TRoutes> {
-  return { router, routes, wire: { encode: encodeDates, decode: decodeDates } };
+  return { router, routes, wire: { encode: encodeDates, encodeRequest, decode: decodeDates } };
 }
 
 /** Sends one request to a route and returns its answer. */
@@ -72,7 +73,7 @@ export function createClient<TRoutes extends RouteContracts>(
   send: SendRequest
 ): ApiClient<TRoutes> {
   const call = (name: string) => async (request: unknown) =>
-    api.wire.decode(await send(api.router, name, api.wire.encode(request)));
+    api.wire.decode(await send(api.router, name, api.wire.encodeRequest(request)));
   return Object.fromEntries(
     Object.keys(api.routes).map((name) => [name, call(name)])
   ) as ApiClient<TRoutes>;
