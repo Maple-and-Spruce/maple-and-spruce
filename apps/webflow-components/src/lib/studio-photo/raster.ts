@@ -52,7 +52,11 @@ export function fillPolygon(mask: Mask, points: readonly Point[]): void {
 }
 
 /** Soft-edged stroke along a path, `diameter` pixels wide. */
-export function strokePath(mask: Mask, path: readonly Point[], diameter: number): void {
+export function strokePath(
+  mask: Mask,
+  path: readonly Point[],
+  diameter: number,
+): void {
   const { width, height, data } = mask;
   const r = diameter / 2;
   const stamp = (cx: number, cy: number): void => {
@@ -73,7 +77,10 @@ export function strokePath(mask: Mask, path: readonly Point[], diameter: number)
   path.forEach((p, i) => {
     const next = path[i + 1];
     if (!next) return stamp(p.x, p.y);
-    const n = Math.max(1, Math.ceil(Math.hypot(next.x - p.x, next.y - p.y) / step));
+    const n = Math.max(
+      1,
+      Math.ceil(Math.hypot(next.x - p.x, next.y - p.y) / step),
+    );
     for (let k = 0; k < n; k++) {
       stamp(p.x + ((next.x - p.x) * k) / n, p.y + ((next.y - p.y) * k) / n);
     }
@@ -143,11 +150,13 @@ export function blur(
   let a = src.slice();
   let b = new Float32Array(src.length);
   const line = (start: number, stride: number, len: number): void => {
-    const at = (q: number): number => a[start + Math.min(len - 1, Math.max(0, q)) * stride];
+    const at = (q: number): number =>
+      a[start + Math.min(len - 1, Math.max(0, q)) * stride];
     let sum = 0;
     for (let q = -whole; q <= whole; q++) sum += at(q);
     for (let q = 0; q < len; q++) {
-      b[start + q * stride] = (sum + part * (at(q - whole - 1) + at(q + whole + 1))) / size;
+      b[start + q * stride] =
+        (sum + part * (at(q - whole - 1) + at(q + whole + 1))) / size;
       sum += at(q + whole + 1) - at(q - whole);
     }
   };

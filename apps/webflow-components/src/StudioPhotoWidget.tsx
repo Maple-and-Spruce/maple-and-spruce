@@ -2,12 +2,14 @@
  * Studio Photo Widget: put a real photo of a handmade piece on a plain
  * background.
  *
- * The visitor draws a rough line around the piece and the tool fits it to the
- * edge. No image generator and no server: the photo never leaves the browser,
- * and every pixel of the piece comes from it. The background and shadow are
- * drawn, which the widget says out loud next to the download.
+ * The visitor makes the decisions and the tool does the fiddly part. It asks
+ * one question at a time, in the order someone retouching by hand would: draw
+ * round the piece, check the edge, look for gaps, hooks and things in the way,
+ * then settle the light. Pieces photographed on plain paper take a shorter way:
+ * the paper is cleaned up around them and nothing is cut out. No AI and no server: the photo never leaves the
+ * browser, and every pixel of the piece comes from it.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -19,7 +21,13 @@ import {
   ToggleButtonGroup,
   Typography,
 } from '@mui/material';
-import { theme, brandColors, surfaces, borders, text as textTokens } from '@maple/react/theme';
+import {
+  theme,
+  brandColors,
+  surfaces,
+  borders,
+  text as textTokens,
+} from '@maple/react/theme';
 import {
   applyMark,
   combineLayers,
@@ -28,7 +36,13 @@ import {
   type Mark,
   type Tool,
 } from './lib/studio-photo/layers';
-import type { Point, Raster } from './lib/studio-photo/raster';
+import { loadPhoto, save, type Photo } from './lib/studio-photo/photo-file';
+import {
+  createMask,
+  strokePath,
+  type Mask,
+  type Point,
+} from './lib/studio-photo/raster';
 import {
   DEFAULT_OPTIONS,
   renderStudio,
@@ -36,121 +50,82 @@ import {
   type StudioImages,
   type StudioOptions,
 } from './lib/studio-photo/render-studio';
+import { coverSpot } from './lib/studio-photo/retouch';
+import { cleanPaper } from './lib/studio-photo/clean-paper';
+import { ResultCanvas, TracingCanvas, type View } from './StudioPhotoCanvas';
 
-/** Tracing works on a copy this size, which keeps edge fitting quick. */
-const WORK_SIDE = 1400;
-/** The finished photo is no larger than this, for phones with little memory. */
-const PHOTO_SIDE = 2400;
+const FIT: View = { zoom: 1 };
 const ZOOMS = [1, 1.5, 2, 3, 4, 6];
+/** How far the edge may sit from the drawn line, to begin with. */
+const REACH = 12;
+/** A wire's width before the visitor sets it, in working pixels. */
+const WIRE = 7;
 
-const TOOLS: Record<Tool | 'move', { label: string; help: string }> = {
-  outline: {
-    label: 'Outline',
-    help: 'Draw around the piece, a little outside its edge. Drag to draw freely, or tap point to point. Finish where you started. Do each piece on its own.',
+/**
+ * Where the visitor is. `draw-*` steps wait for a drawing, `check` shows what
+ * came of it, and the `ask-*` steps are yes or no questions.
+ */
+type Step =
+  | 'ask-surface'
+  | 'draw-area'
+  | 'ask-area'
+  | 'ask-kind'
+  | 'draw-outline'
+  | 'draw-wire'
+  | 'draw-hole'
+  | 'check'
+  | 'touch-up'
+  | 'ask-gap'
+  | 'ask-wire'
+  | 'ask-more'
+  | 'ask-spot'
+  | 'draw-spot'
+  | 'result';
+
+/** Everything Back has to restore. Never changed in place. */
+interface Progress {
+  step: Step;
+  /** On plain paper, so clean the paper instead of cutting the piece out. */
+  paper: boolean;
+  photo: Photo;
+  layers: Layer[];
+  /** The drawing being checked, kept so its edge can be refitted. */
+  mark: Mark | null;
+  view: View;
+  options: StudioOptions;
+  /** Last wire width used, since one photo's wires are often alike. */
+  wire: number;
+  /** Pieces finished so far, for the wording of the questions. */
+  pieces: number;
+}
+
+const DRAWING: Partial<
+  Record<Step, { tool: Tool; title: string; help: string }>
+> = {
+  'draw-area': {
+    tool: 'area',
+    title: 'Draw loosely around what you want to keep',
+    help: 'Leave a little bare paper all the way around, including its shadow. Steer clear of drawings, tools and the edge of the paper. Drag around in one go, or tap from point to point, and end where you began.',
   },
-  hole: {
-    label: 'Cut a hole',
-    help: 'Draw around a gap where the table shows through, like the middle of a ring.',
+  'draw-outline': {
+    tool: 'outline',
+    title: 'Draw around the piece',
+    help: 'Stay just outside its edge. It does not have to be neat. Drag all the way around in one go, or tap from point to point, and end where you began. Leave out wires, hooks and chains for now.',
   },
-  wire: {
-    label: 'Wire or cord',
-    help: 'Tap along a thin wire, cord or hook, then press Finish. The line slides onto the wire. Set the width to match first.',
+  'draw-hole': {
+    tool: 'hole',
+    title: 'Draw around the gap',
+    help: 'Follow the inside edge of the gap, all the way around.',
   },
-  add: { label: 'Paint in', help: 'Paint over anything the outline missed.' },
-  erase: { label: 'Rub out', help: 'Paint over anything that should not be there.' },
-  move: { label: 'Move', help: 'Drag to move around when zoomed in.' },
+  'draw-wire': {
+    tool: 'wire',
+    title: 'Tap along the wire',
+    help: 'Tap at one end, then every little way along it, closer together on the curves. At the other end, press Done.',
+  },
 };
 
-interface Photo {
-  name: string;
-  full: Raster;
-  work: Raster;
-  workCanvas: HTMLCanvasElement;
-}
-
-export interface StudioPhotoWidgetProps {
-  heading?: string;
-  intro?: string;
-}
-
-function toCanvas(source: CanvasImageSource, width: number, height: number): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('This browser cannot edit pictures.');
-  ctx.imageSmoothingQuality = 'high';
-  // See-through pictures would otherwise turn black.
-  ctx.fillStyle = 'white';
-  ctx.fillRect(0, 0, width, height);
-  ctx.drawImage(source, 0, 0, width, height);
-  return canvas;
-}
-
-function pixels(canvas: HTMLCanvasElement): Raster {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('This browser cannot edit pictures.');
-  return ctx.getImageData(0, 0, canvas.width, canvas.height);
-}
-
-async function loadPhoto(file: File): Promise<Photo> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    try {
-      await img.decode();
-    } catch {
-      throw new Error(
-        'This browser could not open that photo. If it came from an iPhone (HEIC), save it as a JPG and try again.',
-      );
-    }
-    const longest = Math.max(img.naturalWidth, img.naturalHeight);
-    const sized = (side: number): HTMLCanvasElement => {
-      const s = Math.min(1, side / longest);
-      return toCanvas(img, Math.round(img.naturalWidth * s), Math.round(img.naturalHeight * s));
-    };
-    const workCanvas = sized(WORK_SIDE);
-    return {
-      name: file.name.replace(/\.[^.]+$/, '') || 'photo',
-      full: pixels(sized(PHOTO_SIDE)),
-      work: pixels(workCanvas),
-      workCanvas,
-    };
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
-function rasterCanvas(raster: Raster): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = raster.width;
-  canvas.height = raster.height;
-  canvas
-    .getContext('2d')
-    ?.putImageData(
-      new ImageData(new Uint8ClampedArray(raster.data), raster.width, raster.height),
-      0,
-      0,
-    );
-  return canvas;
-}
-
-function save(raster: Raster, name: string, type: 'image/png' | 'image/jpeg'): void {
-  rasterCanvas(raster).toBlob(
-    (blob) => {
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = name;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    },
-    type,
-    0.93,
-  );
-}
+/** Thicker wires get more room to settle, since the taps are further off. */
+const wireReach = (size: number): number => Math.max(4, size * 0.4);
 
 /** Lets the "working" message paint before a heavy step blocks the page. */
 const nextPaint = (): Promise<void> =>
@@ -158,12 +133,29 @@ const nextPaint = (): Promise<void> =>
     setTimeout(resolve, 30);
   });
 
-const panel = {
-  backgroundColor: surfaces.paper,
-  border: `1px solid ${borders.subtle}`,
-  borderRadius: 2,
-  p: { xs: 2, sm: 3 },
-};
+/** A view that fills the frame with whatever a layer covers. */
+function viewOf(mask: Mask): View {
+  let x0 = mask.width;
+  let y0 = mask.height;
+  let x1 = 0;
+  let y1 = 0;
+  mask.data.forEach((v, i) => {
+    if (v < 128) return;
+    const x = i % mask.width;
+    const y = Math.floor(i / mask.width);
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+  });
+  if (x1 <= x0 || y1 <= y0) return FIT;
+  const zoom = 0.8 * Math.min(mask.width / (x1 - x0), mask.height / (y1 - y0));
+  return {
+    zoom: Math.max(1, Math.min(5, zoom)),
+    centre: { x: (x0 + x1) / 2 / mask.width, y: (y0 + y1) / 2 / mask.height },
+  };
+}
+
 const toggles = {
   flexWrap: 'wrap',
   '& .MuiToggleButton-root': {
@@ -178,106 +170,221 @@ const toggles = {
   },
 };
 
+export interface StudioPhotoWidgetProps {
+  heading?: string;
+  intro?: string;
+}
+
 export function StudioPhotoWidget({
   heading = 'Studio Photo Maker',
-  intro = 'Put a photo of something you made on a clean, plain background. No AI image generator: it is your real photo, and it never leaves your device.',
+  intro = 'Put a photo of something you made on a clean, plain background. You make the choices, one at a time. No AI: it is your real photo, and it never leaves your device.',
 }: StudioPhotoWidgetProps): React.ReactElement {
-  const [photo, setPhoto] = useState<Photo | null>(null);
-  const [layers, setLayers] = useState<Layer[]>([]);
-  const [undone, setUndone] = useState<Layer[]>([]);
-  const [tool, setTool] = useState<Tool | 'move'>('outline');
+  const [now, setNow] = useState<Progress | null>(null);
+  const [past, setPast] = useState<Progress[]>([]);
   const [points, setPoints] = useState<Point[]>([]);
-  const [reach, setReach] = useState(12);
-  const [size, setSize] = useState(6);
-  const [zoom, setZoom] = useState(1);
-  const [options, setOptions] = useState<StudioOptions>(DEFAULT_OPTIONS);
+  const [brush, setBrush] = useState<'add' | 'erase' | 'move'>('erase');
+  const [brushSize, setBrushSize] = useState(18);
+  const [moving, setMoving] = useState(false);
   const [result, setResult] = useState<StudioImages | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const top = useRef<HTMLDivElement | null>(null);
 
   const mask = useMemo(
-    () => (photo ? combineLayers(photo.work.width, photo.work.height, layers) : null),
-    [photo, layers],
+    () =>
+      now
+        ? combineLayers(now.photo.work.width, now.photo.work.height, now.layers)
+        : null,
+    [now],
   );
-  const hasPiece = useMemo(() => mask?.data.some((v) => v > 127) ?? false, [mask]);
+  const hasPiece = useMemo(
+    () => mask?.data.some((v) => v > 127) ?? false,
+    [mask],
+  );
 
-  const run = useCallback(async (message: string, job: () => void | Promise<void>) => {
-    setBusy(message);
-    setError(null);
-    await nextPaint();
-    try {
-      await job();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
-    } finally {
-      setBusy(null);
-    }
-  }, []);
+  const run = useCallback(
+    async (message: string, job: () => void | Promise<void>) => {
+      setBusy(message);
+      setError(null);
+      await nextPaint();
+      try {
+        await job();
+      } catch (e) {
+        setError(
+          e instanceof Error
+            ? e.message
+            : 'Something went wrong. Please try again.',
+        );
+      } finally {
+        setBusy(null);
+      }
+    },
+    [],
+  );
 
   const open = (file: File | undefined): void => {
     if (!file) return;
     void run('Opening your photo…', async () => {
-      const next = await loadPhoto(file);
-      setPhoto(next);
-      setLayers([]);
-      setUndone([]);
+      const photo = await loadPhoto(file);
+      setPast([]);
       setPoints([]);
       setResult(null);
-      setZoom(1);
-      setTool('outline');
-      setOptions(DEFAULT_OPTIONS);
+      setNow({
+        step: 'ask-surface',
+        paper: false,
+        photo,
+        layers: [],
+        mark: null,
+        view: FIT,
+        options: DEFAULT_OPTIONS,
+        wire: WIRE,
+        pieces: 0,
+      });
     });
   };
 
-  const finish = (marked: Point[]): void => {
+  const go = (change: Partial<Progress>): void => {
+    if (!now) return;
+    setPast([...past, now]);
+    setNow({ ...now, ...change });
     setPoints([]);
-    if (!photo || tool === 'move' || marked.length < MIN_POINTS[tool]) return;
-    const mark: Mark = { tool, points: marked, size, reach: tool === 'wire' ? Math.max(4, size * 0.4) : reach };
-    void run('Finding the edge…', () => {
-      const layer = applyMark(photo.work, mark);
-      setLayers((all) => [...all, layer]);
-      setUndone([]);
-      setResult(null);
-    });
+    setMoving(false);
+    top.current?.scrollIntoView?.({ block: 'nearest' });
   };
-
-  const undo = (): void => {
+  const back = (): void => {
     if (points.length) return setPoints([]);
-    const last = layers[layers.length - 1];
+    const last = past[past.length - 1];
     if (!last) return;
-    setLayers(layers.slice(0, -1));
-    setUndone([...undone, last]);
-    setResult(null);
-  };
-  const redo = (): void => {
-    const last = undone[undone.length - 1];
-    if (!last) return;
-    setUndone(undone.slice(0, -1));
-    setLayers([...layers, last]);
-    setResult(null);
+    setPast(past.slice(0, -1));
+    setNow(last);
+    if (last.step !== 'result') setResult(null);
   };
 
-  const make = (next: StudioOptions): void => {
-    if (!photo || !mask) return;
-    setOptions(next);
-    void run('Making your studio photo…', () => setResult(renderStudio(photo.full, mask, next)));
+  /** Fits a drawing to the photo and shows it for checking. Adjusting it is not a new step. */
+  const fit = (mark: Mark, layers: Layer[], adjusting = false): void => {
+    if (!now) return;
+    void run(
+      mark.tool === 'wire' ? 'Finding the wire…' : 'Finding the edge…',
+      () => {
+        const layer = applyMark(now.photo.work, mark);
+        if (!layer.mask.data.some((v) => v > 127)) {
+          setPoints([]);
+          throw new Error(
+            'Nothing was found inside that line. Try drawing it again, a bit larger.',
+          );
+        }
+        const next = {
+          step: 'check' as const,
+          mark,
+          layers: [...layers, layer],
+          wire: mark.tool === 'wire' ? mark.size : now.wire,
+        };
+        if (adjusting) setNow({ ...now, ...next });
+        else go({ ...next, view: viewOf(layer.mask) });
+      },
+    );
   };
-  const change = (part: Partial<StudioOptions>): void => make({ ...options, ...part });
 
-  const pickTool = (next: Tool | 'move' | null): void => {
-    if (!next) return;
-    setPoints([]);
-    setTool(next);
-    if (next === 'wire') setSize(6);
-    if (next === 'add' || next === 'erase') setSize(24);
+  const finishDrawing = (drawn: Point[]): void => {
+    if (!now) return;
+    const { photo, layers, step } = now;
+    if (step === 'touch-up') {
+      if (brush === 'move') return;
+      const layer = applyMark(photo.work, {
+        tool: brush,
+        points: drawn,
+        size: brushSize,
+        reach: 0,
+      });
+      return go({ layers: [...layers, layer], view: { zoom: now.view.zoom } });
+    }
+    if (step === 'draw-spot') {
+      const spot = createMask(photo.work.width, photo.work.height);
+      strokePath(spot, drawn, brushSize);
+      setPoints([]);
+      void run('Covering it…', () =>
+        go({
+          photo: {
+            ...photo,
+            full: coverSpot(photo.full, spot),
+            work: coverSpot(photo.work, spot),
+          },
+          view: { zoom: now.view.zoom },
+        }),
+      );
+      return;
+    }
+    const tool = DRAWING[step]?.tool;
+    if (!tool || drawn.length < MIN_POINTS[tool]) return;
+    if (tool !== 'wire')
+      return fit({ tool, points: drawn, size: 1, reach: REACH }, layers);
+    fit(
+      { tool, points: drawn, size: now.wire, reach: wireReach(now.wire) },
+      layers,
+    );
   };
-  const usesSize = tool === 'wire' || tool === 'add' || tool === 'erase';
+
+  const refit = (change: Partial<Mark>): void => {
+    if (now?.mark)
+      fit({ ...now.mark, ...change }, now.layers.slice(0, -1), true);
+  };
+  const redraw = (): void => {
+    if (!now?.mark) return;
+    const steps = {
+      area: 'draw-area',
+      outline: 'draw-outline',
+      hole: 'draw-hole',
+      wire: 'draw-wire',
+    } as const;
+    const { tool } = now.mark;
+    if (tool === 'add' || tool === 'erase') return;
+    go({
+      step: steps[tool],
+      layers: now.layers.slice(0, -1),
+      mark: null,
+      view: FIT,
+    });
+  };
+
+  const make = (options: StudioOptions, arrive: boolean): void => {
+    if (!now || !mask) return;
+    void run('Making your studio photo…', () => {
+      const images = (now.paper ? cleanPaper : renderStudio)(
+        now.photo.full,
+        mask,
+        options,
+      );
+      if (!images) {
+        throw new Error(
+          'There is not enough bare paper around your line to work from. Go back and draw it again with more paper showing, or start over and choose “Something else”.',
+        );
+      }
+      setResult(images);
+      if (arrive) go({ step: 'result', options });
+      else setNow({ ...now, options });
+    });
+  };
+  const adjust = (part: Partial<StudioOptions>): void => {
+    if (now) make({ ...now.options, ...part }, false);
+  };
+
+  const step = now?.step;
+  const drawing = step ? DRAWING[step] : undefined;
+  const painting = step === 'touch-up' || step === 'draw-spot';
+  let tool: Tool | 'move' | null = drawing?.tool ?? null;
+  if (step === 'touch-up') tool = brush;
+  if (step === 'draw-spot') tool = 'erase';
+  if (moving) tool = 'move';
 
   return (
     <ThemeProvider theme={theme}>
       <Box sx={{ width: '100%', color: textTokens.primary }}>
         <Box sx={{ mb: 3 }}>
-          <Typography variant="h5" component="h2" sx={{ fontWeight: 600, mb: 0.5 }}>
+          <Typography
+            variant="h5"
+            component="h2"
+            sx={{ fontWeight: 600, mb: 0.5 }}
+          >
             {heading}
           </Typography>
           {intro && (
@@ -287,166 +394,124 @@ export function StudioPhotoWidget({
           )}
         </Box>
 
-        <Stack spacing={3}>
-          <Stack spacing={2} sx={panel}>
-            <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
-              1. Choose a photo
-            </Typography>
-            <Box
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                open(e.dataTransfer.files?.[0]);
-              }}
-              sx={{
-                position: 'relative',
-                border: `1.5px dashed ${photo ? brandColors.sageGreen : borders.strong}`,
-                borderRadius: 2,
-                p: photo ? 1.5 : 3,
-                textAlign: 'center',
-                '&:focus-within': { outline: `2px solid ${brandColors.sageGreen}` },
-              }}
-            >
-              <input
-                type="file"
-                accept="image/*"
-                aria-label="Choose a photo"
-                onChange={(e) => {
-                  open(e.target.files?.[0]);
-                  e.target.value = '';
-                }}
-                style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}
+        <Stack
+          ref={top}
+          spacing={2}
+          sx={{
+            backgroundColor: surfaces.paper,
+            border: `1px solid ${borders.subtle}`,
+            borderRadius: 2,
+            p: { xs: 2, sm: 3 },
+          }}
+        >
+          {!now && <PhotoPicker onPick={open} />}
+
+          {now && mask && step && step !== 'result' && (
+            <>
+              <Prompt
+                step={step}
+                mark={now.mark}
+                pieces={now.pieces}
+                paper={now.paper}
+                disabled={busy !== null}
+                go={go}
+                refit={refit}
+                redraw={redraw}
+                onMake={() =>
+                  make(
+                    {
+                      ...now.options,
+                      brightness: now.paper
+                        ? 1
+                        : suggestBrightness(now.photo.full, mask),
+                    },
+                    true,
+                  )
+                }
               />
-              <Typography sx={{ pointerEvents: 'none' }}>
-                {photo ? `${photo.name} (tap to change)` : 'Drop a photo here or tap to choose'}
-              </Typography>
-            </Box>
-            {!photo && (
-              <Typography variant="body2" color="textSecondary">
-                Works best with solid pieces photographed in even light, on a surface that is a
-                different color. Clear glass does not work, because the table shows through it.
-              </Typography>
-            )}
-          </Stack>
-
-          {photo && mask && (
-            <Stack spacing={2} sx={panel}>
-              <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
-                2. Mark your piece
-              </Typography>
-              <ToggleButtonGroup
-                size="small"
-                exclusive
-                value={tool}
-                onChange={(_, v: Tool | 'move' | null) => pickTool(v)}
-                aria-label="Marking tool"
-                sx={toggles}
+              {step === 'touch-up' && (
+                <Choice
+                  label="Brush"
+                  value={brush}
+                  choices={{
+                    erase: 'Rub out',
+                    add: 'Paint back in',
+                    move: 'Move around',
+                  }}
+                  onChange={setBrush}
+                />
+              )}
+              <Stack
+                direction="row"
+                sx={{
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  columnGap: 3,
+                  rowGap: 1,
+                }}
               >
-                {(Object.keys(TOOLS) as (Tool | 'move')[]).map((k) => (
-                  <ToggleButton key={k} value={k}>
-                    {TOOLS[k].label}
-                  </ToggleButton>
-                ))}
-              </ToggleButtonGroup>
-              <Typography variant="body2" color="textSecondary">
-                {TOOLS[tool].help}
-              </Typography>
-
-              <Stack direction="row" sx={{ flexWrap: 'wrap', alignItems: 'center', columnGap: 3, rowGap: 1 }}>
-                {(tool === 'outline' || tool === 'hole') && (
+                {painting && (
                   <Setting
-                    label="How far to look for the edge"
-                    value={reach}
-                    min={0}
-                    max={30}
+                    label="Brush size"
+                    value={brushSize}
+                    min={4}
+                    max={80}
                     step={1}
-                    onChange={setReach}
+                    onChange={setBrushSize}
                   />
                 )}
-                {usesSize && (
+                {step === 'check' && now.mark?.tool === 'wire' && (
                   <Setting
-                    label={tool === 'wire' ? 'Wire width' : 'Brush size'}
-                    value={size}
+                    label="Wire width"
+                    value={now.wire}
                     min={2}
-                    max={tool === 'wire' ? 40 : 120}
-                    step={1}
-                    onChange={setSize}
+                    max={40}
+                    step={0.5}
+                    onChange={(wire) => setNow({ ...now, wire })}
+                    onCommit={(size) => refit({ size, reach: wireReach(size) })}
                   />
                 )}
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <Zoom
+                  view={now.view}
+                  onChange={(view) => setNow({ ...now, view })}
+                />
+                {(drawing || step === 'draw-spot') && now.view.zoom > 1 && (
                   <Button
                     size="small"
                     variant="outlined"
-                    aria-label="Zoom out"
-                    disabled={zoom === ZOOMS[0]}
-                    onClick={() => setZoom(ZOOMS[ZOOMS.indexOf(zoom) - 1])}
+                    onClick={() => setMoving(!moving)}
                   >
-                    −
+                    {moving ? 'Back to drawing' : 'Move around'}
                   </Button>
-                  <Typography variant="body2" sx={{ minWidth: 44, textAlign: 'center' }}>
-                    {Math.round(zoom * 100)}%
-                  </Typography>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    aria-label="Zoom in"
-                    disabled={zoom === ZOOMS[ZOOMS.length - 1]}
-                    onClick={() => setZoom(ZOOMS[ZOOMS.indexOf(zoom) + 1])}
-                  >
-                    +
-                  </Button>
-                </Stack>
+                )}
               </Stack>
-
               <TracingCanvas
-                photo={photo}
+                photo={now.photo.work}
                 mask={mask.data}
                 marked={hasPiece}
                 tool={tool}
-                size={usesSize ? size : 0}
-                zoom={zoom}
+                size={painting ? brushSize : 0}
+                view={now.view}
                 points={points}
                 onPoints={setPoints}
-                onFinish={finish}
+                onFinish={finishDrawing}
                 disabled={busy !== null}
               />
+            </>
+          )}
 
-              <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1.5 }}>
-                {(tool === 'outline' || tool === 'hole' || tool === 'wire') && (
-                  <Button
-                    variant="contained"
-                    disabled={points.length < MIN_POINTS[tool] || busy !== null}
-                    onClick={() => finish(points)}
-                  >
-                    Finish
-                  </Button>
-                )}
-                <Button
-                  variant="outlined"
-                  disabled={(!points.length && !layers.length) || busy !== null}
-                  onClick={undo}
-                >
-                  Undo
-                </Button>
-                <Button
-                  variant="outlined"
-                  disabled={!undone.length || busy !== null}
-                  onClick={redo}
-                >
-                  Redo
-                </Button>
-                <Button
-                  variant="contained"
-                  color="secondary"
-                  disabled={!hasPiece || busy !== null}
-                  onClick={() =>
-                    make({ ...options, brightness: suggestBrightness(photo.full, mask) })
-                  }
-                >
-                  Make studio photo
-                </Button>
-              </Stack>
-            </Stack>
+          {now && result && step === 'result' && (
+            <Result
+              images={result}
+              name={now.photo.name}
+              paper={now.paper}
+              options={now.options}
+              disabled={busy !== null}
+              preview={(part) =>
+                setNow({ ...now, options: { ...now.options, ...part } })
+              }
+              adjust={adjust}
+            />
           )}
 
           <Box role="status" aria-live="polite">
@@ -454,85 +519,531 @@ export function StudioPhotoWidget({
           </Box>
           {error && <Alert severity="error">{error}</Alert>}
 
-          {result && photo && (
-            <Stack spacing={2} sx={panel}>
-              <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
-                3. Adjust and download
-              </Typography>
-              <ResultCanvas raster={result.photo} />
-              <Stack direction="row" sx={{ flexWrap: 'wrap', columnGap: 4, rowGap: 1.5 }}>
-                <Setting
-                  label="Brightness"
-                  value={options.brightness}
-                  min={0.6}
-                  max={2}
-                  step={0.05}
-                  onChange={(brightness) => setOptions({ ...options, brightness })}
-                  onCommit={(brightness) => change({ brightness })}
-                />
-                <Setting
-                  label="Cooler to warmer"
-                  value={options.warmth}
-                  min={-1}
-                  max={1}
-                  step={0.1}
-                  onChange={(warmth) => setOptions({ ...options, warmth })}
-                  onCommit={(warmth) => change({ warmth })}
-                />
-                <Setting
-                  label="Shadow"
-                  value={options.shadowStrength}
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  onChange={(shadowStrength) => setOptions({ ...options, shadowStrength })}
-                  onCommit={(shadowStrength) => change({ shadowStrength })}
-                />
-              </Stack>
-              <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 2 }}>
-                <Choice
-                  label="How the piece sits"
-                  value={options.shadow}
-                  choices={{ flat: 'Lying flat', standing: 'Standing up', none: 'No shadow' }}
-                  onChange={(shadow) => change({ shadow })}
-                />
-                <Choice
-                  label="Background"
-                  value={options.background}
-                  choices={{ paper: 'Soft paper', white: 'Pure white' }}
-                  onChange={(background) => change({ background })}
-                />
-                <Choice
-                  label="Framing"
-                  value={options.framing}
-                  choices={{ trim: 'Centered', original: 'Same as photo' }}
-                  onChange={(framing) => change({ framing })}
-                />
-              </Stack>
-              <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1.5 }}>
+          {now && (
+            <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1.5 }}>
+              {drawing && (
                 <Button
                   variant="contained"
-                  color="secondary"
-                  onClick={() => save(result.photo, `${photo.name}-studio.jpg`, 'image/jpeg')}
+                  disabled={
+                    points.length < MIN_POINTS[drawing.tool] || busy !== null
+                  }
+                  onClick={() => finishDrawing(points)}
                 >
-                  Download photo
+                  Done
                 </Button>
-                <Button
-                  variant="outlined"
-                  onClick={() => save(result.cutout, `${photo.name}-cutout.png`, 'image/png')}
-                >
-                  Download cutout (clear background)
-                </Button>
-              </Stack>
-              <Typography variant="body2" color="textSecondary">
-                Check the color against the real piece before you post it. A fair way to describe
-                the result: “Real photo, background replaced.”
-              </Typography>
+              )}
+              <Button
+                variant="outlined"
+                disabled={(!past.length && !points.length) || busy !== null}
+                onClick={back}
+              >
+                {points.length ? 'Clear my line' : 'Back'}
+              </Button>
+              <Button
+                variant="text"
+                disabled={busy !== null}
+                onClick={() => {
+                  setNow(null);
+                  setPast([]);
+                  setPoints([]);
+                  setResult(null);
+                }}
+              >
+                Start over
+              </Button>
             </Stack>
           )}
         </Stack>
       </Box>
     </ThemeProvider>
+  );
+}
+
+function PhotoPicker({
+  onPick,
+}: {
+  onPick: (file: File | undefined) => void;
+}): React.ReactElement {
+  return (
+    <>
+      <Heading title="Choose a photo" />
+      <Box
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          onPick(e.dataTransfer.files?.[0]);
+        }}
+        sx={{
+          position: 'relative',
+          border: `1.5px dashed ${borders.strong}`,
+          borderRadius: 2,
+          p: 3,
+          textAlign: 'center',
+          '&:focus-within': { outline: `2px solid ${brandColors.sageGreen}` },
+        }}
+      >
+        <input
+          type="file"
+          accept="image/*"
+          aria-label="Choose a photo"
+          onChange={(e) => {
+            onPick(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            opacity: 0,
+            cursor: 'pointer',
+          }}
+        />
+        <Typography sx={{ pointerEvents: 'none' }}>
+          Drop a photo here or tap to choose
+        </Typography>
+      </Box>
+      <Typography variant="body2" color="textSecondary">
+        Best with solid pieces in even light, on a surface that is a different
+        color. Clear glass needs plain white paper under it.
+      </Typography>
+    </>
+  );
+}
+
+function Heading({
+  title,
+  help,
+}: {
+  title: string;
+  help?: string;
+}): React.ReactElement {
+  return (
+    <Box>
+      <Typography variant="h6" component="h3" sx={{ fontWeight: 600 }}>
+        {title}
+      </Typography>
+      {help && (
+        <Typography variant="body2" color="textSecondary">
+          {help}
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
+interface PromptProps {
+  step: Step;
+  mark: Mark | null;
+  pieces: number;
+  paper: boolean;
+  disabled: boolean;
+  go: (change: Partial<Progress>) => void;
+  refit: (change: Partial<Mark>) => void;
+  redraw: () => void;
+  onMake: () => void;
+}
+
+interface Answer {
+  label: string;
+  onClick: () => void;
+  /** The answer that moves things along. */
+  main?: boolean;
+}
+
+/** The question or instruction for a step, with its answers as buttons. */
+function Prompt(props: PromptProps): React.ReactElement {
+  const { title, help, answers } = promptFor(props);
+  return (
+    <>
+      <Heading title={title} help={help} />
+      {answers.length > 0 && (
+        <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1.5 }}>
+          {answers.map((a) => (
+            <Button
+              key={a.label}
+              variant={a.main ? 'contained' : 'outlined'}
+              disabled={props.disabled}
+              onClick={a.onClick}
+            >
+              {a.label}
+            </Button>
+          ))}
+        </Stack>
+      )}
+    </>
+  );
+}
+
+function promptFor({
+  step,
+  mark,
+  pieces,
+  paper,
+  go,
+  refit,
+  redraw,
+  onMake,
+}: PromptProps): {
+  title: string;
+  help?: string;
+  answers: Answer[];
+} {
+  const drawing = DRAWING[step];
+  if (drawing) return { ...drawing, answers: [] };
+  switch (step) {
+    case 'ask-surface':
+      return {
+        title: 'What is it sitting on in the photo?',
+        help: 'Plain paper is the quickest, and the only way that works for clear glass.',
+        answers: [
+          {
+            label: 'Plain white or pale paper',
+            main: true,
+            onClick: () => go({ step: 'draw-area', paper: true }),
+          },
+          {
+            label: 'Something else',
+            main: true,
+            onClick: () => go({ step: 'ask-kind', paper: false }),
+          },
+        ],
+      };
+    case 'ask-area':
+      return {
+        title: 'Is there anything else to keep?',
+        help: 'Everything pale will be replaced by clean paper.',
+        answers: [
+          {
+            label: 'Yes, draw around it',
+            onClick: () => go({ step: 'draw-area', view: FIT }),
+          },
+          {
+            label: 'No, that is all of it',
+            main: true,
+            onClick: () => go({ step: 'ask-spot' }),
+          },
+        ],
+      };
+    case 'ask-kind':
+      return {
+        title: pieces
+          ? 'What is the next piece like?'
+          : 'Pick one piece to start with. What is it like?',
+        help: 'Do one piece at a time. For a pair of earrings, that is one earring.',
+        answers: [
+          {
+            label: 'Solid',
+            main: true,
+            onClick: () => go({ step: 'draw-outline', view: FIT }),
+          },
+          {
+            label: 'Thin, like a wire, bangle or cord',
+            main: true,
+            onClick: () => go({ step: 'draw-wire', view: FIT }),
+          },
+        ],
+      };
+    case 'check':
+      return checkPrompt({ mark, go, refit, redraw });
+    case 'touch-up':
+      return {
+        title: 'Fix small spots',
+        help: 'Rub out bits of table, or paint back any of the piece that is missing. The pale part will be replaced by the background.',
+        answers: [
+          {
+            label: 'Done fixing',
+            main: true,
+            // Not back to the check: refitting there would undo these touch-ups.
+            onClick: () => go({ step: afterCheck(mark), view: FIT }),
+          },
+        ],
+      };
+    case 'ask-gap':
+      return {
+        title: 'Can you see the table through a gap in this piece?',
+        help: 'Like the middle of a ring, or the space inside a handle. Tiny gaps in a weave are fine to leave.',
+        answers: [
+          {
+            label: 'Yes, mark a gap',
+            onClick: () => go({ step: 'draw-hole' }),
+          },
+          {
+            label: 'No gaps left',
+            main: true,
+            onClick: () => go({ step: 'ask-wire', view: FIT }),
+          },
+        ],
+      };
+    case 'ask-wire':
+      return {
+        title: 'Does it have a wire, hook or cord that is still pale?',
+        help: 'Anything pale will disappear. Chains are hard to trace, so it is usually best to let them go.',
+        answers: [
+          { label: 'Yes, trace it', onClick: () => go({ step: 'draw-wire' }) },
+          {
+            label: 'No, this piece is finished',
+            main: true,
+            onClick: () =>
+              go({ step: 'ask-more', pieces: pieces + 1, view: FIT }),
+          },
+        ],
+      };
+    case 'ask-more':
+      return {
+        title: 'Is there another piece to keep?',
+        help: 'Everything pale will be replaced by the background.',
+        answers: [
+          { label: 'Yes, next piece', onClick: () => go({ step: 'ask-kind' }) },
+          {
+            label: 'No, that is all of them',
+            main: true,
+            onClick: () => go({ step: 'ask-spot' }),
+          },
+        ],
+      };
+    case 'ask-spot':
+      return {
+        title: paper
+          ? 'Is there anything inside your line that should not be there?'
+          : 'Is there anything on top of a piece that should not be there?',
+        help: 'A bit of thread, a crumb, a stray pen mark. Please leave real marks and wear, so buyers see the true piece.',
+        answers: [
+          { label: 'Yes, cover it', onClick: () => go({ step: 'draw-spot' }) },
+          { label: 'No, make my photo', main: true, onClick: onMake },
+        ],
+      };
+    default:
+      return {
+        title: 'Paint over what should not be there',
+        help: 'Cover it completely, a little past its edges. It is filled in from right beside it.',
+        answers: [{ label: 'Make my photo', main: true, onClick: onMake }],
+      };
+  }
+}
+
+/** The next question once a drawing is right. */
+function afterCheck(mark: Mark | null): Step {
+  if (mark?.tool === 'area') return 'ask-area';
+  return mark?.tool === 'wire' ? 'ask-wire' : 'ask-gap';
+}
+
+function checkPrompt({
+  mark,
+  go,
+  refit,
+  redraw,
+}: Pick<PromptProps, 'mark' | 'go' | 'refit' | 'redraw'>): {
+  title: string;
+  help: string;
+  answers: Answer[];
+} {
+  const shared: Answer[] = [
+    { label: 'Fix small spots', onClick: () => go({ step: 'touch-up' }) },
+    { label: 'Draw it again', onClick: redraw },
+  ];
+  if (mark?.tool === 'area') {
+    return {
+      title: 'Is the whole piece in full color?',
+      help: 'A little bare paper around it is just right. Nothing else should be in full color.',
+      answers: [
+        {
+          label: 'Looks good',
+          main: true,
+          onClick: () => go({ step: 'ask-area', view: FIT }),
+        },
+        ...shared,
+      ],
+    };
+  }
+  if (mark?.tool === 'wire') {
+    return {
+      title: 'Slide the width until it just fits the wire',
+      help: 'The wire should be in full color from side to side, with no table showing beside it. If the line missed the wire, draw it again with more taps.',
+      answers: [
+        {
+          label: 'Looks good',
+          main: true,
+          onClick: () => go({ step: 'ask-wire', view: FIT }),
+        },
+        ...shared,
+      ],
+    };
+  }
+  const reach = mark?.reach ?? REACH;
+  return {
+    title: 'Does the green line follow the edge?',
+    help: 'Look all the way around. If it wandered off, keep it closer to what you drew. If it stopped short, let it look further.',
+    answers: [
+      {
+        label: 'Looks good',
+        main: true,
+        onClick: () => go({ step: 'ask-gap' }),
+      },
+      {
+        label: 'Keep closer to my line',
+        onClick: () => refit({ reach: Math.max(2, reach * 0.55) }),
+      },
+      {
+        label: 'Look further',
+        onClick: () => refit({ reach: Math.min(40, reach * 1.6) }),
+      },
+      ...shared,
+    ],
+  };
+}
+
+function Result({
+  images,
+  name,
+  paper,
+  options,
+  disabled,
+  preview,
+  adjust,
+}: {
+  images: StudioImages;
+  name: string;
+  paper: boolean;
+  options: StudioOptions;
+  disabled: boolean;
+  preview: (part: Partial<StudioOptions>) => void;
+  adjust: (part: Partial<StudioOptions>) => void;
+}): React.ReactElement {
+  return (
+    <>
+      <Heading
+        title="Compare it with the real piece"
+        help="Hold it next to the screen if you can. Change anything that looks off."
+      />
+      <ResultCanvas raster={images.photo} />
+      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 2 }}>
+        {!paper && (
+          <Choice
+            label="How was it sitting?"
+            value={options.shadow}
+            choices={{
+              flat: 'Lying flat',
+              standing: 'Standing up',
+              none: 'No shadow',
+            }}
+            onChange={(shadow) => adjust({ shadow })}
+          />
+        )}
+        {!paper && (
+          <Choice
+            label="Purple or blue shine on the metal?"
+            value={options.glare}
+            choices={{
+              none: 'No',
+              copper: 'Yes, on copper',
+              silver: 'Yes, on silver',
+            }}
+            onChange={(glare) => adjust({ glare })}
+          />
+        )}
+        <Choice
+          label="Background"
+          value={options.background}
+          choices={{ paper: 'Soft paper', white: 'Pure white' }}
+          onChange={(background) => adjust({ background })}
+        />
+        <Choice
+          label="Framing"
+          value={options.framing}
+          choices={{ trim: 'Centered', original: 'Same as my photo' }}
+          onChange={(framing) => adjust({ framing })}
+        />
+      </Stack>
+      <Stack
+        direction="row"
+        sx={{ flexWrap: 'wrap', columnGap: 4, rowGap: 1.5 }}
+      >
+        <Setting
+          label={paper ? 'More to less contrast' : 'Darker to brighter'}
+          value={options.brightness}
+          min={0.6}
+          max={2}
+          step={0.05}
+          onChange={(brightness) => preview({ brightness })}
+          onCommit={(brightness) => adjust({ brightness })}
+        />
+        <Setting
+          label="Cooler to warmer"
+          value={options.warmth}
+          min={-1}
+          max={1}
+          step={0.1}
+          onChange={(warmth) => preview({ warmth })}
+          onCommit={(warmth) => adjust({ warmth })}
+        />
+        {!paper && (
+          <Setting
+            label="Shadow, lighter to darker"
+            value={options.shadowStrength}
+            min={0}
+            max={1}
+            step={0.05}
+            onChange={(shadowStrength) => preview({ shadowStrength })}
+            onCommit={(shadowStrength) => adjust({ shadowStrength })}
+          />
+        )}
+      </Stack>
+      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1.5 }}>
+        <Button
+          variant="contained"
+          disabled={disabled}
+          onClick={() => save(images.photo, `${name}-studio.jpg`, 'image/jpeg')}
+        >
+          Download photo
+        </Button>
+        <Button
+          variant="outlined"
+          disabled={disabled}
+          onClick={() => save(images.cutout, `${name}-cutout.png`, 'image/png')}
+        >
+          Download cutout (clear background)
+        </Button>
+      </Stack>
+      <Typography variant="body2" color="textSecondary">
+        A fair way to describe the result: “Real photo, background{' '}
+        {paper ? 'cleaned up' : 'replaced'}.”
+      </Typography>
+    </>
+  );
+}
+
+function Zoom({
+  view,
+  onChange,
+}: {
+  view: View;
+  onChange: (view: View) => void;
+}): React.ReactElement {
+  const smaller = [...ZOOMS].reverse().find((z) => z < view.zoom - 0.01);
+  const larger = ZOOMS.find((z) => z > view.zoom + 0.01);
+  return (
+    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+      <Button
+        size="small"
+        variant="outlined"
+        aria-label="Zoom out"
+        disabled={!smaller}
+        onClick={() => smaller && onChange({ zoom: smaller })}
+      >
+        −
+      </Button>
+      <Typography variant="body2" sx={{ minWidth: 44, textAlign: 'center' }}>
+        {Math.round(view.zoom * 100)}%
+      </Typography>
+      <Button
+        size="small"
+        variant="outlined"
+        aria-label="Zoom in"
+        disabled={!larger}
+        onClick={() => larger && onChange({ zoom: larger })}
+      >
+        +
+      </Button>
+    </Stack>
   );
 }
 
@@ -585,7 +1096,11 @@ function Choice<T extends string>({
 }): React.ReactElement {
   return (
     <Box>
-      <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mb: 0.5 }}>
+      <Typography
+        variant="caption"
+        color="textSecondary"
+        sx={{ display: 'block', mb: 0.5 }}
+      >
         {label}
       </Typography>
       <ToggleButtonGroup
@@ -602,251 +1117,6 @@ function Choice<T extends string>({
           </ToggleButton>
         ))}
       </ToggleButtonGroup>
-    </Box>
-  );
-}
-
-function ResultCanvas({ raster }: { raster: Raster }): React.ReactElement {
-  const ref = useRef<HTMLCanvasElement | null>(null);
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
-    canvas.width = raster.width;
-    canvas.height = raster.height;
-    canvas.getContext('2d')?.drawImage(rasterCanvas(raster), 0, 0);
-  }, [raster]);
-  return (
-    <Box
-      component="canvas"
-      ref={ref}
-      role="img"
-      aria-label="Your studio photo"
-      sx={{
-        display: 'block',
-        mx: 'auto',
-        maxWidth: '100%',
-        maxHeight: '75vh',
-        border: `1px solid ${borders.subtle}`,
-      }}
-    />
-  );
-}
-
-interface TracingCanvasProps {
-  photo: Photo;
-  mask: Uint8Array;
-  marked: boolean;
-  tool: Tool | 'move';
-  size: number;
-  zoom: number;
-  points: Point[];
-  onPoints: (points: Point[]) => void;
-  onFinish: (points: Point[]) => void;
-  disabled: boolean;
-}
-
-/** The photo with everything outside the selection dimmed, plus the line being drawn. */
-function TracingCanvas({
-  photo,
-  mask,
-  marked,
-  tool,
-  size,
-  zoom,
-  points,
-  onPoints,
-  onFinish,
-  disabled,
-}: TracingCanvasProps): React.ReactElement {
-  const frame = useRef<HTMLDivElement | null>(null);
-  const canvas = useRef<HTMLCanvasElement | null>(null);
-  const drawn = useRef<Point[]>([]);
-  const dragging = useRef<{ travelled: number; x: number; y: number } | null>(null);
-  const centre = useRef({ x: 0.5, y: 0.5 });
-  const { width, height } = photo.work;
-  drawn.current = points;
-
-  const veil = useMemo(() => {
-    if (!marked) return null;
-    const c = document.createElement('canvas');
-    c.width = width;
-    c.height = height;
-    const ctx = c.getContext('2d');
-    if (!ctx) return null;
-    const image = ctx.createImageData(width, height);
-    for (let i = 0; i < mask.length; i++) {
-      image.data.set([255, 255, 255, (255 - mask[i]) * 0.78], i * 4);
-      // A thin green rim shows exactly where the cut falls.
-      const inside = mask[i] > 127;
-      if (inside && (mask[i - 1] < 128 || mask[i + 1] < 128 || mask[i - width] < 128 || mask[i + width] < 128)) {
-        image.data.set([40, 150, 60, 255], i * 4);
-      }
-    }
-    ctx.putImageData(image, 0, 0);
-    return c;
-  }, [mask, marked, width, height]);
-
-  /** Screen pixels to photo pixels at the current zoom. */
-  const scale = useCallback((): number => {
-    const shown = canvas.current?.getBoundingClientRect().width;
-    return shown ? width / shown : 1;
-  }, [width]);
-
-  const paint = useCallback(() => {
-    const ctx = canvas.current?.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(photo.workCanvas, 0, 0);
-    if (veil) ctx.drawImage(veil, 0, 0);
-    const line = drawn.current;
-    if (!line.length) return;
-    const px = scale();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    const trace = (): void => {
-      ctx.beginPath();
-      ctx.moveTo(line[0].x, line[0].y);
-      for (const p of line) ctx.lineTo(p.x, p.y);
-      ctx.stroke();
-    };
-    if (size) {
-      ctx.lineWidth = size;
-      ctx.strokeStyle = tool === 'erase' ? 'rgba(200,60,40,0.4)' : 'rgba(60,160,80,0.45)';
-      trace();
-      if (tool !== 'wire') return;
-    }
-    ctx.lineWidth = 4 * px;
-    ctx.strokeStyle = 'white';
-    trace();
-    ctx.lineWidth = 2 * px;
-    ctx.strokeStyle = 'black';
-    trace();
-    ctx.beginPath();
-    ctx.arc(line[0].x, line[0].y, 7 * px, 0, Math.PI * 2);
-    ctx.fillStyle = 'white';
-    ctx.fill();
-    ctx.stroke();
-  }, [photo, veil, scale, size, tool]);
-
-  useEffect(paint, [paint, points, zoom]);
-
-  // Zoom around whatever is in the middle of the view.
-  useEffect(() => {
-    const f = frame.current;
-    if (!f) return;
-    f.scrollLeft = centre.current.x * f.scrollWidth - f.clientWidth / 2;
-    f.scrollTop = centre.current.y * f.scrollHeight - f.clientHeight / 2;
-  }, [zoom]);
-  const rememberCentre = (): void => {
-    const f = frame.current;
-    if (!f) return;
-    centre.current = {
-      x: (f.scrollLeft + f.clientWidth / 2) / f.scrollWidth,
-      y: (f.scrollTop + f.clientHeight / 2) / f.scrollHeight,
-    };
-  };
-
-  const locate = (e: React.PointerEvent): Point => {
-    const box = e.currentTarget.getBoundingClientRect();
-    return {
-      x: ((e.clientX - box.left) / box.width) * width,
-      y: ((e.clientY - box.top) / box.height) * height,
-    };
-  };
-  const closes = (p: Point): boolean => {
-    const start = drawn.current[0];
-    return (
-      (tool === 'outline' || tool === 'hole') &&
-      drawn.current.length > 2 &&
-      Math.hypot(p.x - start.x, p.y - start.y) < 14 * scale()
-    );
-  };
-
-  const down = (e: React.PointerEvent): void => {
-    if (disabled || !e.isPrimary || e.button > 0) return;
-    // Synthetic pointers in tests have nothing to capture.
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      /* drawing still works, it just stops at the edge */
-    }
-    dragging.current = { travelled: 0, x: e.clientX, y: e.clientY };
-    if (tool === 'move') return;
-    const p = locate(e);
-    if (closes(p)) {
-      dragging.current = null;
-      return onFinish(drawn.current);
-    }
-    drawn.current = tool === 'add' || tool === 'erase' ? [p] : [...drawn.current, p];
-    paint();
-  };
-  const moved = (e: React.PointerEvent): void => {
-    const drag = dragging.current;
-    if (!drag) return;
-    const dx = e.clientX - drag.x;
-    const dy = e.clientY - drag.y;
-    drag.travelled += Math.hypot(dx, dy);
-    drag.x = e.clientX;
-    drag.y = e.clientY;
-    if (tool === 'move') {
-      if (frame.current) {
-        frame.current.scrollLeft -= dx;
-        frame.current.scrollTop -= dy;
-      }
-      return;
-    }
-    // A tap that wobbles a little is still a tap.
-    if (drag.travelled < 6) return;
-    const p = locate(e);
-    const last = drawn.current[drawn.current.length - 1];
-    if (last && Math.hypot(p.x - last.x, p.y - last.y) < 2 * scale()) return;
-    drawn.current = [...drawn.current, p];
-    paint();
-  };
-  const up = (e: React.PointerEvent): void => {
-    const drag = dragging.current;
-    dragging.current = null;
-    if (!drag || tool === 'move') return;
-    if (tool === 'add' || tool === 'erase') return onFinish(drawn.current);
-    if (drag.travelled >= 40 && closes(locate(e))) return onFinish(drawn.current);
-    onPoints(drawn.current);
-  };
-
-  return (
-    <Box
-      ref={frame}
-      onScroll={rememberCentre}
-      sx={{
-        overflow: 'auto',
-        maxHeight: '75vh',
-        border: `1px solid ${borders.subtle}`,
-        borderRadius: 1,
-        backgroundColor: surfaces.paper,
-      }}
-    >
-      <Box
-        component="canvas"
-        ref={canvas}
-        width={width}
-        height={height}
-        role="img"
-        aria-label="Your photo. Draw on it with a mouse, pen or finger."
-        onPointerDown={down}
-        onPointerMove={moved}
-        onPointerUp={up}
-        onPointerCancel={() => {
-          dragging.current = null;
-          onPoints(drawn.current);
-        }}
-        sx={{
-          display: 'block',
-          mx: 'auto',
-          // Fits the view at 100%, whichever way the photo is turned.
-          width: `calc(min(100%, 75vh * ${width / height}) * ${zoom})`,
-          height: 'auto',
-          touchAction: 'none',
-          cursor: tool === 'move' ? 'grab' : 'crosshair',
-        }}
-      />
     </Box>
   );
 }
