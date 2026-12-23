@@ -366,12 +366,12 @@ duplicate volume in GA4, the dedupe key to use is
 
 ## Dev / prod isolation
 
-By default, the dev and prod Firebase projects both point at the **same**
-production GA4 stream (`G-TY0E9X31V6`) and Meta pixel
-(`1625932185289127`). Tokens are separate but destinations are not — so
-dev test submissions land in production attribution and (worse) feed
-Meta's ad-delivery algorithm if you ever optimize a campaign for the
-`Lead` event.
+**GA4 is separate.** `.env.dev` sets a made-up measurement id (`G-DEV0000000`). GA4 answers 204 and drops the
+event, so dev's test purchases and leads never reach the real reports. `ga4-dev-isolation.spec.ts` fails if dev is
+pointed back at the real stream. GA4 `purchase` counts from 2026-10-14 until this shipped include E2E test sales.
+
+**Meta is not.** Both projects still send to the production pixel (`1625932185289127`), so dev test submissions land
+in production attribution and feed Meta's ad delivery (#78).
 
 Three ways to handle this, in order of how much work they are:
 
