@@ -26,6 +26,7 @@ import type {
   CraftClubMemberStatus,
 } from '@maple/ts/domain';
 import { CRAFT_CLUB_MONTHLY_PRICE_CENTS, errorMessageFor } from '@maple/ts/domain';
+import { CopyActiveEmailsButton } from '../../../components/craft-club/CopyActiveEmailsButton';
 import { useCraftClubMembers } from '../../../hooks';
 
 const STATUS_LABELS: Record<CraftClubMemberStatus, string> = {
@@ -66,6 +67,8 @@ export default function CraftClubPage() {
 
   const { membersState, approveMember, updateMember, subscriptionAction } =
     useCraftClubMembers(filters);
+  // The same list, and no second request, until a filter is picked.
+  const { membersState: allMembersState } = useCraftClubMembers();
 
   // Approve-by-email form
   const [email, setEmail] = useState('');
@@ -195,7 +198,16 @@ export default function CraftClubPage() {
       </Paper>
 
       {/* Filter */}
-      <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 2,
+          mb: 2,
+        }}
+      >
         <FormControl size="small" sx={{ minWidth: 180 }}>
           <InputLabel>Filter by Status</InputLabel>
           <Select
@@ -219,6 +231,7 @@ export default function CraftClubPage() {
             ))}
           </Select>
         </FormControl>
+        <CopyActiveEmailsButton allMembersState={allMembersState} />
       </Box>
 
       {rowError && (

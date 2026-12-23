@@ -38,6 +38,7 @@ export interface UseCraftClubMembersFilters {
  *
  * After a save the row on screen becomes the server's reply and the list is
  * not reloaded, so a status filter does not whisk away a member just changed.
+ * Lists loaded under other filters get the new row too, then reload.
  */
 export function useCraftClubMembers({ status }: UseCraftClubMembersFilters = {}) {
   const queryClient = useQueryClient();
@@ -64,6 +65,15 @@ export function useCraftClubMembers({ status }: UseCraftClubMembersFilters = {})
           ? members.map((m) => (m.id === member.id ? member : m))
           : [member, ...members];
       });
+      const otherLists = {
+        queryKey: MEMBERS_KEY,
+        predicate: ({ queryKey }: { queryKey: readonly unknown[] }) =>
+          (queryKey[1] as UseCraftClubMembersFilters).status !== status,
+      };
+      queryClient.setQueriesData<CraftClubMember[]>(otherLists, (members) =>
+        members?.map((m) => (m.id === member.id ? member : m))
+      );
+      void queryClient.invalidateQueries(otherLists);
       return member;
     };
 
