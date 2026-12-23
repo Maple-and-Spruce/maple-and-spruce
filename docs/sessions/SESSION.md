@@ -6,6 +6,11 @@
 
 ## Current Status
 
+### Craft Club: copy active members' emails (2026-12-22)
+
+- `/craft-club` has a "Copy active emails" button. It copies every member whose status is Active,
+  comma-separated, whatever the table is filtered to. Past due and paused members are left out.
+
 ### Short class registration form (2026-12-22)
 
 - **Why:** the redesigned class page asks for name, email and number of people first and keeps the

@@ -165,6 +165,31 @@ describe('useCraftClubMembers', () => {
     expect(mocks.calls.getCraftClubMembers).toHaveBeenCalledTimes(1);
   });
 
+  it('a change made under a filter reaches the full list at once', async () => {
+    mocks.calls.getCraftClubMembers = vi.fn(async () => ({
+      data: { members: [{ id: 'a', status: 'active' }, { id: 'b', status: 'active' }] },
+    }));
+    const { result } = renderHook(
+      () => ({ all: useCraftClubMembers(), filtered: useCraftClubMembers({ status: 'active' }) }),
+      { wrapper: queryWrapper().wrapper }
+    );
+    await waitFor(() => expect(rows(result.current.all.membersState)).toHaveLength(2));
+    await waitFor(() => expect(rows(result.current.filtered.membersState)).toHaveLength(2));
+
+    // The reload never answers, so only the saved row can explain the change.
+    mocks.calls.getCraftClubMembers.mockImplementation(() => new Promise(() => undefined));
+    mocks.calls.adminPauseCraftClubSubscription = vi.fn(async ({ id }) => ({
+      data: { member: { id, status: 'paused' } },
+    }));
+    await act(() => result.current.filtered.subscriptionAction('pause', 'a'));
+    await waitFor(() =>
+      expect(rows(result.current.all.membersState)).toEqual(['a:paused', 'b:active'])
+    );
+    // Only the full list reloads: the filtered one keeps the row just changed.
+    expect(mocks.calls.getCraftClubMembers).toHaveBeenCalledTimes(3);
+    expect(mocks.calls.getCraftClubMembers).toHaveBeenLastCalledWith({ status: undefined });
+  });
+
   it('a cancel that fails is not shown as cancelled and is not retried', async () => {
     const result = await open();
     mocks.calls.adminCancelCraftClubSubscription = vi
