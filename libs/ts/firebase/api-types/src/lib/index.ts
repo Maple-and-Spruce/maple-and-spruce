@@ -531,6 +531,10 @@ export type {
   PushProductToEtsyResponse,
   UpdateEtsyListingRequest,
   UpdateEtsyListingResponse,
+  SyncInventoryToEtsyRequest,
+  SyncInventoryToEtsyResponse,
+  PollEtsyOrdersRequest,
+  PollEtsyOrdersResponse,
 } from './etsy-push.types';
 
 // Craft Club (recurring studio-access membership)

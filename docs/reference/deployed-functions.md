@@ -52,7 +52,7 @@ never fires schedules, and the suites drive the logic through the twins below.
 | `releaseStaleRegistrationHolds` | `npx tsx tools/release-stale-registration-holds.ts` (dry run), then `--execute` |
 | `expireAgreementRequests` | none; dev agreement requests just stay open past expiry |
 | `expirePastClassPages` | none; it was already a no-op in dev |
-| `pollEtsyOrdersScheduled` | `pollEtsyOrders` (admin callable, `maple-sync`): `{"data":{}}`, or `{"data":{"forceFullSync":true}}` to re-read every receipt |
+| `pollEtsyOrdersScheduled` | `etsy/pollEtsyOrders` (admin route, `maple-sync`): `{"data":{}}`, or `{"data":{"forceFullSync":true}}` to re-read every receipt |
 
 An admin callable without a UI button can be called with an admin's ID token. Sign in to the
 dev admin app, copy the `Authorization: Bearer …` value from any callable request in the
@@ -92,7 +92,9 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
   `products/deleteProduct`, `products/importProducts` (#382: walkthrough CSV rows as drafts,
   deduped by `importKey`, at most 500 a call), `products/splitProduct` (#382: a draft not in
   Square into more specific drafts, carrying the quantity), `products/listEtsyTemplates` (#383:
-  every category and artist Etsy template, so the pipeline shows each Etsy checklist), `products/getCategories`, `products/createCategory`,
+  every category and artist Etsy template, so the pipeline shows each Etsy checklist),
+  `products/getEtsyTemplates`, `products/saveEtsyCategoryTemplate` and
+  `products/saveEtsyArtistTemplate` (admin only, #70; nothing in the admin app calls these three yet), `products/getCategories`, `products/createCategory`,
   `products/updateCategory`, `products/reorderCategories`, `products/deleteCategory`. The
   product writes that call Square are on the `productCatalog` router in `maple-square`; `uploadCategoryGalleryImage` serves class categories and waits for the
   classes router (#74).
@@ -621,19 +623,29 @@ Webflow CMS synchronization. Isolates `webflow-api`.
 - `syncMusicTogetherDemoRsvpCount` — Firestore trigger on `musicTogetherDemos/{demoId}/rsvps/{rsvpId}`: re-syncs a Music Together demo to Webflow when an RSVP is created, deleted or changes status (spots remaining, `Full`). RSVPs are a subcollection the demo trigger never sees, so without this the public demo card kept the count from the last admin edit. Skips hidden and past demos.
 - `expirePastClassPages` _(scheduled — daily 3:30 AM ET)_ — keeps past class pages **live**: any published class whose last session has ended and whose Webflow item is not live is put back (draft flag cleared, item published). Past pages stay up as a record of what the studio has run, and the class page embed shows them as past with no registration. Until 2026-11 it did the opposite (unpublished them); it kept its name because the library name is the deploy filter. No-ops in dev.
 
-### Etsy OAuth
-- `etsyAuthUrl` — generates OAuth authorization URL for Etsy
-- `etsyAuthCallback` — exchanges authorization code for tokens
-- `getEtsyConnectionStatus` — checks if Etsy OAuth tokens are valid
-- `refreshEtsyShopId` — re-resolves the Etsy shop ID from the API
-
-### Etsy Push (catalog to Etsy)
-- `pushProductToEtsy` — creates a draft Etsy listing from a Firestore Product, uploads image, sets variant inventory. Since #383 it refuses a product whose Etsy checklist (`getEtsyReadiness`) is incomplete, naming what is missing, and lists the product's own materials ahead of the template's
-- `updateEtsyListing` — syncs current product data to an existing Etsy listing (title, description, prices, quantities)
-
-### Etsy Order Polling
-- `pollEtsyOrdersScheduled` — every 15 minutes (prod only): runs the order poll below
-- `pollEtsyOrders` — admin callable; polls Etsy Receipts API for new sales, creates Sale records + InventoryMovements, decrements variant quantities. The dev path for the scheduled poll
+### Etsy (#70)
+- `etsy` — **domain router** (ADR-029) in `maple-sync` for everything staff do with the Etsy shop.
+  Every route is admin-only:
+  - `etsy/etsyAuthUrl`, `etsy/etsyAuthCallback`: connect the shop
+  - `etsy/getEtsyConnectionStatus`: whether it is connected
+  - `etsy/refreshEtsyShopId`: re-resolves the shop ID from the API
+  - `etsy/listEtsyListings`: the shop's listings, and which are already products. Moved here from
+    `maple-core`
+  - `etsy/pushProductToEtsy`: creates a draft listing from a Product, uploads images, sets variant
+    inventory. Since #383 it refuses a product whose Etsy checklist (`getEtsyReadiness`) is
+    incomplete, naming what is missing, and lists the product's own materials ahead of the template's
+  - `etsy/updateEtsyListing`: syncs a product's current title, description, prices and quantities
+  - `etsy/syncInventoryToEtsy`: re-pushes one product's quantities by hand
+  - `etsy/pollEtsyOrders`: polls Etsy receipts for new sales, creates Sale records and
+    InventoryMovements, decrements variant quantities. The dev path for the scheduled poll
+- `importEtsyListings` stays its own function in `maple-square`: 512MiB, 540s, and both Square's and
+  Etsy's secrets
+- `pollEtsyOrdersScheduled`: every 15 minutes (prod only), runs the order poll above
+- The twelve per-endpoint originals (`etsyAuthUrl`, `etsyAuthCallback`, `getEtsyConnectionStatus`,
+  `refreshEtsyShopId`, `pushProductToEtsy`, `updateEtsyListing`, `pollEtsyOrders`,
+  `syncInventoryToEtsy` in `maple-sync`; `listEtsyListings`, `getEtsyTemplates`,
+  `saveEtsyCategoryTemplate`, `saveEtsyArtistTemplate` in `maple-core`) are gone from the codebase.
+  They stay **deployed** until deleted by hand; CI does not prune.
 
 ### Cross-Channel Inventory Sync
 For a product with an `etsyListingId`, Etsy, Square and the admin app move together:
@@ -649,5 +661,4 @@ No loop: the webhook writes nothing when Square's count equals the stored quanti
 - `sendQueuedMail` — `mail/{id}` trigger (`maple-sync`): sends each queued email through Gmail (`docs/guides/email-sending.md`)
 - `syncProductInventoryToEtsy` — `products/{id}` trigger (`maple-sync`): pushes a linked product's quantities to Etsy when one changes
 - `syncEtsySaleToSquare` — `sales/{id}` create trigger (`maple-square`): takes an Etsy sale off the Square variation's stock
-- `syncInventoryToEtsy` — admin callable: re-pushes one product's quantities to its listing by hand
 - `tools/backfill-product-square-variation-ids.ts` — one-off: fills `squareVariationIds` on products written before the field (until it runs, the webhook only sees their first variant)

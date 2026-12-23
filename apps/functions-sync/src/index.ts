@@ -33,18 +33,9 @@ export { sendQueuedMail } from '@maple/firebase/maple-functions/send-queued-mail
 // Webflow CMS housekeeping (scheduled)
 export { expirePastClassPages } from '@maple/firebase/maple-functions/expire-past-class-pages';
 
-// Etsy OAuth bootstrap
-export { etsyAuthUrl } from '@maple/firebase/maple-functions/etsy-auth-url';
-export { etsyAuthCallback } from '@maple/firebase/maple-functions/etsy-auth-callback';
-export { getEtsyConnectionStatus } from '@maple/firebase/maple-functions/get-etsy-connection-status';
-export { refreshEtsyShopId } from '@maple/firebase/maple-functions/refresh-etsy-shop-id';
+// The Etsy shop: connecting, listings, stock and orders (ADR-029, #70)
+export { etsy } from '@maple/firebase/maple-functions/etsy';
 
-// Etsy push (catalog → Etsy)
-export { pushProductToEtsy } from '@maple/firebase/maple-functions/push-product-to-etsy';
-export { updateEtsyListing } from '@maple/firebase/maple-functions/update-etsy-listing';
-
-// Etsy order polling + inventory sync
-export { pollEtsyOrders } from '@maple/firebase/maple-functions/poll-etsy-orders';
-export { syncInventoryToEtsy } from '@maple/firebase/maple-functions/sync-inventory-to-etsy';
+// Etsy stock and orders that run by themselves
 export { syncProductInventoryToEtsy } from '@maple/firebase/maple-functions/sync-product-inventory-to-etsy';
 export { pollEtsyOrdersScheduled } from '@maple/firebase/maple-functions/poll-etsy-orders-scheduled';
