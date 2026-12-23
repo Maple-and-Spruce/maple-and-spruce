@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback } from 'react';
-import type { LessonRateByLength, LessonRatesConfig } from '@maple/ts/domain';
-import type { UpdateLessonRatesConfigRequest } from '@maple/ts/firebase/api-types';
+import type { LessonRateByLength } from '@maple/ts/domain';
+import { settingsApiClient as api } from './settings-api-client';
 import { useSettingsConfig } from './use-settings-config';
 
 /**
@@ -11,8 +11,8 @@ import { useSettingsConfig } from './use-settings-config';
  * Served by the `settings` router (#156).
  */
 export function useLessonRatesConfig() {
-  const { configState, save } = useSettingsConfig<LessonRatesConfig, UpdateLessonRatesConfigRequest>(
-    'getLessonRatesConfig', 'updateLessonRatesConfig'
+  const { configState, save } = useSettingsConfig(
+    'lessonRates', api.getLessonRatesConfig, api.updateLessonRatesConfig
   );
   return {
     configState,

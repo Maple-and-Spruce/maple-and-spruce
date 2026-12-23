@@ -1,8 +1,7 @@
 'use client';
 
 import { useCallback } from 'react';
-import type { PosLessonConfig } from '@maple/ts/domain';
-import type { UpdatePosLessonConfigRequest } from '@maple/ts/firebase/api-types';
+import { settingsApiClient as api } from './settings-api-client';
 import { useSettingsConfig } from './use-settings-config';
 
 /**
@@ -11,8 +10,8 @@ import { useSettingsConfig } from './use-settings-config';
  * `settings` router (#156).
  */
 export function usePosLessonConfig() {
-  const { configState, save } = useSettingsConfig<PosLessonConfig, UpdatePosLessonConfigRequest>(
-    'getPosLessonConfig', 'updatePosLessonConfig'
+  const { configState, save } = useSettingsConfig(
+    'posLesson', api.getPosLessonConfig, api.updatePosLessonConfig
   );
   return {
     configState,

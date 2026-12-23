@@ -210,7 +210,11 @@ describe('useUsers', () => {
         return { success: true };
       });
     mocks.routes = {
-      'people/listUsers': answer(() => ({ users: [structuredClone(user)], hasMore: true })),
+      'people/listUsers': answer(() => ({
+        users: [structuredClone(user)],
+        hasMore: true,
+        __meta: { values: { 'users.0.createdAt': ['Date'] }, v: 1 },
+      })),
       'people/grantAdminRole': edit(() => (user.isAdmin = true)),
       'people/revokeAdminRole': edit(() => (user.isAdmin = false)),
       'people/grantRole': edit(() => (user.roles = ['clerk'])),

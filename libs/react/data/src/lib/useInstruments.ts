@@ -2,13 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InstrumentOption } from '@maple/ts/domain';
-import type {
-  GetInstrumentsRequest,
-  GetInstrumentsResponse,
-  SaveInstrumentsRequest,
-  SaveInstrumentsResponse,
-} from '@maple/ts/firebase/api-types';
-import { callRoute } from './call-route';
+import { settingsApiClient as api } from './settings-api-client';
 import { useRequestState } from './use-request-state';
 
 const INSTRUMENTS_KEY = ['instruments'];
@@ -18,21 +12,12 @@ export function useInstruments() {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: INSTRUMENTS_KEY,
-    queryFn: async () =>
-      (
-        await callRoute<GetInstrumentsRequest, GetInstrumentsResponse>(
-          'settings', 'getInstruments', {}
-        )
-      ).instruments,
+    queryFn: async () => (await api.getInstruments({})).instruments,
   });
 
   const { mutateAsync: saveInstruments, isPending: isSaving } = useMutation({
     mutationFn: async (instruments: InstrumentOption[]): Promise<InstrumentOption[]> =>
-      (
-        await callRoute<SaveInstrumentsRequest, SaveInstrumentsResponse>(
-          'settings', 'saveInstruments', { instruments }
-        )
-      ).instruments,
+      (await api.saveInstruments({ instruments })).instruments,
     onSuccess: (saved) => {
       queryClient.setQueryData(INSTRUMENTS_KEY, saved);
       void queryClient.invalidateQueries({ queryKey: INSTRUMENTS_KEY });

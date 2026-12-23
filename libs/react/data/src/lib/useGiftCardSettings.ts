@@ -3,13 +3,7 @@
 import { useCallback, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { GiftCardAmountSettings } from '@maple/ts/domain';
-import type {
-  GetGiftCardSettingsRequest,
-  GetGiftCardSettingsResponse,
-  UpdateGiftCardSettingsRequest,
-  UpdateGiftCardSettingsResponse,
-} from '@maple/ts/firebase/api-types';
-import { callRoute } from './call-route';
+import { settingsApiClient as api } from './settings-api-client';
 import { useConfirmedRequestState } from './use-request-state';
 
 const SETTINGS_KEY = ['giftCardSettings'];
@@ -23,12 +17,7 @@ export function useGiftCardSettings() {
   const [isSaving, setIsSaving] = useState(false);
   const query = useQuery({
     queryKey: SETTINGS_KEY,
-    queryFn: async () =>
-      (
-        await callRoute<GetGiftCardSettingsRequest, GetGiftCardSettingsResponse>(
-          'settings', 'getGiftCardSettings', {}
-        )
-      ).settings,
+    queryFn: async () => (await api.getGiftCardSettings({})).settings,
     staleTime: 0,
   });
 
@@ -37,10 +26,7 @@ export function useGiftCardSettings() {
     async (settings: GiftCardAmountSettings): Promise<GiftCardAmountSettings> => {
       setIsSaving(true);
       try {
-        const { settings: saved } = await callRoute<
-          UpdateGiftCardSettingsRequest,
-          UpdateGiftCardSettingsResponse
-        >('settings', 'updateGiftCardSettings', settings);
+        const { settings: saved } = await api.updateGiftCardSettings(settings);
         queryClient.setQueryData(SETTINGS_KEY, saved);
         return saved;
       } finally {

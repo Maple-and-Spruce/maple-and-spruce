@@ -17,18 +17,11 @@ import {
   throwInvalidArgument,
 } from '@maple/firebase/functions';
 import { EmailOptOutRepository } from '@maple/firebase/database';
-import type {
-  GetWaitlistFollowUpsRequest,
-  GetWaitlistFollowUpsResponse,
-  OptOutOfWaitlistEmailsRequest,
-  OptOutOfWaitlistEmailsResponse,
-  SendWaitlistFollowUpRequest,
-  SendWaitlistFollowUpResponse,
-} from '@maple/ts/firebase/api-types';
+import { classWaitlistApi } from '@maple/ts/firebase/api-contract';
 import { loadMailableFollowUps } from './load-mailable-follow-ups';
 import { sendWaitlistFollowUp } from './send-waitlist-follow-up';
 
-export const classWaitlist = Functions.router('classWaitlist', {
+export const classWaitlist = Functions.router(classWaitlistApi, {
   /**
    * Who to tell about which open classes, by category. Still answers when
    * MailerLite is down; the send checks again and is the one that must know.
@@ -37,7 +30,7 @@ export const classWaitlist = Functions.router('classWaitlist', {
     .requiringRole([Role.Admin, Role.Clerk])
     .usingSecrets('MAILERLITE_API_KEY')
     .usingStrings('MAILERLITE_BASE_URL')
-    .asRoute<GetWaitlistFollowUpsRequest, GetWaitlistFollowUpsResponse>(
+    .asRoute(
       async (_data, _context, secrets, strings) => ({
         followUps: await loadMailableFollowUps(
           {
@@ -54,7 +47,7 @@ export const classWaitlist = Functions.router('classWaitlist', {
     .requiringRole([Role.Admin])
     .usingSecrets('MAILERLITE_API_KEY')
     .usingStrings('ADMIN_PORTAL_URL', 'MAILERLITE_BASE_URL')
-    .asRoute<SendWaitlistFollowUpRequest, SendWaitlistFollowUpResponse>(
+    .asRoute(
       async (data, _context, secrets, strings) =>
         sendWaitlistFollowUp(data, strings.ADMIN_PORTAL_URL, {
           baseUrl: strings.MAILERLITE_BASE_URL,
@@ -69,7 +62,7 @@ export const classWaitlist = Functions.router('classWaitlist', {
   optOutOfWaitlistEmails: Functions.endpoint
     .withAppCheck('monitor')
     .throttling('optOutOfWaitlistEmails', codeLookupThrottles())
-    .asRoute<OptOutOfWaitlistEmailsRequest, OptOutOfWaitlistEmailsResponse>(
+    .asRoute(
       async (data) => {
         if (typeof data?.token !== 'string' || !data.token.trim()) {
           throwInvalidArgument('This link is incomplete');
