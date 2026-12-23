@@ -10,25 +10,12 @@ import type {
   SplitPart,
 } from '@maple/ts/domain';
 import type {
-  GetProductsRequest,
-  GetProductsResponse,
-  CreateProductRequest,
-  CreateProductResponse,
-  UpdateProductRequest,
-  UpdateProductResponse,
-  MakeProductSellableRequest,
-  MakeProductSellableResponse,
-  AssignRegisterCodesRequest,
   AssignRegisterCodesResponse,
-  DeleteProductRequest,
-  DeleteProductResponse,
-  ImportProductsRequest,
   ImportProductsResponse,
-  MakeProductsSellableRequest,
   MakeProductsSellableResponse,
-  SplitProductRequest,
   SplitProductResponse,
 } from '@maple/ts/firebase/api-types';
+import { createClient, productCatalogApi, productsApi } from '@maple/ts/firebase/api-contract';
 import { cachedList } from './cached-list';
 import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
@@ -37,6 +24,12 @@ const PRODUCTS_KEY = ['products'];
 
 /** A bulk run can take minutes. Matches the router's own 540s limit. */
 const BULK_TIMEOUT_MS = 540_000;
+
+const api = createClient(productsApi, callRoute);
+const catalog = createClient(productCatalogApi, callRoute);
+const bulkCatalog = createClient(productCatalogApi, (router, route, data) =>
+  callRoute(router, route, data, { timeout: BULK_TIMEOUT_MS })
+);
 
 /**
  * Reloads products after something other than `useProducts` changed them: a
@@ -56,9 +49,7 @@ export function useProducts() {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: PRODUCTS_KEY,
-    queryFn: async () =>
-      (await callRoute<GetProductsRequest, GetProductsResponse>('products', 'getProducts', {}))
-        .products,
+    queryFn: async () => (await api.getProducts({})).products,
   });
 
   const writes = useMemo(() => {
@@ -67,27 +58,20 @@ export function useProducts() {
       fetchProducts: list.reload,
 
       createProduct: async (input: CreateProductInput): Promise<Product> => {
-        const { product } = await callRoute<CreateProductRequest, CreateProductResponse>(
-          'productCatalog', 'createProduct', input
-        );
+        const { product } = await catalog.createProduct(input);
         list.add(product);
         return product;
       },
 
       updateProduct: async (input: UpdateProductInput): Promise<Product> => {
-        const { product } = await callRoute<UpdateProductRequest, UpdateProductResponse>(
-          'productCatalog', 'updateProduct', input
-        );
+        const { product } = await catalog.updateProduct(input);
         list.replace(product);
         return product;
       },
 
       /** Put a draft in Square so it can be sold at the register (#380). */
       makeProductSellable: async (id: string): Promise<Product> => {
-        const { product } = await callRoute<
-          MakeProductSellableRequest,
-          MakeProductSellableResponse
-        >('productCatalog', 'makeProductSellable', { id });
+        const { product } = await catalog.makeProductSellable({ id });
         list.replace(product);
         return product;
       },
@@ -97,9 +81,7 @@ export function useProducts() {
        * a real run writes the codes, then reloads the products to show them.
        */
       assignRegisterCodes: async (dryRun: boolean): Promise<AssignRegisterCodesResponse> => {
-        const result = await callRoute<AssignRegisterCodesRequest, AssignRegisterCodesResponse>(
-          'productCatalog', 'assignRegisterCodes', { dryRun }
-        );
+        const result = await catalog.assignRegisterCodes({ dryRun });
         if (!dryRun && result.assigned.length > 0) await list.reload();
         return result;
       },
@@ -109,9 +91,7 @@ export function useProducts() {
        * nothing reaches Square. Reloads the products when anything was created.
        */
       importProducts: async (products: ImportProductInput[]): Promise<ImportProductsResponse> => {
-        const result = await callRoute<ImportProductsRequest, ImportProductsResponse>(
-          'products', 'importProducts', { products }
-        );
+        const result = await api.importProducts({ products });
         if (result.created.length > 0) await list.reload();
         return result;
       },
@@ -122,9 +102,7 @@ export function useProducts() {
        */
       makeProductsSellable: async (dryRun: boolean): Promise<MakeProductsSellableResponse> => {
         try {
-          return await callRoute<MakeProductsSellableRequest, MakeProductsSellableResponse>(
-            'productCatalog', 'makeProductsSellable', { dryRun }, { timeout: BULK_TIMEOUT_MS }
-          );
+          return await bulkCatalog.makeProductsSellable({ dryRun });
         } finally {
           // Reload even when the call fails: the server may have sold some or
           // all of the batch before the answer was lost, and the table should
@@ -135,17 +113,13 @@ export function useProducts() {
 
       /** Splits a draft into more specific products, carrying the quantity (#382). */
       splitProduct: async (id: string, parts: SplitPart[]): Promise<SplitProductResponse> => {
-        const result = await callRoute<SplitProductRequest, SplitProductResponse>(
-          'products', 'splitProduct', { id, parts }
-        );
+        const result = await api.splitProduct({ id, parts });
         await list.reload();
         return result;
       },
 
       deleteProduct: async (id: string): Promise<void> => {
-        await callRoute<DeleteProductRequest, DeleteProductResponse>(
-          'products', 'deleteProduct', { id }
-        );
+        await api.deleteProduct({ id });
         list.remove(id);
       },
     };

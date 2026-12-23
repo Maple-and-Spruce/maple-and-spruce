@@ -6,4 +6,6 @@ export * from './lib/class-waitlist.contract';
 export * from './lib/discounts.contract';
 export * from './lib/instructors.contract';
 export * from './lib/people.contract';
+export * from './lib/product-catalog.contract';
+export * from './lib/products.contract';
 export * from './lib/settings.contract';

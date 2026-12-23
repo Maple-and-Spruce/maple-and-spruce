@@ -7,21 +7,12 @@ import type {
   CreateCategoryInput,
   UpdateCategoryInput,
 } from '@maple/ts/domain';
-import type {
-  GetCategoriesRequest,
-  GetCategoriesResponse,
-  CreateCategoryRequest,
-  CreateCategoryResponse,
-  UpdateCategoryRequest,
-  UpdateCategoryResponse,
-  DeleteCategoryRequest,
-  DeleteCategoryResponse,
-  ReorderCategoriesRequest,
-  ReorderCategoriesResponse,
-} from '@maple/ts/firebase/api-types';
+import { createClient, productsApi } from '@maple/ts/firebase/api-contract';
 import { cachedList } from './cached-list';
 import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
+
+const api = createClient(productsApi, callRoute);
 
 const CATEGORIES_KEY = ['categories'];
 
@@ -33,12 +24,7 @@ export function useCategories() {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: CATEGORIES_KEY,
-    queryFn: async () =>
-      (
-        await callRoute<GetCategoriesRequest, GetCategoriesResponse>(
-          'products', 'getCategories', {}
-        )
-      ).categories,
+    queryFn: async () => (await api.getCategories({})).categories,
     select: sortByOrder,
   });
 
@@ -46,30 +32,22 @@ export function useCategories() {
     const list = cachedList<Category>(queryClient, CATEGORIES_KEY);
     return {
       createCategory: async (input: CreateCategoryInput): Promise<Category> => {
-        const { category } = await callRoute<CreateCategoryRequest, CreateCategoryResponse>(
-          'products', 'createCategory', input
-        );
+        const { category } = await api.createCategory(input);
         list.add(category);
         return category;
       },
       updateCategory: async (input: UpdateCategoryInput): Promise<Category> => {
-        const { category } = await callRoute<UpdateCategoryRequest, UpdateCategoryResponse>(
-          'products', 'updateCategory', input
-        );
+        const { category } = await api.updateCategory(input);
         list.replace(category);
         return category;
       },
       deleteCategory: async (id: string): Promise<void> => {
-        await callRoute<DeleteCategoryRequest, DeleteCategoryResponse>(
-          'products', 'deleteCategory', { id }
-        );
+        await api.deleteCategory({ id });
         list.remove(id);
       },
       /** Takes every category id in its new order; the server sets them all at once. */
       reorderCategories: async (categoryIds: string[]): Promise<Category[]> => {
-        const { categories } = await callRoute<ReorderCategoriesRequest, ReorderCategoriesResponse>(
-          'products', 'reorderCategories', { categoryIds }
-        );
+        const { categories } = await api.reorderCategories({ categoryIds });
         list.replaceAll(categories);
         return categories;
       },

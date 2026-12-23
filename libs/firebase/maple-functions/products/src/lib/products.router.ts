@@ -18,38 +18,15 @@ import {
   ProductRepository,
 } from '@maple/firebase/database';
 import { categoryValidation } from '@maple/ts/validation';
-import type {
-  CreateCategoryRequest,
-  CreateCategoryResponse,
-  DeleteCategoryRequest,
-  DeleteCategoryResponse,
-  DeleteProductRequest,
-  DeleteProductResponse,
-  GetCategoriesRequest,
-  GetCategoriesResponse,
-  GetProductRequest,
-  GetProductResponse,
-  GetProductsRequest,
-  GetProductsResponse,
-  ImportProductsRequest,
-  ImportProductsResponse,
-  ListEtsyTemplatesRequest,
-  ListEtsyTemplatesResponse,
-  SplitProductRequest,
-  SplitProductResponse,
-  ReorderCategoriesRequest,
-  ReorderCategoriesResponse,
-  UpdateCategoryRequest,
-  UpdateCategoryResponse,
-} from '@maple/ts/firebase/api-types';
+import { productsApi } from '@maple/ts/firebase/api-contract';
 import { importProducts } from './import-products';
 import { splitProduct } from './split-product';
 
-export const products = Functions.router('products', {
+export const products = Functions.router(productsApi, {
   /** All products, optionally filtered by artistId or status. */
   getProducts: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<GetProductsRequest, GetProductsResponse>(async (data) => {
+    .asRoute(async (data) => {
       const products = await ProductRepository.findAll({
         artistId: data.artistId,
         status: data.status,
@@ -60,7 +37,7 @@ export const products = Functions.router('products', {
 
   getProduct: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<GetProductRequest, GetProductResponse>(async (data) => {
+    .asRoute(async (data) => {
       const product = await ProductRepository.findById(data.id);
 
       if (!product) {
@@ -72,7 +49,7 @@ export const products = Functions.router('products', {
 
   deleteProduct: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<DeleteProductRequest, DeleteProductResponse>(async (data) => {
+    .asRoute(async (data) => {
       const existing = await ProductRepository.findById(data.id);
       if (!existing) {
         throwNotFound('Product', data.id);
@@ -86,12 +63,12 @@ export const products = Functions.router('products', {
   /** Drafts from the walkthrough CSV, skipping rows already imported (#382). */
   importProducts: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<ImportProductsRequest, ImportProductsResponse>(importProducts),
+    .asRoute(importProducts),
 
   /** A draft split into finer drafts, carrying the quantity across (#382). */
   splitProduct: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<SplitProductRequest, SplitProductResponse>(splitProduct),
+    .asRoute(splitProduct),
 
   /**
    * Every category and artist Etsy template (#383), so the pipeline can show
@@ -99,7 +76,7 @@ export const products = Functions.router('products', {
    */
   listEtsyTemplates: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<ListEtsyTemplatesRequest, ListEtsyTemplatesResponse>(async () => {
+    .asRoute(async () => {
       const [categoryTemplates, artistTemplates] = await Promise.all([
         EtsyTemplateRepository.getAllCategoryTemplates(),
         EtsyTemplateRepository.getAllArtistTemplates(),
@@ -110,7 +87,7 @@ export const products = Functions.router('products', {
   /** All categories, in display order. */
   getCategories: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<GetCategoriesRequest, GetCategoriesResponse>(async () => {
+    .asRoute(async () => {
       const categories = await CategoryRepository.findAll();
 
       return { categories };
@@ -118,7 +95,7 @@ export const products = Functions.router('products', {
 
   createCategory: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<CreateCategoryRequest, CreateCategoryResponse>(async (data) => {
+    .asRoute(async (data) => {
       const validationResult = categoryValidation(data);
       if (!validationResult.isValid()) {
         const errors = validationResult.getErrors();
@@ -140,7 +117,7 @@ export const products = Functions.router('products', {
 
   updateCategory: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<UpdateCategoryRequest, UpdateCategoryResponse>(async (data) => {
+    .asRoute(async (data) => {
       const existing = await CategoryRepository.findById(data.id);
       if (!existing) {
         throwNotFound('Category', data.id);
@@ -175,7 +152,7 @@ export const products = Functions.router('products', {
    */
   reorderCategories: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<ReorderCategoriesRequest, ReorderCategoriesResponse>(
+    .asRoute(
       async (data) => {
         const { categoryIds } = data;
 
@@ -205,7 +182,7 @@ export const products = Functions.router('products', {
   /** Refused while any product still uses the category. */
   deleteCategory: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<DeleteCategoryRequest, DeleteCategoryResponse>(async (data) => {
+    .asRoute(async (data) => {
       const existing = await CategoryRepository.findById(data.id);
       if (!existing) {
         throwNotFound('Category', data.id);

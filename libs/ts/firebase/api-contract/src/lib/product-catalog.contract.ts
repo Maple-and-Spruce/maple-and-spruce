@@ -1,0 +1,34 @@
+import type {
+  AssignRegisterCodesRequest,
+  AssignRegisterCodesResponse,
+  CreateProductRequest,
+  CreateProductResponse,
+  MakeProductSellableRequest,
+  MakeProductSellableResponse,
+  MakeProductsSellableRequest,
+  MakeProductsSellableResponse,
+  RemoveProductPhotoRequest,
+  RemoveProductPhotoResponse,
+  UpdateProductRequest,
+  UpdateProductResponse,
+  UploadProductImageRequest,
+  UploadProductImageResponse,
+  UploadProductPhotoRequest,
+  UploadProductPhotoResponse,
+} from '@maple/ts/firebase/api-types';
+import { defineApi, route } from './contract';
+
+/** Shop product writes that go through Square. */
+export const productCatalogApi = defineApi('productCatalog', {
+  createProduct: route<CreateProductRequest, CreateProductResponse>(),
+  updateProduct: route<UpdateProductRequest, UpdateProductResponse>(),
+  makeProductSellable: route<MakeProductSellableRequest, MakeProductSellableResponse>(),
+  assignRegisterCodes: route<AssignRegisterCodesRequest, AssignRegisterCodesResponse>(),
+  makeProductsSellable: route<
+    MakeProductsSellableRequest,
+    MakeProductsSellableResponse
+  >(),
+  uploadProductImage: route<UploadProductImageRequest, UploadProductImageResponse>(),
+  uploadProductPhoto: route<UploadProductPhotoRequest, UploadProductPhotoResponse>(),
+  removeProductPhoto: route<RemoveProductPhotoRequest, RemoveProductPhotoResponse>(),
+});
