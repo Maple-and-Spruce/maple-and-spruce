@@ -367,7 +367,6 @@ stay **deployed** until checked on dev and deleted by hand; CI does not prune.
 
 ### Infrastructure
 - `healthCheck` _(public liveness probe; also served at `/healthCheck` via a hosting rewrite)_
-- `getSyncConflicts`, `getSyncConflictSummary`
 
 ### Top-of-funnel attribution (Music Together → Meta CAPI) (legacy #781)
 
@@ -568,12 +567,21 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   records every cancel, refund and failed refund in `registrations/{id}/activity`, which
   `getRegistration` returns)
 
-### Sync conflict resolution
-- `detectSyncConflicts` _(memory: 512MiB, concurrency: 10)_ — detects mismatches between Firestore and Square/Etsy; accepts optional `system` filter (`square` | `etsy`)
-- `resolveSyncConflict` — resolves detected conflicts by pushing/pulling data to/from Square or Etsy
-
-### Cross-Channel Inventory Sync
-- `syncInventoryToSquare` — pushes current Firestore product quantities to Square via physical count adjustments
+### Sync conflicts (#69)
+- `syncConflicts` — **domain router** (ADR-029, ADR-012) in `maple-square` _(memory: 512MiB,
+  concurrency: 10)_. Every route is admin-only:
+  - `syncConflicts/getSyncConflicts`, `syncConflicts/getSyncConflictSummary` (the badge in the menu)
+  - `syncConflicts/detectSyncConflicts`: finds mismatches between our products and Square or Etsy;
+    takes an optional `system` filter (`square` | `etsy`)
+  - `syncConflicts/resolveSyncConflict`: settles one by pushing or pulling data
+- `productCatalog/syncInventoryToSquare` _(admin and clerk)_: sends one product's quantities to Square
+  by hand. Nothing in the admin app calls it yet
+- The five per-endpoint originals (`detectSyncConflicts`, `resolveSyncConflict`,
+  `syncInventoryToSquare` in `maple-square`; `getSyncConflicts`, `getSyncConflictSummary` in
+  `maple-core`) are gone from the codebase. They stay **deployed** until deleted by hand; CI does not
+  prune.
+- Everything else that syncs with Webflow or Square runs on a Firestore trigger, so it cannot be a
+  route.
 
 ### Craft Club subscription (Square)
 - `createCraftClubSubscription` _(public)_ — re-checks the approval gate server-side, then upserts the Square customer, stores the card on file from the Web Payments nonce, enrolls it in the $30/mo subscription plan, and mirrors the result onto the member record

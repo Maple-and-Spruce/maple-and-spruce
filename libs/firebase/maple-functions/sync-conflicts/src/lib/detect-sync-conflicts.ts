@@ -1,5 +1,5 @@
 /**
- * Detect Sync Conflicts Cloud Function
+ * Detect Sync Conflicts
  *
  * Compares Firestore product data with external systems (Square, Etsy) to detect
  * mismatches. Creates SyncConflict records for any discrepancies found.
@@ -23,7 +23,7 @@
  * @see ADR-012 for sync conflict detection and resolution strategy
  * @see ADR-013 for webhook-based sync strategy
  */
-import { Functions, Role } from '@maple/firebase/functions';
+import type { FunctionContext } from '@maple/firebase/functions';
 import {
   SyncConflictRepository,
   ProductRepository,
@@ -42,6 +42,7 @@ import type {
   DetectSyncConflictsRequest,
   DetectSyncConflictsResponse,
 } from '@maple/ts/firebase/api-types';
+import type { SyncSecrets, SyncStrings } from './sync-credentials';
 
 /**
  * Type guard to check if a CatalogObject is an ITEM type
@@ -68,60 +69,55 @@ function getItemData(obj: SquareTypes.CatalogObject): {
   return { name: '', variations: [] };
 }
 
-const ETSY_SECRET_NAMES = ['ETSY_API_KEY', 'ETSY_SHARED_SECRET'] as const;
-const ETSY_STRING_NAMES = ['ETSY_REDIRECT_URI'] as const;
+export async function detectSyncConflicts(
+  data: DetectSyncConflictsRequest,
+  _context: FunctionContext,
+  secrets: SyncSecrets,
+  strings: SyncStrings,
+): Promise<DetectSyncConflictsResponse> {
+  let detected = 0;
+  let skipped = 0;
 
-export const detectSyncConflicts = Functions.endpoint
-  .usingSecrets(...SQUARE_SECRET_NAMES, ...ETSY_SECRET_NAMES)
-  .usingStrings(...SQUARE_STRING_NAMES, ...ETSY_STRING_NAMES)
-  .requiringRole(Role.Admin)
-  .withOptions({ memory: '512MiB', concurrency: 10 })
-  .handle<DetectSyncConflictsRequest, DetectSyncConflictsResponse>(
-    async (data, _context, secrets, strings) => {
-      let detected = 0;
-      let skipped = 0;
+  // Detect Square conflicts
+  if (!data.system || data.system === 'square') {
+    const square = new Square(
+      secrets as typeof secrets &
+        Record<(typeof SQUARE_SECRET_NAMES)[number], string>,
+      strings as typeof strings &
+        Record<(typeof SQUARE_STRING_NAMES)[number], string>
+    );
 
-      // Detect Square conflicts
-      if (!data.system || data.system === 'square') {
-        const square = new Square(
-          secrets as typeof secrets &
-            Record<(typeof SQUARE_SECRET_NAMES)[number], string>,
-          strings as typeof strings &
-            Record<(typeof SQUARE_STRING_NAMES)[number], string>
-        );
+    const result = await detectSquareConflicts(
+      square,
+      data.productIds
+    );
+    detected += result.detected;
+    skipped += result.skipped;
+  }
 
-        const result = await detectSquareConflicts(
-          square,
-          data.productIds
-        );
-        detected += result.detected;
-        skipped += result.skipped;
-      }
+  // Detect Etsy conflicts
+  if (!data.system || data.system === 'etsy') {
+    const etsyClient = new EtsyClient({
+      apiKey: (secrets as Record<string, string>).ETSY_API_KEY,
+      sharedSecret: (secrets as Record<string, string>).ETSY_SHARED_SECRET,
+      tokenStorage: FirestoreTokenStorage,
+      redirectUri: (strings as Record<string, string>).ETSY_REDIRECT_URI,
+    });
 
-      // Detect Etsy conflicts
-      if (!data.system || data.system === 'etsy') {
-        const etsyClient = new EtsyClient({
-          apiKey: (secrets as Record<string, string>).ETSY_API_KEY,
-          sharedSecret: (secrets as Record<string, string>).ETSY_SHARED_SECRET,
-          tokenStorage: FirestoreTokenStorage,
-          redirectUri: (strings as Record<string, string>).ETSY_REDIRECT_URI,
-        });
+    const result = await detectEtsyConflicts(
+      etsyClient,
+      data.productIds
+    );
+    detected += result.detected;
+    skipped += result.skipped;
+  }
 
-        const result = await detectEtsyConflicts(
-          etsyClient,
-          data.productIds
-        );
-        detected += result.detected;
-        skipped += result.skipped;
-      }
+  // Get all pending conflicts to return
+  const conflicts = await SyncConflictRepository.findPending();
 
-      // Get all pending conflicts to return
-      const conflicts = await SyncConflictRepository.findPending();
-
-      // Return detected (new conflicts created) and updated (kept for API compatibility, now always 0)
-      return { detected, updated: skipped, conflicts };
-    }
-  );
+  // Return detected (new conflicts created) and updated (kept for API compatibility, now always 0)
+  return { detected, updated: skipped, conflicts };
+}
 
 /**
  * Detect conflicts between Firestore and Square

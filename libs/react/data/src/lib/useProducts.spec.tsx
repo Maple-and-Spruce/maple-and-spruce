@@ -149,12 +149,12 @@ describe('products changed elsewhere', () => {
     mocks.routes = {
       'products/getProducts': vi.fn(async () => ({ data: { products: stored } })),
       getSales: answer({ sales: [] }),
-      getSyncConflicts: answer({ conflicts: [] }),
-      getSyncConflictSummary: answer({ summary: {} }),
+      'syncConflicts/getSyncConflicts': answer({ conflicts: [] }),
+      'syncConflicts/getSyncConflictSummary': answer({ summary: {} }),
       recordSale: answer({ sale: { id: 's-1', soldAt: 0, createdAt: 0 } }, change),
       'etsy/pushProductToEtsy': answer({ success: true }, change),
       'etsy/updateEtsyListing': answer({ success: true }, change),
-      resolveSyncConflict: answer({ conflict: { id: 'c-1' } }, change),
+      'syncConflicts/resolveSyncConflict': answer({ conflict: { id: 'c-1' } }, change),
       importEtsyListings: vi.fn(async () => {
         change();
         throw new Error('deadline-exceeded');

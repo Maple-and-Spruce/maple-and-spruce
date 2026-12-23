@@ -21,7 +21,6 @@ const mocks = vi.hoisted(() => {
     inventoryGetCounts: vi.fn(),
     // Etsy mocks
     etsyGetListing: vi.fn(),
-    capturedHandler: null as ((...args: unknown[]) => Promise<unknown>) | null,
   };
 });
 
@@ -61,27 +60,11 @@ vi.mock('@maple/firebase/etsy', () => ({
   },
 }));
 
-// Mock firebase functions - capture the handler
-vi.mock('@maple/firebase/functions', () => ({
-  Functions: {
-    endpoint: {
-      usingSecrets: vi.fn().mockReturnThis(),
-      usingStrings: vi.fn().mockReturnThis(),
-      requiringRole: vi.fn().mockReturnThis(),
-      withOptions: vi.fn().mockReturnThis(),
-      handle: vi.fn((handler: (...args: unknown[]) => Promise<unknown>) => {
-        mocks.capturedHandler = handler;
-        return 'mock-function';
-      }),
-    },
-  },
-  Role: {
-    Admin: 'admin',
-  },
-}));
+import { detectSyncConflicts } from './detect-sync-conflicts';
 
-// Import to trigger handler capture
-import './detect-sync-conflicts';
+const handler = detectSyncConflicts as unknown as (
+  ...args: unknown[]
+) => Promise<unknown>;
 
 const secrets = {
   SQUARE_ACCESS_TOKEN: 'sq-token',
@@ -487,7 +470,7 @@ describe('Etsy Sync Conflict Detection (via handler)', () => {
       })
     );
 
-    const result = (await mocks.capturedHandler!(
+    const result = (await handler(
       { system: 'etsy' },
       context,
       secrets,
@@ -539,7 +522,7 @@ describe('Etsy Sync Conflict Detection (via handler)', () => {
       })
     );
 
-    const result = (await mocks.capturedHandler!(
+    const result = (await handler(
       { system: 'etsy' },
       context,
       secrets,
@@ -563,7 +546,7 @@ describe('Etsy Sync Conflict Detection (via handler)', () => {
     mocks.productFindAll.mockResolvedValue([makeEtsyProduct()]);
     mocks.etsyGetListing.mockRejectedValue(new Error('Not found'));
 
-    const result = (await mocks.capturedHandler!(
+    const result = (await handler(
       { system: 'etsy' },
       context,
       secrets,
@@ -587,7 +570,7 @@ describe('Etsy Sync Conflict Detection (via handler)', () => {
       makeEtsyProduct({ etsyListingId: undefined }),
     ]);
 
-    const result = (await mocks.capturedHandler!(
+    const result = (await handler(
       { system: 'etsy' },
       context,
       secrets,
@@ -628,7 +611,7 @@ describe('Etsy Sync Conflict Detection (via handler)', () => {
     );
     mocks.conflictFindExisting.mockResolvedValue({ id: 'existing' });
 
-    const result = (await mocks.capturedHandler!(
+    const result = (await handler(
       { system: 'etsy' },
       context,
       secrets,
@@ -644,7 +627,7 @@ describe('Etsy Sync Conflict Detection (via handler)', () => {
     mocks.productFindAll.mockResolvedValue([makeEtsyProduct()]);
     mocks.etsyGetListing.mockResolvedValue(makeEtsyListing());
 
-    const result = (await mocks.capturedHandler!(
+    const result = (await handler(
       { system: 'etsy' },
       context,
       secrets,
@@ -658,7 +641,7 @@ describe('Etsy Sync Conflict Detection (via handler)', () => {
   it('only runs Etsy detection when system filter is etsy', async () => {
     mocks.productFindAll.mockResolvedValue([]);
 
-    await mocks.capturedHandler!(
+    await handler(
       { system: 'etsy' },
       context,
       secrets,
@@ -708,7 +691,7 @@ describe('Etsy Sync Conflict Detection (via handler)', () => {
       })
     );
 
-    const result = (await mocks.capturedHandler!(
+    const result = (await handler(
       { system: 'etsy' },
       context,
       secrets,

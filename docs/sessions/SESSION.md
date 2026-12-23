@@ -115,9 +115,10 @@
   (David, 2026-12-23). A small contract of our own plus `superjson`, not oRPC or tRPC.
 - **Phase 7, part 1 (#456):** all 14 existing routers the admin app calls have a contract, in six
   pull requests. Hooks no longer turn text back into dates for them.
-- **Phase 7, part 2:** Etsy is one router (#70), 161 functions down to 150. The twelve old functions
-  are to be deleted by hand from dev and prod once no open page can still call them.
-- **Next:** Webflow sync, Square POS, Craft Club, classes, Music Together.
+- **Phase 7, part 2:** Etsy is one router (#70) and so are sync conflicts (#69): 161 functions down
+  to 146. The seventeen old functions are to be deleted by hand from dev and prod once no open page
+  can still call them (`docs/reference/deployed-functions.md` lists them).
+- **Next:** Square POS, Craft Club, classes, Music Together.
 
 ### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
 

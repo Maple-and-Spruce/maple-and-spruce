@@ -10,42 +10,6 @@ const mocks = vi.hoisted(() => ({
   setQuantities: vi.fn(),
 }));
 
-const captured = vi.hoisted(() => ({
-  handler: undefined as unknown as (
-    data: unknown,
-    context: unknown,
-    secrets: Record<string, string>,
-    strings: Record<string, string>
-  ) => Promise<unknown>,
-}));
-
-const mockFunctionsEndpoint = vi.hoisted(() => {
-  function handle<TReq, TRes>(
-    handler: (
-      data: TReq,
-      ctx: unknown,
-      secrets: Record<string, string>,
-      strings: Record<string, string>
-    ) => Promise<TRes>
-  ) {
-    captured.handler = handler as typeof captured.handler;
-    return handler;
-  }
-
-  return {
-    usingSecrets: () => ({
-      usingStrings: () => ({
-        requiringRole: () => ({ handle }),
-      }),
-    }),
-  };
-});
-
-vi.mock('@maple/firebase/functions', () => ({
-  Functions: { endpoint: mockFunctionsEndpoint },
-  Role: { Admin: 'admin' },
-}));
-
 vi.mock('@maple/firebase/database', () => ({
   ProductRepository: {
     findById: mocks.productFindById,
@@ -62,7 +26,11 @@ vi.mock('@maple/firebase/square', () => ({
   SQUARE_STRING_NAMES: ['SQUARE_ENV', 'SQUARE_LOCATION_ID', 'SALES_TAX_RATE'],
 }));
 
-import './sync-inventory-to-square';
+import { syncInventoryToSquare } from './sync-inventory-to-square';
+
+const handler = syncInventoryToSquare as unknown as (
+  ...args: unknown[]
+) => Promise<unknown>;
 
 const secrets = { SQUARE_ACCESS_TOKEN: 'token' };
 const strings = {
@@ -129,7 +97,7 @@ describe('syncInventoryToSquare', () => {
     mocks.setQuantities.mockResolvedValue(undefined);
     mocks.updateSquareCache.mockResolvedValue(undefined);
 
-    const result = (await captured.handler(
+    const result = (await handler(
       { productId: 'product-1' },
       {},
       secrets,
@@ -153,7 +121,7 @@ describe('syncInventoryToSquare', () => {
     mocks.setQuantities.mockResolvedValue(undefined);
     mocks.updateSquareCache.mockResolvedValue(undefined);
 
-    const result = (await captured.handler(
+    const result = (await handler(
       { productId: 'product-2' },
       {},
       secrets,
@@ -171,7 +139,7 @@ describe('syncInventoryToSquare', () => {
   it('returns error when product not found', async () => {
     mocks.productFindById.mockResolvedValue(undefined);
 
-    const result = (await captured.handler(
+    const result = (await handler(
       { productId: 'missing' },
       {},
       secrets,
@@ -190,7 +158,7 @@ describe('syncInventoryToSquare', () => {
       ],
     });
 
-    const result = (await captured.handler(
+    const result = (await handler(
       { productId: 'product-1' },
       {},
       secrets,
@@ -202,7 +170,7 @@ describe('syncInventoryToSquare', () => {
   });
 
   it('returns error when productId is missing', async () => {
-    const result = (await captured.handler(
+    const result = (await handler(
       {},
       {},
       secrets,

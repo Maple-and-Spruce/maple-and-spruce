@@ -9,6 +9,8 @@ import type {
   MakeProductsSellableResponse,
   RemoveProductPhotoRequest,
   RemoveProductPhotoResponse,
+  SyncInventoryToSquareRequest,
+  SyncInventoryToSquareResponse,
   UpdateProductRequest,
   UpdateProductResponse,
   UploadProductImageRequest,
@@ -27,6 +29,10 @@ export const productCatalogApi = defineApi('productCatalog', {
   makeProductsSellable: route<
     MakeProductsSellableRequest,
     MakeProductsSellableResponse
+  >(),
+  syncInventoryToSquare: route<
+    SyncInventoryToSquareRequest,
+    SyncInventoryToSquareResponse
   >(),
   uploadProductImage: route<UploadProductImageRequest, UploadProductImageResponse>(),
   uploadProductPhoto: route<UploadProductPhotoRequest, UploadProductPhotoResponse>(),

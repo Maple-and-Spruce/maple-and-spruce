@@ -45,18 +45,14 @@ export { createRegistration } from '@maple/firebase/maple-functions/create-regis
 export { createRegistrationCheckoutLink } from '@maple/firebase/maple-functions/create-registration-checkout-link';
 export { cancelRegistration } from '@maple/firebase/maple-functions/cancel-registration';
 
-// Sync conflict resolution (Square catalog comparison)
-export { detectSyncConflicts } from '@maple/firebase/maple-functions/detect-sync-conflicts';
-export { resolveSyncConflict } from '@maple/firebase/maple-functions/resolve-sync-conflict';
+// Sync conflicts with Square and Etsy (ADR-029, #69)
+export { syncConflicts } from '@maple/firebase/maple-functions/sync-conflicts';
 
 // Invoice → Square sync (Firestore trigger on invoices/{id})
 export { syncInvoiceToSquare } from '@maple/firebase/maple-functions/sync-invoice-to-square';
 
 // Etsy listing import (pull-only; creates Square catalog items for imported listings)
 export { importEtsyListings } from '@maple/firebase/maple-functions/import-etsy-listings';
-
-// Cross-channel inventory sync (Square)
-export { syncInventoryToSquare } from '@maple/firebase/maple-functions/sync-inventory-to-square';
 
 // Craft Club subscription signup (public; Square customer + card + subscription)
 export { createCraftClubSubscription } from '@maple/firebase/maple-functions/create-craft-club-subscription';

@@ -240,3 +240,17 @@ export interface SyncEtsyProductsResponse {
   /** Any errors encountered */
   errors: string[];
 }
+
+// ============================================================================
+// Send a product's quantities to Square by hand
+// ============================================================================
+
+export interface SyncInventoryToSquareRequest {
+  productId: string;
+}
+
+export interface SyncInventoryToSquareResponse {
+  success: boolean;
+  error?: string;
+  syncedVariants: number;
+}

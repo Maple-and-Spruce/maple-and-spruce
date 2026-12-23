@@ -71,6 +71,8 @@ export type {
   CreateProductResponse,
   UpdateProductRequest,
   UpdateProductResponse,
+  SyncInventoryToSquareRequest,
+  SyncInventoryToSquareResponse,
   MakeProductSellableRequest,
   MakeProductSellableResponse,
   ImportProductsRequest,

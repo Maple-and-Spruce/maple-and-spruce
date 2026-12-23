@@ -14,6 +14,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
 }));
 
+import { syncConflictsApi } from '@maple/ts/firebase/api-contract';
 import { queryWrapper } from './testing/query-wrapper';
 import { useAgreementRequests } from './useAgreementRequests';
 import { useAgreementTemplates } from './useAgreementTemplates';
@@ -38,21 +39,22 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('sync conflicts', () => {
-  // As it arrives: a callable turns every Date into a string.
-  const detectedAt = '2026-06-02T15:30:00.000Z';
-  let stored: { id: string; status: string; detectedAt: string; resolvedAt?: string }[];
+  const detectedAt = new Date('2026-06-02T15:30:00.000Z');
+  let stored: { id: string; status: string; detectedAt: Date; resolvedAt?: Date }[];
+  /** What the server sends: dates as text, with a list of where they are. */
+  const sent = (data: () => unknown) => answer(() => syncConflictsApi.wire.encode(data()));
   beforeEach(() => {
     stored = [{ id: 'c-1', status: 'pending', detectedAt }];
     mocks.routes = {
-      getSyncConflicts: answer(() => ({ conflicts: stored })),
-      getSyncConflictSummary: answer(() => ({
+      'syncConflicts/getSyncConflicts': sent(() => ({ conflicts: stored })),
+      'syncConflicts/getSyncConflictSummary': answer(() => ({
         summary: { pending: stored.filter((c) => c.status === 'pending').length },
       })),
-      resolveSyncConflict: answer(() => {
+      'syncConflicts/resolveSyncConflict': sent(() => {
         stored = [{ id: 'c-1', status: 'resolved', detectedAt, resolvedAt: detectedAt }];
         return { conflict: stored[0] };
       }),
-      detectSyncConflicts: answer(() => {
+      'syncConflicts/detectSyncConflicts': answer(() => {
         stored = [...stored, { id: 'c-2', status: 'pending', detectedAt }];
         return { detected: 1, updated: 0, conflicts: [] };
       }),
@@ -70,8 +72,8 @@ describe('sync conflicts', () => {
         {
           id: 'c-1',
           status: 'resolved',
-          detectedAt: new Date(detectedAt),
-          resolvedAt: new Date(detectedAt),
+          detectedAt,
+          resolvedAt: detectedAt,
         },
       ])
     );
@@ -80,8 +82,8 @@ describe('sync conflicts', () => {
   it('brings the detected time back as a date, or the page shows none', async () => {
     const { result } = render(() => useSyncConflicts());
     await waitFor(() => expect(result.current.conflictsState.status).toBe('success'));
-    expect(dataOf(result.current.conflictsState)).toMatchObject([
-      { detectedAt: new Date(detectedAt), resolvedAt: undefined },
+    expect(dataOf(result.current.conflictsState)).toEqual([
+      { id: 'c-1', status: 'pending', detectedAt },
     ]);
   });
 
@@ -97,7 +99,7 @@ describe('sync conflicts', () => {
   it('asks for nothing for someone who is not an admin', () => {
     const { result } = render(() => useSyncConflictSummary(false));
     expect(result.current.summaryState).toEqual({ status: 'idle' });
-    expect(mocks.routes['getSyncConflictSummary']).not.toHaveBeenCalled();
+    expect(mocks.routes['syncConflicts/getSyncConflictSummary']).not.toHaveBeenCalled();
   });
 });
 
