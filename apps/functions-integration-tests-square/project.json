@@ -5,6 +5,8 @@
   "projectType": "application",
   "tags": ["type:e2e"],
   "implicitDependencies": [
+    "firebase-maple-functions-craft-club",
+    "firebase-maple-functions-craft-club-subscriptions",
     "firebase-maple-functions-sync-conflicts",
     "firebase-maple-functions-lesson-payments",
     "firebase-maple-functions-create-registration",

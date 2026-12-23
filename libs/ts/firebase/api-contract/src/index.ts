@@ -3,6 +3,8 @@ export * from './lib/agreements.contract';
 export * from './lib/artists.contract';
 export * from './lib/calendar.contract';
 export * from './lib/class-waitlist.contract';
+export * from './lib/craft-club-subscriptions.contract';
+export * from './lib/craft-club.contract';
 export * from './lib/discounts.contract';
 export * from './lib/etsy.contract';
 export * from './lib/gift-cards.contract';

@@ -179,16 +179,9 @@ export { sendMusicTogetherConversion } from '@maple/firebase/maple-functions/sen
 
 // Craft Club — admin approval & management (no Square dep; subscribe/lifecycle
 // functions live in the maple-square codebase)
-export { getCraftClubMembers } from '@maple/firebase/maple-functions/get-craft-club-members';
-export { approveCraftClubMember } from '@maple/firebase/maple-functions/approve-craft-club-member';
-export { updateCraftClubMember } from '@maple/firebase/maple-functions/update-craft-club-member';
+export { craftClub } from '@maple/firebase/maple-functions/craft-club';
 // Craft Club — public signup-gate endpoints (no Square dep)
-export { checkCraftClubEligibility } from '@maple/firebase/maple-functions/check-craft-club-eligibility';
-export { requestCraftClubAccess } from '@maple/firebase/maple-functions/request-craft-club-access';
 // Craft Club — self-service magic-link + session endpoints (no Square dep)
-export { requestCraftClubManageLink } from '@maple/firebase/maple-functions/request-craft-club-manage-link';
-export { startCraftClubSession } from '@maple/firebase/maple-functions/start-craft-club-session';
-export { getCraftClubSubscription } from '@maple/firebase/maple-functions/get-craft-club-subscription';
 
 // Music Together — self-service card-on-file management magic-link + session
 // (no Square dep; the card update itself lives in the maple-square codebase).

@@ -15,28 +15,25 @@ const calls: Record<string, unknown> = {};
 
 vi.mock('./firebase-init', () => ({
   getWidgetFunctions: () => ({ __mock: true }),
+  routeCallable: (_fns: unknown, router: string, route: string) => (payload: unknown) => {
+    const name = `${router}/${route}`;
+    calls[name] = payload;
+    if (name === 'craftClub/checkCraftClubEligibility') {
+      return Promise.resolve({ data: nextEligibility });
+    }
+    if (name === 'craftClubSubscriptions/createCraftClubSubscription') {
+      return Promise.resolve({
+        data: { member: { id: 'm1' }, cardLast4: '1111' },
+      });
+    }
+    if (name === 'craftClub/requestCraftClubAccess') {
+      return Promise.resolve({ data: { status: 'requested' } });
+    }
+    return Promise.resolve({ data: {} });
+  },
 }));
 
 vi.mock('./lib/warmup', () => ({ warmup: vi.fn() }));
-
-vi.mock('firebase/functions', () => ({
-  httpsCallable:
-    (_fns: unknown, name: string) => (payload: unknown) => {
-      calls[name] = payload;
-      if (name === 'checkCraftClubEligibility') {
-        return Promise.resolve({ data: nextEligibility });
-      }
-      if (name === 'createCraftClubSubscription') {
-        return Promise.resolve({
-          data: { member: { id: 'm1' }, cardLast4: '1111' },
-        });
-      }
-      if (name === 'requestCraftClubAccess') {
-        return Promise.resolve({ data: { status: 'requested' } });
-      }
-      return Promise.resolve({ data: {} });
-    },
-}));
 
 // Stub the Square card form: immediately ready, with a fake tokenizer, and
 // render the submit button passed via afterCardContent.
@@ -105,7 +102,7 @@ describe('CraftClubSignupWidget', () => {
     expect(
       await screen.findByText(/pending approval/i)
     ).toBeInTheDocument();
-    expect(calls['requestCraftClubAccess']).toMatchObject({
+    expect(calls['craftClub/requestCraftClubAccess']).toMatchObject({
       email: 'nobody@example.com',
     });
   });
@@ -124,7 +121,7 @@ describe('CraftClubSignupWidget', () => {
     await user.click(subscribeBtn);
 
     expect(await screen.findByText(/You're in!/i)).toBeInTheDocument();
-    expect(calls['createCraftClubSubscription']).toMatchObject({
+    expect(calls['craftClubSubscriptions/createCraftClubSubscription']).toMatchObject({
       email: 'approved@example.com',
       name: 'Ada Lovelace',
       paymentNonce: 'cnon:test-nonce',

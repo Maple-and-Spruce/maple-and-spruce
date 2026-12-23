@@ -11,14 +11,14 @@
 >
 > **Public callables used by the widgets** declare `.withAppCheck()` and `.throttling()`
 > (ADR-037): `createRegistration`, `createRegistrationCheckoutLink`,
-> `createMusicTogetherRegistration`, `createCraftClubSubscription`,
-> `updateCraftClubPaymentMethod`, `updateMusicTogetherPaymentMethod`, `publicSite/lookupDiscount`,
-> `requestCraftClubAccess`, `requestCraftClubManageLink`, `requestMusicTogetherManageLink`,
+> `createMusicTogetherRegistration`, `craftClubSubscriptions/createCraftClubSubscription`,
+> `craftClubSubscriptions/updateCraftClubPaymentMethod`, `updateMusicTogetherPaymentMethod`, `publicSite/lookupDiscount`,
+> `craftClub/requestCraftClubAccess`, `craftClub/requestCraftClubManageLink`, `requestMusicTogetherManageLink`,
 > `publicSite/lookupRegistrationForCancellation`, `requestRegistrationCancellation`,
-> `checkCraftClubEligibility`, `addMusicTogetherInterest`, `addMusicTogetherDemoRsvp`,
+> `craftClub/checkCraftClubEligibility`, `addMusicTogetherInterest`, `addMusicTogetherDemoRsvp`,
 > `addToMusicTogetherWaitlist`, `addToClassWaitlist`.
 > Over a limit they answer 429 `RESOURCE_EXHAUSTED`. App Check is enforced in prod (401 without
-> a valid token), except `createRegistrationCheckoutLink`, `checkCraftClubEligibility` and the four
+> a valid token), except `createRegistrationCheckoutLink`, `craftClub/checkCraftClubEligibility` and the four
 > sign-up forms (`addMusicTogetherInterest`, `addMusicTogetherDemoRsvp`, `addToMusicTogetherWaitlist`,
 > `addToClassWaitlist`), which stay in `monitor`: browsers inside Facebook and Instagram often cannot
 > get a token.
@@ -406,14 +406,21 @@ ratchet for no behavioral gain).
 - `sendMusicTogetherConversion` — Firestore trigger on `musicTogetherRegistrations/{id}`. MT counterpart of `sendRegistrationConversion`: on the `pending → confirmed` transition of a paid MT registration, sends a Meta CAPI `Purchase` with `event_id = mt-<registrationId>`. **`value` is the family's FULL committed tuition** (sibling discount included), not the amount collected at registration — for an installment plan that is the sum of the whole plan, which carries a premium over paying in full. Installment 2 is charged around Week 5, far outside Meta's 7-day click window, so a follow-on event for it could never be attributed; reporting only installment 1 would just make installment families look half as valuable as pay-in-full families who commit the same total. **There is therefore no `Purchase` for installments 2..N — it would double-count.** `custom_data.amount_paid_today` carries the cash actually collected. Value source: `totalCommittedCents` on the registration. **Reports into the Music Together pixel (`META_PIXEL_ID_MUSIC_TOGETHER` = `1562555242035326`), NOT the Maple & Spruce `META_PIXEL_ID`** — MT advertises from its own Meta ad account (`act_1309930134551145`), and mixing the datasets would train the craft-class campaigns on MT enrollments and vice versa. Reuses the same `META_CAPI_TOKEN` secret — the Conversions API System User (`61573278578829`) already holds "Use events dataset" on both the MT and M&S datasets, so no new secret and no additional setup. The browser twin is `apps/webflow-components/src/lib/music-together-analytics.ts`; both sides must name the same pixel or the `mt-<registrationId>` dedup breaks and enrollments double-count. Best-effort: CAPI failures are logged and swallowed. Shared client: `@maple/firebase/meta-capi`.
 
 ### Craft Club (recurring studio-access membership)
-- `getCraftClubMembers` _(admin)_ — lists members, optional status filter
-- `approveCraftClubMember` _(admin)_ — pre-approves an email (upsert by email; promotes a `requested` record to `approved`)
-- `updateCraftClubMember` _(admin)_ — edits a member's notes/contact/status (e.g. revoke approval)
-- `checkCraftClubEligibility` _(public)_ — signup-gate lookup: `approved` / `active` / `requested` / `unknown`
-- `requestCraftClubAccess` _(public)_ — captures a non-approved email as a pending request (idempotent by email)
-- `requestCraftClubManageLink` _(public)_ — emails a single-use magic link to manage a membership; uniform response (no enumeration)
-- `startCraftClubSession` _(public)_ — exchanges a magic-link token (single-use) for a short-lived session token
-- `getCraftClubSubscription` _(public, session-gated)_ — returns the member's customer-safe subscription view
+- `craftClub` — **domain router** in `maple-core` (ADR-029, #71). Whatever changes the Square
+  subscription is on `craftClubSubscriptions`, in `maple-square`:
+  - `craftClub/getCraftClubMembers` _(admin)_ — lists members, optional status filter
+  - `craftClub/approveCraftClubMember` _(admin)_ — pre-approves an email (upsert by email; promotes a `requested` record to `approved`)
+  - `craftClub/updateCraftClubMember` _(admin)_ — edits a member's notes/contact/status (e.g. revoke approval)
+  - `craftClub/checkCraftClubEligibility` _(public)_ — signup-gate lookup: `approved` / `active` / `requested` / `unknown`
+  - `craftClub/requestCraftClubAccess` _(public)_ — captures a non-approved email as a pending request (idempotent by email)
+  - `craftClub/requestCraftClubManageLink` _(public)_ — emails a single-use magic link to manage a membership; uniform response (no enumeration)
+  - `craftClub/startCraftClubSession` _(public)_ — exchanges a magic-link token (single-use) for a short-lived session token
+  - `craftClub/getCraftClubSubscription` _(public, session-gated)_ — returns the member's customer-safe subscription view
+- The fourteen per-endpoint originals are gone from the codebase and stay **deployed** until deleted
+  by hand. **Seven of them are what the live `/craft-club-join` and `/craft-club-manage` pages call**
+  until the Webflow library update is accepted and the site published: `checkCraftClubEligibility`,
+  `requestCraftClubAccess`, `requestCraftClubManageLink`, `startCraftClubSession`,
+  `createCraftClubSubscription`, `cancelCraftClubSubscription` and `updateCraftClubPaymentMethod`. Deleting those first breaks joining and managing a membership.
 - `requestRegistrationCancellation` _(public)_ — the website's cancel page: before a class's free cancellation date (two weeks before), records a cancellation request on the registration, emails Katie and the customer, and puts it on the Home Inbox. Never cancels or refunds. The page's lookup is `publicSite/lookupRegistrationForCancellation`. See `docs/guides/free-cancellation.md`
 - `requestMusicTogetherManageLink` _(public)_ — emails a single-use magic link to update the card on file for an installment registration; uniform response (no enumeration)
 - `startMusicTogetherManageSession` _(public)_ — exchanges an MT magic-link token (single-use) for a short-lived session token + a customer-safe manage view (section + next installment)
@@ -591,11 +598,13 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   route.
 
 ### Craft Club subscription (Square)
-- `createCraftClubSubscription` _(public)_ — re-checks the approval gate server-side, then upserts the Square customer, stores the card on file from the Web Payments nonce, enrolls it in the $30/mo subscription plan, and mirrors the result onto the member record
-- `cancelCraftClubSubscription` _(public, session-gated)_ — cancels the Square subscription at period end, marks the member cancelled, and emails a confirmation
-- `updateCraftClubPaymentMethod` _(public, session-gated)_ — files a new card from a Web Payments nonce and points the subscription at it
+- `craftClubSubscriptions` — **domain router** in `maple-square` (ADR-029, #71). Every route holds the
+  Square credentials, as each did as its own function:
+  - `craftClubSubscriptions/createCraftClubSubscription` _(public)_ — re-checks the approval gate server-side, then upserts the Square customer, stores the card on file from the Web Payments nonce, enrolls it in the $30/mo subscription plan, and mirrors the result onto the member record
+  - `craftClubSubscriptions/cancelCraftClubSubscription` _(public, session-gated)_ — cancels the Square subscription at period end, marks the member cancelled, and emails a confirmation
+  - `craftClubSubscriptions/updateCraftClubPaymentMethod` _(public, session-gated)_ — files a new card from a Web Payments nonce and points the subscription at it
+  - `craftClubSubscriptions/adminPauseCraftClubSubscription` / `craftClubSubscriptions/adminResumeCraftClubSubscription` / `craftClubSubscriptions/adminCancelCraftClubSubscription` _(admin-only)_ — Square pause/resume/cancel + mirror member status (cancel also emails)
 - `updateMusicTogetherPaymentMethod` _(public, session-gated, MT Square account)_ — vaults a new card on file for an installment registration, repoints `registration.squareCardId` at it (retargets pending Week-5 scheduled charges), and disables the old card
-- `adminPauseCraftClubSubscription` / `adminResumeCraftClubSubscription` / `adminCancelCraftClubSubscription` _(admin-only)_ — Square pause/resume/cancel + mirror member status (cancel also emails)
 
 ### Lesson billing (#81, legacy #864)
 - `runLessonBilling` _(scheduled — daily 09:00 ET)_ — **paused since #157 (`LESSON_AUTOPAY_PAUSED`)**: it fires and charges nothing, so no card is charged unless someone presses the button. `triggerLessonBilling` still runs the logic on demand. When enabled, it plans each eligible student's charges from their billing rule, then takes the ones that are due against the card on file. Daily rather than weekly because a charge anchored "the day before the first lesson" has to land on that day. Hope students are never touched (they bill through the EMA portal). Planning subtracts every lesson an existing charge already covers before blocking, so a prepaid block is not billed again and a cancelled first lesson cannot make a block re-form under a new id and charge twice.

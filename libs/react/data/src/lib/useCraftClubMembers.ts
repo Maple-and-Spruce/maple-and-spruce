@@ -7,27 +7,29 @@ import type {
   CraftClubMemberStatus,
 } from '@maple/ts/domain';
 import type {
-  GetCraftClubMembersRequest,
-  GetCraftClubMembersResponse,
   ApproveCraftClubMemberRequest,
-  ApproveCraftClubMemberResponse,
   UpdateCraftClubMemberRequest,
-  UpdateCraftClubMemberResponse,
-  AdminCraftClubSubscriptionActionRequest,
-  AdminCraftClubSubscriptionActionResponse,
 } from '@maple/ts/firebase/api-types';
-import { callFunction } from './call-route';
+import {
+  craftClubApi,
+  craftClubSubscriptionsApi,
+  createClient,
+} from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
 import { useConfirmedRequestState } from './use-request-state';
+
+const api = createClient(craftClubApi, callRoute);
+const subscriptions = createClient(craftClubSubscriptionsApi, callRoute);
 
 const MEMBERS_KEY = ['craftClubMembers'];
 
 export type CraftClubSubscriptionAction = 'pause' | 'resume' | 'cancel';
 
-const ACTION_FUNCTIONS: Record<CraftClubSubscriptionAction, string> = {
-  pause: 'adminPauseCraftClubSubscription',
-  resume: 'adminResumeCraftClubSubscription',
-  cancel: 'adminCancelCraftClubSubscription',
-};
+const ACTIONS = {
+  pause: subscriptions.adminPauseCraftClubSubscription,
+  resume: subscriptions.adminResumeCraftClubSubscription,
+  cancel: subscriptions.adminCancelCraftClubSubscription,
+} satisfies Record<CraftClubSubscriptionAction, unknown>;
 
 export interface UseCraftClubMembersFilters {
   status?: CraftClubMemberStatus;
@@ -44,12 +46,7 @@ export function useCraftClubMembers({ status }: UseCraftClubMembersFilters = {})
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: [...MEMBERS_KEY, { status }],
-    queryFn: async () =>
-      (
-        await callFunction<GetCraftClubMembersRequest, GetCraftClubMembersResponse>(
-          'getCraftClubMembers', { status }
-        )
-      ).members,
+    queryFn: async () => (await api.getCraftClubMembers({ status })).members,
     // Members join and cancel from the website, and Square reports payments.
     staleTime: 0,
   });
@@ -79,30 +76,11 @@ export function useCraftClubMembers({ status }: UseCraftClubMembersFilters = {})
 
     return {
       approveMember: async (input: ApproveCraftClubMemberRequest) =>
-        saved(
-          (
-            await callFunction<ApproveCraftClubMemberRequest, ApproveCraftClubMemberResponse>(
-              'approveCraftClubMember', input
-            )
-          ).member
-        ),
+        saved((await api.approveCraftClubMember(input)).member),
       updateMember: async (input: UpdateCraftClubMemberRequest) =>
-        saved(
-          (
-            await callFunction<UpdateCraftClubMemberRequest, UpdateCraftClubMemberResponse>(
-              'updateCraftClubMember', input
-            )
-          ).member
-        ),
+        saved((await api.updateCraftClubMember(input)).member),
       subscriptionAction: async (action: CraftClubSubscriptionAction, id: string) =>
-        saved(
-          (
-            await callFunction<
-              AdminCraftClubSubscriptionActionRequest,
-              AdminCraftClubSubscriptionActionResponse
-            >(ACTION_FUNCTIONS[action], { id })
-          ).member
-        ),
+        saved((await ACTIONS[action]({ id })).member),
     };
   }, [queryClient, status]);
 
