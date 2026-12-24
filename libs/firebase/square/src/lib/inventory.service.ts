@@ -32,6 +32,12 @@ export interface AdjustInventoryInput {
   quantityChange: number;
   /** Reason for adjustment */
   reason?: string;
+  /**
+   * Square idempotency key. Pass one derived from the event being recorded
+   * (e.g. a sale id) so a retried call cannot adjust twice; Square returns the
+   * first result for a key it has seen. Defaults to a timestamped key.
+   */
+  idempotencyKey?: string;
 }
 
 /**
@@ -140,7 +146,9 @@ export class InventoryService {
       return;
     }
 
-    const idempotencyKey = `adjust-${input.squareVariationId}-${input.locationId}-${Date.now()}`;
+    const idempotencyKey =
+      input.idempotencyKey ??
+      `adjust-${input.squareVariationId}-${input.locationId}-${Date.now()}`;
 
     await this.client.inventory.batchCreateChanges({
       idempotencyKey,

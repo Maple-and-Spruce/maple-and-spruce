@@ -77,7 +77,12 @@ export function DiscountsManager({
       setIsSubmitting(true);
       try {
         if (editingDiscount) {
-          await onUpdate({ id: editingDiscount.id, ...data });
+          await onUpdate({
+            id: editingDiscount.id,
+            ...data,
+            // Left out means "keep it", so a cleared date has to be said.
+            expiresAt: data.expiresAt ?? null,
+          });
         } else {
           await onCreate(data);
         }

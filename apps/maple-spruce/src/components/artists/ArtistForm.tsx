@@ -29,13 +29,9 @@ import {
   InputAdornment,
   Alert,
 } from '@mui/material';
-import { httpsCallable } from 'firebase/functions';
-import { getMapleFunctions } from '@maple/ts/firebase/firebase-config';
+import { callRoute } from '@maple/react/data/call-route';
+import { artistsApi, createClient } from '@maple/ts/firebase/api-contract';
 import type { Artist, CreateArtistInput, ArtistStatus } from '@maple/ts/domain';
-import type {
-  UploadArtistImageRequest,
-  UploadArtistImageResponse,
-} from '@maple/ts/firebase/api-types';
 import { ImageUpload, type ImageUploadState } from '@maple/react/ui';
 import { artistValidation } from '@maple/ts/validation';
 import {
@@ -45,6 +41,8 @@ import {
   useSignals,
 } from '@maple/react/signals';
 import { errorMessageFor } from '@maple/ts/domain';
+
+const api = createClient(artistsApi, callRoute);
 
 interface ArtistFormProps {
   open: boolean;
@@ -87,11 +85,13 @@ export function ArtistForm({
   const name = useSignal('');
   const email = useSignal('');
   const phone = useSignal('');
-  const defaultCommissionRate = useSignal(0.4); // 40% to store
+  // Blank until the split is agreed (store's share, 0.4 = 40% to store)
+  const defaultCommissionRate = useSignal<number | undefined>(undefined);
   const status = useSignal<ArtistStatus>('active');
   const notes = useSignal('');
   const photoUrl = useSignal('');
   const preventAutoPublish = useSignal(false);
+  const codeLetter = useSignal('');
 
   // ============================================================
   // UI STATE SIGNALS
@@ -116,6 +116,7 @@ export function ArtistForm({
       defaultCommissionRate: defaultCommissionRate.value,
       status: status.value,
       notes: notes.value || undefined,
+      codeLetter: codeLetter.value || undefined,
     });
   });
 
@@ -127,6 +128,10 @@ export function ArtistForm({
 
   // Convenience: is form currently valid
   const isValid = useComputed(() => validation.value.isValid());
+
+  const codeLetterHelp = codeLetter.value
+    ? `Register codes for this artist look like ${codeLetter.value}7K`
+    : "One letter that starts this artist's register codes, e.g. L for codes like L7K";
 
   // Helper to get first error for a field
   const getFieldError = (field: string): string | null => {
@@ -150,13 +155,14 @@ export function ArtistForm({
       // Populate form from existing artist
       batch(() => {
         name.value = artist.name;
-        email.value = artist.email;
+        email.value = artist.email ?? '';
         phone.value = artist.phone ?? '';
         defaultCommissionRate.value = artist.defaultCommissionRate;
         status.value = artist.status;
         notes.value = artist.notes ?? '';
         photoUrl.value = artist.photoUrl ?? '';
         preventAutoPublish.value = artist.preventAutoPublish ?? false;
+        codeLetter.value = artist.codeLetter ?? '';
 
         // Set image state
         if (artist.photoUrl) {
@@ -178,18 +184,19 @@ export function ArtistForm({
         name.value = '';
         email.value = '';
         phone.value = '';
-        defaultCommissionRate.value = 0.4;
+        defaultCommissionRate.value = undefined;
         status.value = 'active';
         notes.value = '';
         photoUrl.value = '';
         preventAutoPublish.value = false;
+        codeLetter.value = '';
         imageUploadState.value = { status: 'idle' };
         pendingImageFile.value = null;
         showValidationErrors.value = false;
         submitError.value = null;
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [open, artist]);
 
   // ============================================================
@@ -211,25 +218,17 @@ export function ArtistForm({
    * Upload image to Firebase Storage
    */
   const uploadImage = async (file: File, artistId?: string): Promise<string> => {
-    const functions = getMapleFunctions();
-    const upload = httpsCallable<
-      UploadArtistImageRequest,
-      UploadArtistImageResponse
-    >(functions, 'uploadArtistImage');
-
-    const imageBase64 = await readFileAsBase64(file);
-
-    const result = await upload({
+    const { success, url } = await api.uploadArtistImage({
       artistId,
-      imageBase64,
+      imageBase64: await readFileAsBase64(file),
       contentType: file.type,
     });
 
-    if (!result.data.success) {
+    if (!success) {
       throw new Error('Image upload failed');
     }
 
-    return result.data.url;
+    return url;
   };
 
   const handleSubmit = async () => {
@@ -278,13 +277,16 @@ export function ArtistForm({
       // Build the input from signal values
       const input: CreateArtistInput = {
         name: name.value,
-        email: email.value,
+        // Optional. Sent blank on an edit so clearing it is saved.
+        email: email.value.trim() || (isEdit ? '' : undefined),
         phone: phone.value || undefined,
         defaultCommissionRate: defaultCommissionRate.value,
         status: status.value,
         notes: notes.value || undefined,
         photoUrl: currentPhotoUrl || undefined,
         preventAutoPublish: preventAutoPublish.value,
+        // Sent even when blank, so clearing it on an edit is saved.
+        codeLetter: codeLetter.value.trim().toUpperCase(),
       };
 
       await onSubmit(input);
@@ -346,8 +348,7 @@ export function ArtistForm({
             value={email.value}
             onChange={(e) => (email.value = e.target.value)}
             error={!!getFieldError('email')}
-            helperText={getFieldError('email')}
-            required
+            helperText={getFieldError('email') || 'Optional'}
             fullWidth
           />
 
@@ -361,28 +362,46 @@ export function ArtistForm({
             fullWidth
           />
 
-          {/* Commission Rate */}
+          {/* Commission Rate: optional until the split is agreed */}
           <TextField
             label="Commission Rate (to store)"
             type="number"
-            value={Math.round(defaultCommissionRate.value * 100)}
+            value={
+              defaultCommissionRate.value === undefined
+                ? ''
+                : Math.round(defaultCommissionRate.value * 100)
+            }
             onChange={(e) =>
               (defaultCommissionRate.value =
-                (parseFloat(e.target.value) || 0) / 100)
+                e.target.value === '' ? undefined : (parseFloat(e.target.value) || 0) / 100)
             }
             error={!!getFieldError('defaultCommissionRate')}
             helperText={
               getFieldError('defaultCommissionRate') ||
-              `Store keeps ${Math.round(defaultCommissionRate.value * 100)}%, artist gets ${Math.round((1 - defaultCommissionRate.value) * 100)}%`
+              (defaultCommissionRate.value === undefined
+                ? "Leave blank until the split is agreed. Their pieces can't be sold until it is set."
+                : `Store keeps ${Math.round(defaultCommissionRate.value * 100)}%, artist gets ${Math.round((1 - defaultCommissionRate.value) * 100)}%`)
             }
-            required
             fullWidth
             slotProps={{
               input: {
                 endAdornment: <InputAdornment position="end">%</InputAdornment>,
-                inputProps: { min: 0, max: 100 },
-              }
+              },
+              htmlInput: { min: 0, max: 100 },
             }}
+          />
+
+          {/* Register letter (#381) */}
+          <TextField
+            label="Register letter"
+            value={codeLetter.value}
+            onChange={(e) =>
+              (codeLetter.value = e.target.value.toUpperCase().slice(0, 1))
+            }
+            error={!!getFieldError('codeLetter')}
+            helperText={getFieldError('codeLetter') || codeLetterHelp}
+            fullWidth
+            slotProps={{ htmlInput: { maxLength: 1 } }}
           />
 
           {/* Status */}

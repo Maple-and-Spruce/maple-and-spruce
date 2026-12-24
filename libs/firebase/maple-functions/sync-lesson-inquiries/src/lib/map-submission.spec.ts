@@ -222,7 +222,7 @@ describe('mapSubmission — hidden fields', () => {
             // never a URL anything connects to, so the protocol rule does not
             // apply — and rewriting it to https would make the fixture a
             // fiction, which is the one thing these fixtures must not be.
-            // eslint-disable-next-line sonarjs/no-clear-text-protocols
+            // oxlint-disable-next-line sonarjs/no-clear-text-protocols
             referrer: 'http://m.facebook.com/',
             landing_page: 'https://mapleandsprucefolkarts.com/suzuki',
           },
@@ -239,7 +239,7 @@ describe('mapSubmission — hidden fields', () => {
       utmCampaign: '52519195659843',
       utmContent: '52530536887843',
       utmTerm: '52519195660043',
-      // eslint-disable-next-line sonarjs/no-clear-text-protocols -- asserting the captured value above passes through verbatim
+      // oxlint-disable-next-line sonarjs/no-clear-text-protocols -- asserting the captured value above passes through verbatim
       referrer: 'http://m.facebook.com/',
       landingPage: 'https://mapleandsprucefolkarts.com/suzuki',
     });

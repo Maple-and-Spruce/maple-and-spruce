@@ -67,8 +67,11 @@ const config: StorybookConfig = {
           '@mui/icons-material/ChevronRight',
           '@mui/icons-material/Today',
           'qrcode.react',
+          '@tanstack/react-query',
           // Student page tables (#84) + pay-ahead card (legacy #864). Keep in step with
-          // vitest.storybook.config.ts.
+          // vitest.storybook.config.mts.
+          // Sort icon in the shared DataTable.
+          '@mui/icons-material/UnfoldMore',
           '@mui/icons-material/Search',
           '@mui/icons-material/ExpandMore',
           '@mui/icons-material/Palette',
@@ -86,6 +89,10 @@ const config: StorybookConfig = {
           '@mui/icons-material/Cancel',
           '@mui/icons-material/CreditCard',
           '@mui/icons-material/Delete',
+          // Product photos: listing photos + walkthrough crops.
+          '@mui/icons-material/AddPhotoAlternate',
+          '@mui/icons-material/CloudUpload',
+          '@mui/icons-material/FolderOpen',
           '@mui/icons-material/Edit',
           '@mui/icons-material/Event',
           '@mui/icons-material/MonetizationOn',

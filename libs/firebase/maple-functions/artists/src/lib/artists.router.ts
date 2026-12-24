@@ -34,18 +34,10 @@ import {
 } from '@maple/firebase/functions';
 import { ArtistRepository } from '@maple/firebase/database';
 import { artistValidation } from '@maple/ts/validation';
-import type {
-  CreateArtistRequest,
-  CreateArtistResponse,
-  DeleteArtistRequest,
-  DeleteArtistResponse,
-  GetArtistRequest,
-  GetArtistResponse,
-  GetArtistsRequest,
-  GetArtistsResponse,
-  UpdateArtistRequest,
-  UpdateArtistResponse,
-} from '@maple/ts/firebase/api-types';
+import { artistsApi } from '@maple/ts/firebase/api-contract';
+import type { CreateArtistRequest } from '@maple/ts/firebase/api-types';
+import { assertCodeLetterAllowed, normalizeCodeLetter } from './artist-code-letter';
+import { uploadArtistImage } from './upload-artist-image';
 
 /*
  * Every route spells its gate out in full rather than sharing an `admin()`
@@ -61,15 +53,15 @@ import type {
  * gate on `getArtist` is deliberate rather than copied.
  */
 
-export const artists = Functions.router('artists', {
-  getArtists: Functions.endpoint.requiringRole(Role.Admin).asRoute<GetArtistsRequest, GetArtistsResponse>(
+export const artists = Functions.router(artistsApi, {
+  getArtists: Functions.endpoint.requiringRole(Role.Admin).asRoute(
     async (data) => {
       const found = await ArtistRepository.findAll({ status: data.status });
       return { artists: found };
     }
   ),
 
-  getArtist: Functions.endpoint.requiringRole(Role.Admin).asRoute<GetArtistRequest, GetArtistResponse>(
+  getArtist: Functions.endpoint.requiringRole(Role.Admin).asRoute(
     async (data) => {
       const artist = await ArtistRepository.findById(data.id);
       if (!artist) {
@@ -85,15 +77,21 @@ export const artists = Functions.router('artists', {
     .ensuringUnique<CreateArtistRequest>({
       entity: 'Artist',
       field: 'email',
+      // Email is optional: only a given one has to be unique.
+      when: (data) => !!data.email,
       exists: async (email) =>
-        (await ArtistRepository.findByEmail(email)) !== undefined,
+        !!email && (await ArtistRepository.findByEmail(email)) !== undefined,
     })
-    .asRoute<CreateArtistRequest, CreateArtistResponse>(async (data) => {
-      const artist = await ArtistRepository.create(data);
+    .asRoute(async (data) => {
+      await assertCodeLetterAllowed(data.codeLetter);
+      const artist = await ArtistRepository.create({
+        ...data,
+        codeLetter: normalizeCodeLetter(data.codeLetter),
+      });
       return { artist };
     }),
 
-  updateArtist: Functions.endpoint.requiringRole(Role.Admin).asRoute<UpdateArtistRequest, UpdateArtistResponse>(
+  updateArtist: Functions.endpoint.requiringRole(Role.Admin).asRoute(
     async (data) => {
       const existing = await ArtistRepository.findById(data.id);
       if (!existing) {
@@ -111,12 +109,20 @@ export const artists = Functions.router('artists', {
         }
       }
 
-      const artist = await ArtistRepository.update(data);
+      if (data.codeLetter !== undefined) {
+        await assertCodeLetterAllowed(data.codeLetter, existing.id, existing.codeLetter);
+      }
+
+      const artist = await ArtistRepository.update(
+        data.codeLetter === undefined
+          ? data
+          : { ...data, codeLetter: normalizeCodeLetter(data.codeLetter) ?? '' },
+      );
       return { artist };
     }
   ),
 
-  deleteArtist: Functions.endpoint.requiringRole(Role.Admin).asRoute<DeleteArtistRequest, DeleteArtistResponse>(
+  deleteArtist: Functions.endpoint.requiringRole(Role.Admin).asRoute(
     async (data) => {
       const existing = await ArtistRepository.findById(data.id);
       if (!existing) {
@@ -127,4 +133,9 @@ export const artists = Functions.router('artists', {
       return { success: true };
     }
   ),
+
+  /** Can be sent before the artist is saved. */
+  uploadArtistImage: Functions.endpoint
+    .requiringRole(Role.Admin)
+    .asRoute(uploadArtistImage),
 });

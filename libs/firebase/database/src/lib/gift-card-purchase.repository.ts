@@ -51,6 +51,7 @@ function docToGiftCardPurchase(
     batchIndex: data.batchIndex ?? undefined,
     design: data.design ?? undefined,
     replacesGiftCardId: data.replacesGiftCardId ?? undefined,
+    printLinkHash: data.printLinkHash ?? undefined,
     closure: data.closure ?? undefined,
     createdAt: toDate(data.createdAt),
   };

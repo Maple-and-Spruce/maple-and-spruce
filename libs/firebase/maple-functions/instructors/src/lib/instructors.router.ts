@@ -16,20 +16,8 @@
  */
 import { Functions, Role } from '@maple/firebase/functions';
 import { instructorValidation } from '@maple/ts/validation';
-import type {
-  CreateInstructorRequest,
-  CreateInstructorResponse,
-  DeleteInstructorRequest,
-  DeleteInstructorResponse,
-  GetInstructorRequest,
-  GetInstructorResponse,
-  GetInstructorsRequest,
-  GetInstructorsResponse,
-  UpdateInstructorRequest,
-  UpdateInstructorResponse,
-  UploadInstructorImageRequest,
-  UploadInstructorImageResponse,
-} from '@maple/ts/firebase/api-types';
+import { instructorsApi } from '@maple/ts/firebase/api-contract';
+import type { CreateInstructorRequest } from '@maple/ts/firebase/api-types';
 import {
   createInstructor,
   createInstructorEmailUniqueness,
@@ -40,32 +28,32 @@ import {
 } from './instructors';
 import { uploadInstructorImage } from './upload-instructor-image';
 
-export const instructors = Functions.router('instructors', {
+export const instructors = Functions.router(instructorsApi, {
   getInstructors: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<GetInstructorsRequest, GetInstructorsResponse>(getInstructors),
+    .asRoute(getInstructors),
 
   getInstructor: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<GetInstructorRequest, GetInstructorResponse>(getInstructor),
+    .asRoute(getInstructor),
 
   createInstructor: Functions.endpoint
     .requiringRole(Role.Admin)
     .validating(instructorValidation)
     .ensuringUnique<CreateInstructorRequest>(createInstructorEmailUniqueness)
-    .asRoute<CreateInstructorRequest, CreateInstructorResponse>(createInstructor),
+    .asRoute(createInstructor),
 
   updateInstructor: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<UpdateInstructorRequest, UpdateInstructorResponse>(updateInstructor),
+    .asRoute(updateInstructor),
 
   deleteInstructor: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<DeleteInstructorRequest, DeleteInstructorResponse>(deleteInstructor),
+    .asRoute(deleteInstructor),
 
   uploadInstructorImage: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<UploadInstructorImageRequest, UploadInstructorImageResponse>(
+    .asRoute(
       uploadInstructorImage
     ),
 });

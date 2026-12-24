@@ -162,6 +162,31 @@ export function registrationRefundParts(registration: {
   return parts;
 }
 
+/**
+ * The parts to refund for `amountCents` of a registration's money, card
+ * first: a partial refund puts real money back before gift card balance.
+ * Parts it does not reach are left out. An amount at or above the parts'
+ * total gives every part back whole.
+ */
+export function allocateRefundParts(
+  parts: RegistrationRefundPart[],
+  amountCents: number
+): RegistrationRefundPart[] {
+  const ordered = [
+    ...parts.filter((p) => p.kind === 'card'),
+    ...parts.filter((p) => p.kind !== 'card'),
+  ];
+  const allocated: RegistrationRefundPart[] = [];
+  let left = Math.max(0, amountCents);
+  for (const part of ordered) {
+    if (left <= 0) break;
+    const take = Math.min(part.amountCents, left);
+    allocated.push({ ...part, amountCents: take });
+    left -= take;
+  }
+  return allocated;
+}
+
 /** "$60.00" from 6000. */
 export function formatCentsAsDollars(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;

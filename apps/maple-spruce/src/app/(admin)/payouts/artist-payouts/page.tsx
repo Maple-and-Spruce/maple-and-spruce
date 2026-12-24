@@ -5,7 +5,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -14,34 +13,18 @@ import {
   InputLabel,
   MenuItem,
   Select,
-  Skeleton,
   Snackbar,
   Stack,
   TextField,
   Typography,
 } from '@mui/material';
-import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import AddIcon from '@mui/icons-material/Add';
 import { PeriodPicker, monthRangeFor } from '@maple/react/payouts';
 import { useArtists } from '../../../../hooks';
 import { useArtistPayouts } from '@maple/react/data';
 import type { Payout, PayoutStatus } from '@maple/ts/domain';
 import { errorMessageFor } from '@maple/ts/domain';
-
-function formatDollars(amount: number): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(amount);
-}
-
-function formatDate(date: Date): string {
-  return date.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
+import { ArtistPayoutsTable } from './ArtistPayoutsTable';
 
 export default function ArtistPayoutsPage(): React.ReactNode {
   // --- Filter state ---
@@ -145,96 +128,12 @@ export default function ArtistPayoutsPage(): React.ReactNode {
     }
   }, [selectedPayoutId, paymentMethod, paymentReference, markAsPaid]);
 
-  // --- DataGrid columns ---
-  const columns: GridColDef<Payout>[] = useMemo(
-    () => [
-      {
-        field: 'artistId',
-        headerName: 'Artist',
-        flex: 1,
-        minWidth: 150,
-        valueGetter: (_value: string, row: Payout) =>
-          artistNameMap.get(row.artistId) ?? row.artistId,
-      },
-      {
-        field: 'period',
-        headerName: 'Period',
-        flex: 1,
-        minWidth: 200,
-        valueGetter: (_value: unknown, row: Payout) =>
-          `${formatDate(row.periodStart)} - ${formatDate(row.periodEnd)}`,
-      },
-      {
-        field: 'saleCount',
-        headerName: 'Sales',
-        width: 80,
-        type: 'number',
-      },
-      {
-        field: 'totalSales',
-        headerName: 'Total Sales',
-        width: 120,
-        type: 'number',
-        valueFormatter: (value: number) => formatDollars(value),
-      },
-      {
-        field: 'totalCommission',
-        headerName: 'Commission',
-        width: 120,
-        type: 'number',
-        valueFormatter: (value: number) => formatDollars(value),
-      },
-      {
-        field: 'amountOwed',
-        headerName: 'Amount Owed',
-        width: 130,
-        type: 'number',
-        valueFormatter: (value: number) => formatDollars(value),
-      },
-      {
-        field: 'status',
-        headerName: 'Status',
-        width: 110,
-        renderCell: (params) => (
-          <Chip
-            label={params.value === 'paid' ? 'Paid' : 'Pending'}
-            color={params.value === 'paid' ? 'success' : 'warning'}
-            size="small"
-            variant="outlined"
-          />
-        ),
-      },
-      {
-        field: 'actions',
-        headerName: 'Actions',
-        width: 140,
-        sortable: false,
-        filterable: false,
-        renderCell: (params) => {
-          if (params.row.status !== 'pending') return null;
-          return (
-            <Button
-              size="small"
-              variant="outlined"
-              onClick={(e) => {
-                e.stopPropagation();
-                setSelectedPayoutId(params.row.id);
-                setMarkPaidDialogOpen(true);
-              }}
-            >
-              Mark Paid
-            </Button>
-          );
-        },
-      },
-    ],
-    [artistNameMap]
-  );
+  const askToMarkPaid = useCallback((payout: Payout) => {
+    setSelectedPayoutId(payout.id);
+    setMarkPaidDialogOpen(true);
+  }, []);
 
   // --- Render ---
-  const payouts =
-    payoutsState.status === 'success' ? payoutsState.data : [];
-
   return (
     <>
       <Box sx={{ mb: 3 }}>
@@ -294,34 +193,11 @@ export default function ArtistPayoutsPage(): React.ReactNode {
           </Select>
         </FormControl>
       </Stack>
-      {/* Data Grid */}
-      {payoutsState.status === 'loading' && (
-        <Stack spacing={1}>
-          {[1, 2, 3].map((i) => (
-            <Skeleton key={i} variant="rectangular" height={52} />
-          ))}
-        </Stack>
-      )}
-      {payoutsState.status === 'error' && (
-        <Alert severity="error">
-          Failed to load payouts: {payoutsState.error}
-        </Alert>
-      )}
-      {payoutsState.status === 'success' && (
-        <DataGrid
-          rows={payouts}
-          columns={columns}
-          autoHeight
-          pageSizeOptions={[10, 25, 50]}
-          initialState={{
-            pagination: { paginationModel: { pageSize: 10 } },
-          }}
-          disableRowSelectionOnClick
-          sx={{
-            '& .MuiDataGrid-cell': { py: 1 },
-          }}
-        />
-      )}
+      <ArtistPayoutsTable
+        payoutsState={payoutsState}
+        artistNames={artistNameMap}
+        onMarkPaid={askToMarkPaid}
+      />
       {/* Generate Payout Dialog */}
       <Dialog
         open={generateDialogOpen}

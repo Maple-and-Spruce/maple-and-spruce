@@ -77,6 +77,7 @@ export {
   DEFAULT_IMAGE_MAX_BYTES,
   type ImageUploadValidationInput,
 } from './image-upload.validation';
+export { hasHdrData, fileHasHdrData } from './image-hdr';
 
 // Lead attribution (Tally → GA4 + Meta CAPI)
 export {
@@ -143,3 +144,7 @@ export {
   giftCardSettingsValidation,
   type GiftCardSettingsValidationInput,
 } from './gift-card-settings.validation';
+export {
+  newsletterSignupValidation,
+  type NewsletterSignupValidationInput,
+} from './newsletter-signup.validation';

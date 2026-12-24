@@ -20,6 +20,7 @@ import {
   Square,
   SQUARE_SECRET_NAMES,
   SQUARE_STRING_NAMES,
+  paymentFailureKind,
 } from '@maple/firebase/square';
 import {
   InstructorRepository,
@@ -133,8 +134,9 @@ export async function executeLessonBilling(
       claimLease: (id) => LessonScheduledChargeRepository.tryClaimLease(id),
       markPaid: (id, paymentId) =>
         LessonScheduledChargeRepository.markPaid(id, paymentId),
-      markFailed: (id, error) =>
-        LessonScheduledChargeRepository.markFailed(id, error),
+      markFailed: (id, error, failure) =>
+        LessonScheduledChargeRepository.markFailed(id, error, failure),
+      failureKind: paymentFailureKind,
       charge: async ({ customerId, cardId, amountCents, idempotencyKey }) => {
         const payment = await square.paymentsService.createPayment({
           sourceId: cardId,

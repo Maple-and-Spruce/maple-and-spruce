@@ -20,6 +20,7 @@ import {
   applySquareRefundToRegistration,
   flagSquareRefundForReview,
   refundedInSquareAmountCents,
+  parseCheckoutPaymentMethod,
 } from '@maple/ts/domain';
 
 const COLLECTION = 'registrations';
@@ -53,6 +54,7 @@ function docToRegistration(
     squarePaymentId: data.squarePaymentId,
     squareOrderId: data.squareOrderId,
     squareReceiptUrl: data.squareReceiptUrl,
+    paymentMethod: parseCheckoutPaymentMethod(data.paymentMethod),
     // Gift card checkout (#301); absent on registrations paid by card alone.
     squareGiftCardPaymentId: data.squareGiftCardPaymentId ?? undefined,
     giftCardId: data.giftCardId ?? undefined,

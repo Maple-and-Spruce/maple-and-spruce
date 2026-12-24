@@ -10,6 +10,7 @@
  * - squareCache contains cached Square data for fast reads
  * - variants[] contains per-variant data (price, quantity, SKU, external IDs)
  */
+import { FieldValue } from 'firebase-admin/firestore';
 import { db } from './utilities/database.config';
 import type {
   Product,
@@ -20,15 +21,43 @@ import type {
   UpdateProductInput,
   ProductStatus,
   SquareProductResult,
+  ProductPhoto,
 } from '@maple/ts/domain';
 import {
   isCacheStale,
   generateVariantId,
   generateSku,
   resolveVariants,
+  squareVariationIdsOf,
 } from '@maple/ts/domain';
 
 const COLLECTION = 'products';
+
+/**
+ * The stored shape of a product's variants, plus `squareVariationIds`: every
+ * variant's Square variation id, flattened so the Square inventory webhook can
+ * find a product with one `array-contains` query instead of reading the whole
+ * collection. Firestore cannot query a field inside an array of objects, so
+ * this denormalised list is written alongside `variants` on every variant
+ * write. Not part of the Product entity; `docToProduct` does not read it.
+ */
+function variantDocFields(variants: ProductVariant[]): {
+  variants: Record<string, unknown>[];
+  squareVariationIds: string[];
+} {
+  return {
+    variants: variants.map((v) => ({
+      id: v.id,
+      label: v.label,
+      sku: v.sku,
+      priceCents: v.priceCents,
+      quantity: v.quantity,
+      squareVariationId: v.squareVariationId,
+      etsyProductId: v.etsyProductId,
+    })),
+    squareVariationIds: squareVariationIdsOf(variants),
+  };
+}
 
 /**
  * Convert Firestore document to Product.
@@ -131,8 +160,19 @@ function docToProduct(
     // Firestore-owned
     artistId: data.artistId,
     categoryId: data.categoryId,
-    customCommissionRate: data.customCommissionRate,
+    // Null (a callable's omitted field) is no override, not a 0% one.
+    customCommissionRate: data.customCommissionRate ?? undefined,
     status: data.status,
+    kind: data.kind,
+    etsyIntent: data.etsyIntent,
+    listingMode: data.listingMode,
+    countVerified: data.countVerified,
+    materials: data.materials,
+    dimensions: data.dimensions,
+    importKey: data.importKey,
+    notes: data.notes,
+    identificationPhoto: data.identificationPhoto ?? undefined,
+    listingPhotos: data.listingPhotos ?? undefined,
     createdAt: data.createdAt?.toDate() ?? new Date(),
     updatedAt: data.updatedAt?.toDate() ?? new Date(),
 
@@ -162,19 +202,19 @@ function productToDoc(product: Omit<Product, 'id'>): Record<string, unknown> {
     categoryId: product.categoryId,
     customCommissionRate: product.customCommissionRate,
     status: product.status,
+    kind: product.kind,
+    etsyIntent: product.etsyIntent,
+    listingMode: product.listingMode,
+    countVerified: product.countVerified,
+    materials: product.materials,
+    dimensions: product.dimensions,
+    importKey: product.importKey,
+    notes: product.notes,
     createdAt: product.createdAt,
     updatedAt: product.updatedAt,
 
     // Variants
-    variants: product.variants.map((v) => ({
-      id: v.id,
-      label: v.label,
-      sku: v.sku,
-      priceCents: v.priceCents,
-      quantity: v.quantity,
-      squareVariationId: v.squareVariationId,
-      etsyProductId: v.etsyProductId,
-    })),
+    ...variantDocFields(product.variants),
     variantProperties: product.variantProperties,
 
     // External links (item-level)
@@ -271,6 +311,36 @@ export const ProductRepository = {
   },
 
   /**
+   * Find the product that has a variant with this Square variation id.
+   *
+   * Reads `squareVariationIds` (see `variantDocFields`), so it finds every
+   * variant of a multi-variant product. A product written before that field
+   * existed falls back to the legacy top-level `squareVariationId`, which only
+   * ever named the first variant; `tools/backfill-product-square-variation-ids.ts`
+   * fills the field in for those. Both are single-field queries: no composite
+   * index.
+   */
+  async findBySquareVariationId(
+    squareVariationId: string
+  ): Promise<Product | undefined> {
+    const byList = await db
+      .collection(COLLECTION)
+      .where('squareVariationIds', 'array-contains', squareVariationId)
+      .limit(1)
+      .get();
+    if (!byList.empty) {
+      return docToProduct(byList.docs[0]);
+    }
+
+    const byLegacy = await db
+      .collection(COLLECTION)
+      .where('squareVariationId', '==', squareVariationId)
+      .limit(1)
+      .get();
+    return byLegacy.empty ? undefined : docToProduct(byLegacy.docs[0]);
+  },
+
+  /**
    * Find products by artist ID
    */
   async findByArtistId(artistId: string): Promise<Product[]> {
@@ -286,10 +356,11 @@ export const ProductRepository = {
   },
 
   /**
-   * Create a new product with Square data
+   * Create a new product, with its Square data.
    *
-   * Called after successfully creating the item in Square.
-   * The Square result provides the IDs and SKU.
+   * Called after successfully creating the item in Square, whose result
+   * provides the IDs and SKUs. Pass `null` for a draft that is not in Square
+   * yet: it is stored with an empty `squareItemId` until `markInSquare`.
    *
    * Optional `extras` carries Etsy linkage fields. When provided, they're
    * written to the same Firestore doc atomically with the rest of the
@@ -300,7 +371,7 @@ export const ProductRepository = {
    */
   async create(
     input: CreateProductInput,
-    squareResult: SquareProductResult,
+    squareResult: SquareProductResult | null,
     extras?: { etsyListingId?: string; etsyCache?: EtsyCache }
   ): Promise<Product> {
     const docRef = db.collection(COLLECTION).doc();
@@ -311,7 +382,7 @@ export const ProductRepository = {
 
     // Map Square variation results to product variants
     const variants: ProductVariant[] = resolvedVariants.map((v, i) => {
-      const squareVar = squareResult.variations[i];
+      const squareVar = squareResult?.variations[i];
       return {
         id: squareVar?.variantId ?? generateVariantId(),
         label: v.label,
@@ -330,6 +401,14 @@ export const ProductRepository = {
       categoryId: input.categoryId,
       customCommissionRate: input.customCommissionRate,
       status: input.status,
+      kind: input.kind,
+      etsyIntent: input.etsyIntent,
+      listingMode: input.listingMode,
+      countVerified: input.countVerified,
+      materials: input.materials,
+      dimensions: input.dimensions,
+      importKey: input.importKey,
+      notes: input.notes,
       createdAt: now,
       updatedAt: now,
 
@@ -338,10 +417,10 @@ export const ProductRepository = {
       variantProperties: input.variantProperties,
 
       // From Square result
-      squareItemId: squareResult.squareItemId,
+      squareItemId: squareResult?.squareItemId ?? '',
       squareVariationId: firstVar?.squareVariationId,
-      squareCatalogVersion: squareResult.squareCatalogVersion,
-      squareLocationId: squareResult.squareLocationId,
+      squareCatalogVersion: squareResult?.squareCatalogVersion,
+      squareLocationId: squareResult?.squareLocationId,
 
       // Etsy linkage (optional, written atomically with the rest)
       etsyListingId: extras?.etsyListingId,
@@ -384,6 +463,18 @@ export const ProductRepository = {
     if (updates.customCommissionRate !== undefined)
       allowedUpdates.customCommissionRate = updates.customCommissionRate;
     if (updates.status !== undefined) allowedUpdates.status = updates.status;
+    if (updates.kind !== undefined) allowedUpdates.kind = updates.kind;
+    if (updates.etsyIntent !== undefined)
+      allowedUpdates.etsyIntent = updates.etsyIntent;
+    if (updates.listingMode !== undefined)
+      allowedUpdates.listingMode = updates.listingMode;
+    if (updates.countVerified !== undefined)
+      allowedUpdates.countVerified = updates.countVerified;
+    if (updates.materials !== undefined)
+      allowedUpdates.materials = updates.materials;
+    if (updates.dimensions !== undefined)
+      allowedUpdates.dimensions = updates.dimensions;
+    if (updates.notes !== undefined) allowedUpdates.notes = updates.notes;
 
     await docRef.update({
       ...allowedUpdates,
@@ -398,6 +489,112 @@ export const ProductRepository = {
     }
 
     return product;
+  },
+
+  /**
+   * Set a product's photos (see product-photos.ts). Only the kinds passed
+   * change: `identificationPhoto: null` removes it, `listingPhotos` replaces
+   * the whole list. Kept apart from `update` so a client cannot point a
+   * product at any URL it likes; only the photo routes write these.
+   */
+  async setPhotos(
+    id: string,
+    photos: {
+      identificationPhoto?: ProductPhoto | null;
+      listingPhotos?: ProductPhoto[];
+    },
+  ): Promise<Product> {
+    const docRef = db.collection(COLLECTION).doc(id);
+    const changes: Record<string, unknown> = { updatedAt: new Date() };
+    if (photos.identificationPhoto !== undefined) {
+      changes['identificationPhoto'] =
+        photos.identificationPhoto ?? FieldValue.delete();
+    }
+    if (photos.listingPhotos !== undefined) {
+      changes['listingPhotos'] = photos.listingPhotos;
+    }
+    await docRef.update(changes);
+
+    const product = docToProduct(await docRef.get());
+    if (!product) {
+      throw new Error(`Product ${id} not found after setPhotos`);
+    }
+    return product;
+  },
+
+  /**
+   * Record that a draft now has a Square item, and make it active.
+   *
+   * Called by `makeSellable` after the Square item and its stock exist.
+   * Variants are matched to Square variations by `variantId`, which
+   * `CatalogService.createItem` carries through.
+   */
+  async markInSquare(
+    id: string,
+    squareResult: SquareProductResult
+  ): Promise<Product> {
+    const docRef = db.collection(COLLECTION).doc(id);
+    const existing = docToProduct(await docRef.get());
+    if (!existing) {
+      throw new Error(`Product ${id} not found`);
+    }
+
+    const variants = existing.variants.map((v) => {
+      const sq = squareResult.variations.find((r) => r.variantId === v.id);
+      return sq
+        ? { ...v, squareVariationId: sq.squareVariationId, sku: sq.sku }
+        : v;
+    });
+
+    const now = new Date();
+    await docRef.update({
+      status: 'active',
+      squareItemId: squareResult.squareItemId,
+      squareCatalogVersion: squareResult.squareCatalogVersion,
+      squareLocationId: squareResult.squareLocationId,
+      squareVariationId: variants[0]?.squareVariationId,
+      ...variantDocFields(variants),
+      'squareCache.syncedAt': now,
+      'squareCache.sku': variants[0]?.sku,
+      updatedAt: now,
+    });
+
+    const updated = docToProduct(await docRef.get());
+    if (!updated) {
+      throw new Error(`Product ${id} not found after markInSquare`);
+    }
+    return updated;
+  },
+
+  /**
+   * Update a draft's listing data, which lives only in Firestore until the
+   * draft is made sellable (there is no Square item to update).
+   */
+  async updateDraftListing(
+    id: string,
+    listing: {
+      name?: string;
+      description?: string;
+      variants?: ProductVariant[];
+    }
+  ): Promise<void> {
+    const updates: Record<string, unknown> = { updatedAt: new Date() };
+    if (listing.name !== undefined) updates['squareCache.name'] = listing.name;
+    if (listing.description !== undefined)
+      updates['squareCache.description'] = listing.description;
+    if (listing.variants !== undefined) {
+      updates.variants = listing.variants.map((v) => ({
+        id: v.id,
+        label: v.label,
+        sku: v.sku,
+        priceCents: v.priceCents,
+        quantity: v.quantity,
+      }));
+      updates['squareCache.priceCents'] = listing.variants[0]?.priceCents;
+      updates['squareCache.quantity'] = listing.variants[0]?.quantity;
+      updates['squareCache.sku'] = listing.variants[0]?.sku;
+    }
+    await db.collection(COLLECTION).doc(id).update(updates);
   },
 
   /**
@@ -454,15 +651,7 @@ export const ProductRepository = {
     );
 
     await docRef.update({
-      variants: updatedVariants.map((v) => ({
-        id: v.id,
-        label: v.label,
-        sku: v.sku,
-        priceCents: v.priceCents,
-        quantity: v.quantity,
-        squareVariationId: v.squareVariationId,
-        etsyProductId: v.etsyProductId,
-      })),
+      ...variantDocFields(updatedVariants),
       'squareCache.syncedAt': new Date(),
       updatedAt: new Date(),
     });
@@ -494,15 +683,7 @@ export const ProductRepository = {
     });
 
     await docRef.update({
-      variants: updatedVariants.map((v) => ({
-        id: v.id,
-        label: v.label,
-        sku: v.sku,
-        priceCents: v.priceCents,
-        quantity: v.quantity,
-        squareVariationId: v.squareVariationId,
-        etsyProductId: v.etsyProductId,
-      })),
+      ...variantDocFields(updatedVariants),
       'squareCache.syncedAt': new Date(),
       updatedAt: new Date(),
     });
@@ -518,15 +699,8 @@ export const ProductRepository = {
   ): Promise<void> {
     const docRef = db.collection(COLLECTION).doc(id);
     const updateData: Record<string, unknown> = {
-      variants: variants.map((v) => ({
-        id: v.id,
-        label: v.label,
-        sku: v.sku,
-        priceCents: v.priceCents,
-        quantity: v.quantity,
-        squareVariationId: v.squareVariationId,
-        etsyProductId: v.etsyProductId,
-      })),
+      ...variantDocFields(variants),
+      'squareCache.sku': variants[0]?.sku ?? '',
       updatedAt: new Date(),
     };
 

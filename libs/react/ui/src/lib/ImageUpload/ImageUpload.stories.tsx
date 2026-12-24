@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react';
-import { fn } from 'storybook/test';
+import { fn, expect, userEvent, waitFor, within } from 'storybook/test';
 import { ImageUpload, type ImageUploadState } from './ImageUpload';
 
 const meta = {
@@ -124,5 +124,101 @@ export const CustomLabel: Story = {
   args: {
     state: { status: 'idle' } as ImageUploadState,
     label: 'Artist Profile Photo',
+  },
+};
+
+/**
+ * Build a phone-sized photo in the browser: 4032x3024 with per-pixel noise so
+ * it does not compress well, like a real camera image. PNG keeps it big.
+ */
+async function makePhoneSizedPhoto(): Promise<File> {
+  const width = 4032;
+  const height = 3024;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('no canvas');
+  const pixels = ctx.createImageData(width, height);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    pixels.data[i] = (i * 7) % 256;
+    pixels.data[i + 1] = Math.floor(Math.random() * 256);
+    pixels.data[i + 2] = (i >> 10) % 256;
+    pixels.data[i + 3] = 255;
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, 'image/png')
+  );
+  if (!blob) throw new Error('no blob');
+  return new File([blob], 'IMG_0001.png', { type: 'image/png' });
+}
+
+/**
+ * A photo straight off a phone (well over the old 5 MB limit) is accepted,
+ * shrunk to 2400px on its long edge and re-encoded as a JPEG before
+ * `onFileSelected` sees it.
+ */
+export const ShrinksPhonePhoto: Story = {
+  args: {
+    state: { status: 'idle' } as ImageUploadState,
+    label: 'Photo',
+  },
+  play: async ({ args, canvasElement }) => {
+    const original = await makePhoneSizedPhoto();
+    await expect(original.size).toBeGreaterThan(5 * 1024 * 1024);
+
+    const input = canvasElement.querySelector<HTMLInputElement>(
+      'input[type="file"]'
+    );
+    if (!input) throw new Error('no file input');
+    await userEvent.upload(input, original);
+
+    await waitFor(() => expect(args.onFileSelected).toHaveBeenCalledTimes(1), {
+      timeout: 15000,
+    });
+    const [file, previewUrl] = (
+      args.onFileSelected as ReturnType<typeof fn>
+    ).mock.calls[0] as [File, string];
+
+    await expect(file.type).toBe('image/jpeg');
+    await expect(file.name).toBe('IMG_0001.jpg');
+    await expect(file.size).toBeLessThan(5 * 1024 * 1024);
+    await expect(file.size).toBeLessThan(original.size);
+    await expect(previewUrl.startsWith('data:image/jpeg')).toBe(true);
+
+    const bitmap = await createImageBitmap(file);
+    await expect(bitmap.width).toBe(2400);
+    await expect(bitmap.height).toBe(1800);
+    bitmap.close();
+
+    await expect(
+      within(canvasElement).queryByRole('alert')
+    ).not.toBeInTheDocument();
+  },
+};
+
+/** A file that is not an image is refused with a message. */
+export const RejectsNonImage: Story = {
+  args: {
+    state: { status: 'idle' } as ImageUploadState,
+    label: 'Photo',
+  },
+  play: async ({ args, canvasElement }) => {
+    const input = canvasElement.querySelector<HTMLInputElement>(
+      'input[type="file"]'
+    );
+    if (!input) throw new Error('no file input');
+    // `applyAccept: false` so the input's accept list does not filter it out
+    // before the component's own check runs.
+    await userEvent.upload(
+      input,
+      new File(['%PDF'], 'notes.pdf', { type: 'application/pdf' }),
+      { applyAccept: false }
+    );
+    await expect(
+      await within(canvasElement).findByText(/Invalid file type/)
+    ).toBeInTheDocument();
+    await expect(args.onFileSelected).not.toHaveBeenCalled();
   },
 };

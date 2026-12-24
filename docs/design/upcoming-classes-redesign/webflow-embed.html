@@ -103,6 +103,34 @@
 /* Made in the studio (Instagram) */
 .msx-made{padding:48px 16px;text-align:center}
 .msx-made .instagram-media{margin:16px auto 0!important}
+.msx-off{display:none!important}
+/* Class page test, "grid" version: one photo tile per class, dates open in place */
+.msg{max-width:960px;margin:0 auto}
+.msg-view{display:flex;gap:6px;max-width:420px;padding:5px;margin:0 0 22px;background:#E6E8D9;border-radius:999px}
+.msg-view button{flex:1;min-height:46px;border:0;border-radius:999px;background:none;color:#4A3728;font:700 16px/1 Archivo,sans-serif;cursor:pointer}
+.msg-view button[aria-pressed="true"]{background:#fff}
+.msg-grid{display:grid;grid-auto-flow:dense;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 18px}
+.msg-tile{display:flex;flex-direction:column;gap:8px;min-width:0;padding:0;border:0;background:none;color:#4A3728;text-align:left;cursor:pointer}
+.msg-tile img{display:block;width:100%;height:180px;object-fit:cover;border-radius:24px;background:#E6E8D9}
+.msg-tile[aria-expanded="true"] img{box-shadow:0 0 0 3px #4F6143}
+.msg-tile b{font:400 19px/1.2 Georgia,Times,serif}
+.msg-tile span{font:400 14px/1.4 Archivo,sans-serif;color:#5F594D}
+.msg-panel{grid-column:1/-1;box-sizing:border-box;padding:18px;border-radius:26px;background:#E6E8D9;color:#4A3728;scroll-margin:120px 0 104px}
+.msg-panel p{margin:0 0 8px;font:400 18px/1.45 Georgia,Times,serif;color:#4A3728}
+.msg-panel p.msg-small{font:400 15px/1.45 Archivo,sans-serif;color:#5F594D}
+.msg-dates{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:12px 0 4px}
+.msg-date{min-height:58px;padding:8px 13px;border:1.5px solid #CFD2BF;border-radius:18px;background:#fff;color:#4A3728;font:400 14px/1.4 Archivo,sans-serif;text-align:left;cursor:pointer}
+.msg-date b{display:block;font-size:15px}
+.msg-date.is-full{background:#EEEEE4;border-color:#EEEEE4;color:#635A4D}
+.msg-date[aria-pressed="true"]{background:#4F6143;border-color:#4F6143;color:#fff}
+.msg-more{display:inline-flex;align-items:center;min-height:44px;color:#4F6143;font:700 15px/1.3 Archivo,sans-serif}
+.msg-bar{position:fixed;left:0;right:0;bottom:0;z-index:900;display:flex;align-items:center;justify-content:center;gap:16px;padding:12px 20px calc(12px + env(safe-area-inset-bottom,0px));background:#fff;border-radius:26px 26px 0 0;box-shadow:0 -6px 24px rgba(74,55,40,.16);color:#4A3728}
+.msg-bar div{flex:0 1 560px;min-width:0;font:400 14px/1.35 Archivo,sans-serif;color:#5F594D}
+.msg-bar b{display:block;font:400 17px/1.25 Georgia,Times,serif;color:#4A3728}
+.msg-bar a{flex:none;display:inline-flex;align-items:center;min-height:50px;padding:0 22px;border-radius:999px;background:#4F6143;color:#fff;font:700 16px/1 Archivo,sans-serif;text-decoration:none}
+.msg-view button:focus-visible,.msg-tile:focus-visible,.msg-date:focus-visible,.msg-bar a:focus-visible{outline:3px solid #4F6143;outline-offset:3px}
+body.msg-has-bar{padding-bottom:92px}
+@media (max-width:767px){.msg-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px}.msg-tile img{height:150px}.msg-view{max-width:none}}
 /* Past classes page (data-msx-mode="past" on the list section): a record of what ran, so no
    price, seats or booking. Each row links to the class page, which shows it as a past class. */
 .msx-past .cls-card-footer{display:none!important}
@@ -110,6 +138,9 @@
 <script>
 (function () {
   var TZ = 'America/New_York';
+  // Class page test (docs/guides/class-funnel-tracking.md). While false, everyone gets "list".
+  // Preview either version any time with ?classpage=grid or ?classpage=list.
+  var TEST_ON = false;
   var CRAFTS = [
     { id: 'glass', label: 'Stained glass', re: /stain/i },
     { id: 'jewelry', label: 'Jewelry', re: /copper|macram|jewel|bead/i },
@@ -158,6 +189,156 @@
     if (cls) e.className = cls;
     if (text != null) e.textContent = text;
     return e;
+  }
+
+  // Which version this browser sees: assigned once at random, then remembered. A browser that
+  // cannot remember gets "list" and is labelled so it can be left out of the comparison.
+  function pageVersion() {
+    var q = /[?&]classpage=(grid|list)\b/.exec(location.search);
+    if (q) return { v: q[1], label: 'preview_' + q[1] };
+    if (!TEST_ON) return { v: 'list', label: 'list' };
+    try {
+      var k = 'ms-class-page';
+      var v = localStorage.getItem(k);
+      if (v !== 'grid' && v !== 'list') {
+        v = Math.random() < 0.5 ? 'grid' : 'list';
+        localStorage.setItem(k, v);
+        if (localStorage.getItem(k) !== v) throw new Error('not stored');
+      }
+      return { v: v, label: v };
+    } catch (e) {
+      return { v: 'list', label: 'unassigned' };
+    }
+  }
+
+  // The "grid" version. Dates of the same class share one tile; the dated list stays one tap
+  // away under "By date".
+  function buildGrid(rows, listParts, picked) {
+    var groups = [], byName = {};
+    rows.forEach(function (r) {
+      if (r.closed || !r.item.querySelector('.cls-card-link')) return;
+      var k = r.name.toLowerCase();
+      if (!byName[k]) groups.push(byName[k] = { name: r.name, rows: [] });
+      byName[k].rows.push(r);
+    });
+    if (!groups.length) return false;
+    function txt(r, sel) { return ((r.item.querySelector(sel) || {}).textContent || '').trim(); }
+    function day(r) { return r.date ? part(r.date, { weekday: 'short', month: 'short', day: 'numeric' }) : 'Date to come'; }
+    groups.forEach(function (g, i) {
+      g.open = g.rows.filter(function (r) { return !r.full; });
+      g.lead = g.open[0] || g.rows[0];
+      g.rank = (g.open.some(function (r) { return r.big; }) ? 0 : g.open.length ? 1000 : 2000) + rows.indexOf(g.lead);
+    });
+    groups.sort(function (a, b) { return a.rank - b.rank; });
+
+    var title = document.querySelector('[data-msx=hero] .cls-list-title');
+    var sub = document.querySelector('[data-msx=hero] .cls-list-subtitle');
+    if (title) title.textContent = 'What would you like to make?';
+    if (sub) sub.textContent = 'No experience needed. Materials included.';
+
+    var view = el('div', 'msg-view');
+    view.setAttribute('role', 'group');
+    view.setAttribute('aria-label', 'Browse classes');
+    var wall = el('div', 'msg-grid');
+    var bar = null, current = null;
+
+    function choose(r, btn) {
+      Array.prototype.forEach.call(wall.querySelectorAll('.msg-date'), function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+      if (bar) bar.remove();
+      bar = null;
+      document.body.classList.toggle('msg-has-bar', !!r);
+      if (!r) return;
+      bar = el('div', 'msg-bar');
+      var t = el('div');
+      t.appendChild(el('b', null, r.name));
+      t.appendChild(document.createTextNode([day(r) + (/\d/.test(r.time) ? ', ' + r.time.replace(':00', '') : ''), txt(r, '.cls-card-price')].filter(Boolean).join(' · ')));
+      var a = el('a', null, r.full ? 'Join waitlist' : 'Save my spot');
+      a.href = r.item.querySelector('.cls-card-link').getAttribute('href').split('#')[0] + '#register';
+      bar.appendChild(t);
+      bar.appendChild(a);
+      document.body.appendChild(bar);
+    }
+    function close() {
+      if (!current) return;
+      current.tile.setAttribute('aria-expanded', 'false');
+      current.panel.hidden = true;
+      current = null;
+      choose(null);
+    }
+
+    groups.forEach(function (g, i) {
+      var tile = el('button', 'msg-tile');
+      tile.type = 'button';
+      tile.setAttribute('aria-expanded', 'false');
+      tile.setAttribute('aria-controls', 'msg-p' + i);
+      var src = g.lead.item.querySelector('.cls-card-image');
+      var img = el('img');
+      img.alt = '';
+      if (i > 3) img.loading = 'lazy';
+      if (src) { if (src.srcset) { img.srcset = src.srcset; img.sizes = '(max-width:767px) 45vw, 225px'; } img.src = src.getAttribute('src'); }
+      tile.appendChild(img);
+      tile.appendChild(el('b', null, g.name));
+      var when = g.open.length ? day(g.lead) + (g.open.length > 1 ? ' and later' : '') : 'Full, join waitlist';
+      tile.appendChild(el('span', null, [txt(g.lead, '.cls-card-price'), when].filter(Boolean).join(' · ')));
+
+      var panel = el('div', 'msg-panel');
+      panel.id = 'msg-p' + i;
+      panel.hidden = true;
+      if (txt(g.lead, '.cls-card-desc')) panel.appendChild(el('p', null, txt(g.lead, '.cls-card-desc')));
+      panel.appendChild(el('p', 'msg-small', [txt(g.lead, '.cls-card-badge'), txt(g.lead, '.cls-card-duration')].filter(Boolean).join(' · ')));
+      var multi = g.lead.series || g.lead.workshop;
+      if (multi) panel.appendChild(el('p', 'msg-small', g.rows.length > 1 ? 'Dates shown are the first session.' : 'Sessions: ' + txt(g.lead, '.cls-card-date')));
+      var dates = el('div', 'msg-dates');
+      g.rows.forEach(function (r) {
+        var b = el('button', 'msg-date' + (r.full ? ' is-full' : ''));
+        b.type = 'button';
+        b.setAttribute('aria-pressed', 'false');
+        b.appendChild(el('b', null, day(r)));
+        var seats = r.full ? 'waitlist' : r.hours || (r.spots == null ? '' : r.spots <= 3 ? r.spots + ' left' : r.spots + ' open');
+        b.appendChild(document.createTextNode([/\d/.test(r.time) ? r.time.replace(':00', '') : '', seats].filter(Boolean).join(', ')));
+        b.addEventListener('click', function () { choose(r, b); });
+        dates.appendChild(b);
+      });
+      panel.appendChild(dates);
+      var more = el('a', 'msg-more', 'Read more about this class');
+      more.href = g.lead.item.querySelector('.cls-card-link').getAttribute('href').split('#')[0];
+      panel.appendChild(more);
+
+      tile.addEventListener('click', function () {
+        var was = current && current.tile === tile;
+        close();
+        if (was) return;
+        if (!g.counted) { g.counted = true; picked(g.lead); }
+        tile.setAttribute('aria-expanded', 'true');
+        panel.hidden = false;
+        current = { tile: tile, panel: panel };
+        // One date means there is nothing left to choose.
+        if (g.rows.length === 1) choose(g.rows[0], dates.firstChild);
+        panel.scrollIntoView({ block: 'nearest' });
+      });
+      wall.appendChild(tile);
+      wall.appendChild(panel);
+    });
+
+    function show(byDate) {
+      close();
+      wall.classList.toggle('msx-off', byDate);
+      listParts.forEach(function (x) { x.classList.toggle('msx-off', !byDate); });
+      view.firstChild.setAttribute('aria-pressed', String(!byDate));
+      view.lastChild.setAttribute('aria-pressed', String(byDate));
+    }
+    ['What to make', 'By date'].forEach(function (label, i) {
+      var b = el('button', null, label);
+      b.type = 'button';
+      b.addEventListener('click', function () { show(i === 1); });
+      view.appendChild(b);
+    });
+    var box = el('div', 'msg');
+    box.appendChild(view);
+    box.appendChild(wall);
+    listParts[0].parentNode.insertBefore(box, listParts[0]);
+    show(false);
+    return true;
   }
 
   function init() {
@@ -274,6 +455,31 @@
       }
     });
 
+    // Analytics: count a visitor choosing a class. Sends the class name and page version, nothing
+    // about the visitor.
+    var version = PAST ? { v: 'list', label: 'past' } : pageVersion();
+    if (!PAST) (window.dataLayer = window.dataLayer || []).push({
+      event: 'view_item_list', page_version: version.label, ecommerce: { item_list_name: 'upcoming_classes' }
+    });
+    function picked(r) {
+      var link = r.item.querySelector('.cls-card-link');
+      var href = (link && link.getAttribute('href')) || '';
+      (window.dataLayer = window.dataLayer || []).push({
+        event: 'select_item',
+        page_version: version.label,
+        ecommerce: {
+          item_list_name: 'upcoming_classes',
+          items: [{ item_id: href.split('#')[0].split('/').pop(), item_name: r.name }]
+        }
+      });
+    }
+    if (!PAST) rows.forEach(function (r) {
+      // Capture, because the Reserve button stops the click from bubbling.
+      r.item.addEventListener('click', function (e) {
+        if (e.target.closest('.cls-card-link, .msx-cta')) picked(r);
+      }, true);
+    });
+
     // Month headers
     var months = [];
     var lastKey = null;
@@ -299,6 +505,8 @@
     });
     if (rows.some(function (r) { return r.workshop; })) chips.push({ id: 'workshop', label: 'Workshops' });
     if (rows.some(function (r) { return r.series; })) chips.push({ id: 'series', label: 'Studio Series' });
+    var list = grid.closest('.w-dyn-list') || grid;
+    var listParts = [list];
     var hasFull = rows.some(function (r) { return r.full || r.closed; });
     if (chips.length > 2 || hasFull) {
       var bar = el('div', 'msx-filters');
@@ -337,11 +545,13 @@
         toggle.addEventListener('click', function () { state.open = !state.open; apply(); });
         bar.appendChild(toggle);
       }
-      var list = grid.closest('.w-dyn-list') || grid;
       list.parentNode.insertBefore(bar, list);
       list.parentNode.insertBefore(empty, list.nextSibling);
+      listParts = [bar, list, empty];
       apply();
     }
+
+    if (version.v === 'grid' && buildGrid(rows, listParts, picked)) return;
 
     // Sticky next-class bar (CSS shows it on phone + tablet only)
     if (next && next.date) {
@@ -354,6 +564,7 @@
       var a = el('a', null, 'Reserve');
       a.href = link ? link.getAttribute('href').split('#')[0] + '#register' : '#';
       a.setAttribute('aria-label', 'Reserve ' + next.name);
+      if (!PAST) a.addEventListener('click', function () { picked(next); });
       nb.appendChild(t);
       nb.appendChild(a);
       document.body.appendChild(nb);

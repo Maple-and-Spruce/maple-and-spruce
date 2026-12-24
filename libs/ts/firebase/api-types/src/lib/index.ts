@@ -71,10 +71,27 @@ export type {
   CreateProductResponse,
   UpdateProductRequest,
   UpdateProductResponse,
+  SyncInventoryToSquareRequest,
+  SyncInventoryToSquareResponse,
+  MakeProductSellableRequest,
+  MakeProductSellableResponse,
+  ImportProductsRequest,
+  ImportProductsResponse,
+  SplitProductRequest,
+  SplitProductResponse,
+  MakeProductsSellableRequest,
+  MakeProductsSellableResponse,
+  AssignRegisterCodesRequest,
+  AssignRegisterCodesResponse,
+  RegisterCodeAssignment,
   DeleteProductRequest,
   DeleteProductResponse,
   UploadProductImageRequest,
   UploadProductImageResponse,
+  UploadProductPhotoRequest,
+  UploadProductPhotoResponse,
+  RemoveProductPhotoRequest,
+  RemoveProductPhotoResponse,
   SyncEtsyProductsRequest,
   SyncEtsyProductsResponse,
 } from './product.types';
@@ -204,6 +221,12 @@ export type {
   GetClassWaitlistResponse,
   GetClassWaitlistCountsRequest,
   GetClassWaitlistCountsResponse,
+  GetWaitlistFollowUpsRequest,
+  GetWaitlistFollowUpsResponse,
+  SendWaitlistFollowUpRequest,
+  SendWaitlistFollowUpResponse,
+  OptOutOfWaitlistEmailsRequest,
+  OptOutOfWaitlistEmailsResponse,
 } from './class-waitlist.types';
 
 // Phase 3c: Discount types
@@ -255,11 +278,17 @@ export type {
   DeleteCalendarEventResponse,
   GetRoomScheduleRequest,
   GetRoomScheduleResponse,
-  RoomScheduleWindow,
 } from './calendar-event.types';
 
 // Meta ad-attribution payload (shared by class + Music Together checkout)
 export type { MetaAttributionPayload } from './meta-attribution.types';
+export type {
+  JoinNewsletterRequest,
+  JoinNewsletterResponse,
+  GetRecentNewsRequest,
+  GetRecentNewsResponse,
+  NewsItem,
+} from './newsletter.types';
 
 // Google Analytics ids for the server-side GA4 `purchase` (class checkout)
 export type { GaAttributionPayload } from './ga-attribution.types';
@@ -448,6 +477,8 @@ export type {
 export type {
   GetEtsyTemplatesRequest,
   GetEtsyTemplatesResponse,
+  ListEtsyTemplatesRequest,
+  ListEtsyTemplatesResponse,
   SaveEtsyCategoryTemplateRequest,
   SaveEtsyCategoryTemplateResponse,
   SaveEtsyArtistTemplateRequest,
@@ -502,6 +533,10 @@ export type {
   PushProductToEtsyResponse,
   UpdateEtsyListingRequest,
   UpdateEtsyListingResponse,
+  SyncInventoryToEtsyRequest,
+  SyncInventoryToEtsyResponse,
+  PollEtsyOrdersRequest,
+  PollEtsyOrdersResponse,
 } from './etsy-push.types';
 
 // Craft Club (recurring studio-access membership)
@@ -694,6 +729,8 @@ export type {
   GetCertificateBatchRequest,
   GetCertificateBatchResponse,
   PrintableCertificate,
+  GetPrintableGiftCardRequest,
+  GetPrintableGiftCardResponse,
   // Register sales, finding cards by customer, replacing lost cards (#332)
   GiftCardCustomer,
   GetGiftCardBuyerRequest,

@@ -14,18 +14,20 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
 }));
 
+import { lessonsApi } from '@maple/ts/firebase/api-contract';
+import { queryWrapper } from './testing/query-wrapper';
 import { useStudioDay } from './useStudioDay';
 
-const wireLesson = {
+const todaysLesson = {
   lesson: {
     id: 'les-1',
     studentId: 'stu-1',
     teacherId: 'instr-1',
-    scheduledAt: '2026-10-14T19:00:00.000Z',
+    scheduledAt: new Date('2026-10-14T19:00:00.000Z'),
     durationMinutes: 30,
     status: 'scheduled',
-    createdAt: '2026-10-01T12:00:00.000Z',
-    updatedAt: '2026-10-01T12:00:00.000Z',
+    createdAt: new Date('2026-10-01T12:00:00.000Z'),
+    updatedAt: new Date('2026-10-01T12:00:00.000Z'),
   },
   studentName: 'Test Student',
   teacherName: 'Test Teacher',
@@ -38,12 +40,12 @@ describe('useStudioDay', () => {
     mocks.routes = {
       'lessons/getStudioDay': vi
         .fn()
-        .mockResolvedValue({ data: { lessons: [wireLesson] } }),
+        .mockResolvedValue({ data: lessonsApi.wire.encode({ lessons: [todaysLesson] }) }),
     };
   });
 
-  it("loads today's lessons from the lessons router, dates rehydrated", async () => {
-    const { result } = renderHook(() => useStudioDay());
+  it("loads today's lessons from the lessons router, dates as dates", async () => {
+    const { result } = renderHook(() => useStudioDay(), { wrapper: queryWrapper().wrapper });
 
     await waitFor(() => expect(result.current.dayState.status).toBe('success'));
     const [args] = mocks.routes['lessons/getStudioDay'].mock.calls[0];
@@ -53,12 +55,12 @@ describe('useStudioDay', () => {
     const state = result.current.dayState;
     if (state.status !== 'success') throw new Error('expected success');
     expect(state.data.lessons[0].lesson.scheduledAt).toEqual(
-      new Date(wireLesson.lesson.scheduledAt)
+      todaysLesson.lesson.scheduledAt
     );
   });
 
   it('never calls the route when disabled', () => {
-    const { result } = renderHook(() => useStudioDay(false));
+    const { result } = renderHook(() => useStudioDay(false), { wrapper: queryWrapper().wrapper });
     expect(result.current.dayState.status).toBe('idle');
     expect(mocks.routes['lessons/getStudioDay']).not.toHaveBeenCalled();
   });
@@ -67,7 +69,7 @@ describe('useStudioDay', () => {
     mocks.routes['lessons/getStudioDay'].mockRejectedValue(
       new Error('permission-denied')
     );
-    const { result } = renderHook(() => useStudioDay());
+    const { result } = renderHook(() => useStudioDay(), { wrapper: queryWrapper().wrapper });
     await waitFor(() =>
       expect(result.current.dayState).toEqual({
         status: 'error',

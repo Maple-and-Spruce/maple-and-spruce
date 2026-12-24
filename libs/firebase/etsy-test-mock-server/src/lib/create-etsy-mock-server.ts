@@ -7,6 +7,10 @@
 import { EtsyMockServer } from './etsy-mock-server';
 import { registerEtsyListingRoutes } from './routes/etsy-listings';
 import {
+  registerEtsyInventoryRoutes,
+  resetInventoryState,
+} from './routes/etsy-inventory';
+import {
   registerEtsyOAuthRoutes,
   resetOAuthState,
 } from './routes/etsy-oauth';
@@ -20,6 +24,7 @@ export interface EtsyMockInstance {
 export function createEtsyMockServer(): EtsyMockInstance {
   const server = new EtsyMockServer();
   registerEtsyListingRoutes(server);
+  registerEtsyInventoryRoutes(server);
   registerEtsyOAuthRoutes(server);
 
   return {
@@ -28,6 +33,7 @@ export function createEtsyMockServer(): EtsyMockInstance {
       server.clearRequests();
       clearListings();
       resetOAuthState();
+      resetInventoryState();
     },
   };
 }

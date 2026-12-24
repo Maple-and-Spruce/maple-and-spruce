@@ -7,6 +7,7 @@ import {
   buildViewContentPixelEvent,
   buildViewItemDataLayerEvent,
   trackAddClassToCart,
+  trackBeginClassRegistration,
   trackPurchaseClass,
   trackViewClass,
 } from './class-analytics';
@@ -359,5 +360,42 @@ describe('Catalog match contract', () => {
       expect(event.params['content_ids']).toEqual([firestoreClassDocId]);
       expect(event.params['content_type']).toBe('product');
     }
+  });
+});
+
+describe('trackBeginClassRegistration', () => {
+  it('records the class in the dataLayer and sends nothing to Meta', () => {
+    const fbq = vi.fn();
+    const win: { fbq: typeof fbq; dataLayer?: unknown[] } = { fbq };
+
+    trackBeginClassRegistration(win, {
+      classId: CLASS_ID,
+      className: CLASS_NAME,
+      priceCents: 4500,
+    });
+
+    expect(win.dataLayer).toEqual([
+      {
+        event: 'begin_checkout',
+        ecommerce: {
+          currency: 'USD',
+          value: 45,
+          items: [
+            { item_id: CLASS_ID, item_name: CLASS_NAME, price: 45, quantity: 1 },
+          ],
+        },
+      },
+    ]);
+    expect(fbq).not.toHaveBeenCalled();
+  });
+
+  it('does nothing without a window', () => {
+    expect(() =>
+      trackBeginClassRegistration(null, {
+        classId: CLASS_ID,
+        className: CLASS_NAME,
+        priceCents: 4500,
+      })
+    ).not.toThrow();
   });
 });

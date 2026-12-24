@@ -316,6 +316,7 @@ describe('chargeDue', () => {
     markPaid,
     markFailed,
     charge: chargeFn,
+    failureKind: () => 'declined',
     studentById: new Map([['student-1', student()]]),
     dryRun: false,
     ...over,
@@ -409,7 +410,8 @@ describe('chargeDue', () => {
     expect(result.failed).toBe(1);
     expect(markFailed).toHaveBeenCalledWith(
       'chg-student-1-lesson-1',
-      'CARD_DECLINED'
+      'CARD_DECLINED',
+      'declined'
     );
     expect(chargeFn).toHaveBeenCalledTimes(1); // no silent retry
   });

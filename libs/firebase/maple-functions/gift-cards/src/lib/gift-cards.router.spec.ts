@@ -87,6 +87,8 @@ const replacing = vi.hoisted(() => ({ replaceGiftCard: vi.fn() }));
 vi.mock('./replace-gift-card', () => replacing);
 const closing = vi.hoisted(() => ({ closeGiftCard: vi.fn() }));
 vi.mock('./close-gift-card', () => closing);
+const printLink = vi.hoisted(() => ({ getPrintableGiftCard: vi.fn() }));
+vi.mock('./gift-card-print-link', () => printLink);
 
 import { giftCards } from './gift-cards.router';
 
@@ -108,6 +110,7 @@ describe('giftCards router', () => {
       'getGiftCard',
       'getGiftCardBuyer',
       'getGiftCards',
+      'getPrintableGiftCard',
       'issueGiftCard',
       'markClassCertificate',
       'previewGiftCardForClass',
@@ -142,8 +145,20 @@ describe('giftCards router', () => {
       'SQUARE_LOCATION_ID',
       'SALES_TAX_RATE',
       'ADMIN_ALERT_EMAIL',
+      'ALLOWED_ORIGINS',
     ]);
     expect(route.handler).toBe(purchase.purchaseGiftCard);
+  });
+
+  it('getPrintableGiftCard is public, App Check monitor and throttled per IP (#371)', () => {
+    const route = routes['getPrintableGiftCard'];
+    expect(route.roles).toBeUndefined();
+    // The page is on the admin app, which has no App Check token to send.
+    expect(route.appCheck).toBe('monitor');
+    expect(route.throttle).toEqual({ scope: 'getPrintableGiftCard', rules: ['per-ip'] });
+    expect(route.secrets).toEqual(['SQUARE_ACCESS_TOKEN']);
+    expect(route.strings).toEqual(['SQUARE_ENV', 'SQUARE_LOCATION_ID', 'SALES_TAX_RATE']);
+    expect(route.handler).toBe(printLink.getPrintableGiftCard);
   });
 
   it.each([

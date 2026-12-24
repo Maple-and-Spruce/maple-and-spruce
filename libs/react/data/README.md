@@ -4,8 +4,8 @@ Data access hooks for Maple & Spruce.
 
 ## Hooks
 
-- `useProducts` - Product CRUD operations with RequestState
-- `useArtists` - Artist CRUD operations with RequestState
+- `useProducts` - Product CRUD operations with RequestState; `useRefreshProducts` for changes made elsewhere
+- `useArtists` - Artist CRUD operations with RequestState, on TanStack Query (the pattern for new hooks)
 - `useCategories` - Category CRUD operations with RequestState (includes reordering)
 
 ## Usage

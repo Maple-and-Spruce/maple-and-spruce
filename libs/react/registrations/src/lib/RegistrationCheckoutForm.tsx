@@ -12,6 +12,7 @@ import {
   FormControlLabel,
   IconButton,
   Link,
+  ThemeProvider,
 } from '@mui/material';
 import {
   useSignal,
@@ -31,12 +32,22 @@ import {
 import type { CardTokenizeResult, GiftCardFieldApi } from './SquareCardForm';
 import { GiftCardSection, type GiftCardStatus } from './GiftCardSection';
 import { CostSummary } from './CostSummary';
+import { ShortRegistrationFields } from './ShortRegistrationFields';
+import { ShortCostLines } from './ShortCostLines';
+import {
+  shortFormTheme,
+  shortFormTokens,
+  shortMainButtonStyle,
+} from './short-form-theme';
 import { SigningForm } from '@maple/react/agreements';
 import type {
   PublicClass,
   AgreementSection,
   Attendee,
+  CheckoutPaymentMethod,
+  ApplePayPageMessage,
 } from '@maple/ts/domain';
+import { APPLE_PAY_MESSAGE, parseApplePayWindowMessage } from '@maple/ts/domain';
 import type {
   CalculateRegistrationCostResponse,
   CreateRegistrationResponse,
@@ -57,7 +68,11 @@ import { HourWaitlistForm, type HourWaitlistStatus } from './HourWaitlistForm';
 import { EmailTypoHint } from './EmailTypoHint';
 import { formatPhoneNumber } from './formatPhoneNumber';
 import { customerFacingMessage } from './customer-facing-message';
-import { checkoutErrorMessage, mayAlreadyBePaid } from './checkout-error-message';
+import {
+  checkoutErrorMessage,
+  isVerificationRefused,
+  mayAlreadyBePaid,
+} from './checkout-error-message';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -123,6 +138,49 @@ function extractErrorMessage(error: unknown): string {
   return fallback;
 }
 
+/** A wallet approved a payment the form then could not send. */
+const WALLET_FORM_INCOMPLETE_MESSAGE =
+  'Please complete all required fields and agreements before paying.';
+
+/** The order changed between opening a wallet and approving the payment. */
+const WALLET_ORDER_CHANGED_MESSAGE =
+  'Your order changed after you started paying, so nothing was charged. Check the new total on the class page, then pay again.';
+
+/** `window.open` returned nothing: a pop-up blocker stopped the Apple Pay window. */
+const APPLE_PAY_BLOCKED_MESSAGE =
+  'Your browser blocked the Apple Pay window. Allow pop-ups for this site, or pay with a card below.';
+
+/** What paying with a wallet token came to, told back to the Apple Pay window. */
+type WalletSubmitOutcome = { ok: true } | { ok: false; message: string };
+
+/**
+ * Count one step of the Apple Pay flow in GA (`apple_pay_step`), so a run of
+ * buyers stopping at the same step shows up. Never throws into checkout.
+ */
+function reportApplePayStep(step: string): void {
+  try {
+    (
+      window as unknown as { gtag?: (...args: unknown[]) => void }
+    ).gtag?.('event', 'apple_pay_step', { step });
+  } catch {
+    // Telemetry must not break the form.
+  }
+}
+
+/**
+ * Count why the form sent a buyer to Square's hosted checkout up front, so how
+ * often App Check turns families away is visible in GA. Never throws.
+ */
+function reportCheckoutRoute(reason: 'browser_unverified'): void {
+  try {
+    (
+      window as unknown as { gtag?: (...args: unknown[]) => void }
+    ).gtag?.('event', 'hosted_checkout_offered', { reason });
+  } catch {
+    // Telemetry must not break the form.
+  }
+}
+
 /** Shown when the Google Pay sheet closes without a usable payment. */
 const GOOGLE_PAY_FAILED_MESSAGE =
   'Google Pay could not complete this payment. Please try again, or pay by card below.';
@@ -132,7 +190,7 @@ const GOOGLE_PAY_FAILED_MESSAGE =
  * reading logs. Telemetry must never throw back into checkout.
  */
 function reportPaymentFailed(info: {
-  method: 'card' | 'wallet';
+  method: CheckoutPaymentMethod;
   attempt: number;
   message: string;
 }): void {
@@ -200,6 +258,8 @@ interface RegistrationCheckoutFormProps {
     paymentNonce: string;
     /** Fresh gift card token, only when a gift card is applied (#301). */
     giftCardNonce?: string;
+    /** How the buyer paid, stored on the registration for reporting. */
+    paymentMethod?: CheckoutPaymentMethod;
     agreements?: InlineAgreementSigningData[];
     /** The buyer chose to register again with an email already registered. */
     registerAgain?: boolean;
@@ -255,7 +315,23 @@ interface RegistrationCheckoutFormProps {
     slotStart: string,
     email: string
   ) => Promise<{ added: boolean }>;
+  /**
+   * Whether this browser can pass the bot check (App Check, ADR-037) that the
+   * payment endpoints require. Called once when the form mounts. When it
+   * resolves false and `onHostedCheckout` is given, the form offers Square's
+   * hosted checkout as the way to pay from the start, instead of letting the
+   * buyer fill in the form and be refused when they press pay.
+   */
+  checkBrowserVerification?: () => Promise<boolean>;
+  /**
+   * What the buyer sees. `full` (the default) is the form as it has always
+   * been. `short` asks for name, email and number of people, with the rest
+   * behind a link. Both collect the same answers and pay the same way.
+   */
+  layout?: RegistrationFormLayout;
 }
+
+export type RegistrationFormLayout = 'full' | 'short';
 
 export function RegistrationCheckoutForm({
   publicClass,
@@ -270,8 +346,11 @@ export function RegistrationCheckoutForm({
   onSuccess,
   onJoinHourWaitlist,
   onPreviewGiftCard,
+  checkBrowserVerification,
+  layout = 'full',
 }: RegistrationCheckoutFormProps) {
   useSignals();
+  const isShort = layout === 'short';
 
   // Customer info
   const customerName = useSignal('');
@@ -315,6 +394,22 @@ export function RegistrationCheckoutForm({
     null
   );
   const isCalculating = useSignal(false);
+  // The order the price on screen is for. The server charges for whatever is
+  // submitted and does not compare it with the price shown, so paying waits
+  // until that price is for the current people and code.
+  const pricedFor = useSignal<{ quantity: number; code: string } | null>(null);
+  const priceFailed = useSignal(false);
+  const latestPriceRequest = useRef(0);
+  const priceIsCurrent = useComputed(
+    () =>
+      !isCalculating.value &&
+      pricedFor.value?.quantity === quantity.value &&
+      pricedFor.value.code === discountCode.value.trim()
+  );
+  // What a wallet was opened for. Its window or sheet does not stop the buyer
+  // editing the page, so the approval is checked against this when it lands.
+  const walletAmountCents = useRef<number | null>(null);
+  const [, redrawPrice] = useReducer((n: number) => n + 1, 0);
 
   // Form state — isSubmitting is a signal, not React state, so mutations
   // are synchronous. Setting it to true at the top of handleSubmit both
@@ -336,6 +431,31 @@ export function RegistrationCheckoutForm({
   // Set when the embedded Square card form fails to initialize (e.g. Safari
   // ITP). Reveals the hosted-checkout fallback so the buyer isn't dead-ended.
   const cardInitFailed = useSignal(false);
+  // Set when the server refused the last payment because the page could not
+  // prove it is a real browser (App Check). Nothing was charged, and trying
+  // again here will not help, so the form offers Square's hosted page, which
+  // does not need the check.
+  const verificationRefused = useSignal(false);
+  // Set when the check on mount says this browser cannot pass App Check, so
+  // any payment from here would be refused. The form then leads with
+  // Square's hosted page, before the buyer has pressed anything.
+  const browserUnverified = useSignal(false);
+  useEffect(() => {
+    if (!checkBrowserVerification) return;
+    let active = true;
+    checkBrowserVerification()
+      .then((verified) => {
+        if (!active || verified) return;
+        browserUnverified.value = true;
+        reportCheckoutRoute('browser_unverified');
+      })
+      .catch(() => {
+        // The check never rejects; if it somehow does, keep the card form.
+      });
+    return () => {
+      active = false;
+    };
+  }, [checkBrowserVerification, browserUnverified]);
   const quantityWarning = useSignal<string | null>(null);
   // Gate field errors until the user has attempted a submit once — mirrors
   // the ClassForm/ArtistForm pattern so users aren't yelled at mid-typing.
@@ -511,7 +631,7 @@ export function RegistrationCheckoutForm({
           "We couldn't load the gift card field. Please refresh the page and try again.",
       });
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [giftCardOpen, giftCardFieldEl.value]);
 
   /**
@@ -551,26 +671,48 @@ export function RegistrationCheckoutForm({
   }, [setGiftCardStatus]);
 
   const calculateCost = useCallback(
-    async (qty: number, code: string) => {
+    async (qty: number, typedCode: string) => {
+      // Trimmed as it is when submitted: the server looks up the exact code.
+      const code = typedCode.trim();
+      const request = ++latestPriceRequest.current;
+      // An older answer that lands late must not replace a newer one.
+      const isStale = (): boolean => request !== latestPriceRequest.current;
       isCalculating.value = true;
+      priceFailed.value = false;
       try {
         const result = await onCalculateCost(
           publicClass.id,
           qty,
           code || undefined
         );
+        if (isStale()) return;
         costBreakdown.value = result;
+        pricedFor.value = { quantity: qty, code };
         // The order changed under an applied gift card: work it out again.
         if (giftCardStatus.peek().kind === 'applied') {
           void applyGiftCardRef.current(qty, code);
         }
       } catch (error) {
         console.error('Failed to calculate cost:', error);
+        if (!isStale()) priceFailed.value = true;
       } finally {
-        isCalculating.value = false;
+        if (!isStale()) {
+          isCalculating.value = false;
+          // As for the gift card above: the pay button is portaled, so do not
+          // leave it on "Updating price" on the strength of a signal alone.
+          redrawPrice();
+        }
       }
     },
-    [publicClass.id, onCalculateCost, isCalculating, costBreakdown, giftCardStatus]
+    [
+      publicClass.id,
+      onCalculateCost,
+      isCalculating,
+      costBreakdown,
+      giftCardStatus,
+      priceFailed,
+      pricedFor,
+    ]
   );
 
   // Calculate initial cost on mount
@@ -639,7 +781,7 @@ export function RegistrationCheckoutForm({
    * caller can map it to `submitError`.
    */
   const performSubmit = useCallback(
-    async (nonce: string) => {
+    async (nonce: string, paymentMethod: CheckoutPaymentMethod) => {
       const agreementsData = hasRequiredAgreements
         ? Array.from(signedAgreements.value.values())
         : undefined;
@@ -674,6 +816,7 @@ export function RegistrationCheckoutForm({
         notes: notes.value.trim() || undefined,
         paymentNonce: nonce,
         ...(giftCardNonce ? { giftCardNonce } : {}),
+        paymentMethod,
         agreements: agreementsData,
         ...(registerAgain.value ? { registerAgain: true } : {}),
       });
@@ -718,26 +861,49 @@ export function RegistrationCheckoutForm({
    * wrapper handles the validation guard and `isSubmitting` toggle itself.
    */
   const submitWithNonce = useCallback(
-    async (nonce: string) => {
-      if (isSubmitting.value) return;
+    async (
+      nonce: string,
+      paymentMethod: 'apple_pay' | 'google_pay'
+    ): Promise<WalletSubmitOutcome> => {
+      if (isSubmitting.value) {
+        return { ok: false, message: 'A payment is already in progress.' };
+      }
 
+      // The wallet already approved the payment, so a form problem found now
+      // must be said out loud: nothing else on the page would show it.
       showValidationErrors.value = true;
-      if (!isValid.value) return;
-      if (!allAgreementsSigned.value) return;
+      if (!isValid.value || !allAgreementsSigned.value) {
+        submitError.value = WALLET_FORM_INCOMPLETE_MESSAGE;
+        return { ok: false, message: WALLET_FORM_INCOMPLETE_MESSAGE };
+      }
+      // Charge only what was approved, never an order changed since.
+      if (
+        !priceIsCurrent.value ||
+        (walletAmountCents.current !== null &&
+          walletAmountCents.current !== amountDueCents.value)
+      ) {
+        submitError.value = WALLET_ORDER_CHANGED_MESSAGE;
+        return { ok: false, message: WALLET_ORDER_CHANGED_MESSAGE };
+      }
 
       isSubmitting.value = true;
       submitError.value = null;
+      verificationRefused.value = false;
 
       try {
-        await performSubmit(nonce);
+        await performSubmit(nonce, paymentMethod);
+        return { ok: true };
       } catch (error) {
-        submitError.value = checkoutErrorMessage(error);
+        verificationRefused.value = isVerificationRefused(error);
+        const message = checkoutErrorMessage(error);
+        submitError.value = message;
         failedPayAttempts.value += 1;
         reportPaymentFailed({
-          method: 'wallet',
+          method: paymentMethod,
           attempt: failedPayAttempts.value,
-          message: submitError.value,
+          message,
         });
+        return { ok: false, message };
       } finally {
         isSubmitting.value = false;
       }
@@ -750,6 +916,8 @@ export function RegistrationCheckoutForm({
       isValid,
       allAgreementsSigned,
       performSubmit,
+      priceIsCurrent,
+      amountDueCents,
     ]
   );
 
@@ -766,11 +934,10 @@ export function RegistrationCheckoutForm({
       // a message so the user knows why nothing happened after wallet auth.
       showValidationErrors.value = true;
       if (!isValid.value || !allAgreementsSigned.value) {
-        submitError.value =
-          'Please complete all required fields and agreements before paying.';
+        submitError.value = WALLET_FORM_INCOMPLETE_MESSAGE;
         return;
       }
-      submitWithNonce(token);
+      void submitWithNonce(token, 'google_pay');
     },
     [submitWithNonce, showValidationErrors, isValid, allAgreementsSigned, submitError]
   );
@@ -796,11 +963,12 @@ export function RegistrationCheckoutForm({
     // completes, leaving the user wondering whether their click registered.
     isSubmitting.value = true;
     submitError.value = null;
+    verificationRefused.value = false;
 
     try {
       // A gift card covers it all: no card to read.
       if (nothingLeftToPay.value) {
-        await performSubmit('');
+        await performSubmit('', 'gift_card');
         return;
       }
 
@@ -811,8 +979,9 @@ export function RegistrationCheckoutForm({
       }
 
       const { nonce } = await tokenizeRef.current();
-      await performSubmit(nonce);
+      await performSubmit(nonce, 'card');
     } catch (error) {
+      verificationRefused.value = isVerificationRefused(error);
       submitError.value = checkoutErrorMessage(error);
       failedPayAttempts.value += 1;
       reportPaymentFailed({
@@ -910,11 +1079,20 @@ export function RegistrationCheckoutForm({
   // Apple Pay only works in Safari on an Apple device with Wallet set up, so
   // the button is not offered anywhere else (the popup would just say so).
   const canUseApplePay = useMemo((): boolean => canMakeApplePayments(), []);
+  // Paying here would be refused (the card form failed, or this browser
+  // cannot pass App Check), so Square's hosted page is the way to pay. It
+  // takes no gift card, so a buyer who has applied one keeps the card form.
+  const payOnHostedCheckout =
+    !!onHostedCheckout &&
+    (cardInitFailed.value ||
+      (browserUnverified.value && !appliedGiftCard.value));
   const showApplePay =
     !!applePayCheckoutUrl &&
     showDigitalWallets &&
     canUseApplePay &&
-    !nothingLeftToPay.value;
+    !nothingLeftToPay.value &&
+    // The Apple Pay token goes through the same refused endpoint.
+    !browserUnverified.value;
 
   const applePayOrigin = useMemo(() => {
     if (!applePayCheckoutUrl) return null;
@@ -948,12 +1126,21 @@ export function RegistrationCheckoutForm({
     const left = Math.round(window.screenX + (window.outerWidth - width) / 2);
     const top = Math.round(window.screenY + (window.outerHeight - height) / 2);
 
-    window.open(
+    submitError.value = null;
+    walletAmountCents.current = totalCents;
+    const opened = window.open(
       url,
       'apple-pay-checkout',
       `width=${width},height=${height},left=${left},top=${top}`
     );
+    if (!opened) {
+      reportApplePayStep('popup_blocked');
+      submitError.value = APPLE_PAY_BLOCKED_MESSAGE;
+      return;
+    }
+    reportApplePayStep('opened');
   }, [
+    submitError,
     applePayCheckoutUrl,
     costBreakdown,
     squareApplicationId,
@@ -965,25 +1152,146 @@ export function RegistrationCheckoutForm({
     amountDueCents,
   ]);
 
-  // Listen for Apple Pay token messages from the popup window
+  // Messages from the Apple Pay window. A token is paid for here, and the
+  // window is told the outcome: it shows "registered" only when this page
+  // says so (see apple-pay-handoff.ts).
   useEffect(() => {
     if (!applePayOrigin) return;
 
     const handler = (event: MessageEvent): void => {
       if (event.origin !== applePayOrigin) return;
-      if (event.data?.type !== 'APPLE_PAY_TOKEN') return;
-      if (typeof event.data.token === 'string') {
-        submitWithNonce(event.data.token);
+      const message = parseApplePayWindowMessage(event.data);
+      if (!message) return;
+
+      if (message.type === APPLE_PAY_MESSAGE.status) {
+        reportApplePayStep(message.step);
+        return;
       }
+
+      const source = event.source as Window | null;
+      const reply = (data: ApplePayPageMessage): void => {
+        try {
+          source?.postMessage(data, event.origin);
+        } catch {
+          // The window may already be gone; the page shows the outcome too.
+        }
+      };
+      reportApplePayStep('token_received');
+      reply({ type: APPLE_PAY_MESSAGE.received });
+      void submitWithNonce(message.token, 'apple_pay').then((outcome) => {
+        reportApplePayStep(outcome.ok ? 'registered' : 'failed');
+        reply(
+          outcome.ok
+            ? { type: APPLE_PAY_MESSAGE.result, ok: true }
+            : {
+                type: APPLE_PAY_MESSAGE.result,
+                ok: false,
+                message: outcome.message,
+              }
+        );
+      });
     };
 
     window.addEventListener('message', handler);
     return () => window.removeEventListener('message', handler);
   }, [applePayOrigin, submitWithNonce]);
 
-  // Paying waits while a gift card is being checked.
+  // ============================================================
+  // BEFORE PAYING: a current price, and in the short layout moving to a
+  // missing answer.
+  // ============================================================
+  const formRef = useRef<HTMLDivElement | null>(null);
+  const waiverRef = useRef<HTMLDivElement | null>(null);
+  const extraPeopleOpen = useSignal(false);
+  const moreOpen = useSignal(false);
+  const problemRequests = useSignal(0);
+
+  /** Price the order again if the price on screen is for something else. */
+  const refreshPrice = (): void => {
+    if (priceIsCurrent.value || isCalculating.value) return;
+    void calculateCost(quantity.value, discountCode.value);
+  };
+
+  /**
+   * Runs before any way of paying. True lets the usual handler carry on. A
+   * price for a different order is worked out again before anyone can pay it.
+   * In the short layout, a missing answer is also opened and focused.
+   */
+  const readyToPay = (): boolean => {
+    showValidationErrors.value = true;
+    if (!isValid.value || !allAgreementsSigned.value) {
+      if (!isShort) return false;
+      const found = validation.value.getErrors();
+      batch(() => {
+        if (found['customerPhone'] || found['notes']) moreOpen.value = true;
+        if (found['additionalAttendees']) extraPeopleOpen.value = true;
+        problemRequests.value += 1;
+      });
+      return false;
+    }
+    refreshPrice();
+    return priceIsCurrent.value;
+  };
+
+  // After the press has drawn its errors and opened their section, go to the
+  // first one: on a phone it can be well above the pay button.
+  const problemRequest = problemRequests.value;
+  useEffect(() => {
+    const form = formRef.current;
+    if (!problemRequest || !form) return;
+    const target =
+      (hourError.peek()
+        ? form.querySelector<HTMLElement>(
+            '[aria-labelledby="private-hour-time-label"] button:not(:disabled)'
+          )
+        : null) ??
+      form.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+      waiverRef.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  }, [problemRequest, hourError]);
+
+  const handlePayPress = (): void => {
+    if (readyToPay()) void handleSubmit();
+  };
+  const handleHostedPress = (): void => {
+    if (readyToPay()) void handleHostedCheckout();
+  };
+  const handleApplePayPress = (): void => {
+    if (readyToPay()) handleApplePayClick();
+  };
+  const beforeGooglePay = (): boolean => {
+    if (!readyToPay() || !canStartDigitalWallet()) return false;
+    walletAmountCents.current = amountDueCents.value ?? null;
+    return true;
+  };
+
+  // Paying waits while a gift card is being checked, and while the price is
+  // being worked out.
   const payDisabled =
-    isButtonDisabled.value || giftCardStatus.value.kind === 'applying';
+    isButtonDisabled.value ||
+    giftCardStatus.value.kind === 'applying' ||
+    isCalculating.value;
+
+  const shortPayLabel = (): string => {
+    if (isSubmitting.value) return 'Processing…';
+    if (!costBreakdown.value) return 'Pay';
+    if (isCalculating.value) return 'Updating price…';
+    if (!priceIsCurrent.value) return 'Update price';
+    if (nothingLeftToPay.value) return 'Register with gift card';
+    return `Pay $${((amountDueCents.value ?? costBreakdown.value.totalCents) / 100).toFixed(2)}`;
+  };
+
+  // The full layout's pay buttons say so when the price on them is not for the
+  // current order. Null when it is, or before the first price arrives.
+  const fullPriceNotice = (): string | null => {
+    if (isCalculating.value) {
+      return costBreakdown.value ? 'Updating price…' : null;
+    }
+    return priceIsCurrent.value ? null : 'Update price';
+  };
+  const hostedDisabled =
+    isSubmitting.value || (!isShort && isCalculating.value);
 
   // Bring a payment error to the buyer. It sits beside the pay button, and on
   // a phone the button can still be below the fold after the keyboard closes.
@@ -998,6 +1306,8 @@ export function RegistrationCheckoutForm({
   const showRepeatFailureHelp =
     failedPayAttempts.value >= 2 &&
     !cardInitFailed.value &&
+    // Not the bank: the page itself was refused. Handled on its own below.
+    !verificationRefused.value &&
     // Never suggest another card or another way to pay when this one may
     // have gone through.
     !mayAlreadyBePaid(submitErrorText ?? '') &&
@@ -1007,6 +1317,14 @@ export function RegistrationCheckoutForm({
   const offerRegisterAgain = isAlreadyRegisteredMessage(submitErrorText ?? '');
   const offerHostedAfterFailure =
     showRepeatFailureHelp && !!onHostedCheckout && !appliedGiftCard.value;
+  // Refused by App Check: offer Square's hosted page on the first failure,
+  // since another try from this browser will be refused the same way. It
+  // takes no gift card, so with one applied the buyer is pointed at their
+  // own browser instead.
+  const showVerificationHelp =
+    verificationRefused.value && !!submitErrorText && !cardInitFailed.value;
+  const offerHostedAfterRefusal =
+    showVerificationHelp && !!onHostedCheckout && !appliedGiftCard.value;
 
   // Plain elements with inline styles: inside Webflow this is portaled out of
   // the shadow root with the pay button, where MUI's styles do not reach.
@@ -1071,6 +1389,44 @@ export function RegistrationCheckoutForm({
           (this is a new registration, and it is paid for separately)
         </div>
       )}
+      {showVerificationHelp && (
+        <div style={{ marginTop: 8 }} data-testid="verification-refused-help">
+          {offerHostedAfterRefusal ? (
+            <>
+              You can finish on Square&apos;s secure checkout page instead.
+              <button
+                type="button"
+                onClick={handleHostedPress}
+                disabled={isSubmitting.value}
+                style={{
+                  display: 'block',
+                  width: '100%',
+                  marginTop: 10,
+                  padding: '12px 20px',
+                  fontSize: 16,
+                  fontWeight: 600,
+                  fontFamily: fonts.button,
+                  color: '#D5D6C8',
+                  backgroundColor: isSubmitting.value ? '#8a7b6e' : '#4A3728',
+                  border: 'none',
+                  borderRadius: 8,
+                  cursor: isSubmitting.value ? 'not-allowed' : 'pointer',
+                  opacity: isSubmitting.value ? 0.7 : 1,
+                }}
+              >
+                {isSubmitting.value
+                  ? 'Redirecting…'
+                  : 'Continue to secure checkout →'}
+              </button>
+            </>
+          ) : (
+            <>
+              If you opened this page from Facebook or Instagram, open it in
+              Safari or Chrome instead and try again.
+            </>
+          )}
+        </div>
+      )}
       {showRepeatFailureHelp && (
         <div style={{ marginTop: 8 }}>
           Still not going through? Your bank may be blocking the charge. A
@@ -1082,7 +1438,7 @@ export function RegistrationCheckoutForm({
               You can also{' '}
               <button
                 type="button"
-                onClick={handleHostedCheckout}
+                onClick={handleHostedPress}
                 disabled={isSubmitting.value}
                 style={{
                   padding: 0,
@@ -1105,8 +1461,16 @@ export function RegistrationCheckoutForm({
     </div>
   ) : null;
 
-  return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+  const form = (
+    <Box
+      ref={formRef}
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 3,
+        ...(isShort ? { color: 'text.primary' } : {}),
+      }}
+    >
       {isFull.value && (
         <Alert severity="warning">
           This class is full. Registration is not available at this time.
@@ -1173,264 +1537,400 @@ export function RegistrationCheckoutForm({
           )}
         </PrivateHourPicker>
       )}
-      {/* Customer Info Section */}
-      <Box>
-        <Typography variant="h6" gutterBottom>
-          Your Information
-        </Typography>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <TextField
-            label="Full Name"
-            value={customerName.value}
-            onChange={(e) => (customerName.value = e.target.value)}
-            error={!!getFieldError('customerName')}
-            helperText={getFieldError('customerName')}
-            required
-            fullWidth
-          />
-          <Box>
-            <TextField
-              label="Email Address"
-              type="email"
-              value={customerEmail.value}
-              onChange={(e) => {
-                customerEmail.value = e.target.value;
-                registerAgain.value = false;
-              }}
-              error={!!getFieldError('customerEmail')}
-              helperText={
-                getFieldError('customerEmail') ||
-                'Confirmation will be sent to this address'
-              }
-              required
-              fullWidth
-            />
-            <EmailTypoHint
-              email={customerEmail.value}
-              onAccept={(corrected) => {
-                customerEmail.value = corrected;
-                registerAgain.value = false;
-              }}
-            />
-          </Box>
-          <TextField
-            label="Phone Number (optional)"
-            type="tel"
-            value={customerPhone.value}
-            onChange={(e) =>
-              (customerPhone.value = formatPhoneNumber(e.target.value))
-            }
-            error={!!getFieldError('customerPhone')}
-            helperText={getFieldError('customerPhone')}
-            fullWidth
-            placeholder="(304) 555-1234"
-          />
-          <TextField
-            label="Notes (optional)"
-            value={notes.value}
-            onChange={(e) => (notes.value = e.target.value)}
-            multiline
-            rows={2}
-            fullWidth
-            placeholder="Dietary restrictions, accessibility needs, etc."
-            error={!!getFieldError('notes')}
-            helperText={getFieldError('notes')}
-          />
-        </Box>
-      </Box>
-      {/* Private hours: one booking for the whole group */}
-      {isPrivateHours && (
-        <Box>
-          <Typography variant="h6" gutterBottom>
-            How many in your group?
-          </Typography>
-          <TextField
-            label={`People, up to ${publicClass.capacity}`}
-            type="number"
-            value={groupSize.value ?? ''}
-            onChange={(e) => {
-              const n = parseInt(e.target.value, 10);
-              groupSize.value = Number.isNaN(n) ? null : n;
+      {isShort ? (
+        <>
+          <ShortRegistrationFields
+            name={customerName.value}
+            nameError={getFieldError('customerName')}
+            onNameChange={(v) => (customerName.value = v)}
+            email={customerEmail.value}
+            emailError={getFieldError('customerEmail')}
+            onEmailChange={(v) => {
+              customerEmail.value = v;
+              registerAgain.value = false;
             }}
-            error={!!groupSizeError.value}
-            helperText={groupSizeError.value || 'A rough count is fine.'}
-            slotProps={{ htmlInput: { min: 1, max: publicClass.capacity, step: 1 } }}
-            sx={{ width: 200 }}
-          />
-        </Box>
-      )}
-      {/* Additional Attendees Section */}
-      {!isPrivateHours && (
-      <Box>
-        <Typography variant="h6" gutterBottom>
-          Anyone else coming with you?
-        </Typography>
-        <Typography
-          variant="body2"
-          sx={{ color: 'text.secondary', mb: 1 }}
-        >
-          {isFull.value
-            ? 'No spots available.'
-            : `${publicClass.spotsRemaining} spot${publicClass.spotsRemaining === 1 ? '' : 's'} available — register up to ${maxQuantity.value} ${maxQuantity.value === 1 ? 'person' : 'people'} total.`}
-        </Typography>
-
-        {additionalAttendees.value.map((attendee, index) => {
-          const displayLabel =
-            attendee.nameRevealed && attendee.name.trim()
-              ? attendee.name
-              : `Additional Person #${index + 1}`;
-          const emailLooksInvalid =
-            attendee.sendConfirmation &&
-            attendee.email.length > 0 &&
-            !EMAIL_REGEX.test(attendee.email);
-          return (
-            <Box
-              key={index}
-              sx={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 1,
-                p: 2,
-                mb: 1,
-                border: '1px solid',
-                borderColor: 'divider',
-                borderRadius: 1,
-              }}
-            >
-              <Box
-                sx={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <Typography sx={{ fontWeight: 500 }}>{displayLabel}</Typography>
-                <IconButton
-                  size="small"
-                  aria-label={`Remove additional person ${index + 1}`}
-                  onClick={() => handleRemoveAttendee(index)}
-                >
-                  <CloseIcon fontSize="small" />
-                </IconButton>
-              </Box>
-
-              {attendee.nameRevealed ? (
-                <TextField
-                  label="Name"
-                  size="small"
-                  value={attendee.name}
-                  onChange={(e) =>
-                    handleAttendeeFieldChange(index, { name: e.target.value })
+            group={
+              isPrivateHours
+                ? {
+                    size: groupSize.value,
+                    max: publicClass.capacity,
+                    error: groupSizeError.value,
+                    onChange: (n) => (groupSize.value = n),
                   }
-                  fullWidth
-                />
-              ) : (
-                <Link
-                  component="button"
-                  type="button"
-                  variant="body2"
-                  underline="hover"
-                  onClick={() =>
-                    handleAttendeeFieldChange(index, { nameRevealed: true })
-                  }
-                  sx={{ alignSelf: 'flex-start' }}
-                >
-                  Update name
-                </Link>
-              )}
-
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={attendee.sendConfirmation}
-                    onChange={(e) =>
-                      handleAttendeeFieldChange(index, {
-                        sendConfirmation: e.target.checked,
-                      })
+                : undefined
+            }
+            quantity={quantity.value}
+            maxQuantity={maxQuantity.value}
+            seatsLeft={publicClass.spotsRemaining}
+            onAddPerson={handleAddAttendee}
+            onRemovePerson={() =>
+              handleRemoveAttendee(additionalAttendees.value.length - 1)
+            }
+            extraPeople={additionalAttendees.value.map((row) => ({
+              name: row.name,
+              email: row.email,
+              nameError:
+                showValidationErrors.value && row.name.trim().length >= 100
+                  ? 'Name must be less than 100 characters'
+                  : null,
+              emailError:
+                showValidationErrors.value &&
+                row.email.trim() &&
+                !EMAIL_REGEX.test(row.email.trim())
+                  ? 'Please enter a valid email address'
+                  : null,
+            }))}
+            // An email here means a confirmation, so it also sets the flag
+            // that is a checkbox in the full layout.
+            onExtraPersonChange={(index, { name, email }) =>
+              handleAttendeeFieldChange(index, {
+                ...(name !== undefined ? { name, nameRevealed: true } : {}),
+                ...(email !== undefined
+                  ? { email, sendConfirmation: true }
+                  : {}),
+              })
+            }
+            extraPeopleOpen={extraPeopleOpen.value}
+            onToggleExtraPeople={() =>
+              (extraPeopleOpen.value = !extraPeopleOpen.value)
+            }
+            moreOpen={moreOpen.value}
+            onToggleMore={() => (moreOpen.value = !moreOpen.value)}
+            discountCode={discountCode.value}
+            onDiscountCodeChange={(v) => (discountCode.value = v.toUpperCase())}
+            onApplyDiscount={handleApplyDiscount}
+            onDiscountBlur={refreshPrice}
+            discountMessage={
+              !priceIsCurrent.value || !pricedFor.value?.code
+                ? null
+                : discountApplied.value
+                  ? {
+                      kind: 'applied',
+                      text: `${costBreakdown.value?.discountDescription ?? 'Discount'} applied.`,
                     }
-                  />
-                }
-                label="Send them a confirmation email"
-              />
-
-              {attendee.sendConfirmation && (
-                <TextField
-                  label="Their email address"
-                  type="email"
-                  size="small"
-                  value={attendee.email}
-                  onChange={(e) =>
-                    handleAttendeeFieldChange(index, { email: e.target.value })
-                  }
-                  fullWidth
-                  error={showValidationErrors.value && emailLooksInvalid}
-                  helperText={
-                    showValidationErrors.value && emailLooksInvalid
-                      ? 'Please enter a valid email address'
-                      : "We'll send them class details — no payment info."
-                  }
-                />
-              )}
-            </Box>
-          );
-        })}
-
-        <Button
-          variant="outlined"
-          startIcon={<AddIcon />}
-          onClick={handleAddAttendee}
-          disabled={isFull.value || quantity.value >= maxQuantity.value}
-          sx={{ mt: 1 }}
-        >
-          Add another person
-        </Button>
-
-        {quantityWarning.value && (
-          <Alert severity="warning" sx={{ mt: 1 }}>
-            {quantityWarning.value}
-          </Alert>
-        )}
-      </Box>
-      )}
-      {/* Discount Code Section */}
-      <Box>
-        <Typography variant="h6" gutterBottom>
-          Discount Code
-        </Typography>
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          <TextField
-            label="Enter code"
-            value={discountCode.value}
-            onChange={(e) =>
-              (discountCode.value = e.target.value.toUpperCase())
+                  : {
+                      kind: 'notApplied',
+                      text: "That code didn't change the price. Check it and try again.",
+                    }
             }
-            size="small"
-            sx={{ flex: 1 }}
-            slotProps={{
-              htmlInput: { style: { fontFamily: 'monospace' } }
-            }}
+            phone={customerPhone.value}
+            phoneError={getFieldError('customerPhone')}
+            onPhoneChange={(v) => (customerPhone.value = formatPhoneNumber(v))}
+            note={notes.value}
+            noteError={getFieldError('notes')}
+            onNoteChange={(v) => (notes.value = v)}
+            pricing={isCalculating.value}
+            locked={isSubmitting.value}
           />
-          <Button
-            variant="outlined"
-            onClick={handleApplyDiscount}
-            disabled={!discountCode.value.trim() || isCalculating.value}
-          >
-            {isCalculating.value ? <CircularProgress size={20} /> : 'Apply'}
-          </Button>
-        </Box>
-        {discountApplied.value && costBreakdown.value?.discountDescription && (
-          <Alert severity="success" sx={{ mt: 1 }}>
-            {costBreakdown.value.discountDescription} applied!
-          </Alert>
-        )}
-      </Box>
-      {/* Cost Summary — every number (including quantity and per-item
-          price) comes from the server response so the line item and
-          totals can't silently disagree. */}
-      {costBreakdown.value && <CostSummary cost={costBreakdown.value} />}
+          <ShortCostLines
+            cost={costBreakdown.value}
+            updating={isCalculating.value}
+            failed={priceFailed.value}
+            onRetry={refreshPrice}
+            forGroup={isPrivateHours}
+          />
+        </>
+      ) : (
+        <>
+          {/* Customer Info Section */}
+          <Box>
+            <Typography variant="h6" gutterBottom>
+              Your Information
+            </Typography>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <TextField
+                label="Full Name"
+                value={customerName.value}
+                onChange={(e) => (customerName.value = e.target.value)}
+                error={!!getFieldError('customerName')}
+                helperText={getFieldError('customerName')}
+                required
+                fullWidth
+              />
+              <Box>
+                <TextField
+                  label="Email Address"
+                  type="email"
+                  value={customerEmail.value}
+                  onChange={(e) => {
+                    customerEmail.value = e.target.value;
+                    registerAgain.value = false;
+                  }}
+                  error={!!getFieldError('customerEmail')}
+                  helperText={
+                    getFieldError('customerEmail') ||
+                    'Confirmation will be sent to this address'
+                  }
+                  required
+                  fullWidth
+                />
+                <EmailTypoHint
+                  email={customerEmail.value}
+                  onAccept={(corrected) => {
+                    customerEmail.value = corrected;
+                    registerAgain.value = false;
+                  }}
+                />
+              </Box>
+              <TextField
+                label="Phone Number (optional)"
+                type="tel"
+                value={customerPhone.value}
+                onChange={(e) =>
+                  (customerPhone.value = formatPhoneNumber(e.target.value))
+                }
+                error={!!getFieldError('customerPhone')}
+                helperText={getFieldError('customerPhone')}
+                fullWidth
+                placeholder="(304) 555-1234"
+              />
+              <TextField
+                label="Notes (optional)"
+                value={notes.value}
+                onChange={(e) => (notes.value = e.target.value)}
+                multiline
+                rows={2}
+                fullWidth
+                placeholder="Dietary restrictions, accessibility needs, etc."
+                error={!!getFieldError('notes')}
+                helperText={getFieldError('notes')}
+              />
+            </Box>
+          </Box>
+          {/* Private hours: one booking for the whole group */}
+          {isPrivateHours && (
+            <Box>
+              <Typography variant="h6" gutterBottom>
+                How many in your group?
+              </Typography>
+              <TextField
+                label={`People, up to ${publicClass.capacity}`}
+                type="number"
+                value={groupSize.value ?? ''}
+                onChange={(e) => {
+                  const n = parseInt(e.target.value, 10);
+                  groupSize.value = Number.isNaN(n) ? null : n;
+                }}
+                error={!!groupSizeError.value}
+                helperText={groupSizeError.value || 'A rough count is fine.'}
+                slotProps={{ htmlInput: { min: 1, max: publicClass.capacity, step: 1 } }}
+                sx={{ width: 200 }}
+              />
+            </Box>
+          )}
+          {/* Additional Attendees Section */}
+          {!isPrivateHours && (
+          <Box>
+            <Typography variant="h6" gutterBottom>
+              Anyone else coming with you?
+            </Typography>
+            <Typography
+              variant="body2"
+              sx={{ color: 'text.secondary', mb: 1 }}
+            >
+              {isFull.value
+                ? 'No spots available.'
+                : `${publicClass.spotsRemaining} spot${publicClass.spotsRemaining === 1 ? '' : 's'} available — register up to ${maxQuantity.value} ${maxQuantity.value === 1 ? 'person' : 'people'} total.`}
+            </Typography>
+
+            {additionalAttendees.value.map((attendee, index) => {
+              const displayLabel =
+                attendee.nameRevealed && attendee.name.trim()
+                  ? attendee.name
+                  : `Additional Person #${index + 1}`;
+              const emailLooksInvalid =
+                attendee.sendConfirmation &&
+                attendee.email.length > 0 &&
+                !EMAIL_REGEX.test(attendee.email);
+              return (
+                <Box
+                  key={index}
+                  sx={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 1,
+                    p: 2,
+                    mb: 1,
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    borderRadius: 1,
+                  }}
+                >
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Typography sx={{ fontWeight: 500 }}>{displayLabel}</Typography>
+                    <IconButton
+                      size="small"
+                      aria-label={`Remove additional person ${index + 1}`}
+                      disabled={isSubmitting.value}
+                      onClick={() => handleRemoveAttendee(index)}
+                    >
+                      <CloseIcon fontSize="small" />
+                    </IconButton>
+                  </Box>
+
+                  {attendee.nameRevealed ? (
+                    <TextField
+                      label="Name"
+                      size="small"
+                      value={attendee.name}
+                      onChange={(e) =>
+                        handleAttendeeFieldChange(index, { name: e.target.value })
+                      }
+                      fullWidth
+                    />
+                  ) : (
+                    <Link
+                      component="button"
+                      type="button"
+                      variant="body2"
+                      underline="hover"
+                      onClick={() =>
+                        handleAttendeeFieldChange(index, { nameRevealed: true })
+                      }
+                      sx={{ alignSelf: 'flex-start' }}
+                    >
+                      Update name
+                    </Link>
+                  )}
+
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        checked={attendee.sendConfirmation}
+                        onChange={(e) =>
+                          handleAttendeeFieldChange(index, {
+                            sendConfirmation: e.target.checked,
+                          })
+                        }
+                      />
+                    }
+                    label="Send them a confirmation email"
+                  />
+
+                  {attendee.sendConfirmation && (
+                    <TextField
+                      label="Their email address"
+                      type="email"
+                      size="small"
+                      value={attendee.email}
+                      onChange={(e) =>
+                        handleAttendeeFieldChange(index, { email: e.target.value })
+                      }
+                      fullWidth
+                      error={showValidationErrors.value && emailLooksInvalid}
+                      helperText={
+                        showValidationErrors.value && emailLooksInvalid
+                          ? 'Please enter a valid email address'
+                          : "We'll send them class details — no payment info."
+                      }
+                    />
+                  )}
+                </Box>
+              );
+            })}
+
+            <Button
+              variant="outlined"
+              startIcon={<AddIcon />}
+              onClick={handleAddAttendee}
+              disabled={
+                isSubmitting.value ||
+                isFull.value ||
+                quantity.value >= maxQuantity.value
+              }
+              sx={{ mt: 1 }}
+            >
+              Add another person
+            </Button>
+
+            {quantityWarning.value && (
+              <Alert severity="warning" sx={{ mt: 1 }}>
+                {quantityWarning.value}
+              </Alert>
+            )}
+          </Box>
+          )}
+          {/* Discount Code Section */}
+          <Box>
+            <Typography variant="h6" gutterBottom>
+              Discount Code
+            </Typography>
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <TextField
+                label="Enter code"
+                value={discountCode.value}
+                onChange={(e) =>
+                  (discountCode.value = e.target.value.toUpperCase())
+                }
+                // Priced on leaving too, in case Apply is never pressed.
+                onBlur={refreshPrice}
+                disabled={isSubmitting.value}
+                size="small"
+                sx={{ flex: 1 }}
+                slotProps={{
+                  htmlInput: { style: { fontFamily: 'monospace' } }
+                }}
+              />
+              <Button
+                variant="outlined"
+                onClick={handleApplyDiscount}
+                disabled={
+                  isSubmitting.value ||
+                  isCalculating.value ||
+                  !discountCode.value.trim()
+                }
+              >
+                {isCalculating.value ? <CircularProgress size={20} /> : 'Apply'}
+              </Button>
+            </Box>
+            {discountApplied.value &&
+              costBreakdown.value?.discountDescription &&
+              pricedFor.value?.code === discountCode.value.trim() && (
+                <Alert severity="success" sx={{ mt: 1 }}>
+                  {costBreakdown.value.discountDescription} applied!
+                </Alert>
+              )}
+          </Box>
+          {/* Cost Summary — every number (including quantity and per-item
+              price) comes from the server response so the line item and
+              totals can't silently disagree. */}
+          {priceFailed.value ? (
+            <Alert
+              severity="error"
+              action={
+                <Button color="inherit" size="small" onClick={refreshPrice}>
+                  Try again
+                </Button>
+              }
+            >
+              We couldn&apos;t load the price. Check your connection and try
+              again.
+            </Alert>
+          ) : (
+            costBreakdown.value && (
+              <Box
+                aria-busy={isCalculating.value}
+                sx={{ opacity: priceIsCurrent.value ? 1 : 0.5 }}
+              >
+                <CostSummary cost={costBreakdown.value} />
+              </Box>
+            )
+          )}
+        </>
+      )}
       {/* Required Agreements Section */}
       {hasRequiredAgreements && (
-        <Box>
+        <Box
+          ref={waiverRef}
+          tabIndex={isShort ? -1 : undefined}
+          sx={isShort ? { outline: 'none' } : undefined}
+        >
           <Typography variant="h6" gutterBottom>
             {requiredAgreements.length === 1
               ? 'Sign Waiver'
@@ -1536,7 +2036,7 @@ export function RegistrationCheckoutForm({
         {showApplePay && (
           <button
             type="button"
-            onClick={handleApplePayClick}
+            onClick={handleApplePayPress}
             disabled={payDisabled}
             style={{
               backgroundColor: '#000',
@@ -1578,9 +2078,14 @@ export function RegistrationCheckoutForm({
             ? {
                 enableGiftCard: true,
                 onGiftCardRef: handleGiftCardRef,
-                cardHidden: nothingLeftToPay.value,
               }
             : {})}
+          // Hidden when a gift card pays it all, or when the hosted page is
+          // the way to pay (a card box beside it would only be refused).
+          cardHidden={
+            (giftCardsOffered && nothingLeftToPay.value) ||
+            (payOnHostedCheckout && !cardInitFailed.value)
+          }
           hasOtherWallet={showApplePay}
           onReady={() => (isCardReady.value = true)}
           onInitError={() => (cardInitFailed.value = true)}
@@ -1592,13 +2097,15 @@ export function RegistrationCheckoutForm({
             tokenizeRef.current = fn;
           }}
           onDigitalWalletToken={handleDigitalWalletToken}
-          beforeDigitalWallet={canStartDigitalWallet}
+          beforeDigitalWallet={beforeGooglePay}
           onDigitalWalletError={handleDigitalWalletError}
           afterCardContent={
-            cardInitFailed.value && onHostedCheckout ? (
-              // Card form couldn't initialize (e.g. Safari ITP) — offer Square's
-              // hosted checkout instead of a dead-ended, disabled pay button.
-              (<Box>
+            payOnHostedCheckout ? (
+              // Paying here can't work: the card form couldn't initialize
+              // (e.g. Safari ITP), or this browser can't pass App Check. Lead
+              // with Square's hosted checkout, worded as the normal way to
+              // pay, instead of a pay button that would fail.
+              (<Box data-testid="hosted-checkout-primary">
                 {registerAgainNote}
                 {payError}
                 <Typography
@@ -1607,29 +2114,41 @@ export function RegistrationCheckoutForm({
                 >
                   Continue to our secure checkout page to finish your payment.
                 </Typography>
+                {giftCardsOffered && browserUnverified.value && (
+                  <Typography
+                    variant="body2"
+                    sx={{ mb: 1.5, color: 'text.secondary' }}
+                  >
+                    Paying with a gift card? Open this page in Safari or Chrome
+                    to use it.
+                  </Typography>
+                )}
                 <button
                   type="button"
-                  onClick={handleHostedCheckout}
-                  disabled={isSubmitting.value}
-                  style={{
+                  onClick={handleHostedPress}
+                  disabled={hostedDisabled}
+                  style={isShort ? shortMainButtonStyle(isSubmitting.value) : {
                     width: '100%',
                     padding: '14px 24px',
                     fontSize: '16px',
                     fontWeight: 600,
                     fontFamily: fonts.button,
                     color: '#D5D6C8',
-                    backgroundColor: isSubmitting.value ? '#8a7b6e' : '#4A3728',
+                    backgroundColor: hostedDisabled ? '#8a7b6e' : '#4A3728',
                     border: 'none',
                     borderRadius: '8px',
-                    cursor: isSubmitting.value ? 'not-allowed' : 'pointer',
-                    opacity: isSubmitting.value ? 0.7 : 1,
+                    cursor: hostedDisabled ? 'not-allowed' : 'pointer',
+                    opacity: hostedDisabled ? 0.7 : 1,
                     transition: 'background-color 0.2s, opacity 0.2s',
                     letterSpacing: '0.02em',
                   }}
                 >
                   {isSubmitting.value
                     ? 'Redirecting…'
-                    : `Continue to secure checkout${costBreakdown.value ? ` — $${(costBreakdown.value.totalCents / 100).toFixed(2)}` : ''} →`}
+                    : isShort
+                      ? 'Continue to secure checkout'
+                      : fullPriceNotice() ??
+                        `Continue to secure checkout${costBreakdown.value ? ` — $${(costBreakdown.value.totalCents / 100).toFixed(2)}` : ''} →`}
                 </button>
               </Box>)
             ) : (
@@ -1637,6 +2156,7 @@ export function RegistrationCheckoutForm({
               {giftCardsOffered && giftCardAvailable.value && (
                 <GiftCardSection
                   status={giftCardStatus.value}
+                  short={isShort}
                   onOpen={() => setGiftCardStatus({ kind: 'open' })}
                   onApply={() =>
                     applyGiftCard(quantity.value, discountCode.value)
@@ -1648,11 +2168,14 @@ export function RegistrationCheckoutForm({
               )}
               {registerAgainNote}
               {payError}
+              {isShort && !allAgreementsSigned.value && (
+                <p style={shortPayNoteStyle}>Sign the waiver above to pay.</p>
+              )}
               <button
                 type="button"
-                onClick={handleSubmit}
+                onClick={handlePayPress}
                 disabled={payDisabled}
-                style={{
+                style={isShort ? shortMainButtonStyle(payDisabled) : {
                   width: '100%',
                   padding: '14px 24px',
                   fontSize: '16px',
@@ -1668,13 +2191,15 @@ export function RegistrationCheckoutForm({
                   letterSpacing: '0.02em',
                 }}
               >
-                {isSubmitting.value
+                {isShort
+                  ? shortPayLabel()
+                  : isSubmitting.value
                   ? 'Processing...'
-                  : nothingLeftToPay.value
+                  : fullPriceNotice() ?? (nothingLeftToPay.value
                     ? 'Register with gift card'
                     : appliedGiftCard.value
                       ? `Register & Pay $${(appliedGiftCard.value.leftToPayCents / 100).toFixed(2)}`
-                      : `Register & Pay ${costBreakdown.value ? `$${(costBreakdown.value.totalCents / 100).toFixed(2)}` : ''}`}
+                      : `Register & Pay ${costBreakdown.value ? `$${(costBreakdown.value.totalCents / 100).toFixed(2)}` : ''}`)}
               </button>
               </>
             )
@@ -1683,7 +2208,21 @@ export function RegistrationCheckoutForm({
       </Box>
     </Box>
   );
+
+  return isShort ? (
+    <ThemeProvider theme={shortFormTheme}>{form}</ThemeProvider>
+  ) : (
+    form
+  );
 }
+
+/** Inline for the same reason as the pay button it sits above. */
+const shortPayNoteStyle = {
+  margin: '0 0 12px',
+  fontFamily: fonts.body,
+  fontSize: 15,
+  color: shortFormTokens.muted,
+} as const;
 
 /**
  * Whether this browser can pay with Apple Pay at all: Safari, on an Apple

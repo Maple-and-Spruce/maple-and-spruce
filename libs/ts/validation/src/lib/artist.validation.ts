@@ -6,7 +6,7 @@
  */
 import { test, enforce, only } from 'vest';
 import { staticSuite } from './static-suite';
-import type { CreateArtistInput } from '@maple/ts/domain';
+import { isArtistCodeLetter, type CreateArtistInput } from '@maple/ts/domain';
 
 /**
  * Validate artist form data
@@ -38,12 +38,12 @@ export const artistValidation = staticSuite(
       enforce(data.name).longerThanOrEquals(2);
     });
 
-    test('email', 'Email is required', () => {
-      enforce(data.email).isNotBlank();
-    });
-
-    test('email', 'Email must be valid', () => {
-      enforce(data.email).matches(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
+    // Email and the split are optional, as for instructors: an artist can be
+    // added with just a name and filled in later.
+    test('email', 'Email must be valid if provided', () => {
+      if (data.email) {
+        enforce(data.email).matches(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
+      }
     });
 
     test('phone', 'Phone must be valid if provided', () => {
@@ -53,16 +53,22 @@ export const artistValidation = staticSuite(
       }
     });
 
-    test('defaultCommissionRate', 'Commission rate is required', () => {
-      enforce(data.defaultCommissionRate).isNotNullish();
-    });
-
     test('defaultCommissionRate', 'Commission rate must be between 0 and 1', () => {
-      if (data.defaultCommissionRate !== undefined) {
+      if (data.defaultCommissionRate !== undefined && data.defaultCommissionRate !== null) {
         enforce(data.defaultCommissionRate).greaterThanOrEquals(0);
         enforce(data.defaultCommissionRate).lessThanOrEquals(1);
       }
     });
+
+    test(
+      'codeLetter',
+      'Register letter must be one letter, not I or O',
+      () => {
+        if (data.codeLetter) {
+          enforce(isArtistCodeLetter(data.codeLetter)).isTruthy();
+        }
+      }
+    );
 
     test('status', 'Status is required', () => {
       enforce(data.status).isNotBlank();

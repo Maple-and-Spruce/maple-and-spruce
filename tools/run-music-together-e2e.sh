@@ -27,7 +27,7 @@
 # Port isolation: respects EMULATOR_PORT_OFFSET (source .env.worktree) so
 # parallel worktrees never collide.
 #
-# Prerequisites: Java 21+, pnpm, network access (for Square tokenize).
+# Prerequisites: Java 25+, pnpm, network access (for Square tokenize).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -91,7 +91,7 @@ fi
 echo "WEBFLOW_BASE_URL=http://127.0.0.1:1" >> dist/apps/functions-sync/.env
 echo "ETSY_API_BASE=http://127.0.0.1:1" >> dist/apps/functions-sync/.env
 echo "ETSY_TOKEN_URL=http://127.0.0.1:1" >> dist/apps/functions-sync/.env
-printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-sync/.secret.local
+printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\nSMTP_PASSWORD=fake\n" > dist/apps/functions-sync/.secret.local
 
 # CORS: add the harness origin to every codebase.
 HARNESS_ORIGINS="http://127.0.0.1:$HARNESS_PORT,http://localhost:$HARNESS_PORT"

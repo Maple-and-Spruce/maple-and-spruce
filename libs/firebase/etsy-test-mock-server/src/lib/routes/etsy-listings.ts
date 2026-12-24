@@ -14,6 +14,7 @@ import {
   type MockListingSeed,
 } from '../listing-fixtures';
 import { resetOAuthState } from './etsy-oauth';
+import { resetInventoryState } from './etsy-inventory';
 
 /**
  * Response-shape config for `GET /users/:userId/shops`.
@@ -166,6 +167,8 @@ export function registerEtsyListingRoutes(server: EtsyMockServer): void {
     clearListings();
     resetOAuthState();
     resetShopsConfig();
+    resetInventoryState();
+    server.clearRequests();
     return { status: 200, body: { ok: true } };
   });
 }

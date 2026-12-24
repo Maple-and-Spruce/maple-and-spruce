@@ -9,7 +9,10 @@
  * any shared-memory coupling.
  */
 import { EMULATOR_CONFIG } from '@maple/firebase/integration-test-utils';
-import type { MockListingSeed } from '@maple/firebase/etsy-test-mock-server';
+import type {
+  MockListingSeed,
+  MockReceiptSeed,
+} from '@maple/firebase/etsy-test-mock-server';
 
 export async function setMockListings(seeds: MockListingSeed[]): Promise<void> {
   const res = await fetch(
@@ -56,4 +59,59 @@ export async function setShopsMockConfig(
   if (!res.ok) {
     throw new Error(`Failed to set shops config: ${res.status}`);
   }
+}
+
+export interface EtsyRecordedRequest {
+  method: string;
+  path: string;
+  body: unknown;
+}
+
+/** Requests our functions sent to the Etsy mock since the last reset. */
+export async function getEtsyRequests(): Promise<EtsyRecordedRequest[]> {
+  const res = await fetch(`${EMULATOR_CONFIG.etsyMockServerUrl}/_mock/requests`);
+  if (!res.ok) {
+    throw new Error(`Failed to read Etsy mock requests: ${res.status}`);
+  }
+  return ((await res.json()) as { requests: EtsyRecordedRequest[] }).requests;
+}
+
+/** Seed the receipts `GET /shops/:id/receipts` returns. */
+export async function setMockReceipts(receipts: MockReceiptSeed[]): Promise<void> {
+  const res = await fetch(`${EMULATOR_CONFIG.etsyMockServerUrl}/_mock/receipts`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ receipts }),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to seed receipts: ${res.status} ${await res.text()}`);
+  }
+}
+
+/** The listing's inventory as the mock now holds it (after any PUTs). */
+export async function getMockInventory(listingId: number): Promise<{
+  products: Array<{
+    product_id: number;
+    sku: string;
+    offerings: Array<{ quantity: number; is_enabled: boolean }>;
+  }>;
+}> {
+  const res = await fetch(
+    `${EMULATOR_CONFIG.etsyMockServerUrl}/v3/application/listings/${listingId}/inventory`
+  );
+  if (!res.ok) {
+    throw new Error(`Failed to read mock inventory: ${res.status}`);
+  }
+  return res.json();
+}
+
+/** The listing as the mock now holds it (state changes from PATCH). */
+export async function getMockListing(listingId: number): Promise<{ state: string }> {
+  const res = await fetch(
+    `${EMULATOR_CONFIG.etsyMockServerUrl}/v3/application/listings/${listingId}`
+  );
+  if (!res.ok) {
+    throw new Error(`Failed to read mock listing: ${res.status}`);
+  }
+  return res.json();
 }

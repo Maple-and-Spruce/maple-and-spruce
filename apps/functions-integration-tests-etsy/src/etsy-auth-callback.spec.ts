@@ -57,7 +57,7 @@ describe('etsyAuthCallback', () => {
 
   it('rejects non-admin users', async () => {
     const result = await callFunction<EtsyAuthCallbackRequest>({
-      functionName: 'etsyAuthCallback',
+      functionName: 'etsy/etsyAuthCallback',
       data: { code: 'abc', state: 'xyz' },
       idToken: nonAdminUser.idToken,
     });
@@ -66,7 +66,7 @@ describe('etsyAuthCallback', () => {
 
   it('rejects an unknown state', async () => {
     const result = await callFunction<EtsyAuthCallbackRequest>({
-      functionName: 'etsyAuthCallback',
+      functionName: 'etsy/etsyAuthCallback',
       data: { code: 'abc', state: 'never-saved' },
       idToken: adminUser.idToken,
     });
@@ -89,7 +89,7 @@ describe('etsyAuthCallback', () => {
       EtsyAuthCallbackRequest,
       EtsyAuthCallbackResponse
     >({
-      functionName: 'etsyAuthCallback',
+      functionName: 'etsy/etsyAuthCallback',
       data: { code: 'auth-code', state: 'state-ok' },
       idToken: adminUser.idToken,
     });
@@ -113,7 +113,7 @@ describe('etsyAuthCallback', () => {
       EtsyAuthCallbackRequest,
       EtsyAuthCallbackResponse
     >({
-      functionName: 'etsyAuthCallback',
+      functionName: 'etsy/etsyAuthCallback',
       data: { code: 'auth-code', state: 'state-ok' },
       idToken: adminUser.idToken,
     });
@@ -132,7 +132,7 @@ describe('etsyAuthCallback', () => {
       EtsyAuthCallbackRequest,
       EtsyAuthCallbackResponse
     >({
-      functionName: 'etsyAuthCallback',
+      functionName: 'etsy/etsyAuthCallback',
       data: { code: 'auth-code', state: 'state-ok' },
       idToken: adminUser.idToken,
     });

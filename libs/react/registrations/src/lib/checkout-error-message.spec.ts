@@ -3,7 +3,9 @@ import {
   CHECKOUT_BUSY_MESSAGE,
   CHECKOUT_FALLBACK_MESSAGE,
   CHECKOUT_UNCONFIRMED_MESSAGE,
+  CHECKOUT_VERIFICATION_REFUSED_MESSAGE,
   checkoutErrorMessage,
+  isVerificationRefused,
   mayAlreadyBePaid,
 } from './checkout-error-message';
 
@@ -68,5 +70,38 @@ describe('mayAlreadyBePaid', () => {
   it('is false for a decline or a busy server', () => {
     expect(mayAlreadyBePaid('Your card was declined.')).toBe(false);
     expect(mayAlreadyBePaid(CHECKOUT_BUSY_MESSAGE)).toBe(false);
+  });
+});
+
+describe('isVerificationRefused', () => {
+  // The server's reply to a missing App Check token, as the Firebase SDK
+  // surfaces it: the server's sentence plus the code.
+  const refused = {
+    code: 'functions/unauthenticated',
+    message: 'We could not verify this request. Please refresh the page and try again.',
+  };
+
+  it('recognises the App Check refusal', () => {
+    expect(isVerificationRefused(refused)).toBe(true);
+    expect(isVerificationRefused({ code: 'unauthenticated' })).toBe(true);
+  });
+
+  it('is false for a decline, a busy server, or nothing', () => {
+    expect(
+      isVerificationRefused({
+        code: 'functions/invalid-argument',
+        message: 'Your card was declined.',
+      })
+    ).toBe(false);
+    expect(isVerificationRefused({ code: 'functions/unavailable' })).toBe(false);
+    expect(isVerificationRefused(undefined)).toBe(false);
+    expect(isVerificationRefused('unauthenticated')).toBe(false);
+  });
+
+  it('says nothing was charged, and does not tell the buyer to refresh', () => {
+    const text = checkoutErrorMessage(refused);
+    expect(text).toBe(CHECKOUT_VERIFICATION_REFUSED_MESSAGE);
+    expect(text).not.toMatch(/refresh/i);
+    expect(mayAlreadyBePaid(text)).toBe(false);
   });
 });

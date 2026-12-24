@@ -25,7 +25,9 @@ import {
   Tooltip,
   Typography,
   FormControl,
+  FormControlLabel,
   FormHelperText,
+  Checkbox,
   InputLabel,
   Select,
   MenuItem,
@@ -34,24 +36,26 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { useRefreshProducts } from '@maple/react/data/refresh-products';
+import { callRoute } from '@maple/react/data/call-route';
+import { createClient, productCatalogApi } from '@maple/ts/firebase/api-contract';
 import type {
   Product,
   CreateProductInput,
   CreateVariantInput,
   ProductStatus,
+  EtsyIntent,
+  ListingMode,
   Artist,
   Category,
 } from '@maple/ts/domain';
-import { toCents, errorMessageFor } from '@maple/ts/domain';
-import type {
-  UploadProductImageRequest,
-  UploadProductImageResponse,
-} from '@maple/ts/firebase/api-types';
+import {
+  toCents,
+  errorMessageFor,
+  isInSquare,
+  identifyingImageUrl,
+} from '@maple/ts/domain';
+import { ListingPhotos } from './ListingPhotos';
 import { ImageUpload, type ImageUploadState } from '@maple/react/ui';
 import { ProductEtsySection } from './ProductEtsySection';
 import { productValidation } from '@maple/ts/validation';
@@ -61,6 +65,8 @@ import {
   batch,
   useSignals,
 } from '@maple/react/signals';
+
+const api = createClient(productCatalogApi, callRoute);
 
 /**
  * Editable shape for a single variant row in the form. SKU is optional —
@@ -86,6 +92,7 @@ function rowToCreateInput(row: VariantRow): CreateVariantInput {
   return row.sku.trim() ? { ...base, sku: row.sku.trim() } : base;
 }
 
+/** Split a comma-separated field: variant properties, materials. */
 function parseVariantProperties(text: string): string[] {
   return text
     .split(',')
@@ -148,6 +155,13 @@ export function ProductForm({
   const status = useSignal<ProductStatus>('active');
   const commissionPercent = useSignal<number | ''>('');
 
+  // Listing workflow (#380)
+  const etsyIntent = useSignal<EtsyIntent>('undecided');
+  const listingMode = useSignal<ListingMode>('grouped');
+  const countVerified = useSignal(true);
+  const dimensions = useSignal('');
+  const materialsText = useSignal('');
+
   // ============================================================
   // VARIANT SIGNALS
   // Single mode reuses priceDollars/quantity above.
@@ -169,6 +183,10 @@ export function ProductForm({
 
   const isEdit = !!product;
 
+  /** A draft that is not in Square yet: it is made active by Make sellable, not here. */
+  const isDraftOutsideSquare =
+    !!product && product.status === 'draft' && !isInSquare(product);
+
   // ============================================================
   // VALIDATION - Computed signals that auto-track dependencies
   // ============================================================
@@ -188,6 +206,9 @@ export function ProductForm({
         customCommissionRate,
         variants: variants.value.map(rowToCreateInput),
         variantProperties: parseVariantProperties(variantPropertiesText.value),
+        etsyIntent: etsyIntent.value,
+        listingMode: listingMode.value,
+        dimensions: dimensions.value,
       });
     }
 
@@ -198,6 +219,9 @@ export function ProductForm({
       quantity: quantity.value,
       status: status.value,
       customCommissionRate,
+      etsyIntent: etsyIntent.value,
+      listingMode: listingMode.value,
+      dimensions: dimensions.value,
     });
   });
 
@@ -244,6 +268,11 @@ export function ProductForm({
           product.customCommissionRate !== undefined
             ? product.customCommissionRate * 100
             : '';
+        etsyIntent.value = product.etsyIntent ?? 'undecided';
+        listingMode.value = product.listingMode ?? 'grouped';
+        countVerified.value = product.countVerified ?? true;
+        dimensions.value = product.dimensions ?? '';
+        materialsText.value = (product.materials ?? []).join(', ');
 
         if (isMulti) {
           variantMode.value = 'multi';
@@ -272,10 +301,11 @@ export function ProductForm({
         }
 
         // Set image state
-        if (product.squareCache.imageUrl) {
+        const shownImageUrl = identifyingImageUrl(product);
+        if (shownImageUrl) {
           imageUploadState.value = {
             status: 'success',
-            url: product.squareCache.imageUrl,
+            url: shownImageUrl,
           };
         } else {
           imageUploadState.value = { status: 'idle' };
@@ -297,6 +327,11 @@ export function ProductForm({
         quantity.value = 1;
         status.value = 'active';
         commissionPercent.value = '';
+        etsyIntent.value = 'undecided';
+        listingMode.value = 'grouped';
+        countVerified.value = true;
+        dimensions.value = '';
+        materialsText.value = '';
         variantMode.value = 'single';
         variants.value = [];
         variantPropertiesText.value = '';
@@ -307,7 +342,7 @@ export function ProductForm({
         submissionPhase.value = 'idle';
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [open, product]);
 
   // ============================================================
@@ -324,29 +359,22 @@ export function ProductForm({
     imageUploadState.value = { status: 'removed' };
   }, []);
 
+  const refreshProducts = useRefreshProducts();
+
   /**
-   * Upload image to Square via Firebase function
+   * Upload the identification photo. It is stored with the product, so a
+   * draft can have one; once the product is in Square it is Square's image too.
    */
   const uploadImage = async (file: File, productId: string): Promise<string> => {
-    const functions = getMapleFunctions();
-    const upload = httpsCallableFromURL<
-      UploadProductImageRequest,
-      UploadProductImageResponse
-    >(functions, routerCallableUrl('productCatalog', 'uploadProductImage'));
-
-    const imageBase64 = await readFileAsBase64(file);
-
-    const result = await upload({
+    const { photo } = await api.uploadProductPhoto({
       productId,
-      imageBase64,
+      kind: 'identification',
+      imageBase64: await readFileAsBase64(file),
       contentType: file.type,
     });
+    void refreshProducts();
 
-    if (!result.data.success) {
-      throw new Error('Image upload failed');
-    }
-
-    return result.data.imageUrl;
+    return photo.url;
   };
 
   const handleSwitchToMulti = useCallback(() => {
@@ -365,7 +393,7 @@ export function ProductForm({
       ];
       variantMode.value = 'multi';
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   const handleSwitchToSingle = useCallback(() => {
@@ -379,7 +407,7 @@ export function ProductForm({
       variants.value = [];
       variantPropertiesText.value = '';
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   const addVariant = useCallback(() => {
@@ -387,13 +415,13 @@ export function ProductForm({
       ...variants.value,
       emptyVariantRow(`Variant ${variants.value.length + 1}`),
     ];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   const removeVariant = useCallback((index: number) => {
     if (variants.value.length <= 1) return;
     variants.value = variants.value.filter((_, i) => i !== index);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   const updateVariant = useCallback(
@@ -402,7 +430,7 @@ export function ProductForm({
         i === index ? { ...row, ...patch } : row
       );
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     []
   );
 
@@ -425,6 +453,11 @@ export function ProductForm({
         name: name.value,
         description: description.value || undefined,
         status: status.value,
+        etsyIntent: etsyIntent.value,
+        listingMode: listingMode.value,
+        countVerified: countVerified.value,
+        materials: parseVariantProperties(materialsText.value),
+        dimensions: dimensions.value.trim() || undefined,
       };
 
       if (variantMode.value === 'multi') {
@@ -543,7 +576,11 @@ export function ProductForm({
           />
 
           {/* Artist Select */}
-          <FormControl fullWidth required error={!!getFieldError('artistId')}>
+          <FormControl
+            fullWidth
+            required={status.value !== 'draft'}
+            error={!!getFieldError('artistId')}
+          >
             <InputLabel>Artist</InputLabel>
             <Select
               value={artistId.value}
@@ -556,8 +593,12 @@ export function ProductForm({
                 </MenuItem>
               ))}
             </Select>
-            {getFieldError('artistId') && (
+            {getFieldError('artistId') ? (
               <FormHelperText>{getFieldError('artistId')}</FormHelperText>
+            ) : (
+              status.value === 'draft' && (
+                <FormHelperText>Leave blank if the maker is not known yet.</FormHelperText>
+              )
             )}
           </FormControl>
 
@@ -720,13 +761,14 @@ export function ProductForm({
                         }}
                       />
                       <TextField
-                        label="SKU"
+                        label="Code"
                         value={row.sku}
                         onChange={(e) =>
                           updateVariant(index, { sku: e.target.value })
                         }
                         size="small"
                         placeholder="auto"
+                        title="Register code. Left blank, it is made from the artist's letter when the product goes on sale."
                         sx={{ width: { xs: '100%', sm: 130 } }}
                       />
                       <Tooltip
@@ -786,11 +828,92 @@ export function ProductForm({
               label="Status"
               onChange={(e) => (status.value = e.target.value as ProductStatus)}
             >
-              <MenuItem value="active">Active</MenuItem>
+              <MenuItem value="active" disabled={isDraftOutsideSquare}>
+                Active
+              </MenuItem>
               <MenuItem value="draft">Draft</MenuItem>
               <MenuItem value="discontinued">Discontinued</MenuItem>
             </Select>
+            {isDraftOutsideSquare ? (
+              <FormHelperText>
+                This draft is not in Square yet. Use Make sellable in the
+                inventory list to put it on sale.
+              </FormHelperText>
+            ) : (
+              !isEdit &&
+              status.value === 'draft' && (
+                <FormHelperText>
+                  A draft stays out of Square, so it cannot be rung up until it
+                  is made sellable.
+                </FormHelperText>
+              )
+            )}
           </FormControl>
+
+          {/* Listing workflow (#380) */}
+          <Divider textAlign="left">
+            <Typography variant="overline" color="textSecondary">
+              Listing
+            </Typography>
+          </Divider>
+
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <FormControl fullWidth>
+              <InputLabel id="product-etsy-intent">Put on Etsy?</InputLabel>
+              <Select
+                labelId="product-etsy-intent"
+                value={etsyIntent.value}
+                label="Put on Etsy?"
+                onChange={(e) => (etsyIntent.value = e.target.value as EtsyIntent)}
+              >
+                <MenuItem value="undecided">Undecided</MenuItem>
+                <MenuItem value="yes">Yes</MenuItem>
+                <MenuItem value="no">No, store only</MenuItem>
+              </Select>
+            </FormControl>
+
+            <FormControl fullWidth>
+              <InputLabel id="product-listing-mode">Kind of stock</InputLabel>
+              <Select
+                labelId="product-listing-mode"
+                value={listingMode.value}
+                label="Kind of stock"
+                onChange={(e) => (listingMode.value = e.target.value as ListingMode)}
+              >
+                <MenuItem value="grouped">Several alike</MenuItem>
+                <MenuItem value="individual">One of a kind</MenuItem>
+              </Select>
+            </FormControl>
+          </Stack>
+
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={countVerified.value}
+                onChange={(e) => (countVerified.value = e.target.checked)}
+              />
+            }
+            label="Counted by hand"
+          />
+
+          <TextField
+            label="Size"
+            placeholder="e.g. 18 in cord, 1 in pendant"
+            value={dimensions.value}
+            onChange={(e) => (dimensions.value = e.target.value)}
+            error={!!getFieldError('dimensions')}
+            helperText={getFieldError('dimensions')}
+            fullWidth
+          />
+
+          <TextField
+            label="Materials"
+            placeholder="e.g. labradorite, waxed cord"
+            value={materialsText.value}
+            onChange={(e) => (materialsText.value = e.target.value)}
+            helperText="Comma-separated"
+            fullWidth
+          />
 
           {/* Commission Rate */}
           <TextField
@@ -815,14 +938,23 @@ export function ProductForm({
               htmlInput: { step: 1, min: 0, max: 100 }
             }} />
 
-          {/* Image Upload - available for both create and edit */}
-          <ImageUpload
-            state={imageUploadState.value}
-            onFileSelected={handleImageSelected}
-            onRemove={handleImageRemove}
-            existingImageUrl={product?.squareCache.imageUrl}
-            label="Product Image"
-          />
+          {/* Identification photo: which piece is this? Square shows it at the register. */}
+          <Box>
+            <ImageUpload
+              state={imageUploadState.value}
+              onFileSelected={handleImageSelected}
+              onRemove={handleImageRemove}
+              existingImageUrl={product ? identifyingImageUrl(product) : undefined}
+              label="Identification photo"
+            />
+            <Typography variant="caption" color="textSecondary">
+              To tell which piece this is. Shown at the register in Square, so a
+              quick photo on the shelf is fine. Not used on Etsy.
+            </Typography>
+          </Box>
+
+          {/* Listing photos: the good ones, for Etsy and the website. Needs a saved product. */}
+          {isEdit && product && <ListingPhotos product={product} />}
 
           {/* Etsy push controls — edit mode only, since it needs a saved product */}
           {isEdit && product && <ProductEtsySection product={product} />}

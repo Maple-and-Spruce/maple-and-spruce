@@ -50,7 +50,7 @@ export function PeriodPicker({ from, to, onChange }: PeriodPickerProps) {
       draftFrom.value = from;
       draftTo.value = to;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [from.getTime(), to.getTime()]);
 
   const applyRange = () => {

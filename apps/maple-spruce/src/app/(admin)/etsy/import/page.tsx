@@ -17,12 +17,12 @@ import {
   Switch,
   Typography,
 } from '@mui/material';
-import type { GridRowId } from '@mui/x-data-grid';
 import { useArtists, useCategories, useEtsyListings, useEtsyImport } from '@maple/react/data';
 import {
   EtsyImportTable,
   EtsyImportDialog,
   type EtsyImportDialogSubmit,
+  type EtsyListingId,
 } from '../../../../components/etsy-import';
 
 export default function EtsyImportPage() {
@@ -31,7 +31,7 @@ export default function EtsyImportPage() {
   const { categoriesState } = useCategories();
   const { importState, importListings, reset: resetImport } = useEtsyImport();
 
-  const [selection, setSelection] = useState<GridRowId[]>([]);
+  const [selection, setSelection] = useState<EtsyListingId[]>([]);
   const [hideImported, setHideImported] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -43,11 +43,6 @@ export default function EtsyImportPage() {
     () => (categoriesState.status === 'success' ? categoriesState.data : []),
     [categoriesState]
   );
-  const listings = useMemo(
-    () => (listingsState.status === 'success' ? listingsState.data : []),
-    [listingsState]
-  );
-
   const handleImport = useCallback(
     async (values: EtsyImportDialogSubmit): Promise<void> => {
       const selectedIds = selection.map(String);
@@ -84,11 +79,6 @@ export default function EtsyImportPage() {
           product catalog. This is read-only on Etsy — no writes are sent.
         </Typography>
       </Box>
-      {listingsState.status === 'error' && (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          Failed to fetch Etsy listings: {listingsState.error}
-        </Alert>
-      )}
       {importError && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={resetImport}>
           Import failed: {importError}
@@ -136,10 +126,9 @@ export default function EtsyImportPage() {
         </Typography>
       </Stack>
       <EtsyImportTable
-        rows={listings}
+        listingsState={listingsState}
         selection={selection}
         onSelectionChange={setSelection}
-        loading={listingsState.status === 'loading'}
         hideImported={hideImported}
       />
       <EtsyImportDialog

@@ -47,6 +47,7 @@ function sources(overrides: Partial<InboxSources> = {}): InboxSources {
     notedRegistrations: [],
     notedMusicTogetherRegistrations: [],
     sectionNames: new Map(),
+    waitlistFollowUps: [],
     timeZone: 'America/New_York',
     ...overrides,
   };
@@ -1087,5 +1088,39 @@ describe('noteExcerpt', () => {
 
   it('leaves a short note alone', () => {
     expect(noteExcerpt('Left-handed')).toBe('Left-handed');
+  });
+});
+
+describe('waitlist follow-up', () => {
+  const followUp = {
+    categoryId: 'cat-1',
+    categoryName: 'Stained Glass Studio Series',
+    people: [
+      { email: 'robin@example.com', waitedFor: 'Studio', joinedAt: '', offers: [], signups: [] },
+    ],
+    openClasses: [
+      { classId: 'a', name: 'A', when: '', price: '', url: '' },
+      { classId: 'b', name: 'B', when: '', price: '', url: '' },
+    ],
+    latestSignupAt: '2026-10-01T12:00:00.000Z',
+    latestClassAt: '2026-10-10T12:00:00.000Z',
+  };
+  const item = (f = followUp) => buildInboxItems(sources({ waitlistFollowUps: [f] }))[0];
+
+  it('is one row per category, with a key the dismissal accepts', () => {
+    expect(item()).toMatchObject({
+      kind: 'waitlist-follow-up',
+      title: 'Stained Glass Studio Series',
+      detail: '1 from the waitlist to tell about 2 open classes',
+      href: '/classes/waitlist-follow-up',
+      occurredAt: '2026-10-10T12:00:00.000Z',
+      urgent: false,
+    });
+    expect(isWellFormedInboxKey(item().key)).toBe(true);
+  });
+
+  it('stays dismissed as people book and classes fill, and comes back for a new class', () => {
+    expect(item({ ...followUp, openClasses: followUp.openClasses.slice(1) }).key).toBe(item().key);
+    expect(item({ ...followUp, latestClassAt: '2026-10-12T12:00:00.000Z' }).key).not.toBe(item().key);
   });
 });

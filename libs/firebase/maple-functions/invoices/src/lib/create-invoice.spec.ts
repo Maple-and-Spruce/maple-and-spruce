@@ -1,0 +1,198 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+/**
+ * Unit tests for the createInvoice cloud function handler.
+ *
+ * Repositories are mocked; the real `invoiceValidation` suite is used so malformed input fails fast.
+ */
+
+const mocks = vi.hoisted(() => ({
+  studentFindById: vi.fn(),
+  invoiceCreate: vi.fn(),
+  LessonsAlreadyBilledError: class extends Error {},
+}));
+
+vi.mock('@maple/firebase/functions', () => ({
+  throwFailedPrecondition: (message: string) => {
+    throw Object.assign(new Error(message), { code: 'failed-precondition' });
+  },
+}));
+
+vi.mock('@maple/firebase/database', () => ({
+  StudentRepository: { findById: mocks.studentFindById },
+  InvoiceRepository: { create: mocks.invoiceCreate },
+  LessonsAlreadyBilledError: mocks.LessonsAlreadyBilledError,
+}));
+
+import { createInvoice } from './create-invoice';
+
+type Handler = (data: unknown, ctx?: unknown) => Promise<unknown>;
+const handler = createInvoice as unknown as Handler;
+
+const privateStudent = {
+  id: 'student-1',
+  isHopeScholarship: false,
+  name: 'Olive',
+  primaryContactEmail: 'rita@x.com',
+};
+
+const hopeStudent = { ...privateStudent, id: 'hope-1', isHopeScholarship: true };
+
+const validPayload = () => ({
+  studentId: 'student-1',
+  lineItems: [
+    {
+      id: 'line-1',
+      description: 'April tuition',
+      quantity: 4,
+      unitAmountCents: 3250,
+      subtotalCents: 13000,
+    },
+  ],
+});
+
+describe('createInvoice', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('creates an invoice for a private-pay student', async () => {
+    mocks.studentFindById.mockResolvedValue(privateStudent);
+    mocks.invoiceCreate.mockResolvedValue({
+      id: 'inv-new',
+      status: 'draft',
+      totalCents: 13000,
+    });
+
+    const result = (await handler(validPayload())) as {
+      invoice: { id: string };
+    };
+
+    expect(mocks.studentFindById).toHaveBeenCalledWith('student-1');
+    expect(mocks.invoiceCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ studentId: 'student-1' }),
+      expect.anything()
+    );
+    expect(result.invoice.id).toBe('inv-new');
+  });
+
+  it('rejects a Hope Scholarship student (defense-in-depth server guard)', async () => {
+    mocks.studentFindById.mockResolvedValue(hopeStudent);
+
+    await expect(
+      handler({ ...validPayload(), studentId: 'hope-1' })
+    ).rejects.toThrow(/Hope Scholarship/);
+
+    expect(mocks.invoiceCreate).not.toHaveBeenCalled();
+  });
+
+  it('throws when the student does not exist', async () => {
+    mocks.studentFindById.mockResolvedValue(undefined);
+
+    await expect(
+      handler({ ...validPayload(), studentId: 'missing' })
+    ).rejects.toThrow(/Student not found/);
+
+    expect(mocks.invoiceCreate).not.toHaveBeenCalled();
+  });
+
+  it('rejects an empty lineItems list via Vest validation', async () => {
+    await expect(handler({ studentId: 'student-1', lineItems: [] })).rejects.toThrow(
+      /Validation failed/
+    );
+    expect(mocks.studentFindById).not.toHaveBeenCalled();
+  });
+
+  it('rejects a line item with zero quantity via Vest validation', async () => {
+    await expect(
+      handler({
+        studentId: 'student-1',
+        lineItems: [
+          {
+            id: 'x',
+            description: 'Test',
+            quantity: 0,
+            unitAmountCents: 1000,
+            subtotalCents: 0,
+          },
+        ],
+      })
+    ).rejects.toThrow(/Validation failed/);
+  });
+
+  it('rejects a missing studentId via Vest validation', async () => {
+    await expect(
+      handler({ studentId: '', lineItems: validPayload().lineItems })
+    ).rejects.toThrow(/Validation failed/);
+  });
+
+  describe('recording a payment already taken (cash, check, Venmo)', () => {
+    const paidPayload = (over: Record<string, unknown> = {}) => ({
+      studentId: 'student-1',
+      status: 'paid',
+      paidWith: 'venmo-manual',
+      lineItems: [
+        {
+          id: 'line-1',
+          description: 'Lesson',
+          lessonId: 'lesson-1',
+          quantity: 1,
+          unitAmountCents: 4500,
+          subtotalCents: 4500,
+        },
+      ],
+      ...over,
+    });
+
+    beforeEach(() => {
+      mocks.studentFindById.mockResolvedValue(privateStudent);
+      mocks.invoiceCreate.mockResolvedValue({ id: 'inv-paid', status: 'paid' });
+    });
+
+    it('creates it paid, stamped with who recorded it', async () => {
+      await handler(paidPayload(), { uid: 'katie-uid' });
+
+      expect(mocks.invoiceCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'paid', paidWith: 'venmo-manual' }),
+        { recordedByUid: 'katie-uid' }
+      );
+    });
+
+    // Which lessons are refused is the repository's rule, tested there.
+    it('tells the admin when the lessons are already billed', async () => {
+      mocks.invoiceCreate.mockRejectedValue(
+        new mocks.LessonsAlreadyBilledError('One of these lessons is already charged or invoiced.')
+      );
+      await expect(handler(paidPayload(), { uid: 'katie-uid' })).rejects.toMatchObject({
+        code: 'failed-precondition',
+        message: expect.stringMatching(/already charged or invoiced/),
+      });
+    });
+
+    it('passes any other failure through as it is', async () => {
+      const outage = new Error('Firestore is down');
+      mocks.invoiceCreate.mockRejectedValue(outage);
+      await expect(handler(paidPayload(), { uid: 'katie-uid' })).rejects.toBe(outage);
+    });
+
+    it('rejects paid-with on an invoice that is not being created paid', async () => {
+      await expect(
+        handler(paidPayload({ status: 'sent' }), { uid: 'katie-uid' })
+      ).rejects.toThrow(/Validation failed/);
+    });
+
+    it('accepts a card payment already taken in Square', async () => {
+      await handler(paidPayload({ paidWith: 'square-manual' }), { uid: 'katie-uid' });
+      expect(mocks.invoiceCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ paidWith: 'square-manual' }),
+        { recordedByUid: 'katie-uid' }
+      );
+    });
+
+    it('rejects a payment source a person cannot record by hand', async () => {
+      await expect(
+        handler(paidPayload({ paidWith: 'square-webhook' }), { uid: 'katie-uid' })
+      ).rejects.toThrow(/Validation failed/);
+    });
+  });
+});

@@ -532,7 +532,7 @@ describe('ClassService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // oxlint-disable-next-line typescript/no-explicit-any
     service = new ClassService(mockClient as any, COLLECTION_ID);
   });
 

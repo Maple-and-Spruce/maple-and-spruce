@@ -18,7 +18,7 @@ import {
   RegistrationList,
   RegistrationDetailDialog,
 } from '@maple/react/registrations';
-import { useRegistrations, useClasses } from '../../../hooks';
+import { useRegistrations, useRegistrationHistory, useClasses } from '../../../hooks';
 import type { UseRegistrationsFilters } from '@maple/react/data';
 
 export default function RegistrationsPage() {
@@ -26,7 +26,7 @@ export default function RegistrationsPage() {
   const [filters, setFilters] = useState<UseRegistrationsFilters>({});
 
   const { registrationsState, cancelRegistration, updateRegistration } =
-    useRegistrations(filters);
+    useRegistrations(filters, { confirmed: true }); // refunds are made here
 
   // Fetch all classes for name lookup
   const { classesState } = useClasses();
@@ -46,6 +46,8 @@ export default function RegistrationsPage() {
     [selectedId, registrationsState]
   );
 
+  const { historyState, refetchHistory } = useRegistrationHistory(selectedId);
+
   const handleViewDetail = useCallback((registration: Registration) => {
     setSelectedId(registration.id);
   }, []);
@@ -55,10 +57,25 @@ export default function RegistrationsPage() {
   }, []);
 
   const handleCancel = useCallback(
-    async (id: string, refund: boolean, refundedInSquare?: boolean) => {
-      return cancelRegistration(id, refund, refundedInSquare);
+    async (
+      id: string,
+      refund: boolean,
+      refundedInSquare?: boolean,
+      refundCents?: number
+    ) => {
+      try {
+        return await cancelRegistration(
+          id,
+          refund,
+          refundedInSquare,
+          refundCents
+        );
+      } finally {
+        // A refund that failed is in the history too.
+        void refetchHistory();
+      }
     },
-    [cancelRegistration]
+    [cancelRegistration, refetchHistory]
   );
 
   const handleUpdateStaffNotes = useCallback(
@@ -172,6 +189,7 @@ export default function RegistrationsPage() {
             ? classMap.get(selectedRegistration.classId)
             : undefined
         }
+        historyState={historyState}
         onCancel={handleCancel}
         onUpdateStaffNotes={handleUpdateStaffNotes}
       />

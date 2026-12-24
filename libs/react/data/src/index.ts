@@ -1,6 +1,5 @@
-export { callDeduped } from './lib/call-deduped';
-export type { CallableTarget, RouterRoute } from './lib/call-deduped';
-export { useProducts } from './lib/useProducts';
+export { DataProvider } from './lib/DataProvider';
+export { useProducts, useRefreshProducts } from './lib/useProducts';
 export { useArtists } from './lib/useArtists';
 export { useCategories } from './lib/useCategories';
 export { useSyncConflicts } from './lib/useSyncConflicts';
@@ -9,7 +8,7 @@ export { useMyDay } from './lib/useMyDay';
 export { useStudioDay } from './lib/useStudioDay';
 export { useInbox } from './lib/useInbox';
 export { useBusinessPaymentConfig } from './lib/useBusinessPaymentConfig';
-export { useGiftCards, useCertificateBatch } from './lib/useGiftCards';
+export { useGiftCards, useGiftCard, useCertificateBatch, usePrintableGiftCard } from './lib/useGiftCards';
 export { useGiftCardSettings } from './lib/useGiftCardSettings';
 export { useSyncConflictSummary } from './lib/useSyncConflictSummary';
 export { usePosLessonAttributions } from './lib/usePosLessonAttributions';
@@ -61,7 +60,6 @@ export {
 export {
   useClassInstructorPayouts,
   useClassInstructorStatement,
-  hydrateStatement,
 } from './lib/useClassInstructorPayouts';
 
 // Phase 4.5: Calendar
@@ -80,6 +78,7 @@ export {
 } from './lib/useEtsyListings';
 export { useEtsyImport } from './lib/useEtsyImport';
 export { useEtsyPush } from './lib/useEtsyPush';
+export { useEtsyTemplateIndex } from './lib/useEtsyTemplateIndex';
 
 // Phase 5: Sales
 export { useSales, type UseSalesOptions } from './lib/useSales';
@@ -119,8 +118,13 @@ export {
   useRegistrations,
   type UseRegistrationsFilters,
 } from './lib/useRegistrations';
+export { useRegistrationHistory } from './lib/useRegistrationHistory';
 export { useClassWaitlist } from './lib/useClassWaitlist';
 export { useClassWaitlistCounts } from './lib/useClassWaitlistCounts';
+export {
+  useEmailOptOut,
+  useWaitlistFollowUps,
+} from './lib/useWaitlistFollowUps';
 
 // User & role administration
 export { useUsers } from './lib/useUsers';

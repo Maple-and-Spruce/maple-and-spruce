@@ -1,16 +1,17 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { httpsCallable } from 'firebase/functions';
-import { getMapleFunctions } from '@maple/ts/firebase/firebase-config';
 import type { RequestState, Product } from '@maple/ts/domain';
 import type {
-  PushProductToEtsyRequest,
   PushProductToEtsyResponse,
-  UpdateEtsyListingRequest,
   UpdateEtsyListingResponse,
 } from '@maple/ts/firebase/api-types';
+import { createClient, etsyApi } from '@maple/ts/firebase/api-contract';
 import { errorMessageFor } from '@maple/ts/domain';
+import { callRoute } from './call-route';
+import { useRefreshProducts } from './useProducts';
+
+const api = createClient(etsyApi, callRoute);
 
 /**
  * Push a Firestore product to Etsy as a (draft) listing, or update an
@@ -25,6 +26,7 @@ export function useEtsyPush() {
     RequestState<UpdateEtsyListingResponse>
   >({ status: 'idle' });
 
+  const refreshProducts = useRefreshProducts();
   const pushToEtsy = useCallback(
     async (
       productId: string,
@@ -32,44 +34,48 @@ export function useEtsyPush() {
     ): Promise<PushProductToEtsyResponse> => {
       setPushState({ status: 'loading' });
       try {
-        const functions = getMapleFunctions();
-        const push = httpsCallable<
-          PushProductToEtsyRequest,
-          PushProductToEtsyResponse
-        >(functions, 'pushProductToEtsy');
-        const result = await push({ productId, activateAfterPush });
-        setPushState({ status: 'success', data: result.data });
-        return result.data;
+        const result = await api.pushProductToEtsy({ productId, activateAfterPush });
+        // A refusal (e.g. the Etsy checklist is incomplete, #383) comes back
+        // as `success: false` with a reason; show it as the error it is.
+        setPushState(
+          result.success
+            ? { status: 'success', data: result }
+            : { status: 'error', error: result.error ?? 'Etsy refused the listing' }
+        );
+        return result;
       } catch (error) {
         const message =
           errorMessageFor(error, 'Failed to push to Etsy');
         setPushState({ status: 'error', error: message });
         throw error;
+      } finally {
+        void refreshProducts();
       }
     },
-    []
+    [refreshProducts]
   );
 
   const updateEtsyListing = useCallback(
     async (productId: string): Promise<UpdateEtsyListingResponse> => {
       setUpdateState({ status: 'loading' });
       try {
-        const functions = getMapleFunctions();
-        const update = httpsCallable<
-          UpdateEtsyListingRequest,
-          UpdateEtsyListingResponse
-        >(functions, 'updateEtsyListing');
-        const result = await update({ productId });
-        setUpdateState({ status: 'success', data: result.data });
-        return result.data;
+        const result = await api.updateEtsyListing({ productId });
+        setUpdateState(
+          result.success
+            ? { status: 'success', data: result }
+            : { status: 'error', error: result.error ?? 'Etsy refused the update' }
+        );
+        return result;
       } catch (error) {
         const message =
           errorMessageFor(error, 'Failed to update Etsy listing');
         setUpdateState({ status: 'error', error: message });
         throw error;
+      } finally {
+        void refreshProducts();
       }
     },
-    []
+    [refreshProducts]
   );
 
   const reset = useCallback(() => {

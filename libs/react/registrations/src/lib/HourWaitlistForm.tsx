@@ -59,7 +59,8 @@ export function HourWaitlistForm({
     >
       <Typography variant="body2">
         {when} is booked. Leave your email and we&apos;ll let you know if it opens
-        up. Nothing is charged.
+        up. We may also email you once about similar classes with open spots.
+        Nothing is charged.
       </Typography>
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
         <TextField

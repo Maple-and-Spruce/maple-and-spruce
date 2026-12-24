@@ -1,0 +1,28 @@
+{
+  "displayName": "Real customer refused by App Check (ADR-037)",
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "401 on a POST from the public site",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"cloud_run_revision\" AND httpRequest.status=401 AND httpRequest.requestMethod=\"POST\" AND httpRequest.referer=~\"^https://(www\\.)?mapleandsprucefolkarts\\.com/\"",
+        "labelExtractors": {
+          "service": "EXTRACT(resource.labels.service_name)"
+        }
+      }
+    }
+  ],
+  "notificationChannels": [
+    "projects/maple-and-spruce/notificationChannels/6096087174048717625"
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "3600s"
+    },
+    "autoClose": "86400s"
+  },
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "A browser on mapleandsprucefolkarts.com was refused with 401 by a public callable, almost always because it sent no valid App Check token (the crawler that sweeps run.app URLs uses GET with no referer, so it never matches). The customer was not charged. On createRegistration the widget now offers Square's hosted checkout; on other endpoints the customer may be stuck. Check the `app_check` log lines (`jsonPayload.event=\"app_check\"`) and the request's user agent: Facebook/Instagram in-app browsers are the usual cause. If this fires often, consider `monitor` mode for that endpoint (ADR-037)."
+  }
+}

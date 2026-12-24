@@ -11,6 +11,8 @@
  *   ?classId=<id>       — required (seeded ahead of time)
  *   ?giftCards=show     — turn on "Have a gift card?" in class checkout
  *                         (the Webflow `giftCardsEnabled` switch)
+ *   ?formLayout=short   — the short registration form (the Webflow `formLayout`
+ *                         setting). `?design=new` shows it too, as on the site.
  *
  * Gift card buy page instead of a class:
  *   ?giftCard=1         — mounts the production `GiftCardWidget`
@@ -21,6 +23,12 @@
  *   ?applePayCheckoutUrl=<url>  — where the Apple Pay popup opens (default:
  *                                 business-dev). Apple Pay itself only runs on
  *                                 a domain registered with Square, over HTTPS.
+ *
+ * Bot check (App Check, ADR-037):
+ *   ?appCheck=recaptcha — run real reCAPTCHA App Check with the dev site key,
+ *                         even against the emulator (which otherwise skips
+ *                         it), so a test can block reCAPTCHA and see what a
+ *                         buyer in such a browser gets.
  *
  * Rendering like Webflow does:
  *   ?shadow=1        — mount the widget inside a shadow root, as Webflow code
@@ -37,7 +45,7 @@
  *   VITE_SQUARE_APPLICATION_ID — sandbox app ID from Square Developer
  *   VITE_SQUARE_LOCATION_ID    — sandbox location ID
  * Sourced from `.env.dev` at build time and forwarded through
- * vite.config.ts's `define` block (see build-check.yml +
+ * vite.config.mts's `define` block (see build-check.yml +
  * firebase-functions-merge.yml).
  */
 import { StrictMode, useLayoutEffect, useRef, useState } from 'react';
@@ -50,12 +58,14 @@ import { CacheProvider } from '@emotion/react';
 // to avoid pulling in @webflow/react. The boundary rule is skipped in
 // CI (no cached Nx project graph there) but trips local lint, so it's
 // disabled inline here.
-// eslint-disable-next-line @nx/enforce-module-boundaries
+// oxlint-disable-next-line @nx/enforce-module-boundaries
 import { RegistrationWidget } from '../../webflow-components/src/RegistrationWidget';
-// eslint-disable-next-line @nx/enforce-module-boundaries
+// oxlint-disable-next-line @nx/enforce-module-boundaries
 import { MusicTogetherRegistrationWidget } from '../../webflow-components/src/MusicTogetherRegistrationWidget';
-// eslint-disable-next-line @nx/enforce-module-boundaries
+// oxlint-disable-next-line @nx/enforce-module-boundaries
 import { GiftCardWidget } from '../../webflow-components/src/GiftCardWidget';
+// oxlint-disable-next-line @nx/enforce-module-boundaries
+import { RECAPTCHA_ENTERPRISE_SITE_KEY } from '../../webflow-components/src/firebase-init';
 
 const targetEnv = import.meta.env['VITE_TARGET_ENV'] ?? 'emulator';
 
@@ -63,7 +73,7 @@ const targetEnv = import.meta.env['VITE_TARGET_ENV'] ?? 'emulator';
 // when targetEnv === 'emulator'. Setting it unconditionally is
 // harmless because the dev/prod branches in firebase-init don't read
 // it. Read from VITE_FUNCTIONS_EMULATOR_PORT (defined at build time
-// in vite.config.ts so EMULATOR_PORT_OFFSET in worktrees flows
+// in vite.config.mts so EMULATOR_PORT_OFFSET in worktrees flows
 // through). 5001 is the Firebase default when no offset.
 const port = Number.parseInt(
   import.meta.env['VITE_FUNCTIONS_EMULATOR_PORT'] ?? '5001',
@@ -72,6 +82,13 @@ const port = Number.parseInt(
 (
   globalThis as { __MAPLE_FUNCTIONS_EMULATOR_PORT__?: number }
 ).__MAPLE_FUNCTIONS_EMULATOR_PORT__ = port;
+
+// Must be set before the widget first calls getWidgetFunctions.
+if (new URLSearchParams(window.location.search).get('appCheck') === 'recaptcha') {
+  (
+    globalThis as { __MAPLE_APP_CHECK_SITE_KEY__?: string }
+  ).__MAPLE_APP_CHECK_SITE_KEY__ = RECAPTCHA_ENTERPRISE_SITE_KEY.dev;
+}
 
 // Real sandbox creds — the SDK loads from sandbox.web.squarecdn.com
 // (see SquareCardForm.tsx; any env !== 'prod' selects sandbox), and
@@ -247,6 +264,7 @@ function App() {
       showDigitalWallets={showDigitalWallets}
       applePayCheckoutUrl={applePayCheckoutUrl}
       giftCardsEnabled={params.get('giftCards') === 'show' ? 'show' : 'hide'}
+      formLayout={params.get('formLayout') === 'short' ? 'short' : 'full'}
     />
   );
 

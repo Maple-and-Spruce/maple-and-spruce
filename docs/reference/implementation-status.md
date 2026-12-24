@@ -14,7 +14,7 @@
 | React UI components | Complete | `libs/react/ui/` (ImageUpload, DeleteConfirmDialog) |
 | React auth library | Complete | `libs/react/auth/` (AuthGuard, RoleGuard, RolesProvider, UserMenu, useAuth, useMyRoles) |
 | React layout library | Complete | `libs/react/layout/` (AppShell) |
-| React data hooks | Complete | `libs/react/data/` (useProducts, useArtists, useCategories) |
+| React data hooks | Complete | `libs/react/data/` (useProducts, useArtists, useCategories); moving to TanStack Query (#411) |
 | Domain types library | Complete | `libs/ts/domain/` |
 | Validation library | Complete | `libs/ts/validation/` |
 | API types library | Complete | `libs/ts/firebase/api-types/` |
@@ -26,7 +26,7 @@
 | Scoped roles client plumbing (PR 2 of epic #49) | Complete | `RolesProvider`/`useRoles`/`RoleGuard` (ADR-028), role-filtered nav (`nav-groups.tsx`), `/users` scoped-role toggles, `listUsers` roles join — enforcement re-scoping is legacy #615 |
 | Scoped roles enforcement (PR 3 of epic #49) | Complete | 46 fns re-scoped to role sets (MT→mt-teacher, store/registrations→clerk, lesson reads→lesson-teacher, calendar→all staff); auth-only reads tightened; `PathRoleGuard` route gating; role-gated dashboard; matrix integration spec (`role-matrix.spec.ts`). Phase 2 ownership = #616, analyzer = #620 |
 | Callable-role analyzer (legacy #620) | Complete | `tools/check-callable-roles.ts` + `callable-roles` CI job; every exported callable must be role-gated / trigger / allowlisted. Caught + fixed leftover auth-only `getArtist`/`getStudent` |
-| App Check + request throttling on public callables (ADR-037) | Complete (enforced in prod) | `.withAppCheck()` / `.throttling()` on `Functions.endpoint`; `requestThrottles` counters; widget App Check via reCAPTCHA Enterprise in `apps/webflow-components/src/firebase-init.ts`. `createRegistrationCheckoutLink` stays in monitor as the hosted-checkout fallback |
+| App Check + request throttling on public callables (ADR-037) | Complete (enforced in prod) | `.withAppCheck()` / `.throttling()` on `Functions.endpoint`; `requestThrottles` counters; widget App Check via reCAPTCHA Enterprise in `apps/webflow-components/src/firebase-init.ts`. `createRegistrationCheckoutLink` stays in monitor as the hosted-checkout fallback. The class widget checks for a token on open and leads with the hosted checkout without one; the reCAPTCHA wait is capped so a blocked script cannot hang callables (2026-12) |
 | Lesson-teacher manage-own (phase 2 of epic #49, legacy #616) | Complete | `Instructor.uid` link + `InstructorRepository.findByUid`; `assertCanManageLesson` ownership helper; create/update/delete-lesson + create-lesson-series re-scoped to `[Admin, LessonTeacher]` with ownership checks; permission-denied→403; instructor-form "Portal login" picker |
 | Portal role-scoping E2E (legacy #625) | Complete | First browser-level e2e (`apps/maple-spruce-e2e`): seeds admin + mt-teacher, signs in via login UI, asserts role-filtered nav + `/users` gate. `connectAuthEmulator` opt-in wiring; `tools/run-portal-e2e.sh` + `portal-e2e` CI job |
 | Lesson-teacher student + calendar scoping (epic #49) | Complete | `getStudents` reads-own (filter by `primaryTeacherId`); `getStudent`/create/update/delete-student → `[Admin, LessonTeacher]` + ownership; calendar events: lesson-teacher dropped from update/delete + create requires a `room` (book-room only) + Events nav hidden. `instructorScopeForUser`/`assertCanManageStudent`/`assertOwnsAsInstructor` helpers |
@@ -37,7 +37,7 @@
 | Unit testing (Vitest) | Complete | `libs/ts/validation/`, `libs/ts/domain/` |
 | Unit tests in CI | Complete | `.github/workflows/build-check.yml` |
 | Signals state management | Complete | `libs/react/signals/` (see ADR-015) |
-| Sync conflict detection | Complete | `libs/firebase/maple-functions/detect-sync-conflicts/`, UI at `/sync-conflicts` |
+| Sync conflict detection | Complete | `libs/firebase/maple-functions/sync-conflicts/`, UI at `/sync-conflicts` |
 
 ## Phase 1 Features (COMPLETE)
 
@@ -47,6 +47,14 @@
 | Square integration | Complete | legacy #69 | `libs/firebase/square/` |
 | Product management | Complete | legacy #3 | `libs/firebase/maple-functions/products/` (router); Square-backed writes in `create-product/`, `update-product/` |
 | Category management | Complete | - | `libs/firebase/maple-functions/products/` (router) |
+| Inventory pipeline: drafts out of Square, Make sellable, Etsy decision, listing mode, readiness checklist | In progress | #380 (epic #379) | `libs/ts/domain/src/lib/product-readiness.ts`; `productCatalog/makeProductSellable` |
+| Register codes: artist letter, 3-character codes as Square SKUs, bulk assign, code checklist for hand-written dot stickers | In progress | #381 (epic #379) | `libs/ts/domain/src/lib/register-code.ts`; `productCatalog/assignRegisterCodes`; `/inventory/codes` |
+| Bulk import from the walkthrough CSV: preview, drafts only, re-import dedupe, split, bulk make-sellable | In progress | #382 (epic #379) | `libs/ts/domain/src/lib/inventory-import.ts`, `product-split.ts`; `products/importProducts`, `products/splitProduct`, `productCatalog/makeProductsSellable`; `/inventory/import` |
+| Inventory pipeline view: stage tabs with counts, Next step column (what a draft needs, Etsy decision, checklist progress), Push to Etsy gated on the checklist | In progress | #383 (epic #379) | `libs/ts/domain/src/lib/product-pipeline.ts`; `products/listEtsyTemplates`; `pushProductToEtsy` refuses an incomplete checklist |
+| Service checkout items (lessons) are not shop stock: sync skips Square services, `Product.kind`, table action, kept out of codes/checklist/make sellable | In progress | #388 (epic #379) | `isShopStock`, `isSquareServiceProductType` in `libs/ts/domain/src/lib/product.ts`; `processCatalogSyncRequest` |
+| Artists with incomplete details: email and commission split optional (a draft needs the split before it can be sold); bulk sell allowed 9 minutes and reloads after an error | In progress | epic #379 | `getSellableGaps` split check; `artistValidation`; `productCatalog` router `timeoutSeconds: 540` |
+| Product photos: an identification photo (portal, Square register tile, allowed on drafts) apart from listing photos (Etsy, later the website); walkthrough crops matched to imported products in bulk | In progress | epic #379 | `libs/ts/domain/src/lib/product-photos.ts`, `walkthrough-photos.ts`; `productCatalog/uploadProductPhoto`, `removeProductPhoto`; `/inventory/photos` |
+| Etsy ↔ Square ↔ admin quantity sync: shop sale lowers the Etsy listing (any variant), Etsy sale lowers Square, scheduled order poll, sold out → listing inactive | In progress | epic #379 | `syncProductInventoryToEtsy`, `syncEtsySaleToSquare`, `pollEtsyOrdersScheduled`; `squareWebhook` matches `squareVariationIds` |
 
 ## Phase 2 Features (COMPLETE)
 
@@ -96,9 +104,11 @@
 | Square PaymentsService | Complete | legacy #9 | `libs/firebase/square/src/lib/payments.service.ts` |
 | createRegistration (public, with payment) | Complete | legacy #9 | `libs/firebase/maple-functions/create-registration/` |
 | cancelRegistration (admin, with refund) | Complete | legacy #9 | `libs/firebase/maple-functions/cancel-registration/` |
+| Partial refunds on class registrations: Full / Half / Other amount in the registration dialog; `cancelRegistration({ refund, refundCents })` cancels, refunds that much (card before gift card), leaves the registration `cancelled` without `refundedAt` so the rest can go back later | Complete | - | `cancel-registration.ts`, `RegistrationDetailDialog.tsx`, `refundAmountError` / `halfRefundCents` / `allocateRefundParts` in `libs/ts/domain` |
 | Enhanced getPublicClass | Complete | legacy #9 | Instructor names, categories, spot counts (single-class endpoint; `getPublicClasses` removed in favor of Webflow CMS list) |
 | Admin UI (Discounts + Registrations pages) | Complete | legacy #9 | `/discounts`, `/registrations` |
 | Public registration flow | Complete | legacy #9 | Webflow embed via `apps/webflow-components/src/RegistrationWidget.tsx` (admin-app POC `/register` pages removed) |
+| Short registration form (option beside the full one) | Complete, off by default | - | `layout="short"` on `RegistrationCheckoutForm` (`ShortRegistrationFields.tsx`, `ShortCostLines.tsx`); Webflow setting "Form Layout" (`formLayout`), or `?design=new` on the page. Display only: same handlers and same data sent as the full form |
 | Confirmation email on every payment path | Complete | | `queueRegistrationConfirmation` in `libs/firebase/functions/src/lib/registration-confirmation.utility.ts`: card checkout, hosted checkout and POS class sales send the same `registration-confirmation` mail + `class.ics`, one per payment (fixed mail doc id) |
 | useDiscounts + useRegistrations hooks | Complete | legacy #9 | `libs/react/data/src/lib/` |
 | Storybook fixtures | Complete | legacy #9 | `apps/maple-spruce/.storybook/fixtures/` |
@@ -172,6 +182,17 @@ A class can be booked as private hours: one group per hour, a flat price per gro
 | 4. Waitlist by hour | **In Review** | Waitlist per hour; when an hour reopens, everyone waiting on it is emailed |
 | 5. Start times per date | **In Review** | Class form switch "Use different start times for each date"; each date keeps its own hours, and editing loads them back per date |
 
+### Waitlist follow-up (In Review)
+
+Past waitlisters are matched with open classes in the same category; Katie reviews and sends one
+email per signup from the portal. See `docs/guides/waitlist-follow-up.md`.
+
+| Feature | Status | Location |
+|---------|--------|----------|
+| Matching rules and email wording | **In Review** | `libs/ts/domain/src/lib/waitlist-follow-up.ts` |
+| Review, send, opt-out | **In Review** | `libs/firebase/maple-functions/class-waitlist/` |
+| Inbox row, review page, opt-out page | **In Review** | `apps/maple-spruce/src/components/waitlist-follow-up/` |
+
 ### Free cancellation date (In Review)
 
 Airbnb-style "Free cancellation until <date>" for class registrations, two weeks before the
@@ -184,6 +205,15 @@ class, shown only while it is ahead. See `docs/guides/free-cancellation.md`.
 | Confirmation email line | **In Review** | `registration-confirmation` template |
 | Cancel page widget | **In Review** | `apps/webflow-components/src/CancelRegistrationWidget.tsx` |
 | Request → Katie (email + Inbox) | **In Review** | `requestRegistrationCancellation`, Inbox `cancellation-request` |
+
+### Studio Photo Widget
+
+| Component | Status | Location |
+|-----------|--------|----------|
+| Edge fitting, wire tracing, rendering (pure browser) | **Complete** | `apps/webflow-components/src/lib/studio-photo/` |
+| Widget + play story | **Complete** | `apps/webflow-components/src/StudioPhotoWidget.tsx` |
+| Webflow component declaration | **Complete** | `apps/webflow-components/src/studio-photo.webflow.tsx` |
+| Page `/studio-photo-maker` | Draft | Add the component after the library update, then publish |
 
 ### Image2Pages Widget (PR pending)
 
@@ -360,6 +390,7 @@ a weekly window a teacher's lessons must fall inside.
 | useLessons hook (scoped by studentId) | **Complete** | `libs/react/data/src/lib/useLessons.ts` |
 | Recurring-date generation helper + tests | **Complete** | `libs/react/lessons/src/lib/series-dates.ts` |
 | LessonList + ScheduleLessonDialog + EditLessonDialog (signals, Vest) | **Complete** | `libs/react/lessons/src/lib/` |
+| ScheduleLessonDialog opens on a time its block accepts; Move-into-block button; one-off block for a makeup outside the block | **Complete** | `libs/react/lessons/src/lib/ScheduleLessonDialog.tsx`, `libs/ts/domain/src/lib/lesson-block-slot.ts` |
 | Storybook interaction tests (20) | **Complete** | `libs/react/lessons/src/lib/*.stories.tsx` |
 | Student detail page `/students/[id]` | **Complete** | `apps/maple-spruce/src/app/students/[id]/page.tsx` |
 | Student list row links to detail page | **Complete** | `StudentList.tsx` + `/students/page.tsx` |
@@ -561,7 +592,7 @@ Square foundation is complete. Ready for Product Management integration.
 | Integration test utilities | Complete | Auth, Firestore, HTTP client helpers for emulator |
 | calculateRegistrationCost tests | Complete | 24 tests covering all discount types, validation, eligibility |
 | Artist CRUD starter tests | Complete | Auth guards + CRUD lifecycle |
-| Integration tests in CI | Complete | Separate job with Java 21 + Firebase emulators |
+| Integration tests in CI | Complete | Separate job with Java 25 + Firebase emulators |
 | Firebase emulator config | Complete | Auth (9099), Firestore (8080) added to `firebase.json` |
 | Vercel deployment | Pending | `storybook.maple-and-spruce.com` |
 

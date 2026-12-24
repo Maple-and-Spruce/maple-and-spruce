@@ -26,10 +26,12 @@ export {
   RegistrationRepository,
   type RegistrationFilters,
 } from './lib/registration.repository';
+export { RegistrationActivityRepository } from './lib/registration-activity.repository';
 export {
   ClassWaitlistRepository,
   emailKey,
 } from './lib/class-waitlist.repository';
+export { EmailOptOutRepository } from './lib/email-opt-out.repository';
 export { GiftCardPurchaseRepository } from './lib/gift-card-purchase.repository';
 export { GiftCardSettingsRepository } from './lib/gift-card-settings.repository';
 
@@ -56,6 +58,7 @@ export { HopeProductRepository } from './lib/hope-product.repository';
 export { HopeOrderRepository } from './lib/hope-order.repository';
 export {
   InvoiceRepository,
+  LessonsAlreadyBilledError,
   type InvoiceFilters,
 } from './lib/invoice.repository';
 

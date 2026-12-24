@@ -117,7 +117,7 @@ vi.mock('./SquareCardForm', () => ({
       onTokenizeRef(() => mockTokenizeImpl());
       if (enableGiftCard) onGiftCardRef?.(giftCardApi);
       onReady?.();
-      // eslint-disable-next-line react-hooks/exhaustive-deps
+      // oxlint-disable-next-line react/exhaustive-deps
     }, [onReady, onTokenizeRef]);
     useEffect(() => {
       capturedDigitalWalletTokenCallback = onDigitalWalletToken;
@@ -1182,7 +1182,8 @@ describe('RegistrationCheckoutForm — gift cards (#301)', () => {
     await screen.findByRole('button', { name: /Register & Pay \$50\.00/ });
     expect(screen.queryByText('Have a gift card?')).not.toBeInTheDocument();
     expect(capturedEnableGiftCard).toBeUndefined();
-    expect(capturedCardHidden).toBeUndefined();
+    // Shown, exactly as before (false is the default).
+    expect(capturedCardHidden).toBeFalsy();
   });
 
   it('applies a card that partly covers and charges the rest to the card', async () => {

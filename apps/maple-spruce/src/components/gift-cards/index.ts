@@ -17,3 +17,8 @@ export {
 } from './PrintGiftCertificatesDialog';
 export { GiftCertificateSheet } from './GiftCertificateSheet';
 export { GiftCertificatePage } from './GiftCertificatePage';
+export {
+  GiftCertificatePrintPages,
+  type CertificateToPrint,
+} from './GiftCertificatePrintPages';
+export { PrintableGiftCardView } from './PrintableGiftCardView';

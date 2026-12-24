@@ -90,16 +90,34 @@ const PUBLIC_ALLOWLIST = new Set<string>([
   'addMusicTogetherInterest',
   'addMusicTogetherDemoRsvp',
   'addToClassWaitlist',
+  // "Stop these emails" in the waitlist follow-up. Customers have no login; the
+  // emailed link carries a 192-bit secret whose hash names one address, and all
+  // it can do is stop emails to that address. App Check monitor (the page is on
+  // the admin app, which has no App Check), throttled per IP.
+  'classWaitlist/optOutOfWaitlistEmails',
+  // The website's own email sign-up. Visitors have no login; all it can do is
+  // add an address to the mailing list, and the answer never says whether it
+  // was already there. App Check monitor (Facebook's and Instagram's browsers
+  // often cannot get a token), throttled per IP and per address.
+  'newsletter/joinNewsletter',
+  // Subjects and public web links of newsletters sent to the whole list.
+  'newsletter/getRecentNews',
   'addToMusicTogetherWaitlist',
-  'createCraftClubSubscription',
-  'cancelCraftClubSubscription',
-  'requestCraftClubAccess',
-  'checkCraftClubEligibility',
+  'craftClubSubscriptions/createCraftClubSubscription',
+  'craftClubSubscriptions/cancelCraftClubSubscription',
+  'craftClub/requestCraftClubAccess',
+  'craftClub/checkCraftClubEligibility',
   // The Webflow gift card buy page (#300). A customer pays with their own card
   // and gets a Square gift card for that amount, so like createRegistration it
   // cannot require a login. Gated by App Check (enforce) and the payment
   // throttles; it only ever creates a card the caller paid for.
   'giftCards/purchaseGiftCard',
+  // The printable gift certificate page a buyer opens from their gift card
+  // email (#371). Buyers have no login: the emailed link carries a 192-bit
+  // secret whose hash is on the card's record, and is the key. Returns that
+  // one card only. App Check monitor (the page is on the admin app, which has
+  // no App Check), throttled per IP like a code lookup.
+  'giftCards/getPrintableGiftCard',
   // The cancel page's "Request cancellation" button. Customers have no login;
   // it needs the confirmation number AND booking email, only before the free
   // cancellation date, and only records a request and emails Katie. Nothing
@@ -112,10 +130,10 @@ const PUBLIC_ALLOWLIST = new Set<string>([
   'requestMusicTogetherManageLink',
   'startMusicTogetherManageSession',
   'updateMusicTogetherPaymentMethod',
-  'requestCraftClubManageLink',
-  'startCraftClubSession',
-  'updateCraftClubPaymentMethod',
-  'getCraftClubSubscription',
+  'craftClub/requestCraftClubManageLink',
+  'craftClub/startCraftClubSession',
+  'craftClubSubscriptions/updateCraftClubPaymentMethod',
+  'craftClub/getCraftClubSubscription',
   // Webhooks (signature-verified inside the handler)
   'squareWebhook',
   'tallyLeadWebhook',
@@ -272,6 +290,17 @@ function classifyRouterRoutes(
     out.push({ route, gate: classifyInitializer(prop.initializer) });
   }
   return out;
+}
+
+/** The gate on each route of the router exported as `name`. For the spec. */
+export function routeGates(
+  text: string,
+  name: string
+): Array<{ route: string; gate: Gate }> {
+  const sf = ts.createSourceFile('f.ts', text, ts.ScriptTarget.Latest, true);
+  const init = findExportedConstInitializer(sf, name);
+  if (!init || classifyInitializer(init) !== 'router') return [];
+  return classifyRouterRoutes(init);
 }
 
 // ---------------------------------------------------------------------------
@@ -525,4 +554,4 @@ function main(): void {
   );
 }
 
-main();
+if (require.main === module) main();

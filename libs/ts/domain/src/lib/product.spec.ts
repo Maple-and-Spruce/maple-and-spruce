@@ -9,9 +9,12 @@ import {
   getTotalQuantity,
   findVariant,
   findVariantBySquareId,
+  squareVariationIdsOf,
   findVariantByEtsyProductId,
   isMultiVariant,
   resolveVariants,
+  isShopStock,
+  isSquareServiceProductType,
   CACHE_STALE_THRESHOLD_MS,
 } from './product';
 import type { Product, ProductVariant } from './product';
@@ -71,7 +74,8 @@ describe('isCacheStale', () => {
     const now = new Date();
     vi.setSystemTime(now);
 
-    const product: Pick<Product, 'squareCache'> = {
+    const product: Pick<Product, 'squareCache' | 'squareItemId'> = {
+      squareItemId: 'sq-item-1',
       squareCache: {
         name: 'Test',
         syncedAt: now,
@@ -88,7 +92,8 @@ describe('isCacheStale', () => {
     // Cache synced 4 minutes ago (threshold is 5 minutes)
     const syncedAt = new Date(now.getTime() - 4 * 60 * 1000);
 
-    const product: Pick<Product, 'squareCache'> = {
+    const product: Pick<Product, 'squareCache' | 'squareItemId'> = {
+      squareItemId: 'sq-item-1',
       squareCache: {
         name: 'Test',
         syncedAt,
@@ -105,7 +110,8 @@ describe('isCacheStale', () => {
     // Cache synced 6 minutes ago (threshold is 5 minutes)
     const syncedAt = new Date(now.getTime() - 6 * 60 * 1000);
 
-    const product: Pick<Product, 'squareCache'> = {
+    const product: Pick<Product, 'squareCache' | 'squareItemId'> = {
+      squareItemId: 'sq-item-1',
       squareCache: {
         name: 'Test',
         syncedAt,
@@ -122,7 +128,8 @@ describe('isCacheStale', () => {
     // Cache synced exactly at threshold + 1ms
     const syncedAt = new Date(now.getTime() - CACHE_STALE_THRESHOLD_MS - 1);
 
-    const product: Pick<Product, 'squareCache'> = {
+    const product: Pick<Product, 'squareCache' | 'squareItemId'> = {
+      squareItemId: 'sq-item-1',
       squareCache: {
         name: 'Test',
         syncedAt,
@@ -134,6 +141,12 @@ describe('isCacheStale', () => {
 });
 
 describe('getEffectiveCommissionRate', () => {
+  it('treats null as not set, from the product or the artist', () => {
+    const noRate = null as unknown as number;
+    expect(getEffectiveCommissionRate({ customCommissionRate: noRate }, 0.3)).toBe(0.3);
+    expect(getEffectiveCommissionRate({ customCommissionRate: noRate }, noRate)).toBeUndefined();
+  });
+
   it('returns custom rate when set', () => {
     const product = { customCommissionRate: 0.25 };
     const artistDefaultRate = 0.3;
@@ -379,5 +392,44 @@ describe('resolveVariants', () => {
     expect(result).toEqual([
       { label: 'Regular', priceCents: 2500, quantity: 10 },
     ]);
+  });
+});
+
+describe('isShopStock', () => {
+  it('is stock unless marked a service', () => {
+    expect(isShopStock({})).toBe(true);
+    expect(isShopStock({ kind: 'stock' })).toBe(true);
+    expect(isShopStock({ kind: 'service' })).toBe(false);
+  });
+});
+
+describe('isSquareServiceProductType', () => {
+  it('matches the Square product types that are services', () => {
+    expect(isSquareServiceProductType('APPOINTMENTS_SERVICE')).toBe(true);
+    expect(isSquareServiceProductType('LEGACY_SQUARE_ONLINE_SERVICE')).toBe(true);
+  });
+
+  it('treats goods and a missing type as not a service', () => {
+    expect(isSquareServiceProductType('REGULAR')).toBe(false);
+    expect(isSquareServiceProductType(undefined)).toBe(false);
+    expect(isSquareServiceProductType(null)).toBe(false);
+    expect(isSquareServiceProductType('')).toBe(false);
+  });
+});
+
+describe('squareVariationIdsOf', () => {
+  it('lists every variant\'s Square variation id once, in order', () => {
+    expect(
+      squareVariationIdsOf([
+        { squareVariationId: 'SQ_B' },
+        { squareVariationId: undefined },
+        { squareVariationId: 'SQ_A' },
+        { squareVariationId: 'SQ_B' },
+      ])
+    ).toEqual(['SQ_B', 'SQ_A']);
+  });
+
+  it('is empty for a draft with no Square variations', () => {
+    expect(squareVariationIdsOf([{ squareVariationId: undefined }])).toEqual([]);
   });
 });

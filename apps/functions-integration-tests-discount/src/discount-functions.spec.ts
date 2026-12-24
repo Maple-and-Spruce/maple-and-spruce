@@ -5,6 +5,7 @@ import {
   setFirestoreDoc,
   callFunction,
 } from '@maple/firebase/integration-test-utils';
+import { discountsApi } from '@maple/ts/firebase/api-contract';
 import type { TestUser } from '@maple/firebase/integration-test-utils';
 import { ADMIN_USER, NON_ADMIN_USER } from '@maple/firebase/integration-test-utils';
 import type {
@@ -632,6 +633,90 @@ describe('Discount Functions', () => {
 
       expect(result.status).toBe(200);
       expect(result.data?.discount.code).toBe('UPD-RENAMED');
+    });
+  });
+
+  // What the edit form sends: every field on it, including two that an edit
+  // must not change.
+  describe('Editing a code that is in use', () => {
+    const CODE_ID = 'in-use-code';
+    const edit = (changes: Record<string, unknown>) =>
+      callFunction<unknown, UpdateDiscountResponse>({
+        functionName: UPDATE_DISCOUNT,
+        data: {
+          id: CODE_ID,
+          ...PERCENT_DISCOUNT,
+          code: 'IN-USE',
+          usageLimit: 10,
+          usageCount: 0,
+          ...changes,
+        },
+        idToken: adminUser.idToken,
+      });
+
+    beforeEach(() =>
+      setFirestoreDoc('discounts', CODE_ID, {
+        ...PERCENT_DISCOUNT,
+        code: 'IN-USE',
+        usageLimit: 10,
+        usageCount: 8,
+        expiresAt: futureCutoff(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+    );
+
+    it('keeps how many times it has been used', async () => {
+      const result = await edit({ description: 'New words' });
+      expect(result.status).toBe(200);
+      expect(result.data?.discount.description).toBe('New words');
+      expect(result.data?.discount.usageCount).toBe(8);
+    });
+
+    it('keeps its program, whatever is sent', async () => {
+      const result = await edit({ program: 'music-together' });
+      expect(result.data?.discount.program).toBe('classes');
+    });
+
+    it('removes the expiry date when it is cleared, and only then', async () => {
+      const untouched = await edit({});
+      expect(untouched.data?.discount.expiresAt).toBeDefined();
+      const cleared = await edit({ expiresAt: null });
+      expect(cleared.status).toBe(200);
+      expect(cleared.data?.discount.expiresAt).toBeUndefined();
+    });
+
+    it('can still change to a different kind of discount', async () => {
+      const result = await edit({ type: 'amount', amountCents: 500 });
+      expect(result.data?.discount).toMatchObject({
+        type: 'amount',
+        amountCents: 500,
+      });
+    });
+  });
+
+  // The rest of this file calls the router the way a page without the contract
+  // does. This is the way a page with it will (ADR-041).
+  describe('With the typed contract', () => {
+    it('takes a date as a date and sends dates back as dates', async () => {
+      const expiresAt = futureCutoff();
+      const result = await callFunction<unknown, unknown>({
+        functionName: CREATE_DISCOUNT,
+        data: discountsApi.wire.encode({
+          ...PERCENT_DISCOUNT,
+          code: 'TYPED-DATES',
+          expiresAt,
+        }),
+        idToken: adminUser.idToken,
+      });
+      expect(result.status).toBe(200);
+
+      const { discount } = discountsApi.wire.decode(
+        result.data
+      ) as CreateDiscountResponse;
+      expect(discount.expiresAt).toEqual(expiresAt);
+      expect(discount.createdAt).toBeInstanceOf(Date);
+      expect(discount).not.toHaveProperty('__meta');
     });
   });
 });

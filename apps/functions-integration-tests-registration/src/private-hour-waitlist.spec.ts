@@ -116,7 +116,11 @@ async function waitFor<T>(
 
 async function waitlistEmails(): Promise<string[]> {
   const docs = await listFirestoreDocs(`classes/${CLASS_ID}/waitlist`);
-  return docs.map((d) => String(d.data['email'])).sort();
+  // Emailed people are kept as past interest, but no longer waiting.
+  return docs
+    .filter((d) => !d.data['notifiedAt'])
+    .map((d) => String(d.data['email']))
+    .sort();
 }
 
 describe('private-hour waitlist', () => {

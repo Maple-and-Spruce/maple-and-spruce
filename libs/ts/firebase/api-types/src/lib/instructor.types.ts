@@ -106,7 +106,7 @@ export interface UploadInstructorImageResponse {
  * Request for public instructors endpoint.
  * Currently empty but structured for future pagination support.
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+// oxlint-disable-next-line typescript/no-empty-object-type
 export interface GetPublicInstructorsRequest {}
 
 export interface GetPublicInstructorsResponse {

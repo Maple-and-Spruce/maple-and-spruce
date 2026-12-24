@@ -29,6 +29,7 @@ import {
   throwNotFound,
   throwValidationError,
   queueMail,
+  signupThrottles,
 } from '@maple/firebase/functions';
 import {
   MusicTogetherSectionRepository,
@@ -67,6 +68,10 @@ export function waitlistTemplateData(
 
 export const addToMusicTogetherWaitlist = Functions.endpoint
   .withOptions({ concurrency: 80 })
+  // Monitor, not enforce: browsers inside Facebook and Instagram often cannot
+  // get a token, and this form must still work there (ADR-037).
+  .withAppCheck('monitor')
+  .throttling('addToMusicTogetherWaitlist', signupThrottles())
   .handle<
     AddToMusicTogetherWaitlistRequest,
     AddToMusicTogetherWaitlistResponse

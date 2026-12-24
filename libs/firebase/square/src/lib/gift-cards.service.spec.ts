@@ -101,6 +101,17 @@ describe('GiftCardsService', () => {
     );
     await expect(service.getGiftCard('missing')).resolves.toBeUndefined();
     await expect(service.getGiftCardCode('missing')).resolves.toBeUndefined();
+    await expect(service.getGiftCardCodeAndState('missing')).resolves.toBeUndefined();
+  });
+
+  it('returns the code with the card state, for the print link (#371)', async () => {
+    client.giftCards.get.mockResolvedValue({
+      giftCard: { id: 'gc', type: 'DIGITAL', gan: '7783320000003333', state: 'DEACTIVATED' },
+    });
+    await expect(service.getGiftCardCodeAndState('gc')).resolves.toEqual({
+      code: '7783320000003333',
+      state: 'deactivated',
+    });
   });
 
   it('rethrows other Square failures', async () => {

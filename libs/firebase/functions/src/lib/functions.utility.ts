@@ -19,7 +19,7 @@ import {
   type SecretParam,
   type StringParam,
 } from 'firebase-functions/params';
-import type { Request } from 'firebase-functions/v2/https';
+import type { HttpsFunction, Request } from 'firebase-functions/v2/https';
 import type { Response } from 'express';
 import { Role, hasAnyRole } from './auth.utility';
 import { routeNameFromPath } from './function-route-path';
@@ -30,6 +30,12 @@ import {
   type AppCheckMode,
 } from './app-check.utility';
 import { checkThrottles, type ThrottleRule } from './throttle.utility';
+import type {
+  ApiContract,
+  RequestOf,
+  ResponseOf,
+  RouteContracts,
+} from '@maple/ts/firebase/api-contract';
 import { getAuth } from 'firebase-admin/auth';
 import { getApps, initializeApp } from 'firebase-admin/app';
 
@@ -99,7 +105,7 @@ export interface ValidationResultLike {
  * runtime contract is just "returns something with isValid() and
  * getErrors()".
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// oxlint-disable-next-line typescript/no-explicit-any
 export type ValidatorFn = (data: any) => ValidationResultLike;
 
 /**
@@ -592,7 +598,7 @@ class FunctionBuilder<
       secrets: Record<SecretNames, string>,
       strings: Record<StringNames, string>
     ) => Promise<TResponse>
-  ): FunctionRoute {
+  ): FunctionRoute<TRequest, TResponse> {
     return {
       options: this.options,
       secrets: this.secrets as Record<string, SecretParam>,
@@ -660,12 +666,24 @@ class FunctionBuilder<
  * two share `runRequestPipeline` below, so a route and a standalone function
  * cannot drift in how they authenticate, validate or shape errors (ADR-029).
  */
-export interface FunctionRoute {
+export interface FunctionRoute<TRequest = never, TResponse = unknown> {
   options: FunctionOptions;
   secrets: Record<string, SecretParam>;
   strings: Record<string, StringParam>;
   handler: PipelineHandler;
+  /** How dates cross the wire. Set by a router that has a contract. */
+  wire?: ApiContract<RouteContracts>['wire'];
+  /** For the compiler only: what the handler takes and returns. */
+  readonly types?: (request: TRequest) => TResponse;
 }
+
+/** The routes a contract asks for: all of them, no others, with its types. */
+export type ContractRoutes<TRoutes extends RouteContracts> = {
+  [K in keyof TRoutes]: FunctionRoute<
+    RequestOf<TRoutes[K]>,
+    ResponseOf<TRoutes[K]>
+  >;
+};
 
 type PipelineHandler = (
   data: unknown,
@@ -697,7 +715,7 @@ async function runRequestPipeline(
   res: Response,
   label: string
 ): Promise<void> {
-  const { options, secrets, strings, handler } = route;
+  const { options, secrets, strings, handler, wire } = route;
   try {
     // Warmup short-circuit. A request body of `{ __warmup: true }` boots this
     // instance without running auth, validation, or the handler. On a router
@@ -777,7 +795,8 @@ async function runRequestPipeline(
       Object.entries(strings).map(([key, str]) => [key, str.value()])
     );
 
-    const data = req.body?.data ?? req.body ?? {};
+    const sent = req.body?.data ?? req.body ?? {};
+    const data = wire ? wire.decode(sent) : sent;
 
     if (options.throttle) {
       const decision = await checkThrottles(
@@ -805,7 +824,7 @@ async function runRequestPipeline(
     await runChecks(data, options);
 
     const result = await handler(data, context, secretValues, stringValues);
-    res.status(200).json({ data: result });
+    res.status(200).json({ data: wire ? wire.encode(result) : result });
   } catch (error) {
     console.error('Function error:', error);
     const message =
@@ -813,6 +832,11 @@ async function runRequestPipeline(
 
     if (error instanceof HttpsError && error.code === 'permission-denied') {
       res.status(403).json({ error: { message, status: 'PERMISSION_DENIED' } });
+      return;
+    }
+    // Lets a caller tell "try another way" from "fix what you sent".
+    if (error instanceof HttpsError && error.code === 'unavailable') {
+      res.status(503).json({ error: { message, status: 'UNAVAILABLE' } });
       return;
     }
     res.status(400).json({ error: { message, status: 'INVALID_ARGUMENT' } });
@@ -863,15 +887,32 @@ export class Functions {
    * instance serving these routes rather than one endpoint. The pipeline's error
    * envelope is what bounds that, so a route handler must not throw past it.
    *
-   * @param name - the function name, which is also the URL segment clients call
+   * **With a contract** (ADR-041) in place of the name, the compiler checks that
+   * every route is there with the right types, and dates arrive as dates in both
+   * directions. Still write each route's gate out in full.
+   *
+   * @param target - the contract, or the function name, which is also the URL
+   *   segment clients call
    * @param routes - route name to `asRoute()` descriptor
    * @param runtime - options shared by every route
    */
+  static router<TRoutes extends RouteContracts>(
+    contract: ApiContract<TRoutes>,
+    routes: ContractRoutes<TRoutes>,
+    runtime?: RuntimeOptions
+  ): HttpsFunction;
   static router(
     name: string,
     routes: Record<string, FunctionRoute>,
     runtime?: RuntimeOptions
-  ) {
+  ): HttpsFunction;
+  static router(
+    target: string | ApiContract<RouteContracts>,
+    routes: Record<string, FunctionRoute>,
+    runtime?: RuntimeOptions
+  ): HttpsFunction {
+    const name = typeof target === 'string' ? target : target.router;
+    const wire = typeof target === 'string' ? undefined : target.wire;
     const allowedOriginsParam = defineString('ALLOWED_ORIGINS');
     const corsMiddleware = createCorsMiddleware(allowedOriginsParam);
 
@@ -920,7 +961,12 @@ export class Functions {
           // Per-route observability: the function name is the domain now, so
           // without this a log line cannot say which endpoint produced it.
           console.log(`[${name}] ${routeName}`);
-          await runRequestPipeline(route, req, res, `${name}/${routeName}`);
+          await runRequestPipeline(
+            { ...route, wire },
+            req,
+            res,
+            `${name}/${routeName}`
+          );
         });
       }
     );

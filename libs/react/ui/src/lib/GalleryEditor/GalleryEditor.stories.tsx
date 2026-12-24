@@ -203,3 +203,68 @@ export const InteractiveEdit: Story = {
     });
   },
 };
+
+/** A camera-sized JPEG: 4032x3024 of noise, so it stays large when encoded. */
+async function makeCameraJpeg(name: string): Promise<File> {
+  const canvas = document.createElement('canvas');
+  canvas.width = 4032;
+  canvas.height = 3024;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('no canvas');
+  const pixels = ctx.createImageData(canvas.width, canvas.height);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    pixels.data[i] = Math.floor(Math.random() * 256);
+    pixels.data[i + 1] = Math.floor(Math.random() * 256);
+    pixels.data[i + 2] = Math.floor(Math.random() * 256);
+    pixels.data[i + 3] = 255;
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, 'image/jpeg', 1)
+  );
+  if (!blob) throw new Error('no blob');
+  return new File([blob], name, { type: 'image/jpeg' });
+}
+
+/**
+ * Picking several full-size phone photos at once: each is shrunk before
+ * upload, and every one of them lands in the gallery (not just the last).
+ */
+export const UploadsSeveralPhonePhotos: Story = {
+  render: (args) => (
+    <ControlledGalleryEditor initial={[]} onUploadFile={args.onUploadFile} />
+  ),
+  play: async ({ args, canvasElement }) => {
+    const photos = await Promise.all([
+      makeCameraJpeg('IMG_0001.jpg'),
+      makeCameraJpeg('IMG_0002.jpg'),
+    ]);
+    for (const photo of photos) {
+      await expect(photo.size).toBeGreaterThan(5 * 1024 * 1024);
+    }
+
+    const input = canvasElement.querySelector<HTMLInputElement>(
+      'input[type="file"]'
+    );
+    if (!input) throw new Error('no file input');
+    await userEvent.upload(input, photos);
+
+    const canvas = within(canvasElement);
+    await waitFor(
+      () => expect(canvas.getAllByRole('img')).toHaveLength(2),
+      { timeout: 20000 }
+    );
+
+    const uploaded = (args.onUploadFile as ReturnType<typeof fn>).mock.calls.map(
+      ([file]) => file as File
+    );
+    await expect(uploaded).toHaveLength(2);
+    for (const file of uploaded) {
+      await expect(file.size).toBeLessThan(5 * 1024 * 1024);
+      const bitmap = await createImageBitmap(file);
+      await expect(Math.max(bitmap.width, bitmap.height)).toBe(2400);
+      bitmap.close();
+    }
+    await expect(canvas.queryByRole('alert')).not.toBeInTheDocument();
+  },
+};

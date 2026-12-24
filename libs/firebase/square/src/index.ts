@@ -53,6 +53,7 @@ export {
   PaymentError,
   getPaymentErrorMessage,
   isPaymentOutcomeUnknown,
+  paymentFailureKind,
   type CreatePaymentInput,
   type CreatePaymentResult,
   type RefundPaymentInput,

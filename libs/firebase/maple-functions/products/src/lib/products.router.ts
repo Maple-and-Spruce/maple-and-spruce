@@ -1,8 +1,10 @@
 /**
- * products — shop inventory and its categories in `maple-core`, as one Cloud
+ * products — shop inventory, its categories and its sales in `maple-core`, as one Cloud
  * Function (ADR-029, #68).
  *
- * Every route is gated `[Admin, Clerk]`: the clerk runs the shop floor. The
+ * Every route is gated `[Admin, Clerk]`: the clerk runs the shop floor. Only
+ * the Etsy template routes that came from their own functions (#70) stay
+ * admin-only, as they were. The
  * product writes that call Square (`createProduct`, `updateProduct`,
  * `uploadProductImage`) are on the `productCatalog` router in `maple-square` —
  * a router is per (domain × codebase). `uploadCategoryGalleryImage` serves
@@ -14,33 +16,22 @@
 import { Functions, Role, throwNotFound } from '@maple/firebase/functions';
 import {
   CategoryRepository,
+  EtsyTemplateRepository,
   ProductRepository,
 } from '@maple/firebase/database';
+import { mergeEtsyTemplates } from '@maple/ts/domain';
 import { categoryValidation } from '@maple/ts/validation';
-import type {
-  CreateCategoryRequest,
-  CreateCategoryResponse,
-  DeleteCategoryRequest,
-  DeleteCategoryResponse,
-  DeleteProductRequest,
-  DeleteProductResponse,
-  GetCategoriesRequest,
-  GetCategoriesResponse,
-  GetProductRequest,
-  GetProductResponse,
-  GetProductsRequest,
-  GetProductsResponse,
-  ReorderCategoriesRequest,
-  ReorderCategoriesResponse,
-  UpdateCategoryRequest,
-  UpdateCategoryResponse,
-} from '@maple/ts/firebase/api-types';
+import { productsApi } from '@maple/ts/firebase/api-contract';
+import { getSales } from './get-sales';
+import { importProducts } from './import-products';
+import { recordSale } from './record-sale';
+import { splitProduct } from './split-product';
 
-export const products = Functions.router('products', {
+export const products = Functions.router(productsApi, {
   /** All products, optionally filtered by artistId or status. */
   getProducts: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<GetProductsRequest, GetProductsResponse>(async (data) => {
+    .asRoute(async (data) => {
       const products = await ProductRepository.findAll({
         artistId: data.artistId,
         status: data.status,
@@ -51,7 +42,7 @@ export const products = Functions.router('products', {
 
   getProduct: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<GetProductRequest, GetProductResponse>(async (data) => {
+    .asRoute(async (data) => {
       const product = await ProductRepository.findById(data.id);
 
       if (!product) {
@@ -63,7 +54,7 @@ export const products = Functions.router('products', {
 
   deleteProduct: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<DeleteProductRequest, DeleteProductResponse>(async (data) => {
+    .asRoute(async (data) => {
       const existing = await ProductRepository.findById(data.id);
       if (!existing) {
         throwNotFound('Product', data.id);
@@ -74,10 +65,112 @@ export const products = Functions.router('products', {
       return { success: true };
     }),
 
+  /** Drafts from the walkthrough CSV, skipping rows already imported (#382). */
+  importProducts: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute(importProducts),
+
+  /** A draft split into finer drafts, carrying the quantity across (#382). */
+  splitProduct: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute(splitProduct),
+
+  /**
+   * Every category and artist Etsy template (#383), so the pipeline can show
+   * each product's Etsy checklist without a call per row. Read only.
+   */
+  listEtsyTemplates: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute(async () => {
+      const [categoryTemplates, artistTemplates] = await Promise.all([
+        EtsyTemplateRepository.getAllCategoryTemplates(),
+        EtsyTemplateRepository.getAllArtistTemplates(),
+      ]);
+      return { categoryTemplates, artistTemplates };
+    }),
+
+  /** The Etsy defaults for one category and artist, merged. */
+  getEtsyTemplates: Functions.endpoint
+    .requiringRole(Role.Admin)
+    .asRoute(async (data) => {
+      const { categoryId, artistId } = data;
+
+      const [categoryTemplate, artistTemplate] = await Promise.all([
+        categoryId
+          ? EtsyTemplateRepository.getCategoryTemplate(categoryId)
+          : Promise.resolve(undefined),
+        artistId
+          ? EtsyTemplateRepository.getArtistTemplate(artistId)
+          : Promise.resolve(undefined),
+      ]);
+
+      const merged = mergeEtsyTemplates(categoryTemplate, artistTemplate);
+
+      return {
+        merged,
+        categoryTemplate,
+        artistTemplate,
+      };
+    }),
+
+  /** A category's Etsy defaults. */
+  saveEtsyCategoryTemplate: Functions.endpoint
+    .requiringRole(Role.Admin)
+    .asRoute(async (data) => {
+      const { categoryId, categoryName, defaults } = data;
+
+      if (!categoryId) {
+        throw new Error('categoryId is required');
+      }
+      if (!categoryName) {
+        throw new Error('categoryName is required');
+      }
+
+      const template = await EtsyTemplateRepository.saveCategoryTemplate(
+        categoryId,
+        categoryName,
+        defaults
+      );
+
+      return { template };
+    }),
+
+  /** An artist's Etsy defaults, which win over the category's. */
+  saveEtsyArtistTemplate: Functions.endpoint
+    .requiringRole(Role.Admin)
+    .asRoute(async (data) => {
+      const { artistId, artistName, defaults } = data;
+
+      if (!artistId) {
+        throw new Error('artistId is required');
+      }
+      if (!artistName) {
+        throw new Error('artistName is required');
+      }
+
+      const template = await EtsyTemplateRepository.saveArtistTemplate(
+        artistId,
+        artistName,
+        defaults
+      );
+
+      return { template };
+    }),
+
+  /** Sales from the register, Etsy and by hand, by artist, source or date. */
+  getSales: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute(getSales),
+
+  /** A sale entered by hand: takes it off the stock and splits the commission. */
+  recordSale: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute(recordSale),
+
   /** All categories, in display order. */
   getCategories: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<GetCategoriesRequest, GetCategoriesResponse>(async () => {
+    .asRoute(async () => {
       const categories = await CategoryRepository.findAll();
 
       return { categories };
@@ -85,7 +178,7 @@ export const products = Functions.router('products', {
 
   createCategory: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<CreateCategoryRequest, CreateCategoryResponse>(async (data) => {
+    .asRoute(async (data) => {
       const validationResult = categoryValidation(data);
       if (!validationResult.isValid()) {
         const errors = validationResult.getErrors();
@@ -107,7 +200,7 @@ export const products = Functions.router('products', {
 
   updateCategory: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<UpdateCategoryRequest, UpdateCategoryResponse>(async (data) => {
+    .asRoute(async (data) => {
       const existing = await CategoryRepository.findById(data.id);
       if (!existing) {
         throwNotFound('Category', data.id);
@@ -142,7 +235,7 @@ export const products = Functions.router('products', {
    */
   reorderCategories: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<ReorderCategoriesRequest, ReorderCategoriesResponse>(
+    .asRoute(
       async (data) => {
         const { categoryIds } = data;
 
@@ -172,7 +265,7 @@ export const products = Functions.router('products', {
   /** Refused while any product still uses the category. */
   deleteCategory: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
-    .asRoute<DeleteCategoryRequest, DeleteCategoryResponse>(async (data) => {
+    .asRoute(async (data) => {
       const existing = await CategoryRepository.findById(data.id);
       if (!existing) {
         throwNotFound('Category', data.id);

@@ -15,17 +15,13 @@ import {
   Switch,
   Typography,
 } from '@mui/material';
-import { httpsCallable } from 'firebase/functions';
-import { getMapleFunctions } from '@maple/ts/firebase/firebase-config';
+import { callRoute } from '@maple/react/data/call-route';
+import { classesApi, createClient } from '@maple/ts/firebase/api-contract';
 import type {
   ClassCategory,
   CreateClassCategoryInput,
   GalleryImage,
 } from '@maple/ts/domain';
-import type {
-  UploadCategoryGalleryImageRequest,
-  UploadCategoryGalleryImageResponse,
-} from '@maple/ts/firebase/api-types';
 import { classCategoryValidation } from '@maple/ts/validation';
 import { GalleryEditor } from '@maple/react/ui';
 import {
@@ -34,6 +30,8 @@ import {
   batch,
   useSignals,
 } from '@maple/react/signals';
+
+const api = createClient(classesApi, callRoute);
 
 /** Dollars as typed to cents; NaN when it is not a number, undefined when blank. */
 function dollarsToCents(text: string): number | undefined {
@@ -116,25 +114,17 @@ export function ClassCategoryForm({
 
   const uploadGalleryImage = useCallback(
     async (file: File): Promise<string> => {
-      const functions = getMapleFunctions();
-      const upload = httpsCallable<
-        UploadCategoryGalleryImageRequest,
-        UploadCategoryGalleryImageResponse
-      >(functions, 'uploadCategoryGalleryImage');
-
-      const imageBase64 = await readFileAsBase64(file);
-
-      const result = await upload({
+      const { success, url } = await api.uploadCategoryGalleryImage({
         categoryId: category?.id,
-        imageBase64,
+        imageBase64: await readFileAsBase64(file),
         contentType: file.type,
       });
 
-      if (!result.data.success) {
+      if (!success) {
         throw new Error('Pool image upload failed');
       }
 
-      return result.data.url;
+      return url;
     },
     [category?.id]
   );
@@ -165,7 +155,7 @@ export function ClassCategoryForm({
         submitError.value = null;
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [open, category]);
 
   const handleSubmit = async () => {

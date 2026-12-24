@@ -94,7 +94,7 @@ describe('cancelMusicTogetherRegistration', () => {
   it('rejects a non-admin caller', async () => {
     await setFirestoreDoc('musicTogetherRegistrations', 'reg-auth', reg());
     const result = await callFunction<CancelMusicTogetherRegistrationRequest>({
-      functionName: 'cancelMusicTogetherRegistration',
+      functionName: 'musicTogetherPayments/cancelMusicTogetherRegistration',
       data: { registrationId: 'reg-auth' },
       idToken: nonAdmin.idToken,
     });
@@ -119,7 +119,7 @@ describe('cancelMusicTogetherRegistration', () => {
       CancelMusicTogetherRegistrationRequest,
       CancelMusicTogetherRegistrationResponse
     >({
-      functionName: 'cancelMusicTogetherRegistration',
+      functionName: 'musicTogetherPayments/cancelMusicTogetherRegistration',
       data: { registrationId: 'reg-refund' },
       idToken: admin.idToken,
     });
@@ -149,7 +149,7 @@ describe('cancelMusicTogetherRegistration', () => {
       CancelMusicTogetherRegistrationRequest,
       CancelMusicTogetherRegistrationResponse
     >({
-      functionName: 'cancelMusicTogetherRegistration',
+      functionName: 'musicTogetherPayments/cancelMusicTogetherRegistration',
       data: { registrationId: 'reg-started' },
       idToken: admin.idToken,
     });
@@ -167,7 +167,7 @@ describe('cancelMusicTogetherRegistration', () => {
       reg({ status: 'cancelled' })
     );
     const result = await callFunction<CancelMusicTogetherRegistrationRequest>({
-      functionName: 'cancelMusicTogetherRegistration',
+      functionName: 'musicTogetherPayments/cancelMusicTogetherRegistration',
       data: { registrationId: 'reg-done' },
       idToken: admin.idToken,
     });
@@ -196,7 +196,7 @@ describe('cancelMusicTogetherRegistration', () => {
       CancelMusicTogetherRegistrationRequest,
       CancelMusicTogetherRegistrationResponse
     >({
-      functionName: 'cancelMusicTogetherRegistration',
+      functionName: 'musicTogetherPayments/cancelMusicTogetherRegistration',
       data: { registrationId: 'reg-partial', refundCents: 5000 },
       idToken: admin.idToken,
     });
@@ -230,7 +230,7 @@ describe('cancelMusicTogetherRegistration', () => {
       CancelMusicTogetherRegistrationRequest,
       CancelMusicTogetherRegistrationResponse
     >({
-      functionName: 'cancelMusicTogetherRegistration',
+      functionName: 'musicTogetherPayments/cancelMusicTogetherRegistration',
       data: { registrationId: 'reg-full', refundCents: 13200 },
       idToken: admin.idToken,
     });
@@ -264,7 +264,7 @@ describe('cancelMusicTogetherRegistration', () => {
       CancelMusicTogetherRegistrationRequest,
       CancelMusicTogetherRegistrationResponse
     >({
-      functionName: 'cancelMusicTogetherRegistration',
+      functionName: 'musicTogetherPayments/cancelMusicTogetherRegistration',
       // 20000 = 13200 (reg payment) + 6800 (installment 2)
       data: { registrationId: 'reg-span', refundCents: 20000 },
       idToken: admin.idToken,
@@ -285,7 +285,7 @@ describe('cancelMusicTogetherRegistration', () => {
     );
 
     const result = await callFunction<CancelMusicTogetherRegistrationRequest>({
-      functionName: 'cancelMusicTogetherRegistration',
+      functionName: 'musicTogetherPayments/cancelMusicTogetherRegistration',
       data: { registrationId: 'reg-over', refundCents: 13201 },
       idToken: admin.idToken,
     });

@@ -28,6 +28,18 @@ export interface GetEtsyTemplatesResponse {
 }
 
 // ============================================================================
+// List Etsy Templates (#383)
+// ============================================================================
+
+/** Every category and artist Etsy template, for the inventory pipeline. */
+export type ListEtsyTemplatesRequest = Record<string, never>;
+
+export interface ListEtsyTemplatesResponse {
+  categoryTemplates: EtsyCategoryTemplate[];
+  artistTemplates: EtsyArtistTemplate[];
+}
+
+// ============================================================================
 // Save Etsy Category Template
 // ============================================================================
 

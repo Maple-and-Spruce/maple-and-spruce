@@ -43,6 +43,7 @@ import {
 } from '@maple/react/registrations';
 import {
   useRegistrations,
+  useRegistrationHistory,
   useClasses,
   useClassWaitlist,
 } from '../../../../../hooks';
@@ -96,7 +97,7 @@ export default function ClassRosterPage() {
   );
 
   const { registrationsState, cancelRegistration, updateRegistration } =
-    useRegistrations(filters);
+    useRegistrations(filters, { confirmed: true }); // refunds are made here
 
   const { waitlistState } = useClassWaitlist(classId);
 
@@ -156,6 +157,8 @@ export default function ClassRosterPage() {
     [registrations, selectedId]
   );
 
+  const { historyState, refetchHistory } = useRegistrationHistory(selectedId);
+
   const handleViewDetail = useCallback((registration: Registration) => {
     setPickedId(registration.id);
   }, []);
@@ -168,10 +171,25 @@ export default function ClassRosterPage() {
   }, [linkedRegistrationId, router, classId]);
 
   const handleCancel = useCallback(
-    async (id: string, refund: boolean, refundedInSquare?: boolean) => {
-      return cancelRegistration(id, refund, refundedInSquare);
+    async (
+      id: string,
+      refund: boolean,
+      refundedInSquare?: boolean,
+      refundCents?: number
+    ) => {
+      try {
+        return await cancelRegistration(
+          id,
+          refund,
+          refundedInSquare,
+          refundCents
+        );
+      } finally {
+        // A refund that failed is in the history too.
+        void refetchHistory();
+      }
     },
-    [cancelRegistration]
+    [cancelRegistration, refetchHistory]
   );
 
   const handleUpdateStaffNotes = useCallback(
@@ -467,6 +485,7 @@ export default function ClassRosterPage() {
             ? classMap.get(selectedRegistration.classId)
             : undefined
         }
+        historyState={historyState}
         onCancel={handleCancel}
         onUpdateStaffNotes={handleUpdateStaffNotes}
       />

@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { Product, CreateProductInput, SquareProductResult } from '@maple/ts/domain';
+import type {
+  Product,
+  CreateProductInput,
+  SquareProductResult,
+  ProductPhoto,
+} from '@maple/ts/domain';
 
 // Mock the database config module
 vi.mock('./utilities/database.config', () => ({
@@ -516,6 +521,145 @@ describe('ProductRepository', () => {
       expect(results[0].categoryId).toBe('cat-001');
       expect(results[1].categoryId).toBe('cat-002');
       expect(results[2].categoryId).toBeUndefined();
+    });
+  });
+});
+
+describe('ProductRepository photos', () => {
+  const baseDoc = {
+    artistId: 'artist-123',
+    status: 'draft',
+    createdAt: { toDate: () => new Date('2024-01-01') },
+    updatedAt: { toDate: () => new Date('2024-01-02') },
+    squareItemId: '',
+    squareCache: { name: 'Teal cowl', syncedAt: { toDate: () => new Date('2024-01-02') } },
+  };
+  const idPhoto: ProductPhoto = {
+    url: 'https://firebasestorage.example.com/id.jpg',
+    storagePath: 'products/prod-001/identification/a.jpg',
+    source: 'walkthrough',
+  };
+
+  function mockDoc(data: Record<string, unknown>) {
+    const update = vi.fn().mockResolvedValue(undefined);
+    const get = vi.fn().mockResolvedValue({ exists: true, id: 'prod-001', data: () => data });
+    vi.mocked(db.collection).mockReturnValue({
+      doc: vi.fn().mockReturnValue({ get, update }),
+    } as never);
+    return { update };
+  }
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('reads both kinds of photo back', async () => {
+    mockDoc({ ...baseDoc, identificationPhoto: idPhoto, listingPhotos: [idPhoto] });
+    const product = await ProductRepository.findById('prod-001');
+    expect(product?.identificationPhoto).toEqual(idPhoto);
+    expect(product?.listingPhotos).toEqual([idPhoto]);
+  });
+
+  it('reads a null photo (a callable omission) as none', async () => {
+    mockDoc({ ...baseDoc, identificationPhoto: null, listingPhotos: null });
+    const product = await ProductRepository.findById('prod-001');
+    expect(product?.identificationPhoto).toBeUndefined();
+    expect(product?.listingPhotos).toBeUndefined();
+  });
+
+  it('writes only the kind it is given', async () => {
+    const { update } = mockDoc({ ...baseDoc, identificationPhoto: idPhoto });
+    await ProductRepository.setPhotos('prod-001', { identificationPhoto: idPhoto });
+    const written = update.mock.calls[0][0];
+    expect(written.identificationPhoto).toEqual(idPhoto);
+    expect(written).not.toHaveProperty('listingPhotos');
+  });
+
+  it('deletes the identification photo field when given null', async () => {
+    const { update } = mockDoc(baseDoc);
+    await ProductRepository.setPhotos('prod-001', { identificationPhoto: null });
+    const written = update.mock.calls[0][0];
+    expect(written.identificationPhoto).toBeDefined();
+    expect(written.identificationPhoto).not.toEqual(idPhoto);
+  });
+
+  describe('squareVariationIds', () => {
+    const productDoc = {
+      artistId: 'artist-1',
+      status: 'active',
+      createdAt: { toDate: () => new Date() },
+      updatedAt: { toDate: () => new Date() },
+      squareItemId: 'sq-item',
+      squareCache: { name: 'Earrings', syncedAt: { toDate: () => new Date() } },
+      variants: [
+        { id: 'var-a', label: 'Small', sku: 'a', priceCents: 1000, quantity: 2, squareVariationId: 'SQ_A' },
+        { id: 'var-b', label: 'Large', sku: 'b', priceCents: 1500, quantity: 3, squareVariationId: 'SQ_B' },
+      ],
+    };
+
+    it('writes every variant\'s Square variation id alongside variants', async () => {
+      const update = vi.fn().mockResolvedValue(undefined);
+      const get = vi.fn().mockResolvedValue({ exists: true, id: 'prod-1', data: () => productDoc });
+      vi.mocked(db.collection).mockReturnValue({
+        doc: vi.fn().mockReturnValue({ get, update }),
+      } as never);
+
+      await ProductRepository.updateVariantQuantity('prod-1', 'var-b', 1);
+
+      const written = update.mock.calls[0][0];
+      expect(written.squareVariationIds).toEqual(['SQ_A', 'SQ_B']);
+      expect(written.variants[1]).toMatchObject({ id: 'var-b', quantity: 1 });
+      expect(written.variants[0]).toMatchObject({ id: 'var-a', quantity: 2 });
+    });
+
+    it('finds a product by the variation of its second variant', async () => {
+      const where = vi.fn();
+      const query = {
+        where,
+        limit: vi.fn().mockReturnThis(),
+        get: vi.fn().mockResolvedValue({
+          empty: false,
+          docs: [{ exists: true, id: 'prod-1', data: () => productDoc }],
+        }),
+      };
+      where.mockReturnValue(query);
+      vi.mocked(db.collection).mockReturnValue(query as never);
+
+      const found = await ProductRepository.findBySquareVariationId('SQ_B');
+
+      expect(where).toHaveBeenCalledWith('squareVariationIds', 'array-contains', 'SQ_B');
+      expect(found?.id).toBe('prod-1');
+      expect(where).toHaveBeenCalledTimes(1);
+    });
+
+    it('falls back to the legacy top-level id for a doc written before the list', async () => {
+      const where = vi.fn();
+      const get = vi
+        .fn()
+        .mockResolvedValueOnce({ empty: true, docs: [] })
+        .mockResolvedValueOnce({
+          empty: false,
+          docs: [{ exists: true, id: 'prod-old', data: () => ({ ...productDoc, squareVariationId: 'SQ_OLD' }) }],
+        });
+      const query = { where, limit: vi.fn().mockReturnThis(), get };
+      where.mockReturnValue(query);
+      vi.mocked(db.collection).mockReturnValue(query as never);
+
+      const found = await ProductRepository.findBySquareVariationId('SQ_OLD');
+
+      expect(where).toHaveBeenNthCalledWith(2, 'squareVariationId', '==', 'SQ_OLD');
+      expect(found?.id).toBe('prod-old');
+    });
+
+    it('returns undefined when neither query finds it', async () => {
+      const where = vi.fn();
+      const query = {
+        where,
+        limit: vi.fn().mockReturnThis(),
+        get: vi.fn().mockResolvedValue({ empty: true, docs: [] }),
+      };
+      where.mockReturnValue(query);
+      vi.mocked(db.collection).mockReturnValue(query as never);
+
+      expect(await ProductRepository.findBySquareVariationId('SQ_NONE')).toBeUndefined();
     });
   });
 });

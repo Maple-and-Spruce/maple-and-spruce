@@ -6,8 +6,9 @@
  * - To an artist (consignment relationship)
  * - With business rules (commission rates)
  *
- * Square owns: name, description, price, quantity, SKU, images
- * Firestore owns: artist relationship, commission rates, status
+ * Square owns: name, description, price, quantity, SKU, its item image
+ * Firestore owns: artist relationship, commission rates, status, photos
+ * (see product-photos.ts)
  *
  * Products support multiple variants (e.g. size, color). Most products
  * have a single "Regular" variant. Each variant maps 1:1 to a Square
@@ -17,6 +18,7 @@
  * @see ADR-011 for sync strategy details
  */
 import type { EtsyCache } from './etsy';
+import type { ProductPhoto } from './product-photos';
 
 /**
  * A product variant (e.g. size, color).
@@ -95,8 +97,57 @@ export interface Product {
    */
   customCommissionRate?: number;
 
-  /** Product lifecycle status */
+  /**
+   * Product lifecycle status. A `draft` made in the portal has no Square item
+   * yet (see {@link isInSquare}), so it cannot be rung up until it is made
+   * sellable.
+   */
   status: ProductStatus;
+
+  /**
+   * `service` marks a Square item that is rung up at the register but is not
+   * shop stock: a lesson or a repair (see {@link isShopStock}). Absent means
+   * stock. Kept out of the inventory list, register codes, stickers and
+   * "make sellable".
+   */
+  kind?: ProductKind;
+
+  /** Whether this product should be listed on Etsy. Absent means undecided. */
+  etsyIntent?: EtsyIntent;
+
+  /** One-of-a-kind piece or a grouped stock of near-identical pieces. Absent means grouped. */
+  listingMode?: ListingMode;
+
+  /**
+   * False when the quantity is an estimate (for example counted from photos)
+   * and still needs a hand count. Absent means verified.
+   */
+  countVerified?: boolean;
+
+  /** Materials, for the Etsy listing (overrides the template's). */
+  materials?: string[];
+
+  /** Size as shown to buyers, for example "18 in chain, 1 in pendant". */
+  dimensions?: string;
+
+  /**
+   * The walkthrough CSV row this product came from (#382), as
+   * `<folder>/<item_id>`. Importing the same file again skips any row whose
+   * key a product already carries. Products split from it keep the key.
+   */
+  importKey?: string;
+
+  /** Internal notes for staff (where it sits, photos, open questions). Never shown to buyers. */
+  notes?: string;
+
+  /**
+   * The photo that says which piece this is, for the register and the portal.
+   * Sent to Square as the item's image when the product is in Square.
+   */
+  identificationPhoto?: ProductPhoto;
+
+  /** Photos taken to sell the piece, for Etsy and the website. Never sent to Square. */
+  listingPhotos?: ProductPhoto[];
 
   createdAt: Date;
   updatedAt: Date;
@@ -117,7 +168,10 @@ export interface Product {
 
   // === EXTERNAL SYSTEM LINKS ===
 
-  /** Square catalog item ID - Required, Square is catalog owner */
+  /**
+   * Square catalog item ID. Empty while the product is a draft that has not
+   * been made sellable: a draft is not in Square, so it cannot be sold.
+   */
   squareItemId: string;
 
   /** @deprecated Use product.variants[].squareVariationId */
@@ -154,6 +208,50 @@ export interface Product {
 export type ProductStatus = 'active' | 'draft' | 'discontinued';
 
 /**
+ * `stock`: something on the shelf, made by an artist.
+ * `service`: a quick-to-ring-up register item for a service, such as a
+ * one-hour lesson. It is not inventory.
+ */
+export type ProductKind = 'stock' | 'service';
+
+/** Whether a product is shop stock rather than a service rung up at the register. */
+export function isShopStock(product: Pick<Product, 'kind'>): boolean {
+  return product.kind !== 'service';
+}
+
+/**
+ * Square `product_type`s that are services, not goods. Square marks items made
+ * as appointments services (lessons, repairs) and items from the old Square
+ * Online service type this way. The catalog sync skips them, so they never
+ * become shop drafts.
+ */
+export const SQUARE_SERVICE_PRODUCT_TYPES: readonly string[] = [
+  'APPOINTMENTS_SERVICE',
+  'LEGACY_SQUARE_ONLINE_SERVICE',
+];
+
+/** True when a Square catalog item's `product_type` says it is a service. */
+export function isSquareServiceProductType(
+  productType: string | null | undefined
+): boolean {
+  return !!productType && SQUARE_SERVICE_PRODUCT_TYPES.includes(productType);
+}
+
+/** Whether a product should be listed on Etsy. */
+export type EtsyIntent = 'yes' | 'no' | 'undecided';
+
+/**
+ * `individual`: a one-of-a-kind piece, quantity 1, its own Etsy listing.
+ * `grouped`: near-identical pieces sold en masse, one listing with a quantity.
+ */
+export type ListingMode = 'individual' | 'grouped';
+
+/** Whether the product has a Square catalog item, so it can be sold at the register. */
+export function isInSquare(product: Pick<Product, 'squareItemId'>): boolean {
+  return product.squareItemId !== '' && product.squareItemId !== undefined;
+}
+
+/**
  * How stale is acceptable for cached data (in milliseconds)
  */
 export const CACHE_STALE_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
@@ -161,7 +259,11 @@ export const CACHE_STALE_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
 /**
  * Check if the Square cache needs refreshing
  */
-export function isCacheStale(product: Pick<Product, 'squareCache'>): boolean {
+export function isCacheStale(
+  product: Pick<Product, 'squareCache' | 'squareItemId'>
+): boolean {
+  // A draft's listing data lives only here: there is nothing to refresh from.
+  if (!isInSquare(product)) return false;
   const age = Date.now() - product.squareCache.syncedAt.getTime();
   return age > CACHE_STALE_THRESHOLD_MS;
 }
@@ -188,6 +290,23 @@ export function findVariant(
   variantId: string
 ): ProductVariant | undefined {
   return product.variants.find((v) => v.id === variantId);
+}
+
+/**
+ * Every Square variation id on a product's variants, de-duplicated, in
+ * variant order. Stored on the product doc as `squareVariationIds` so the
+ * Square inventory webhook can find a product by any of its variations.
+ */
+export function squareVariationIdsOf(
+  variants: ReadonlyArray<Pick<ProductVariant, 'squareVariationId'>>
+): string[] {
+  const ids: string[] = [];
+  for (const v of variants) {
+    if (v.squareVariationId && !ids.includes(v.squareVariationId)) {
+      ids.push(v.squareVariationId);
+    }
+  }
+  return ids;
 }
 
 /**
@@ -267,6 +386,16 @@ export interface CreateProductInput {
   categoryId?: string;
   customCommissionRate?: number;
 
+  // === Listing workflow (Firestore-owned) ===
+  kind?: ProductKind;
+  etsyIntent?: EtsyIntent;
+  listingMode?: ListingMode;
+  countVerified?: boolean;
+  materials?: string[];
+  dimensions?: string;
+  importKey?: string;
+  notes?: string;
+
   // Required - will be sent to Square to create catalog item
   name: string;
   description?: string;
@@ -305,6 +434,15 @@ export interface UpdateProductInput {
   categoryId?: string;
   customCommissionRate?: number;
   status?: ProductStatus;
+
+  // === Listing workflow (Firestore-owned) ===
+  kind?: ProductKind;
+  etsyIntent?: EtsyIntent;
+  listingMode?: ListingMode;
+  countVerified?: boolean;
+  materials?: string[];
+  dimensions?: string;
+  notes?: string;
 
   // Square-owned (triggers Square API call)
   name?: string;
@@ -361,9 +499,10 @@ export function generateSku(): string {
  */
 export function getEffectiveCommissionRate(
   product: Pick<Product, 'customCommissionRate'>,
-  artistDefaultRate: number
-): number {
-  return product.customCommissionRate ?? artistDefaultRate;
+  artistDefaultRate: number | undefined
+): number | undefined {
+  // `?? undefined`: a null that slipped through is not a rate.
+  return product.customCommissionRate ?? artistDefaultRate ?? undefined;
 }
 
 /**

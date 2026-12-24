@@ -10,16 +10,10 @@ import {
 } from '@mui/material';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import DeleteIcon from '@mui/icons-material/Delete';
-
-/**
- * Allowed image MIME types
- */
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-
-/**
- * Max file size in bytes (5MB)
- */
-const MAX_SIZE_BYTES = 5 * 1024 * 1024;
+import {
+  PICKABLE_IMAGE_TYPES,
+  prepareImageForUpload,
+} from '../image-compression';
 
 /**
  * Image upload state using discriminated union pattern
@@ -35,7 +29,10 @@ export type ImageUploadState =
 interface ImageUploadProps {
   /** Current state of the upload */
   state: ImageUploadState;
-  /** Called when a file is selected (after validation) */
+  /**
+   * Called when a file is selected, after validation and in-browser
+   * compression. `file` is the shrunk JPEG, not the original.
+   */
   onFileSelected: (file: File, previewUrl: string) => void;
   /** Called when the remove button is clicked */
   onRemove: () => void;
@@ -43,6 +40,17 @@ interface ImageUploadProps {
   existingImageUrl?: string;
   /** Optional label for the upload area */
   label?: string;
+  /** Validate + compress a picked file. Overridable for tests. */
+  prepareFile?: typeof prepareImageForUpload;
+}
+
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
 }
 
 /**
@@ -69,8 +77,10 @@ export function ImageUpload({
   onRemove,
   existingImageUrl,
   label = 'Photo',
+  prepareFile = prepareImageForUpload,
 }: ImageUploadProps) {
   const [isDragging, setIsDragging] = useState(false);
+  const [isPreparing, setIsPreparing] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -78,33 +88,22 @@ export function ImageUpload({
    * Validate and process the selected file
    */
   const processFile = useCallback(
-    (file: File) => {
+    async (picked: File) => {
       setValidationError(null);
-
-      // Validate file type
-      if (!ALLOWED_TYPES.includes(file.type)) {
-        setValidationError(
-          `Invalid file type. Allowed: ${ALLOWED_TYPES.map((t) => t.split('/')[1]).join(', ')}`
-        );
-        return;
+      setIsPreparing(true);
+      try {
+        const result = await prepareFile(picked);
+        if (!result.ok) {
+          setValidationError(result.error);
+          return;
+        }
+        const previewUrl = await readAsDataUrl(result.file);
+        onFileSelected(result.file, previewUrl);
+      } finally {
+        setIsPreparing(false);
       }
-
-      // Validate file size
-      if (file.size > MAX_SIZE_BYTES) {
-        const maxSizeMB = MAX_SIZE_BYTES / (1024 * 1024);
-        setValidationError(`File too large. Maximum size: ${maxSizeMB}MB`);
-        return;
-      }
-
-      // Generate preview URL
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const previewUrl = e.target?.result as string;
-        onFileSelected(file, previewUrl);
-      };
-      reader.readAsDataURL(file);
     },
-    [onFileSelected]
+    [onFileSelected, prepareFile]
   );
 
   const handleFileChange = useCallback(
@@ -182,7 +181,7 @@ export function ImageUpload({
       <input
         ref={fileInputRef}
         type="file"
-        accept={ALLOWED_TYPES.join(',')}
+        accept={PICKABLE_IMAGE_TYPES.join(',')}
         onChange={handleFileChange}
         style={{ display: 'none' }}
       />
@@ -243,7 +242,8 @@ export function ImageUpload({
       ) : (
         /* Drop zone */
         (<Box
-          onClick={handleClick}
+          onClick={isPreparing ? undefined : handleClick}
+          aria-busy={isPreparing}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
@@ -262,13 +262,27 @@ export function ImageUpload({
             },
           }}
         >
-          <CloudUploadIcon sx={{ fontSize: 48, color: 'text.secondary', mb: 1 }} />
-          <Typography variant="body2" color="textSecondary">
-            Drag and drop an image here, or click to browse
-          </Typography>
-          <Typography variant="caption" color="textSecondary">
-            JPEG, PNG, WebP, GIF (max 5MB)
-          </Typography>
+          {isPreparing ? (
+            <>
+              <CircularProgress size={40} sx={{ mb: 1 }} />
+              <Typography variant="body2" color="textSecondary">
+                Preparing photo…
+              </Typography>
+            </>
+          ) : (
+            <>
+              <CloudUploadIcon
+                sx={{ fontSize: 48, color: 'text.secondary', mb: 1 }}
+              />
+              <Typography variant="body2" color="textSecondary">
+                Drag and drop an image here, or click to browse
+              </Typography>
+              <Typography variant="caption" color="textSecondary">
+                JPEG, PNG, WebP, GIF or HEIC. Large phone photos are shrunk
+                automatically.
+              </Typography>
+            </>
+          )}
         </Box>)
       )}
     </Box>

@@ -27,7 +27,10 @@ import {
 import type {
   CancelRegistrationRequest,
   CancelRegistrationResponse,
+  GetRegistrationRequest,
+  GetRegistrationResponse,
 } from '@maple/ts/firebase/api-types';
+import type { RegistrationActivity } from '@maple/ts/domain';
 
 const CLASS_ID = 'test-cancel-class';
 
@@ -83,7 +86,7 @@ describe('cancelRegistration', () => {
         baseRegistration()
       );
       const result = await callFunction<CancelRegistrationRequest>({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'auth-test-1' },
       });
       expect(result.status).not.toBe(200);
@@ -96,7 +99,7 @@ describe('cancelRegistration', () => {
         baseRegistration()
       );
       const result = await callFunction<CancelRegistrationRequest>({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'auth-test-2' },
         idToken: nonAdminUser.idToken,
       });
@@ -107,7 +110,7 @@ describe('cancelRegistration', () => {
   describe('Domain guards', () => {
     it('should reject missing id (invalid-argument)', async () => {
       const result = await callFunction<Partial<CancelRegistrationRequest>>({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: {},
         idToken: adminUser.idToken,
       });
@@ -116,7 +119,7 @@ describe('cancelRegistration', () => {
 
     it('should reject non-existent registration (not-found)', async () => {
       const result = await callFunction<CancelRegistrationRequest>({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'does-not-exist' },
         idToken: adminUser.idToken,
       });
@@ -130,7 +133,7 @@ describe('cancelRegistration', () => {
         baseRegistration({ status: 'cancelled' })
       );
       const result = await callFunction<CancelRegistrationRequest>({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'already-cancelled' },
         idToken: adminUser.idToken,
       });
@@ -144,7 +147,7 @@ describe('cancelRegistration', () => {
         baseRegistration({ status: 'refunded' })
       );
       const result = await callFunction<CancelRegistrationRequest>({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'already-refunded' },
         idToken: adminUser.idToken,
       });
@@ -164,7 +167,7 @@ describe('cancelRegistration', () => {
         CancelRegistrationRequest,
         CancelRegistrationResponse
       >({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'cancel-no-refund' },
         idToken: adminUser.idToken,
       });
@@ -186,7 +189,7 @@ describe('cancelRegistration', () => {
         CancelRegistrationRequest,
         CancelRegistrationResponse
       >({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'cancel-with-refund', refund: true },
         idToken: adminUser.idToken,
       });
@@ -221,7 +224,7 @@ describe('cancelRegistration', () => {
         CancelRegistrationRequest,
         CancelRegistrationResponse
       >({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'cancel-free', refund: true },
         idToken: adminUser.idToken,
       });
@@ -229,6 +232,76 @@ describe('cancelRegistration', () => {
       expect(result.status).toBe(200);
       expect(result.data?.registration.status).toBe('cancelled');
       expect(result.data?.refundId).toBeUndefined();
+    });
+  });
+
+  describe('Refund after cancelling, and the history', () => {
+    const call = (data: CancelRegistrationRequest) =>
+      callFunction<CancelRegistrationRequest, CancelRegistrationResponse>({
+        functionName: 'registrationPayments/cancelRegistration',
+        data,
+        idToken: adminUser.idToken,
+      });
+
+    async function historyOf(id: string): Promise<RegistrationActivity[]> {
+      const result = await callFunction<GetRegistrationRequest, GetRegistrationResponse>({
+        functionName: 'registrations/getRegistration',
+        data: { id },
+        idToken: adminUser.idToken,
+      });
+      expect(result.status).toBe(200);
+      return result.data?.activity ?? [];
+    }
+
+    it('refunds a registration cancelled without one, and keeps both steps', async () => {
+      const id = 'late-refund';
+      await setFirestoreDoc(
+        'registrations',
+        id,
+        baseRegistration({ squarePaymentId: 'mock-payment-late' })
+      );
+
+      expect((await call({ id })).status).toBe(200);
+      const refunded = await call({ id, refund: true });
+
+      expect(refunded.status).toBe(200);
+      expect(refunded.data?.registration.status).toBe('refunded');
+      expect(refunded.data?.refundId).toBeDefined();
+
+      const activity = await historyOf(id);
+      expect(activity).toHaveLength(2);
+      expect(activity[0]).toMatchObject({
+        type: 'refunded',
+        fromStatus: 'cancelled',
+        actorEmail: ADMIN_USER.email,
+        squareRefundIds: [refunded.data?.refundId],
+      });
+      expect(activity[1]).toMatchObject({
+        type: 'cancelled',
+        fromStatus: 'confirmed',
+        actorUid: adminUser.uid,
+      });
+
+      // Once only.
+      expect((await call({ id, refund: true })).status).not.toBe(200);
+    });
+
+    it('refuses to refund the cancelled original of a moved registration', async () => {
+      await setFirestoreDoc(
+        'registrations',
+        'moved-from',
+        baseRegistration({ status: 'cancelled', squarePaymentId: 'mock-payment-moved' })
+      );
+      await setFirestoreDoc(
+        'registrations',
+        'moved-to',
+        baseRegistration({ squarePaymentId: 'mock-payment-moved' })
+      );
+
+      expect((await call({ id: 'moved-from', refund: true })).status).not.toBe(200);
+      expect(await getFirestoreDoc('registrations', 'moved-from')).toMatchObject({
+        status: 'cancelled',
+      });
     });
   });
 
@@ -266,7 +339,7 @@ describe('cancelRegistration', () => {
         CancelRegistrationRequest,
         CancelRegistrationResponse
       >({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'cancel-flagged', refundedInSquare: true },
         idToken: adminUser.idToken,
       });
@@ -298,7 +371,7 @@ describe('cancelRegistration', () => {
         CancelRegistrationRequest,
         CancelRegistrationResponse
       >({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'cancel-backfill', refundedInSquare: true },
         idToken: adminUser.idToken,
       });
@@ -316,7 +389,7 @@ describe('cancelRegistration', () => {
         CancelRegistrationRequest,
         CancelRegistrationResponse
       >({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'cancel-both', refund: true, refundedInSquare: true },
         idToken: adminUser.idToken,
       });

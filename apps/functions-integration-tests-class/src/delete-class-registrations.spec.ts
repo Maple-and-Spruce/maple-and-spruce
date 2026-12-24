@@ -87,7 +87,7 @@ describe('deleteClass — registrations must never be orphaned', () => {
 
     const created = await callFunction<CreateClassRequest, CreateClassResponse>(
       {
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           name: 'Stained Glass - TryIt Class',
           description:
@@ -132,7 +132,7 @@ describe('deleteClass — registrations must never be orphaned', () => {
 
   it('refuses to delete a class that has registrations', async () => {
     const result = await callFunction<DeleteClassRequest, DeleteClassResponse>({
-      functionName: 'deleteClass',
+      functionName: 'classes/deleteClass',
       data: { id: classId },
       idToken: adminUser.idToken,
     });
@@ -147,7 +147,7 @@ describe('deleteClass — registrations must never be orphaned', () => {
 
   it('leaves every registration pointing at a class that still exists', async () => {
     await callFunction<DeleteClassRequest, DeleteClassResponse>({
-      functionName: 'deleteClass',
+      functionName: 'classes/deleteClass',
       data: { id: classId },
       idToken: adminUser.idToken,
     }).catch(() => undefined);
@@ -174,7 +174,7 @@ describe('deleteClass — registrations must never be orphaned', () => {
 
     for (const referencedId of referencedClassIds) {
       const lookup = await callFunction<GetClassRequest>({
-        functionName: 'getClass',
+        functionName: 'classes/getClass',
         data: { id: referencedId },
         idToken: adminUser.idToken,
       });

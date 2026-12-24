@@ -145,9 +145,17 @@ export function NextLessonsPanel({
 
   if (viewState.status === 'error') {
     return (
-      <Alert severity="error">
-        Could not load the next lessons: {viewState.error}
-      </Alert>
+      <>
+        {/* What happened to a payment matters more than the reload after it. */}
+        {(error || notice) && (
+          <Alert severity={error ? 'error' : 'success'} sx={{ mb: 2 }}>
+            {error ?? notice}
+          </Alert>
+        )}
+        <Alert severity="error">
+          Could not load the next lessons: {viewState.error}
+        </Alert>
+      </>
     );
   }
 

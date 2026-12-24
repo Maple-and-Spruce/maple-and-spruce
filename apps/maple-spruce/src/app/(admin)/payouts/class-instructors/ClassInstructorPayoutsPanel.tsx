@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import {
+  Alert,
   Box,
   Button,
   Dialog,
@@ -22,7 +23,7 @@ import {
   formatStatementPeriod,
 } from '@maple/react/payouts';
 import { useClassInstructorPayouts } from '@maple/react/data';
-import type { ClassInstructorStatement } from '@maple/ts/domain';
+import { errorMessageFor, type ClassInstructorStatement } from '@maple/ts/domain';
 
 export const statementHref = (id: string): string => `/payouts/instructor-statements/${id}`;
 
@@ -40,13 +41,22 @@ export function ClassInstructorPayoutsPanel() {
   const [paying, setPaying] = useState<ClassInstructorStatement | null>(null);
   const [voiding, setVoiding] = useState<ClassInstructorStatement | null>(null);
   const [voidBusy, setVoidBusy] = useState(false);
+  const [voidError, setVoidError] = useState<string | null>(null);
+
+  const askToVoid = (statement: ClassInstructorStatement | null) => {
+    setVoidError(null);
+    setVoiding(statement);
+  };
 
   const confirmVoid = async () => {
     if (!voiding || voidBusy) return;
     setVoidBusy(true);
+    setVoidError(null);
     try {
       await voidStatement(voiding.id);
       setVoiding(null);
+    } catch (err) {
+      setVoidError(errorMessageFor(err, 'Could not void the statement'));
     } finally {
       setVoidBusy(false);
     }
@@ -83,7 +93,7 @@ export function ClassInstructorPayoutsPanel() {
       <ClassInstructorStatementsList
         statementsState={statementsState}
         onMarkPaid={setPaying}
-        onVoid={setVoiding}
+        onVoid={askToVoid}
         statementHref={statementHref}
       />
 
@@ -105,6 +115,11 @@ export function ClassInstructorPayoutsPanel() {
       <Dialog open={voiding !== null} onClose={() => !voidBusy && setVoiding(null)}>
         <DialogTitle>Void this statement?</DialogTitle>
         <DialogContent>
+          {voidError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {voidError}
+            </Alert>
+          )}
           {voiding && (
             <DialogContentText>
               {voiding.instructorName}, classes held {formatStatementPeriod(voiding)} ({formatMoney(voiding.totalOwedCents)}).

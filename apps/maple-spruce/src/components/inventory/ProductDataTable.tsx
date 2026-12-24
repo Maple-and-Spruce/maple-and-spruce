@@ -9,15 +9,27 @@ import {
   Tooltip,
   Typography,
   Alert,
-  Paper,
 } from '@mui/material';
-import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import StoreIcon from '@mui/icons-material/Store';
+import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
+import CallSplitIcon from '@mui/icons-material/CallSplit';
+import MiscellaneousServicesIcon from '@mui/icons-material/MiscellaneousServices';
+import Inventory2Icon from '@mui/icons-material/Inventory2';
 import type { Product, Artist, Category, RequestState } from '@maple/ts/domain';
-import { formatPrice, getTotalQuantity, isMultiVariant } from '@maple/ts/domain';
-import { surfaces, borders, radii, shadows } from '@maple/react/theme';
+import {
+  formatPrice,
+  getSellableGaps,
+  getTotalQuantity,
+  isInSquare,
+  isMultiVariant,
+  identifyingImageUrl,
+  isShopStock,
+  needsRegisterCode,
+} from '@maple/ts/domain';
+import { DataTable, type DataTableColumn } from '@maple/react/ui/data-table';
+import { ProductNextStep, type PipelineActions } from './ProductNextStep';
 
 interface ProductDataTableProps {
   productsState: RequestState<Product[]>;
@@ -25,8 +37,28 @@ interface ProductDataTableProps {
   categoryMap: Map<string, Category>;
   onEdit: (product: Product) => void;
   onDelete: (product: Product) => void;
+  /** Put a draft in Square. Shown only on drafts that are not in Square yet (#380). */
+  onMakeSellable?: (product: Product) => void;
+  /** Products whose Make sellable call is in flight. */
+  sellingIds?: ReadonlySet<string>;
+  /** Split a draft into more specific products (#382). */
+  onSplit?: (product: Product) => void;
+  /**
+   * Mark a product a service rung up at the register (a lesson), so it leaves
+   * the shop, or put a service back as stock.
+   */
+  onToggleService?: (product: Product) => void;
+  /** Products whose service/stock change is in flight. */
+  kindChangingIds?: ReadonlySet<string>;
   /** Optional filtered products - if provided, uses these instead of productsState */
   filteredProducts?: Product[];
+  /**
+   * The pipeline view (#383): adds a Next step column with the stage's quick
+   * actions, in place of the Etsy icon column.
+   */
+  pipeline?: PipelineActions;
+  /** Shown when `filteredProducts` is empty but products exist (a stage tab with none). */
+  emptyMessage?: string;
 }
 
 const statusColors: Record<string, 'success' | 'warning' | 'default'> = {
@@ -41,23 +73,38 @@ export function ProductDataTable({
   categoryMap,
   onEdit,
   onDelete,
+  onMakeSellable,
+  sellingIds,
+  onSplit,
+  onToggleService,
+  kindChangingIds,
   filteredProducts,
+  pipeline,
+  emptyMessage = 'No products match',
 }: ProductDataTableProps) {
-  const columns: GridColDef[] = useMemo(
+  const rowsState = useMemo<RequestState<Product[]>>(
+    () =>
+      productsState.status === 'success' && filteredProducts
+        ? { status: 'success', data: filteredProducts }
+        : productsState,
+    [productsState, filteredProducts]
+  );
+
+  const columns = useMemo<DataTableColumn<Product>[]>(
     () => [
       {
-        field: 'image',
-        headerName: '',
-        width: 60,
-        sortable: false,
-        filterable: false,
-        renderCell: (params: GridRenderCellParams<Product>) => {
-          const imageUrl = params.row.squareCache?.imageUrl;
+        id: 'image',
+        header: 'Photo',
+        meta: { hideHeader: true },
+        size: 76,
+        enableSorting: false,
+        cell: ({ row: { original: product } }) => {
+          const imageUrl = identifyingImageUrl(product);
           return imageUrl ? (
             <Box
               component="img"
               src={imageUrl}
-              alt={params.row.squareCache?.name || 'Product'}
+              alt={product.squareCache?.name || 'Product'}
               sx={{
                 width: 40,
                 height: 40,
@@ -85,27 +132,23 @@ export function ProductDataTable({
         },
       },
       {
-        field: 'name',
-        headerName: 'Name',
-        flex: 1,
-        minWidth: 200,
-        valueGetter: (_value, row: Product) => row.squareCache?.name || '',
-        renderCell: (params: GridRenderCellParams<Product>) => {
-          const variantCount = params.row.variants?.length ?? 0;
-          const showBadge = isMultiVariant(params.row);
+        id: 'name',
+        header: 'Name',
+        size: 200,
+        accessorFn: (row) => row.squareCache?.name || '',
+        cell: ({ row: { original: product }, getValue }) => {
+          const variantCount = product.variants?.length ?? 0;
+          const showBadge = isMultiVariant(product);
           return (
-            <Stack direction="row" spacing={1} sx={{
-              alignItems: 'center'
-            }}>
-              <Typography
-                variant="body2"
-                sx={{
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {(params.value as string) || ''}
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{
+                alignItems: 'center',
+              }}
+            >
+              <Typography variant="body2">
+                {getValue<string>()}
               </Typography>
               {showBadge && (
                 <Tooltip title={`${variantCount} variants`}>
@@ -122,46 +165,47 @@ export function ProductDataTable({
         },
       },
       {
-        field: 'category',
-        headerName: 'Category',
-        width: 150,
-        valueGetter: (_value, row: Product) => {
+        id: 'category',
+        header: 'Category',
+        size: 150,
+        accessorFn: (row) => {
           if (!row.categoryId) return 'Uncategorized';
           return categoryMap.get(row.categoryId)?.name || 'Unknown';
         },
-        renderCell: (params: GridRenderCellParams) => (
+        cell: ({ getValue }) => (
           <Chip
-            label={params.value as string}
+            label={getValue<string>()}
             size="small"
-            variant={params.value === 'Uncategorized' ? 'outlined' : 'filled'}
-            color={params.value === 'Uncategorized' ? 'default' : 'primary'}
+            variant={getValue() === 'Uncategorized' ? 'outlined' : 'filled'}
+            color={getValue() === 'Uncategorized' ? 'default' : 'primary'}
           />
         ),
       },
       {
-        field: 'artist',
-        headerName: 'Artist',
-        width: 150,
-        valueGetter: (_value, row: Product) => {
-          return artistMap.get(row.artistId)?.name || 'Unknown';
-        },
+        id: 'artist',
+        header: 'Artist',
+        size: 150,
+        accessorFn: (row) => artistMap.get(row.artistId)?.name || 'Unknown',
       },
       {
-        field: 'price',
-        headerName: 'Price',
-        width: 110,
-        valueGetter: (_value, row: Product) =>
+        id: 'price',
+        header: 'Price',
+        size: 120,
+        accessorFn: (row) =>
           row.variants?.[0]?.priceCents ?? row.squareCache?.priceCents ?? 0,
-        renderCell: (params: GridRenderCellParams<Product>) => {
-          const variants = params.row.variants ?? [];
+        cell: ({ row: { original: product }, getValue }) => {
+          const variants = product.variants ?? [];
           if (variants.length > 1) {
             const prices = variants.map((v) => v.priceCents);
             const min = Math.min(...prices);
             const max = Math.max(...prices);
             return (
-              <Typography variant="body2" sx={{
-                fontWeight: 'medium'
-              }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  fontWeight: 'medium',
+                }}
+              >
                 {min === max
                   ? formatPrice(min)
                   : `${formatPrice(min)} – ${formatPrice(max)}`}
@@ -169,94 +213,219 @@ export function ProductDataTable({
             );
           }
           return (
-            <Typography variant="body2" sx={{
-              fontWeight: 'medium'
-            }}>
-              {formatPrice(params.value as number)}
+            <Typography
+              variant="body2"
+              sx={{
+                fontWeight: 'medium',
+              }}
+            >
+              {formatPrice(getValue<number>())}
             </Typography>
           );
         },
       },
       {
-        field: 'quantity',
-        headerName: 'Qty',
-        width: 80,
+        id: 'quantity',
+        header: 'Qty',
+        size: 90,
         // Sum across all variants — surfaces total stock across sizes/colors.
-        valueGetter: (_value, row: Product) =>
+        accessorFn: (row) =>
           row.variants?.length
             ? getTotalQuantity(row)
             : row.squareCache?.quantity || 0,
-        renderCell: (params: GridRenderCellParams) => {
-          const qty = params.value as number;
-          return (
+        cell: ({ row: { original: product }, getValue }) => {
+          const qty = getValue<number>();
+          const chip = (
             <Chip
-              label={qty}
+              label={product.countVerified === false ? `~${qty}` : qty}
               size="small"
               color={qty === 0 ? 'error' : qty <= 5 ? 'warning' : 'default'}
               variant="outlined"
             />
           );
+          return product.countVerified === false ? (
+            <Tooltip title="Estimated: count by hand">{chip}</Tooltip>
+          ) : (
+            chip
+          );
         },
       },
+      ...((pipeline
+        ? [
+            {
+              id: 'next',
+              header: 'Next step',
+              size: 320,
+              enableSorting: false,
+              cell: ({ row: { original: product } }) => (
+                <ProductNextStep
+                  product={product}
+                  actions={pipeline}
+                  artist={artistMap.get(product.artistId)}
+                />
+              ),
+            },
+          ]
+        : [
+            {
+              id: 'etsy',
+              header: 'Etsy',
+              size: 80,
+              enableSorting: false,
+              accessorFn: (row: Product) =>
+                row.etsyListingId ? 1 : 0,
+              cell: ({ row: { original: product } }) => (
+                <Tooltip
+                  title={
+                    product.etsyListingId
+                      ? 'Listed on Etsy'
+                      : 'Not pushed to Etsy yet'
+                  }
+                >
+                  <StoreIcon
+                    fontSize="small"
+                    color={product.etsyListingId ? 'success' : 'disabled'}
+                  />
+                </Tooltip>
+              ),
+            },
+          ]) as DataTableColumn<Product>[]),
       {
-        field: 'etsy',
-        headerName: 'Etsy',
-        width: 80,
-        sortable: false,
-        valueGetter: (_value, row: Product) => (row.etsyListingId ? 1 : 0),
-        renderCell: (params: GridRenderCellParams<Product>) => (
-          <Tooltip
-            title={
-              params.row.etsyListingId
-                ? 'Listed on Etsy'
-                : 'Not pushed to Etsy yet'
-            }
-          >
-            <StoreIcon
-              fontSize="small"
-              color={params.row.etsyListingId ? 'success' : 'disabled'}
+        id: 'status',
+        // As it is shown: a service is not a stock status.
+        accessorFn: (row) => (isShopStock(row) ? row.status : 'service'),
+        header: 'Status',
+        size: 120,
+        cell: ({ row: { original: product } }) => {
+          if (!isShopStock(product)) {
+            return (
+              <Tooltip title="Rung up at the register, not shop stock">
+                <Chip label="service" size="small" variant="outlined" />
+              </Tooltip>
+            );
+          }
+          const chip = (
+            <Chip
+              label={product.status}
+              size="small"
+              color={statusColors[product.status] || 'default'}
             />
-          </Tooltip>
-        ),
-      },
-      {
-        field: 'status',
-        headerName: 'Status',
-        width: 120,
-        renderCell: (params: GridRenderCellParams<Product>) => (
-          <Chip
-            label={params.row.status}
-            size="small"
-            color={statusColors[params.row.status] || 'default'}
-          />
-        ),
-      },
-      {
-        field: 'sku',
-        headerName: 'SKU',
-        width: 130,
-        valueGetter: (_value, row: Product) => {
-          if (isMultiVariant(row)) return '—';
-          return row.variants?.[0]?.sku ?? row.squareCache?.sku ?? '';
+          );
+          return product.status === 'draft' && !isInSquare(product) ? (
+            <Tooltip title="Not in Square yet, so it cannot be sold">
+              {chip}
+            </Tooltip>
+          ) : (
+            chip
+          );
         },
       },
       {
-        field: 'actions',
-        headerName: '',
-        width: 100,
-        sortable: false,
-        filterable: false,
-        renderCell: (params: GridRenderCellParams<Product>) => (
-          <Box sx={{ display: 'flex', gap: 0.5 }}>
+        id: 'sku',
+        header: 'Code',
+        size: 130,
+        // The register code(s), #381. An opaque `prd_…` SKU means "no code
+        // yet", so it shows as a dash rather than as noise.
+        accessorFn: (row) => {
+          const skus = (row.variants ?? []).map((v) => v.sku);
+          if (skus.length === 0 && row.squareCache?.sku)
+            skus.push(row.squareCache.sku);
+          const shown = skus.filter((sku) => !needsRegisterCode(sku));
+          return shown.length > 0 ? shown.join(', ') : '—';
+        },
+      },
+      {
+        id: 'actions',
+        header: 'Actions',
+        meta: { align: 'right', hideHeader: true },
+        size: 220,
+        enableSorting: false,
+        cell: ({ row: { original: product } }) => (
+          <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
+            {onMakeSellable &&
+              isShopStock(product) &&
+              product.status === 'draft' &&
+              !isInSquare(product) &&
+              (() => {
+                const gaps = getSellableGaps(product, artistMap.get(product.artistId));
+                const busy = sellingIds?.has(product.id) ?? false;
+                return (
+                  <Tooltip
+                    title={
+                      gaps.length > 0
+                        ? `Needs: ${gaps.map((g) => g.label.toLowerCase()).join(', ')}`
+                        : 'Make sellable: put it in Square'
+                    }
+                  >
+                    <span>
+                      <IconButton
+                        onClick={() => onMakeSellable(product)}
+                        size="small"
+                        aria-label="Make sellable"
+                        color="primary"
+                        disabled={gaps.length > 0 || busy}
+                      >
+                        <PointOfSaleIcon fontSize="small" />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                );
+              })()}
+            {onSplit &&
+              product.status === 'draft' &&
+              !isInSquare(product) &&
+              product.variants.length === 1 &&
+              product.variants[0].quantity > 1 && (
+                <Tooltip title="Split into more specific products">
+                  <IconButton
+                    onClick={() => onSplit(product)}
+                    size="small"
+                    aria-label="Split"
+                  >
+                    <CallSplitIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )}
+            {onToggleService &&
+              (() => {
+                const service = !isShopStock(product);
+                const label = service
+                  ? 'Back to shop stock'
+                  : 'Not shop stock: a service';
+                return (
+                  <Tooltip
+                    title={
+                      service
+                        ? 'Back to shop stock'
+                        : 'Not shop stock: a service rung up at the register, such as a lesson'
+                    }
+                  >
+                    <span>
+                      <IconButton
+                        onClick={() => onToggleService(product)}
+                        size="small"
+                        aria-label={label}
+                        disabled={kindChangingIds?.has(product.id) ?? false}
+                      >
+                        {service ? (
+                          <Inventory2Icon fontSize="small" />
+                        ) : (
+                          <MiscellaneousServicesIcon fontSize="small" />
+                        )}
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                );
+              })()}
             <IconButton
-              onClick={() => onEdit(params.row)}
+              onClick={() => onEdit(product)}
               size="small"
               aria-label="Edit"
             >
               <EditIcon fontSize="small" />
             </IconButton>
             <IconButton
-              onClick={() => onDelete(params.row)}
+              onClick={() => onDelete(product)}
               size="small"
               aria-label="Delete"
               color="error"
@@ -267,7 +436,18 @@ export function ProductDataTable({
         ),
       },
     ],
-    [artistMap, categoryMap, onEdit, onDelete]
+    [
+      artistMap,
+      categoryMap,
+      onEdit,
+      onDelete,
+      onMakeSellable,
+      sellingIds,
+      onSplit,
+      pipeline,
+      onToggleService,
+      kindChangingIds,
+    ],
   );
 
   if (productsState.status === 'error') {
@@ -277,15 +457,6 @@ export function ProductDataTable({
       </Alert>
     );
   }
-
-  if (productsState.status === 'idle') {
-    return null;
-  }
-
-  // Use filtered products if provided, otherwise use all products from state
-  const products =
-    filteredProducts ??
-    (productsState.status === 'success' ? productsState.data : []);
 
   if (productsState.status === 'success' && productsState.data.length === 0) {
     return (
@@ -303,57 +474,14 @@ export function ProductDataTable({
   }
 
   return (
-    <Paper
-      elevation={0}
-      sx={{
-        width: '100%',
-        backgroundColor: surfaces.paper,
-        borderRadius: `${radii.lg}px`,
-        border: `1px solid ${borders.default}`,
-        boxShadow: shadows.sm,
-        overflow: 'hidden',
-      }}
-    >
-      <DataGrid
-        rows={products}
-        columns={columns}
-        loading={productsState.status === 'loading'}
-        pageSizeOptions={[10, 25, 50]}
-        initialState={{
-          pagination: { paginationModel: { pageSize: 25 } },
-          sorting: { sortModel: [{ field: 'name', sort: 'asc' }] },
-        }}
-        disableRowSelectionOnClick
-        autoHeight
-        sx={{
-          border: 'none',
-          backgroundColor: surfaces.paper,
-          // MUI X 9 sets its theme variables from a later <style> rule with the
-          // same specificity as sx, so a plain sx variable loses. `&.MuiDataGrid-root`
-          // doubles the class and wins.
-          '&.MuiDataGrid-root': {
-            '--DataGrid-t-header-background-base': surfaces.tableHeader,
-          },
-          '& .MuiDataGrid-columnHeaders': {
-            backgroundColor: surfaces.tableHeader,
-            borderBottom: `1px solid ${borders.subtle}`,
-          },
-          '& .MuiDataGrid-columnHeaderTitle': {
-            fontWeight: 600,
-          },
-          '& .MuiDataGrid-cell': {
-            display: 'flex',
-            alignItems: 'center',
-            borderColor: borders.subtle,
-          },
-          '& .MuiDataGrid-row:last-child .MuiDataGrid-cell': {
-            borderBottom: 'none',
-          },
-          '& .MuiDataGrid-footerContainer': {
-            borderTop: `1px solid ${borders.subtle}`,
-          },
-        }}
-      />
-    </Paper>
+    <DataTable
+      label="Products"
+      rowsState={rowsState}
+      columns={columns}
+      getRowId={(product) => product.id}
+      initialSort={{ id: 'name', desc: false }}
+      pinned={{ end: ['actions'] }}
+      emptyMessage={emptyMessage}
+    />
   );
 }

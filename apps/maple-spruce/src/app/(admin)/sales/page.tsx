@@ -19,7 +19,7 @@ export default function SalesPage() {
   const [recordOpen, setRecordOpen] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
 
-  const { salesState, recordSale, fetchSales } = useSales({
+  const { salesState, recordSale } = useSales({
     artistId: filters.artistId || undefined,
     source: filters.source || undefined,
     from: filters.from || undefined,
@@ -55,9 +55,6 @@ export default function SalesPage() {
     setIsRecording(true);
     try {
       await recordSale(request);
-      // Refetch so totals reflect the new sale even if the optimistic
-      // prepend missed a filter window.
-      await fetchSales();
     } finally {
       setIsRecording(false);
     }
@@ -85,7 +82,7 @@ export default function SalesPage() {
         </Button>
       </Box>
 
-      <SalesSummaryCards sales={sales} />
+      <SalesSummaryCards salesState={salesState} />
 
       <SalesFilterToolbar
         filters={filters}

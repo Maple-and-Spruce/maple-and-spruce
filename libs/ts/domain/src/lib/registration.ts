@@ -28,6 +28,34 @@ export type RegistrationSource =
   | 'pos'; // Staff rang up the class on Square POS in person
 
 /**
+ * How a web registration was paid, as the checkout form reported it. Used to
+ * see how often each way is chosen, and to spot one failing. Advisory: the
+ * server does not check it against Square.
+ *
+ * `gift_card` means a gift card covered all of it. A gift card that covered
+ * part records how the rest was paid, with `giftCardPaidCents` beside it.
+ */
+export type CheckoutPaymentMethod =
+  | 'card'
+  | 'apple_pay'
+  | 'google_pay'
+  | 'gift_card';
+
+const CHECKOUT_PAYMENT_METHODS: readonly CheckoutPaymentMethod[] = [
+  'card',
+  'apple_pay',
+  'google_pay',
+  'gift_card',
+];
+
+/** A stored or requested payment method, or undefined if it is not one. */
+export function parseCheckoutPaymentMethod(
+  raw: unknown
+): CheckoutPaymentMethod | undefined {
+  return CHECKOUT_PAYMENT_METHODS.find((method) => method === raw);
+}
+
+/**
  * Additional person included on a registration beyond the registrant.
  * Both fields are optional — the registrant may add a row to reserve a
  * spot for a friend without supplying their info.
@@ -86,6 +114,8 @@ export interface Registration {
   squareOrderId?: string;
   /** Square receipt URL (for customer payment receipt) */
   squareReceiptUrl?: string;
+  /** How the buyer paid on the web checkout. Absent before 2026-12 and on POS. */
+  paymentMethod?: CheckoutPaymentMethod;
   /**
    * Gift card payments (#301). Set only when a gift card paid for some or all
    * of the registration; a registration paid by card alone has none of these.

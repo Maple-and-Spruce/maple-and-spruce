@@ -5,6 +5,7 @@ export {
 } from './lib/DeleteConfirmDialog';
 export { GalleryEditor, type GalleryEditorProps } from './lib/GalleryEditor';
 export {
-  brandTableOptions,
-  BRAND_TABLE_PAGE_SIZE,
-} from './lib/BrandTable/brand-table-options';
+  compressImage,
+  prepareImageForUpload,
+  type PrepareImageResult,
+} from './lib/image-compression';

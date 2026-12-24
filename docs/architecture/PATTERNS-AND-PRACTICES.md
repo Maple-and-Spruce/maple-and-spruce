@@ -168,33 +168,56 @@ type CheckoutState =
   | { step: 'error'; message: string };
 ```
 
-### Pattern 3: Server State with React Query
+### Pattern 3: Server State with TanStack Query
 
-For data that lives on the server:
+Hooks in `libs/react/data` that fetch from a function use TanStack Query. `useArtists` is the
+reference; the other hooks move over in #411. Write new hooks this way.
+
+- **The cache is shared.** `DataProvider` (in `app/(admin)/layout.tsx`) holds it. Components using
+  the same key share one request and one copy, and a write shows up in all of them.
+- **Components still take `RequestState<T>`.** Convert with `useRequestState(query, message)`. Data
+  that has loaded stays on screen if a later refresh fails.
+- **Defaults are in `query-client.ts`** and favour fewer function calls: data is fresh for a minute,
+  and returning to the browser tab does not refetch. A page opened later shows the cached data at
+  once and refreshes it. Override `staleTime` per query where a minute is too old, such as money.
+- **A button's own progress** (connecting Etsy, looking for conflicts) is a `useMutation` turned into
+  a `RequestState` with `useActionState`.
+- **After a write,** use `cachedList(queryClient, key)` (`add`, `replace`, `remove`, `reload`): it
+  shows the saved change at once, then reloads so the list matches the server.
+- **A write in another domain must refresh this one too.** Pages used to refetch when opened, which
+  hid this. Anything that changes a product outside `useProducts` (a sale, a photo, Etsy, a sync
+  conflict) calls `useRefreshProducts()`; add one like it per domain, with a spec for each caller.
+- **Data that decides what somebody pays uses `useConfirmedRequestState`** with `staleTime: 0`. It is
+  `loading` until the server answers after the page opens, and an `error` if a refresh fails, so a
+  remembered rate or paid mark is never shown. Invoices are priced in the browser from the student's
+  rate, which is why the student page uses `useStudents({ confirmed: true })`.
+- **Where a button moves money based on what is shown,** use `useLiveRequestState`: confirmed, and
+  `loading` again on every refresh. Gift cards use it.
+- **Never cache something that spends like cash.** Gift card codes are plain calls, or a query with
+  `gcTime: 0` for the print page.
+- **`staleTime: 0` when nothing here can know it changed,** such as calendar events, which the server
+  adds after a class or lesson is saved. The page shows what it has and always refreshes on opening.
+- **`gcTime: 0` as well when an old answer would mislead,** such as whether a room is free
+  (`useRoomWindows({ forBooking: true })`). It shows loading until the new answer arrives.
+- **Sort and filter in `select`,** not in the write, so order does not change when a refresh lands.
+- **Filters go in the key:** `['lessons', { studentId }]`.
+- **The cache belongs to one user.** It is emptied on sign-out and replaced when the user changes.
 
 ```typescript
-// hooks/use-artists.ts
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArtistRepository } from '@maple-spruce/firebase';
-
-export function useArtists() {
-  return useQuery({
-    queryKey: ['artists'],
-    queryFn: () => ArtistRepository.findAll(),
-  });
-}
-
-export function useCreateArtist() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (data: CreateArtistInput) => ArtistRepository.create(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['artists'] });
-    },
-  });
-}
+const query = useQuery({
+  queryKey: ['artists'],
+  queryFn: async () =>
+    (await callRoute<GetArtistsRequest, GetArtistsResponse>('artists', 'getArtists', {})).artists,
+  select: sortByName,
+});
+const artistsState = useRequestState(query, 'Failed to fetch artists');
 ```
+
+- **Components with stories import from a narrow entry,** such as `@maple/react/data/room-schedule`,
+  not `@maple/react/data`, which loads every data hook into each story and lowers measured coverage.
+
+Specs render with `queryWrapper()` (`lib/testing/query-wrapper.tsx`) and wait for the result with
+`waitFor`, since updates reach React a tick later. Storybook wraps every story in an empty cache. The Webflow widgets do not use this library.
 
 ---
 
@@ -488,6 +511,43 @@ export interface UpdateArtistRequest extends Partial<CreateArtistRequest> {
 }
 ```
 
+### Typed API Contract (ADR-041)
+
+Every new router the admin app calls starts with a contract. Every router the admin app calls has one. The areas still on one function per call are next (#456, part 2).
+
+`@maple/ts/firebase/api-contract` names a router's routes and types in one place:
+
+```typescript
+export const discountsApi = defineApi('discounts', {
+  getDiscounts: route<GetDiscountsRequest, GetDiscountsResponse>(),
+});
+
+export const discounts = Functions.router(discountsApi, {
+  getDiscounts: Functions.endpoint
+    .requiringRole([Role.Admin, Role.MtTeacher])
+    .asRoute(async (data, context) => { ... }), // types come from the contract
+});
+```
+
+In the browser, a data hook builds its client from the same contract:
+
+```typescript
+const api = createClient(discountsApi, callRoute);
+const { discounts } = await api.getDiscounts({ status });
+```
+
+A component that calls a route itself imports `callRoute` from `@maple/react/data/call-route`, which
+does not load every data hook.
+
+- A missing route, an extra one, or a wrong request or answer does not compile.
+- Dates arrive as dates both ways. The data is sent as it always was, with a `__meta` list beside it
+  that says which texts are dates. A page without the contract ignores the list.
+- The list can only mark dates. A request whose list says anything else is refused.
+- **Types refuse nothing at run time.** Keep checking input with the Vest suites.
+- A page without the contract still sends dates as text, so a handler must accept both for now.
+- **The server goes live first.** A server without the contract would store `__meta` as a field. The
+  production deploy already runs in that order, so one pull request can hold both. Roll back the page first.
+
 ---
 
 ## Payment Processing
@@ -718,40 +778,42 @@ export function ArtistCard({ artist, onClick }: ArtistCardProps) {
 }
 ```
 
-### Data Tables: Material React Table + `brandTableOptions`
+### Data Tables: `DataTable`
 
-New tables use **Material React Table** (MIT), not MUI X `DataGrid`: column pinning is a paid
-MUI X Pro feature, and MRT has it free with MUI rendering (#87, #88). Always spread the shared
-options first:
+Tables use `DataTable` from `@maple/react/ui/data-table`: TanStack Table for sorting, pages and pinning, drawn
+with MUI (#412). It is the only table library: Material React Table and MUI X `DataGrid` are gone (#88).
 
-```typescript
-import { MaterialReactTable, useMaterialReactTable } from 'material-react-table';
-import { brandTableOptions, BRAND_TABLE_PAGE_SIZE } from '@maple/react/ui';
+```tsx
+import { DataTable, type DataTableColumn } from '@maple/react/ui/data-table';
 
-const table = useMaterialReactTable({
-  ...brandTableOptions<Row>(),
-  columns,
-  data: rows,
-  enableColumnPinning: true,
-  initialState: {
-    sorting: [{ id: 'dateMs', desc: false }],
-    columnPinning: { left: ['dateMs'], right: ['actions'] },
-    pagination: { pageIndex: 0, pageSize: BRAND_TABLE_PAGE_SIZE },
-  },
-});
+const columns: DataTableColumn<Row>[] = [
+  { accessorKey: 'dateMs', header: 'Date', size: 140, cell: ({ row }) => shortDate(row.original.date) },
+  { id: 'actions', header: 'Actions', size: 180, enableSorting: false, meta: { align: 'right' }, cell: ... },
+];
+
+<DataTable
+  label="Invoices and charges"
+  rowsState={rowsState}
+  columns={columns}
+  getRowId={(row) => row.id}
+  initialSort={{ id: 'dateMs', desc: false }}
+  pinned={{ start: ['dateMs'], end: ['actions'] }}
+  emptyMessage="No invoices yet."
+/>
 ```
 
-`brandTableOptions` carries two fixes that no test or build catches, only a screenshot of the
-table **scrolled hard right**: `mrtTheme.baseBackgroundColor` (pinned cells otherwise paint the
-cream page background) and `opacity: 1` on `[data-pinned="true"]` cells (MRT ships 0.97, so
-scrolled columns ghost through). Carry the pinning assertions from `StudentList.stories.tsx` into
-each new table's stories.
-
-Sort on a numeric accessor (`scheduledAtMs`, `dateMs`) and render the formatted value in `Cell`.
-`brandTableOptions` also sets `enableSortingRemoval: false`: MRT sorts numbers descending first, so
-without it one click on an ascending date column returns the table to unsorted load order.
-Hide history behind a switch in `renderTopToolbarCustomActions` by filtering `data`, not with MRT
-column filters (see `LessonList`, `BillingTable`).
+- **It takes a `RequestState`** and draws loading, error, empty and data itself.
+- **Pin only what must not scroll away,** usually what names the row and its actions. The end side is
+  pinned only when the table is wide enough; on a phone both sides would cover everything between.
+- **Look at it scrolled hard right,** on desktop and phone widths. It is the only state where a
+  pinning mistake shows, and no test catches it.
+- **Sort on a number** (`dateMs`, `amountCents`) and format it in `cell`.
+- **`cell` is a plain function, not a component,** so a re-render never closes a menu open in a row.
+  Return a component if you need hooks.
+- **Tick boxes** are a column of their own, with the tick-all box in `meta.headerContent`. See
+  `EtsyImportTable`.
+- **Allow for padding in `size`:** 32px of it is not usable. A 40px photo needs 76.
+- **Hide history behind a switch** in `toolbar` by filtering the rows you pass in.
 
 ### Webflow Code Components: `shadowDomEmotionDecorator`
 
@@ -1163,8 +1225,9 @@ fine as milliseconds.
 Now:
 
 - the Unit Tests job runs the suite a second time with `TZ=America/New_York`;
-- Storybook play tests render in `America/New_York` (`vitest.storybook.config.ts`);
-- ESLint flags the 24-hour shortcut in browser code (`DAY_AS_24_HOURS` in `eslint.config.mjs`).
+- Storybook play tests render in `America/New_York` (`vitest.storybook.config.mts`);
+- The linter flags the 24-hour shortcut in browser code (`maple/no-day-as-24-hours` in
+  `tools/oxlint-maple-plugin.mjs`).
   Disable it on the line with a reason when it really is a duration.
 
 When a test involves dates, include a week that crosses Nov 1 2026 or Mar 14 2027.
@@ -1302,7 +1365,7 @@ test('admin can create an artist', async ({ page }) => {
 
 There is no hosted visual-regression service. Chromatic was removed in 2026-09 because the
 free snapshot quota kept running out. Storybook `play` tests in CI
-(`vitest.storybook.config.ts`) cover render and interaction; check how a change looks in
+(`vitest.storybook.config.mts`) cover render and interaction; check how a change looks in
 local Storybook or Chrome (see `.claude/rules/verification.md`).
 
 ---
@@ -1564,7 +1627,7 @@ npm install firebase-functions@latest
 {
   "dependencies": {
     "vest": "^6.3.4",
-    "@tanstack/react-query": "^5.0.0",
+    "@tanstack/react-query": "^5.108.9",
     "@mui/x-data-grid": "^7.0.0",
     "@mui/x-date-pickers": "^7.0.0",
     "date-fns": "^3.0.0",

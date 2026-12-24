@@ -64,7 +64,7 @@ describe('Craft Club self-service', () => {
   it('runs the full magic-link → manage → cancel flow', async () => {
     // 1. Request a manage link — always ok.
     const reqResult = await callFunction({
-      functionName: 'requestCraftClubManageLink',
+      functionName: 'craftClub/requestCraftClubManageLink',
       data: { email: EMAIL },
     });
     expect(reqResult.status).toBe(200);
@@ -74,7 +74,7 @@ describe('Craft Club self-service', () => {
 
     // 3. Exchange it for a session.
     const start = await callFunction<{ token: string }, SessionResult>({
-      functionName: 'startCraftClubSession',
+      functionName: 'craftClub/startCraftClubSession',
       data: { token },
     });
     expect(start.status).toBe(200);
@@ -83,14 +83,14 @@ describe('Craft Club self-service', () => {
 
     // 3b. The magic token is single-use — a second exchange must fail.
     const replay = await callFunction({
-      functionName: 'startCraftClubSession',
+      functionName: 'craftClub/startCraftClubSession',
       data: { token },
     });
     expect(replay.status).not.toBe(200);
 
     // 4. Read the subscription with the session.
     const get = await callFunction<{ sessionToken: string }, SessionResult>({
-      functionName: 'getCraftClubSubscription',
+      functionName: 'craftClub/getCraftClubSubscription',
       data: { sessionToken },
     });
     expect(get.status).toBe(200);
@@ -98,7 +98,7 @@ describe('Craft Club self-service', () => {
 
     // 5. Change the payment method (Square card-on-file + subscription update).
     const update = await callFunction({
-      functionName: 'updateCraftClubPaymentMethod',
+      functionName: 'craftClubSubscriptions/updateCraftClubPaymentMethod',
       data: {
         sessionToken,
         paymentNonce: 'cnon:new-card',
@@ -109,7 +109,7 @@ describe('Craft Club self-service', () => {
 
     // 6. Cancel.
     const cancel = await callFunction<{ sessionToken: string }, SessionResult>({
-      functionName: 'cancelCraftClubSubscription',
+      functionName: 'craftClubSubscriptions/cancelCraftClubSubscription',
       data: { sessionToken },
     });
     expect(cancel.status).toBe(200);
@@ -118,7 +118,7 @@ describe('Craft Club self-service', () => {
 
   it('returns ok (no leak) for an unknown email and queues no email', async () => {
     const result = await callFunction({
-      functionName: 'requestCraftClubManageLink',
+      functionName: 'craftClub/requestCraftClubManageLink',
       data: { email: 'nobody-unknown@test.com' },
     });
     expect(result.status).toBe(200);
@@ -130,7 +130,7 @@ describe('Craft Club self-service', () => {
 
   it('rejects a bogus session token', async () => {
     const result = await callFunction({
-      functionName: 'getCraftClubSubscription',
+      functionName: 'craftClub/getCraftClubSubscription',
       data: { sessionToken: 'not-a-real-session' },
     });
     expect(result.status).not.toBe(200);

@@ -80,7 +80,7 @@ export function useFormSignals<T extends Record<string, unknown>>(
   const fields = Object.fromEntries(
     Object.entries(initialValues).map(([key, value]) => [
       key,
-      // eslint-disable-next-line react-hooks/rules-of-hooks
+      // oxlint-disable-next-line react/rules-of-hooks
       useSignal(value),
     ])
   ) as { [K in keyof T]: Signal<T[K]> };

@@ -43,6 +43,8 @@ export interface BackfillLessonsDialogProps {
   students: Student[];
   instructors: Instructor[];
   isSubmitting?: boolean;
+  /** Why the last attempt was not recorded. */
+  error?: string | null;
   onClose: () => void;
   onSubmit: (input: {
     studentId: string;
@@ -66,6 +68,7 @@ export function BackfillLessonsDialog({
   isSubmitting = false,
   onClose,
   onSubmit,
+  error = null,
 }: BackfillLessonsDialogProps) {
   const [studentId, setStudentId] = useState('');
   const [teacherId, setTeacherId] = useState('');
@@ -106,6 +109,11 @@ export function BackfillLessonsDialog({
     <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
       <DialogTitle>Record lessons already taught</DialogTitle>
       <DialogContent>
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {error}
+          </Alert>
+        )}
         <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
           Records lessons in the past as taught, so they can be claimed and so
           teacher payouts are right. Use this for teaching that happened before

@@ -33,7 +33,8 @@ const statusColors: Record<string, 'success' | 'default'> = {
 /**
  * Format commission rate as percentage
  */
-function formatCommission(rate: number): string {
+function formatCommission(rate: number | undefined): string {
+  if (rate == null) return 'not set yet';
   return `${(rate * 100).toFixed(0)}% store / ${((1 - rate) * 100).toFixed(0)}% artist`;
 }
 
@@ -84,9 +85,11 @@ function ArtistCard({
             <Typography variant="h6" component="h3">
               {artist.name}
             </Typography>
-            <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
-              {artist.email}
-            </Typography>
+            {artist.email && (
+              <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
+                {artist.email}
+              </Typography>
+            )}
             {artist.phone && (
               <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
                 {artist.phone}

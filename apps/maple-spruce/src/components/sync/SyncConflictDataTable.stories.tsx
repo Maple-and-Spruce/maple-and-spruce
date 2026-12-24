@@ -141,21 +141,16 @@ export const ClickToResolve: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
 
-    // Wait for the DataGrid to render
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    // Find all resolve buttons (one per pending row) and click the first one
-    const resolveButtons = canvas.getAllByRole('button', { name: /resolve/i });
-    expect(resolveButtons.length).toBeGreaterThan(0);
-    await userEvent.click(resolveButtons[0]);
-
-    // Verify onResolve was called with the first pending conflict
-    expect(args.onResolve).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: mockPendingConflicts[0].id,
-        status: 'pending',
-      })
+    // One per pending row; each resolves the conflict in its own row.
+    await expect(canvas.getAllByRole('button', { name: 'Resolve' })).toHaveLength(
+      mockPendingConflicts.length
     );
+    const first = mockPendingConflicts[0];
+    const row = canvas
+      .getAllByRole('row')
+      .find((r) => r.textContent?.includes(first.localState.name || first.externalState.name));
+    await userEvent.click(within(row as HTMLElement).getByRole('button', { name: 'Resolve' }));
+    await expect(args.onResolve).toHaveBeenCalledWith(first);
   },
 };
 
@@ -169,15 +164,11 @@ export const SortByDate: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    // Wait for the DataGrid to render
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    // Find the "Detected" column header and click to toggle sort
+    // Newest first to begin with; a click turns it round.
     const detectedHeader = canvas.getByRole('columnheader', { name: /detected/i });
-    await userEvent.click(detectedHeader);
-
-    // Verify sort indicator appears (aria-sort attribute changes)
-    await expect(detectedHeader).toHaveAttribute('aria-sort');
+    await expect(detectedHeader).toHaveAttribute('aria-sort', 'descending');
+    await userEvent.click(within(detectedHeader).getByRole('button'));
+    await expect(detectedHeader).toHaveAttribute('aria-sort', 'ascending');
   },
 };
 
@@ -191,12 +182,9 @@ export const SortByType: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    // Wait for the DataGrid to render
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
     // Find the "Type" column header and click to sort
     const typeHeader = canvas.getByRole('columnheader', { name: /type/i });
-    await userEvent.click(typeHeader);
+    await userEvent.click(within(typeHeader).getByRole('button'));
 
     // Verify sort indicator appears
     await expect(typeHeader).toHaveAttribute('aria-sort');
@@ -213,11 +201,19 @@ export const ResolvedNoAction: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    // Wait for the DataGrid to render
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await expect(canvas.queryByRole('button', { name: 'Resolve' })).not.toBeInTheDocument();
+  },
+};
 
-    // There should be no resolve buttons for resolved conflicts
-    const resolveButtons = canvas.queryAllByRole('button', { name: /resolve/i });
-    expect(resolveButtons.length).toBe(0);
+/** A tab with nothing in it is not "everything is in sync". */
+export const NoneWithThisStatus: Story = {
+  args: {
+    conflictsState: { status: 'success', data: mockResolvedConflicts },
+    filteredConflicts: [],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('No conflicts with this status')).toBeInTheDocument();
+    await expect(canvas.queryByText('No sync conflicts')).not.toBeInTheDocument();
   },
 };

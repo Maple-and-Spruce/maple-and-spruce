@@ -1,141 +1,129 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
-import { callDeduped } from './call-deduped';
+import { useCallback, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   Product,
   CreateProductInput,
   UpdateProductInput,
-  RequestState,
+  ImportProductInput,
+  SplitPart,
 } from '@maple/ts/domain';
 import type {
-  GetProductsRequest,
-  GetProductsResponse,
-  CreateProductRequest,
-  CreateProductResponse,
-  UpdateProductRequest,
-  UpdateProductResponse,
-  DeleteProductRequest,
-  DeleteProductResponse,
+  AssignRegisterCodesResponse,
+  ImportProductsResponse,
+  MakeProductsSellableResponse,
+  SplitProductResponse,
 } from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { createClient, productCatalogApi, productsApi } from '@maple/ts/firebase/api-contract';
+import { cachedList } from './cached-list';
+import { callRoute } from './call-route';
+import { useRequestState } from './use-request-state';
+
+const PRODUCTS_KEY = ['products'];
+
+/** A bulk run can take minutes. Matches the router's own 540s limit. */
+const BULK_TIMEOUT_MS = 540_000;
+
+const api = createClient(productsApi, callRoute);
+const catalog = createClient(productCatalogApi, callRoute);
+const bulkCatalog = createClient(productCatalogApi, (router, route, data) =>
+  callRoute(router, route, data, { timeout: BULK_TIMEOUT_MS })
+);
 
 /**
- * Hook for managing product CRUD operations
- *
- * Provides state management and API calls for the inventory system.
+ * Reloads products after something other than `useProducts` changed them: a
+ * sale, a photo, Etsy, a resolved conflict. Without it, inventory would show
+ * the old copy until it goes stale.
  */
+export function useRefreshProducts(): () => Promise<void> {
+  const queryClient = useQueryClient();
+  return useCallback(
+    () => queryClient.invalidateQueries({ queryKey: PRODUCTS_KEY }),
+    [queryClient]
+  );
+}
+
+/** The shop's products and the calls that change them. */
 export function useProducts() {
-  const [productsState, setProductsState] = useState<RequestState<Product[]>>({
-    status: 'idle',
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: PRODUCTS_KEY,
+    queryFn: async () => (await api.getProducts({})).products,
   });
 
-  const fetchProducts = useCallback(async () => {
-    setProductsState({ status: 'loading' });
+  const writes = useMemo(() => {
+    const list = cachedList<Product>(queryClient, PRODUCTS_KEY);
+    return {
+      fetchProducts: list.reload,
 
-    try {
-      const result = await callDeduped<
-        GetProductsRequest,
-        GetProductsResponse
-      >({ router: 'products', route: 'getProducts' }, {});
-      setProductsState({
-        status: 'success',
-        data: result.data.products,
-      });
-    } catch (error) {
-      console.error('Failed to fetch products:', error);
-      setProductsState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch products'),
-      });
-    }
-  }, []);
+      createProduct: async (input: CreateProductInput): Promise<Product> => {
+        const { product } = await catalog.createProduct(input);
+        list.add(product);
+        return product;
+      },
 
-  const createProduct = useCallback(
-    async (input: CreateProductInput): Promise<Product> => {
-      const functions = getMapleFunctions();
-      const create = httpsCallableFromURL<
-        CreateProductRequest,
-        CreateProductResponse
-      >(functions, routerCallableUrl('productCatalog', 'createProduct'));
+      updateProduct: async (input: UpdateProductInput): Promise<Product> => {
+        const { product } = await catalog.updateProduct(input);
+        list.replace(product);
+        return product;
+      },
 
-      const result = await create(input);
+      /** Put a draft in Square so it can be sold at the register (#380). */
+      makeProductSellable: async (id: string): Promise<Product> => {
+        const { product } = await catalog.makeProductSellable({ id });
+        list.replace(product);
+        return product;
+      },
 
-      // Add the new product to state
-      setProductsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        return {
-          ...prev,
-          data: [result.data.product, ...prev.data],
-        };
-      });
+      /**
+       * Register codes for stock already in Square (#381). A dry run only counts;
+       * a real run writes the codes, then reloads the products to show them.
+       */
+      assignRegisterCodes: async (dryRun: boolean): Promise<AssignRegisterCodesResponse> => {
+        const result = await catalog.assignRegisterCodes({ dryRun });
+        if (!dryRun && result.assigned.length > 0) await list.reload();
+        return result;
+      },
 
-      return result.data.product;
-    },
-    []
-  );
+      /**
+       * Bulk import from the walkthrough CSV (#382). Every row becomes a draft;
+       * nothing reaches Square. Reloads the products when anything was created.
+       */
+      importProducts: async (products: ImportProductInput[]): Promise<ImportProductsResponse> => {
+        const result = await api.importProducts({ products });
+        if (result.created.length > 0) await list.reload();
+        return result;
+      },
 
-  const updateProduct = useCallback(
-    async (input: UpdateProductInput): Promise<Product> => {
-      const functions = getMapleFunctions();
-      const update = httpsCallableFromURL<
-        UpdateProductRequest,
-        UpdateProductResponse
-      >(functions, routerCallableUrl('productCatalog', 'updateProduct'));
+      /**
+       * Puts every complete, counted draft in Square at once (#382). A dry run only
+       * lists them; a real run reloads the products afterwards.
+       */
+      makeProductsSellable: async (dryRun: boolean): Promise<MakeProductsSellableResponse> => {
+        try {
+          return await bulkCatalog.makeProductsSellable({ dryRun });
+        } finally {
+          // Reload even when the call fails: the server may have sold some or
+          // all of the batch before the answer was lost, and the table should
+          // show what is really in Square.
+          if (!dryRun) await list.reload();
+        }
+      },
 
-      const result = await update(input);
+      /** Splits a draft into more specific products, carrying the quantity (#382). */
+      splitProduct: async (id: string, parts: SplitPart[]): Promise<SplitProductResponse> => {
+        const result = await api.splitProduct({ id, parts });
+        await list.reload();
+        return result;
+      },
 
-      // Update the product in state
-      setProductsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        return {
-          ...prev,
-          data: prev.data.map((p) =>
-            p.id === result.data.product.id ? result.data.product : p
-          ),
-        };
-      });
+      deleteProduct: async (id: string): Promise<void> => {
+        await api.deleteProduct({ id });
+        list.remove(id);
+      },
+    };
+  }, [queryClient]);
 
-      return result.data.product;
-    },
-    []
-  );
-
-  const deleteProduct = useCallback(async (id: string): Promise<void> => {
-    const functions = getMapleFunctions();
-    const del = httpsCallableFromURL<
-      DeleteProductRequest,
-      DeleteProductResponse
-    >(functions, routerCallableUrl('products', 'deleteProduct'));
-
-    await del({ id });
-
-    // Remove the product from state
-    setProductsState((prev) => {
-      if (prev.status !== 'success') return prev;
-      return {
-        ...prev,
-        data: prev.data.filter((p) => p.id !== id),
-      };
-    });
-  }, []);
-
-  // Fetch products on mount
-  useEffect(() => {
-    fetchProducts();
-  }, [fetchProducts]);
-
-  return {
-    productsState,
-    fetchProducts,
-    createProduct,
-    updateProduct,
-    deleteProduct,
-  };
+  return { productsState: useRequestState(query, 'Failed to fetch products'), ...writes };
 }

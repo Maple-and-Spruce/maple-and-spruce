@@ -8,6 +8,7 @@
  * - POST /v2/refunds (refund payment)
  * - POST /v2/catalog/batch-upsert (create/update catalog items)
  * - GET /v2/catalog/object/:objectId (get catalog item, as last upserted)
+ * - GET /v2/catalog/list (every stored object of the requested types)
  * - DELETE /v2/catalog/object/:objectId (delete catalog item)
  * - POST /v2/catalog/images (upload catalog image)
  * - POST /v2/inventory/changes/batch-create (set/adjust inventory)
@@ -54,6 +55,13 @@ const payments = new Map<string, Record<string, unknown>>();
  * code assumed and prove nothing.
  */
 const paymentsByIdempotencyKey = new Map<string, Record<string, unknown>>();
+/**
+ * What each key was first used for. Square answers a *changed* request under a
+ * used key with an error, not a payment. Without this the suite passed while
+ * "Try again" sent a family's new card under the declined card's key.
+ * @see https://developer.squareup.com/docs/build-basics/common-api-patterns/idempotency
+ */
+const requestsByIdempotencyKey = new Map<string, string>();
 /**
  * When set, the next `POST /v2/payments` fails with this error instead of
  * succeeding — the declined card a test cannot otherwise produce.
@@ -136,6 +144,30 @@ export function registerSquareRoutes(server: SquareMockServer): void {
           ],
         },
       };
+    }
+
+    if (idempotencyKey) {
+      const request = JSON.stringify([
+        body['source_id'] ?? body['sourceId'],
+        body['amount_money'] ?? body['amountMoney'],
+      ]);
+      const first = requestsByIdempotencyKey.get(idempotencyKey);
+      if (first !== undefined && first !== request) {
+        return {
+          status: 400,
+          body: {
+            errors: [
+              {
+                category: 'INVALID_REQUEST_ERROR',
+                code: 'IDEMPOTENCY_KEY_REUSED',
+                detail: 'The idempotency key can only be retried with the same request data.',
+                field: 'idempotency_key',
+              },
+            ],
+          },
+        };
+      }
+      requestsByIdempotencyKey.set(idempotencyKey, request);
     }
 
     // Real Square hands back the original payment for a reused key. Taking a
@@ -476,6 +508,20 @@ export function registerSquareRoutes(server: SquareMockServer): void {
         id_mappings: mappings,
       },
     };
+  });
+
+  // List catalog objects. Serves what batch-upsert stored, filtered by the
+  // comma-separated `types`, in one page (the mock never holds enough to
+  // paginate). Items carry their variations nested, as Square's list does.
+  server.get('/v2/catalog/list', (req) => {
+    const types = (req.query['types'] ?? '')
+      .split(',')
+      .map((t) => t.trim().toUpperCase())
+      .filter(Boolean);
+    const objects = [...catalogObjects.values()].filter(
+      (o) => types.length === 0 || types.includes(o['type'] as string),
+    );
+    return { status: 200, body: { objects } };
   });
 
   // Get catalog object. Anything written through batch-upsert is served back
@@ -902,6 +948,7 @@ export function resetSquareState(): void {
   paymentLinkCounter = 0;
   payments.clear();
   paymentsByIdempotencyKey.clear();
+  requestsByIdempotencyKey.clear();
   declineNextPayment = null;
   createdOrders.clear();
   subscriptions.clear();

@@ -71,14 +71,7 @@ function CalendarEventCard({
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const startDateTime =
-    event.startDateTime instanceof Date
-      ? event.startDateTime
-      : new Date(event.startDateTime);
-  const endDateTime =
-    event.endDateTime instanceof Date
-      ? event.endDateTime
-      : new Date(event.endDateTime);
+  const { startDateTime, endDateTime } = event;
 
   return (
     <Card>

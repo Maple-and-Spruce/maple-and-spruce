@@ -1,25 +1,26 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallable } from 'firebase/functions';
-import { getMapleFunctions } from '@maple/ts/firebase/firebase-config';
-import { callDeduped } from './call-deduped';
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   Registration,
   UpdateRegistrationInput,
   RegistrationStatus,
   RegistrationSource,
-  RequestState,
 } from '@maple/ts/domain';
-import type {
-  GetRegistrationsRequest,
-  GetRegistrationsResponse,
-  UpdateRegistrationRequest,
-  UpdateRegistrationResponse,
-  CancelRegistrationRequest,
-  CancelRegistrationResponse,
-} from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import {
+  createClient,
+  registrationPaymentsApi,
+  registrationsApi,
+} from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
+import { useConfirmedRequestState, useRequestState } from './use-request-state';
+import { WAITLIST_KEY } from './waitlist-key';
+
+const api = createClient(registrationsApi, callRoute);
+const payments = createClient(registrationPaymentsApi, callRoute);
+
+const REGISTRATIONS_KEY = ['registrations'];
 
 /**
  * Filters for fetching registrations
@@ -31,121 +32,75 @@ export interface UseRegistrationsFilters {
   source?: RegistrationSource;
 }
 
+export interface UseRegistrationsOptions {
+  /**
+   * Wait for the server instead of showing remembered registrations. Use it
+   * where refunds are made: how much is left to give back comes from the
+   * registration on screen.
+   */
+  confirmed?: boolean;
+}
+
 /**
  * Hook for managing registration operations (admin)
+ *
+ * After a save the row on screen becomes the server's reply, and the list is
+ * deliberately not reloaded: with a status filter on, a reload would drop the
+ * registration just refunded and close its dialog before the result was read.
  */
-export function useRegistrations(filters?: UseRegistrationsFilters) {
-  const [registrationsState, setRegistrationsState] = useState<
-    RequestState<Registration[]>
-  >({
-    status: 'idle',
+export function useRegistrations(
+  filters: UseRegistrationsFilters = {},
+  { confirmed = false }: UseRegistrationsOptions = {}
+) {
+  const queryClient = useQueryClient();
+  const { classId, status, customerEmail, source } = filters;
+  const query = useQuery({
+    queryKey: [...REGISTRATIONS_KEY, { classId, status, customerEmail, source }],
+    queryFn: async () =>
+      (await api.getRegistrations({ classId, status, customerEmail, source })).registrations,
+    // Families register from the public site and at the register.
+    staleTime: 0,
   });
 
-  const fetchRegistrations = useCallback(async () => {
-    setRegistrationsState({ status: 'loading' });
+  const writes = useMemo(() => {
+    const key = [...REGISTRATIONS_KEY, { classId, status, customerEmail, source }];
+    const saved = async (registration: Registration): Promise<void> => {
+      // An older load still on its way must not undo this.
+      await queryClient.cancelQueries({ queryKey: key });
+      queryClient.setQueryData<Registration[]>(key, (registrations) =>
+        registrations?.map((r) => (r.id === registration.id ? registration : r))
+      );
+    };
 
-    try {
-      const result = await callDeduped<
-        GetRegistrationsRequest,
-        GetRegistrationsResponse
-      >('getRegistrations', {
-        classId: filters?.classId,
-        status: filters?.status,
-        customerEmail: filters?.customerEmail,
-        source: filters?.source,
-      });
-      setRegistrationsState({
-        status: 'success',
-        data: result.data.registrations,
-      });
-    } catch (error) {
-      console.error('Failed to fetch registrations:', error);
-      setRegistrationsState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch registrations'),
-      });
-    }
-  }, [
-    filters?.classId,
-    filters?.status,
-    filters?.customerEmail,
-    filters?.source,
-  ]);
+    return {
+      updateRegistration: async (input: UpdateRegistrationInput): Promise<Registration> => {
+        const { registration } = await api.updateRegistration(input);
+        await saved(registration);
+        return registration;
+      },
 
-  const updateRegistration = useCallback(
-    async (input: UpdateRegistrationInput): Promise<Registration> => {
-      const functions = getMapleFunctions();
-      const update = httpsCallable<
-        UpdateRegistrationRequest,
-        UpdateRegistrationResponse
-      >(functions, 'updateRegistration');
+      cancelRegistration: async (
+        id: string,
+        refund: boolean,
+        refundedInSquare = false,
+        /** Refund less than everything left; omit for a full refund. */
+        refundCents?: number
+      ): Promise<{ registration: Registration; refundId?: string }> => {
+        const { registration, refundId } = await payments.cancelRegistration({
+          id,
+          refund,
+          ...(refundedInSquare && { refundedInSquare }),
+          ...(refund && refundCents !== undefined && { refundCents }),
+        });
+        await saved(registration);
+        // A freed seat is what the waitlist is waiting for.
+        void queryClient.invalidateQueries({ queryKey: WAITLIST_KEY });
+        return { registration, refundId };
+      },
+    };
+  }, [queryClient, classId, status, customerEmail, source]);
 
-      const result = await update(input);
-
-      setRegistrationsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        return {
-          ...prev,
-          data: prev.data.map((r) =>
-            r.id === result.data.registration.id
-              ? result.data.registration
-              : r
-          ),
-        };
-      });
-
-      return result.data.registration;
-    },
-    []
-  );
-
-  const cancelRegistration = useCallback(
-    async (
-      id: string,
-      refund: boolean,
-      refundedInSquare = false
-    ): Promise<{ registration: Registration; refundId?: string }> => {
-      const functions = getMapleFunctions();
-      const cancel = httpsCallable<
-        CancelRegistrationRequest,
-        CancelRegistrationResponse
-      >(functions, 'cancelRegistration');
-
-      const result = await cancel({
-        id,
-        refund,
-        ...(refundedInSquare && { refundedInSquare }),
-      });
-
-      setRegistrationsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        return {
-          ...prev,
-          data: prev.data.map((r) =>
-            r.id === result.data.registration.id
-              ? result.data.registration
-              : r
-          ),
-        };
-      });
-
-      return {
-        registration: result.data.registration,
-        refundId: result.data.refundId,
-      };
-    },
-    []
-  );
-
-  useEffect(() => {
-    fetchRegistrations();
-  }, [fetchRegistrations]);
-
-  return {
-    registrationsState,
-    fetchRegistrations,
-    updateRegistration,
-    cancelRegistration,
-  };
+  const remembered = useRequestState(query, 'Failed to fetch registrations');
+  const fresh = useConfirmedRequestState(query, 'Failed to fetch registrations');
+  return { registrationsState: confirmed ? fresh : remembered, ...writes };
 }

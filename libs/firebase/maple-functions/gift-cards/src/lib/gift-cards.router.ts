@@ -16,9 +16,11 @@
  * `getGiftCardBuyer` and `searchGiftCardsByCustomer` read customers from
  * Square (#332).
  *
- * `purchaseGiftCard` is the one public route (#300): the Webflow buy page
- * sells a card through it. It is gated the way every public widget payment is
+ * `purchaseGiftCard` is a public route (#300): the Webflow buy page sells a
+ * card through it. It is gated the way every public widget payment is
  * (ADR-037): App Check enforced, and throttled per IP and per buyer email.
+ * `getPrintableGiftCard` is public too (#371): the printable certificate page
+ * a buyer opens from their email. The emailed link is its key.
  *
  * Each route spells its gate and secrets out in full:
  * `tools/check-callable-roles.ts` reads `requiringRole` off the AST and cannot
@@ -34,34 +36,7 @@ import {
   SQUARE_SECRET_NAMES,
   SQUARE_STRING_NAMES,
 } from '@maple/firebase/square';
-import type {
-  GetCertificateBatchRequest,
-  GetCertificateBatchResponse,
-  GetGiftCardBuyerRequest,
-  GetGiftCardBuyerResponse,
-  ReplaceGiftCardRequest,
-  ReplaceGiftCardResponse,
-  CloseGiftCardRequest,
-  CloseGiftCardResponse,
-  SearchGiftCardsByCustomerRequest,
-  SearchGiftCardsByCustomerResponse,
-  GetGiftCardRequest,
-  GetGiftCardResponse,
-  GetGiftCardsRequest,
-  GetGiftCardsResponse,
-  IssueGiftCardRequest,
-  IssueGiftCardResponse,
-  MarkClassCertificateRequest,
-  MarkClassCertificateResponse,
-  PrintGiftCertificatesRequest,
-  PrintGiftCertificatesResponse,
-  PreviewGiftCardForClassRequest,
-  PreviewGiftCardForClassResponse,
-  PurchaseGiftCardRequest,
-  PurchaseGiftCardResponse,
-  RevealGiftCardCodeRequest,
-  RevealGiftCardCodeResponse,
-} from '@maple/ts/firebase/api-types';
+import { giftCardsApi } from '@maple/ts/firebase/api-contract';
 import {
   getGiftCard,
   getGiftCards,
@@ -69,6 +44,7 @@ import {
 } from './gift-cards.handlers';
 import { previewGiftCardForClass } from './preview-gift-card-for-class';
 import { purchaseGiftCard } from './purchase-gift-card';
+import { getPrintableGiftCard } from './gift-card-print-link';
 import {
   getCertificateBatch,
   printGiftCertificates,
@@ -84,13 +60,13 @@ import {
 import { replaceGiftCard } from './replace-gift-card';
 import { closeGiftCard } from './close-gift-card';
 
-export const giftCards = Functions.router('giftCards', {
+export const giftCards = Functions.router(giftCardsApi, {
   /** Every card and this month's totals. */
   getGiftCards: Functions.endpoint
     .requiringRole(Role.Admin)
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<GetGiftCardsRequest, GetGiftCardsResponse>((data, context, secrets, strings) =>
+    .asRoute((data, context, secrets, strings) =>
       getGiftCards(data, context, secrets, strings)
     ),
 
@@ -99,14 +75,14 @@ export const giftCards = Functions.router('giftCards', {
     .requiringRole(Role.Admin)
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<GetGiftCardRequest, GetGiftCardResponse>(getGiftCard),
+    .asRoute(getGiftCard),
 
   /** A card's full code, for a printed certificate. Each reveal is logged. */
   revealGiftCardCode: Functions.endpoint
     .requiringRole(Role.Admin)
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<RevealGiftCardCodeRequest, RevealGiftCardCodeResponse>(
+    .asRoute(
       revealGiftCardCode
     ),
 
@@ -118,7 +94,7 @@ export const giftCards = Functions.router('giftCards', {
     .requiringRole(Role.Admin)
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<MarkClassCertificateRequest, MarkClassCertificateResponse>(
+    .asRoute(
       markClassCertificate
     ),
 
@@ -130,7 +106,7 @@ export const giftCards = Functions.router('giftCards', {
     .requiringRole(Role.Admin)
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<IssueGiftCardRequest, IssueGiftCardResponse>(issueGiftCard),
+    .asRoute(issueGiftCard),
 
   /**
    * Print a batch of certificates (#314, #332): makes each card in Square
@@ -141,7 +117,7 @@ export const giftCards = Functions.router('giftCards', {
     .requiringRole(Role.Admin)
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<PrintGiftCertificatesRequest, PrintGiftCertificatesResponse>(
+    .asRoute(
       (data, context, secrets, strings) =>
         printGiftCertificates(data, context, secrets, strings)
     ),
@@ -154,7 +130,7 @@ export const giftCards = Functions.router('giftCards', {
     .requiringRole(Role.Admin)
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<GetCertificateBatchRequest, GetCertificateBatchResponse>(
+    .asRoute(
       getCertificateBatch
     ),
 
@@ -166,7 +142,7 @@ export const giftCards = Functions.router('giftCards', {
     .requiringRole(Role.Admin)
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<GetGiftCardBuyerRequest, GetGiftCardBuyerResponse>(getGiftCardBuyer),
+    .asRoute(getGiftCardBuyer),
 
   /**
    * Find cards by a customer's name, email or phone (#332). Logged with
@@ -176,7 +152,7 @@ export const giftCards = Functions.router('giftCards', {
     .requiringRole(Role.Admin)
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<SearchGiftCardsByCustomerRequest, SearchGiftCardsByCustomerResponse>(
+    .asRoute(
       (data, context, secrets, strings) =>
         searchGiftCardsByCustomer(data, context, secrets, strings)
     ),
@@ -189,7 +165,7 @@ export const giftCards = Functions.router('giftCards', {
     .requiringRole(Role.Admin)
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<ReplaceGiftCardRequest, ReplaceGiftCardResponse>(replaceGiftCard),
+    .asRoute(replaceGiftCard),
 
   /**
    * Refund a card bought online (left at $0), or turn any card off. Takes
@@ -199,7 +175,7 @@ export const giftCards = Functions.router('giftCards', {
     .requiringRole(Role.Admin)
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<CloseGiftCardRequest, CloseGiftCardResponse>(closeGiftCard),
+    .asRoute(closeGiftCard),
 
   /**
    * Public (#301): what a gift card would pay toward a class at checkout.
@@ -210,7 +186,7 @@ export const giftCards = Functions.router('giftCards', {
     .throttling('previewGiftCardForClass', codeLookupThrottles())
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute<PreviewGiftCardForClassRequest, PreviewGiftCardForClassResponse>(
+    .asRoute(
       previewGiftCardForClass
     ),
 
@@ -222,6 +198,25 @@ export const giftCards = Functions.router('giftCards', {
     .withAppCheck('enforce')
     .throttling('purchaseGiftCard', paymentThrottles('buyerEmail'))
     .usingSecrets(...SQUARE_SECRET_NAMES)
-    .usingStrings(...SQUARE_STRING_NAMES, 'ADMIN_ALERT_EMAIL')
-    .asRoute<PurchaseGiftCardRequest, PurchaseGiftCardResponse>(purchaseGiftCard),
+    .usingStrings(...SQUARE_STRING_NAMES, 'ADMIN_ALERT_EMAIL', 'ALLOWED_ORIGINS')
+    .asRoute(purchaseGiftCard),
+
+  /**
+   * Public (#371): a card bought online, with its code, for the printable
+   * certificate page the buyer opens from their email. The secret link is the
+   * key (only its hash is stored; see gift-card-print-link.ts).
+   *
+   * App Check is `monitor`, not `enforce`: the page is on the admin app, which
+   * does not run App Check, and a buyer must be able to open it from any
+   * browser. Throttled per IP like a code lookup. Logged with the card id
+   * only, never the link or the code.
+   */
+  getPrintableGiftCard: Functions.endpoint
+    .withAppCheck('monitor')
+    .throttling('getPrintableGiftCard', codeLookupThrottles())
+    .usingSecrets(...SQUARE_SECRET_NAMES)
+    .usingStrings(...SQUARE_STRING_NAMES)
+    .asRoute(
+      getPrintableGiftCard
+    ),
 });
