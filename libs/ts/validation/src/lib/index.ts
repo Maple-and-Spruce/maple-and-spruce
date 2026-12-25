@@ -147,3 +147,9 @@ export {
   newsletterSignupValidation,
   type NewsletterSignupValidationInput,
 } from './newsletter-signup.validation';
+export {
+  workShiftValidation,
+  workShiftSettingsValidation,
+  type WorkShiftValidationInput,
+  type WorkShiftSettingsValidationInput,
+} from './work-shift.validation';

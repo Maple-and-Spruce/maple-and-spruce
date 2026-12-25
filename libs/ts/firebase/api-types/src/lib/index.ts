@@ -753,3 +753,24 @@ export type {
   PurchaseGiftCardResponse,
   GiftCardPurchaseDetails,
 } from './gift-card-purchase.types';
+// Staff hours: entered with a PIN, approved into Square timecards
+export type {
+  GetMyWorkShiftsRequest,
+  GetMyWorkShiftsResponse,
+  SaveMyWorkShiftRequest,
+  SaveMyWorkShiftResponse,
+  DeleteMyWorkShiftRequest,
+  DeleteMyWorkShiftResponse,
+  GetWorkShiftsRequest,
+  GetWorkShiftsResponse,
+  SaveWorkShiftRequest,
+  SaveWorkShiftResponse,
+  DeleteWorkShiftRequest,
+  DeleteWorkShiftResponse,
+  ApproveWorkShiftRequest,
+  ApproveWorkShiftResponse,
+  GetWorkShiftSettingsRequest,
+  GetWorkShiftSettingsResponse,
+  SaveWorkShiftSettingsRequest,
+  SaveWorkShiftSettingsResponse,
+} from './work-shift.types';

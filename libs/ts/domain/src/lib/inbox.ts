@@ -16,6 +16,8 @@
  *  - needs-attention rows, with taught-but-unbilled and blockless lessons
  *    limited to the last `INBOX_LESSON_LOOKBACK_DAYS`
  *  - pending inventory sync conflicts, as one row
+ *  - staff hours waiting for approval, as one row; it leaves once every shift
+ *    is approved, and comes back when another is entered
  *  - a class registration refunded in part (in the Square dashboard) while
  *    the student stays enrolled, for `INBOX_REFUND_LOOKBACK_DAYS`
  *  - a Square refund on a sale that included a class but could not be pinned
@@ -57,6 +59,8 @@ import {
 import { WAITLIST_FOLLOW_UP_PATH } from './waitlist-follow-up';
 import type { WaitlistFollowUp } from './waitlist-follow-up';
 import { zonedDateKey } from './schedule-format';
+import { formatWorkMinutes, totalWorkShiftMinutes } from './work-shift';
+import type { WorkShift } from './work-shift';
 import {
   describeMissingReadiness,
   instructorEditHref,
@@ -71,6 +75,7 @@ export type InboxItemKind =
   | 'craft-club-requested'
   | 'agreement-unsigned'
   | 'sync-conflicts'
+  | 'staff-hours'
   | 'refund-partial'
   | 'refund-review'
   | 'cancellation-request'
@@ -94,6 +99,7 @@ export const INBOX_KIND_LABELS: Record<InboxItemKind, string> = {
   'craft-club-requested': 'Craft Club',
   'agreement-unsigned': 'Unsigned',
   'sync-conflicts': 'Sync',
+  'staff-hours': 'Hours',
   'refund-partial': 'Part refund',
   'refund-review': 'Check refund',
   'cancellation-request': 'Cancel request',
@@ -224,6 +230,10 @@ export interface InboxSources {
   needsAttention: ReadonlyArray<NeedsAttentionGroup>;
   /** Pending sync conflicts. */
   syncConflicts: ReadonlyArray<{ detectedAt: Date }>;
+  /** Staff shifts not yet approved. */
+  openWorkShifts: ReadonlyArray<
+    Pick<WorkShift, 'updatedAt' | 'startTime' | 'endTime'>
+  >;
   /**
    * Registrations with any money refunded; only open partial refunds are
    * used. Their class names come from `classes`.
@@ -670,6 +680,24 @@ function syncConflictItems(sources: InboxSources): InboxItem[] {
   ];
 }
 
+function staffHoursItems(sources: InboxSources): InboxItem[] {
+  const open = sources.openWorkShifts;
+  if (open.length === 0) return [];
+  const latest = Math.max(...open.map((s) => ms(s.updatedAt)));
+  return [
+    {
+      key: `staff-hours:${open.length}:${latest}`,
+      kind: 'staff-hours',
+      title: `${open.length} ${open.length === 1 ? 'shift' : 'shifts'} to approve`,
+      detail: `${formatWorkMinutes(totalWorkShiftMinutes(open))} not yet in Square`,
+      href: '/staff-hours',
+      actionLabel: 'Review',
+      occurredAt: new Date(latest).toISOString(),
+      urgent: false,
+    },
+  ];
+}
+
 /** Always two decimals: "$20.00 of $63.60". */
 function dollars(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
@@ -914,6 +942,7 @@ export function buildInboxItems(sources: InboxSources): InboxItem[] {
     ...craftClubItems(sources),
     ...needsAttentionItems(sources),
     ...syncConflictItems(sources),
+    ...staffHoursItems(sources),
     ...partialRefundItems(sources),
     ...refundReviewItems(sources),
     ...registrationNoteItems(sources),

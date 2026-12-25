@@ -118,6 +118,14 @@ const PUBLIC_ALLOWLIST = new Set<string>([
   // one card only. App Check monitor (the page is on the admin app, which has
   // no App Check), throttled per IP like a code lookup.
   'giftCards/getPrintableGiftCard',
+  // The /hours page, where staff type in their shifts. No login by design: each
+  // call carries a 6-digit PIN, checked by `requirePin`, which locks after a few
+  // wrong ones. They reach unapproved shifts only and never return pay; nothing
+  // goes to Square until an admin approves it. App Check monitor (the page is
+  // on the admin app, which has no App Check), throttled per IP.
+  'workShifts/getMyWorkShifts',
+  'workShifts/saveMyWorkShift',
+  'workShifts/deleteMyWorkShift',
   // The cancel page's "Request cancellation" button. Customers have no login;
   // it needs the confirmation number AND booking email, only before the free
   // cancellation date, and only records a request and emails Katie. Nothing

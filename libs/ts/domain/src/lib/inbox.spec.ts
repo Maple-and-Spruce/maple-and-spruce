@@ -38,6 +38,7 @@ function sources(overrides: Partial<InboxSources> = {}): InboxSources {
     classes: [],
     needsAttention: [],
     syncConflicts: [],
+    openWorkShifts: [],
     refundedRegistrations: [],
     refundReviews: [],
     cancellationRequests: [],
@@ -767,6 +768,22 @@ describe('sorting', () => {
       { ...base, kind: 'sync-conflicts', key: 'c' },
     ]);
     expect(keys(sorted)).toEqual(['b', 'a', 'c', 'd']);
+  });
+});
+
+describe('staff hours', () => {
+  it('is one row for every shift waiting, and a new key when one is added', () => {
+    const shift = { updatedAt: ago(HOUR), startTime: '12:00', endTime: '14:30' };
+    const [one] = buildInboxItems(sources({ openWorkShifts: [shift] }));
+    expect(one).toMatchObject({
+      kind: 'staff-hours',
+      title: '1 shift to approve',
+      detail: '2 h 30 min not yet in Square',
+      href: '/staff-hours',
+    });
+    const [two] = buildInboxItems(sources({ openWorkShifts: [shift, shift] }));
+    expect(two.title).toBe('2 shifts to approve');
+    expect(two.key).not.toBe(one.key);
   });
 });
 

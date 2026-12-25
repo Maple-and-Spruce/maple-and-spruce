@@ -24,3 +24,4 @@ export * from './lib/registration-payments.contract';
 export * from './lib/registrations.contract';
 export * from './lib/settings.contract';
 export * from './lib/sync-conflicts.contract';
+export * from './lib/work-shifts.contract';

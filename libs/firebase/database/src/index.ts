@@ -180,3 +180,12 @@ export {
   type CreateEtsyImportInput,
 } from './lib/etsy-import.repository';
 export { isAlreadyExists } from './lib/utilities/already-exists';
+export {
+  WorkShiftRepository,
+  type WorkShiftChange,
+  type WorkShiftRefusal,
+} from './lib/work-shift.repository';
+export {
+  WorkShiftSettingsRepository,
+  type StoredWorkShiftSettings,
+} from './lib/work-shift-settings.repository';

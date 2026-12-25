@@ -6,6 +6,15 @@
 
 ## Current Status
 
+### Staff hours with a PIN (2026-12-25)
+
+- **Why:** Square's iPad app only clocks in and out, and signing in to Square on the shop laptop needs
+  the password manager and a second factor. Nathan needs to enter start and end times after the fact.
+- `/hours` takes a 6-digit PIN, then a shift. It waits in Firestore until an admin approves it on
+  Money > Staff Hours, which makes the Square timecard. Waiting shifts show in the Home inbox.
+- **Before first use:** set the PIN, team member and rates in Settings > Staff hours, then approve one
+  real shift and check it in Square. That is the first use of the live token's timecard permission.
+
 ### Studio photo tool (2026-12-22)
 
 - **Why:** makers want clean product photos without AI-generated images. A visitor outlines a

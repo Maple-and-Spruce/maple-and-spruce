@@ -89,6 +89,9 @@
       "@maple/firebase/maple-functions/gift-cards": [
         "libs/firebase/maple-functions/gift-cards/src/index.ts"
       ],
+      "@maple/firebase/maple-functions/work-shifts": [
+        "libs/firebase/maple-functions/work-shifts/src/index.ts"
+      ],
       "@maple/firebase/maple-functions/agreements": [
         "libs/firebase/maple-functions/agreements/src/index.ts"
       ],
