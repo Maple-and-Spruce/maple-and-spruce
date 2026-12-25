@@ -25,43 +25,49 @@ import {
   saveWorkShiftSettings,
 } from './work-shifts.handlers';
 
-export const workShifts = Functions.router(workShiftsApi, {
-  // App Check is `monitor`: the page is on the admin app, which does not run it.
-  getMyWorkShifts: Functions.endpoint
-    .withAppCheck('monitor')
-    .throttling('getMyWorkShifts', codeLookupThrottles())
-    .asRoute(getMyWorkShifts),
+export const workShifts = Functions.router(
+  workShiftsApi,
+  {
+    // App Check is `monitor`: the page is on the admin app, which does not run it.
+    getMyWorkShifts: Functions.endpoint
+      .withAppCheck('monitor')
+      .throttling('getMyWorkShifts', codeLookupThrottles())
+      .asRoute(getMyWorkShifts),
 
-  saveMyWorkShift: Functions.endpoint
-    .withAppCheck('monitor')
-    .throttling('saveMyWorkShift', codeLookupThrottles())
-    .asRoute(saveMyWorkShift),
+    saveMyWorkShift: Functions.endpoint
+      .withAppCheck('monitor')
+      .throttling('saveMyWorkShift', codeLookupThrottles())
+      .asRoute(saveMyWorkShift),
 
-  deleteMyWorkShift: Functions.endpoint
-    .withAppCheck('monitor')
-    .throttling('deleteMyWorkShift', codeLookupThrottles())
-    .asRoute(deleteMyWorkShift),
+    deleteMyWorkShift: Functions.endpoint
+      .withAppCheck('monitor')
+      .throttling('deleteMyWorkShift', codeLookupThrottles())
+      .asRoute(deleteMyWorkShift),
 
-  getWorkShifts: Functions.endpoint.requiringRole(Role.Admin).asRoute(getWorkShifts),
+    getWorkShifts: Functions.endpoint.requiringRole(Role.Admin).asRoute(getWorkShifts),
 
-  saveWorkShift: Functions.endpoint.requiringRole(Role.Admin).asRoute(saveWorkShift),
+    saveWorkShift: Functions.endpoint.requiringRole(Role.Admin).asRoute(saveWorkShift),
 
-  deleteWorkShift: Functions.endpoint.requiringRole(Role.Admin).asRoute(deleteWorkShift),
+    deleteWorkShift: Functions.endpoint.requiringRole(Role.Admin).asRoute(deleteWorkShift),
 
-  /** Makes the Square timecard. Safe to repeat. */
-  approveWorkShift: Functions.endpoint
-    .requiringRole(Role.Admin)
-    .usingSecrets(...SQUARE_SECRET_NAMES)
-    .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute(approveWorkShift),
+    /** Makes the Square timecard. Safe to repeat. */
+    approveWorkShift: Functions.endpoint
+      .requiringRole(Role.Admin)
+      .usingSecrets(...SQUARE_SECRET_NAMES)
+      .usingStrings(...SQUARE_STRING_NAMES)
+      .asRoute(approveWorkShift),
 
-  getWorkShiftSettings: Functions.endpoint
-    .requiringRole(Role.Admin)
-    .usingSecrets(...SQUARE_SECRET_NAMES)
-    .usingStrings(...SQUARE_STRING_NAMES)
-    .asRoute(getWorkShiftSettings),
+    getWorkShiftSettings: Functions.endpoint
+      .requiringRole(Role.Admin)
+      .usingSecrets(...SQUARE_SECRET_NAMES)
+      .usingStrings(...SQUARE_STRING_NAMES)
+      .asRoute(getWorkShiftSettings),
 
-  saveWorkShiftSettings: Functions.endpoint
-    .requiringRole(Role.Admin)
-    .asRoute(saveWorkShiftSettings),
-});
+    saveWorkShiftSettings: Functions.endpoint
+      .requiringRole(Role.Admin)
+      .asRoute(saveWorkShiftSettings),
+  },
+  // Loading the Square bundle takes about 215MB before any request, and each
+  // PIN check hashes with 16MB more, so the default 256MiB runs out in dev.
+  { memory: '512MiB', concurrency: 10 }
+);

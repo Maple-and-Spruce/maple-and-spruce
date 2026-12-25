@@ -36,6 +36,7 @@ export function ShiftTimeField({
   const shown = value ? formatWorkShiftTime(value) : '';
   const [text, setText] = useState(shown);
   const [isTyping, setIsTyping] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
   /** The arrow keys have moved into the list since the last typing. */
   const usedArrows = useRef(false);
 
@@ -52,6 +53,9 @@ export function ShiftTimeField({
       fullWidth
       disableClearable
       openOnFocus
+      open={isOpen}
+      onOpen={() => setIsOpen(true)}
+      onClose={() => setIsOpen(false)}
       options={options}
       value={value}
       inputValue={text}
@@ -78,6 +82,8 @@ export function ShiftTimeField({
         // picking the list's nearest time.
         if (event.key === 'Enter' && isTyping && !usedArrows.current) {
           event.defaultMuiPrevented = true;
+          // Out of the way of whatever saving has to say.
+          setIsOpen(false);
         }
       }}
       onBlur={() => {
