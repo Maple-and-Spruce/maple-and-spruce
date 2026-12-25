@@ -42,6 +42,7 @@ const PAGE_ROLES: Record<string, string[]> = {
   '/payouts': [],
   '/pos-lessons': [],
   '/gift-cards': [],
+  '/staff-hours': [],
   '/music-together': MT,
   '/music-together/discounts': MT,
   '/events': ['mt-teacher', 'clerk'],
@@ -92,13 +93,14 @@ describe('nav areas', () => {
     },
   );
 
-  it('puts Hope Billing, POS Lessons and Gift Cards under Money', () => {
+  it('puts Hope Billing, POS Lessons, Gift Cards and Staff Hours under Money', () => {
     expect(labels(['admin']).Money).toEqual([
       'Hope Billing',
       'POS Lessons',
       'Teacher Payouts',
       'Artist Payouts',
       'Gift Cards',
+      'Staff Hours',
     ]);
   });
 

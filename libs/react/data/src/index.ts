@@ -136,3 +136,5 @@ export {
   useLessonBilling,
   type LessonBillingData,
 } from './lib/useLessonBilling';
+export { useMyWorkShifts } from './lib/useMyWorkShifts';
+export { useWorkShifts, useWorkShiftSettings } from './lib/useWorkShifts';

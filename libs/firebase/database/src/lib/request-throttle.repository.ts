@@ -66,6 +66,25 @@ export const RequestThrottleRepository = {
   },
 
   /**
+   * Take back one `hit`, for a limit that counts only failures: count first,
+   * so attempts made at the same moment cannot slip past, then release the
+   * ones that succeed.
+   */
+  async release(
+    bucketId: string,
+    windowSeconds: number,
+    now: number = Date.now()
+  ): Promise<void> {
+    const windowStart = throttleWindowStart(now, windowSeconds);
+    const ref = getDb().collection(COLLECTION).doc(`${bucketId}:${windowStart}`);
+    await getDb().runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const count = snap.exists ? Number(snap.data()?.['count'] ?? 0) : 0;
+      if (count > 0) tx.set(ref, { ...snap.data(), count: count - 1 });
+    });
+  },
+
+  /**
    * How many times `bucketId` has been counted in the current window, without
    * counting this read. A document-id `get`; no index needed.
    */

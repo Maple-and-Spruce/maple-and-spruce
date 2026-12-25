@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   findMembers: vi.fn(),
   findAgreements: vi.fn(),
   findPendingConflicts: vi.fn(),
+  findOpenWorkShifts: vi.fn(),
   findClass: vi.fn(),
   findDismissals: vi.fn(),
   findWithRefunds: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock('@maple/firebase/database', () => ({
   CraftClubMemberRepository: { findAll: mocks.findMembers },
   AgreementRequestRepository: { findAll: mocks.findAgreements },
   SyncConflictRepository: { findPending: mocks.findPendingConflicts },
+  WorkShiftRepository: { findOpen: mocks.findOpenWorkShifts },
   ClassRepository: { findById: mocks.findClass, findAll: mocks.findUpcomingClasses },
   InstructorRepository: { findAll: mocks.findInstructors },
   InboxDismissalRepository: { findByKeys: mocks.findDismissals },
@@ -101,6 +103,7 @@ beforeEach(() => {
       },
     ],
   });
+  mocks.findOpenWorkShifts.mockResolvedValue([]);
   mocks.findInquiries.mockResolvedValue([
     {
       id: 'inq-1',

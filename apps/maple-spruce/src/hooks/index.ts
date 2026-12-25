@@ -33,6 +33,8 @@ export {
   useAgreementRequests,
   useSignedAgreement,
   useGiftCards,
+  useMyWorkShifts,
+  useWorkShifts,
   useGiftCard,
   useCertificateBatch,
   usePrintableGiftCard,

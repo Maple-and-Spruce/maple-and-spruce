@@ -44,6 +44,7 @@ export {
 export {
   Throttle,
   THROTTLE_LIMITS,
+  hashThrottleKey,
   paymentThrottles,
   emailLinkThrottles,
   signupThrottles,

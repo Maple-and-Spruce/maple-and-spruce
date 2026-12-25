@@ -9,6 +9,7 @@
     "src/**/*.ts",
     "../../libs/firebase/maple-functions/product-catalog/**/*.ts",
     "../../libs/firebase/maple-functions/gift-cards/**/*.ts",
+    "../../libs/firebase/maple-functions/work-shifts/**/*.ts",
     "../../libs/firebase/maple-functions/process-catalog-sync-request/**/*.ts",
     "../../libs/firebase/maple-functions/process-pos-sale/**/*.ts",
     "../../libs/firebase/maple-functions/sync-etsy-sale-to-square/**/*.ts",

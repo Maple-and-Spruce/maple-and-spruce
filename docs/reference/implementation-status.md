@@ -268,6 +268,18 @@ the admin, pre-loaded (#314).
 | Certificates printed with no money and sold at the register (MAPLE codes), "Printed, not sold yet" count, buyer from the register sale (`getGiftCardBuyer`), search by customer (`searchGiftCardsByCustomer`), replace a lost card (`replaceGiftCard`) | Done | #332 |
 | Follow-ups from the live test: class certificate covers sales tax (within its 10% cover), no status codes in customer messages, refund and turn off a card (`closeGiftCard`), shorter admin explainer, first Apply click shows the card | Done (PR open) | #295 |
 
+## Staff Hours
+
+| Piece | Status |
+|---|---|
+| `/hours`: staff type in shifts with a PIN, no sign-in | Done |
+| Money > Staff Hours: check, change and approve shifts into Square timecards | Done |
+| Settings > Staff hours: PIN, Square team member, pay rates | Done |
+| Home inbox row while shifts wait for approval | Done |
+
+Lessons are not entered here; payroll prep adds them from the Hope records. One staff member is
+supported.
+
 ## Phase 4: Music Lessons - legacy Epic #10
 
 ### Teacher Payout Tracking (legacy #283, Complete)

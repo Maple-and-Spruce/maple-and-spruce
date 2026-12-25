@@ -497,6 +497,21 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   listing photos never go to Square and are what Etsy gets. `productCatalog/removeProductPhoto`
   takes one off and deletes its file (Square keeps its image).
 
+### Staff hours
+- `workShifts` — **domain router** in `maple-square` (ADR-029). Hours typed in with a PIN, approved by
+  an admin, then sent to Square as timecards.
+  - Public, for the `/hours` page (no sign-in; every call carries the 6-digit PIN):
+    `workShifts/getMyWorkShifts`, `saveMyWorkShift`, `deleteMyWorkShift`. Five wrong PINs in 15 minutes
+    lock a visitor out, and 30 in a day lock everyone out; an admin can still add shifts. They never
+    return pay or Square ids, and only reach shifts not yet approved.
+  - Admin: `getWorkShifts`, `saveWorkShift`, `deleteWorkShift`, `approveWorkShift` (makes the timecard),
+    `getWorkShiftSettings`, `saveWorkShiftSettings`.
+  - Records are in `workShifts`. The PIN's scrypt hash, the Square team member and the pay rates are in
+    `appConfig/workShifts`. **Rates never go in this repo, which is public.**
+  - Approving locks the shift as `approving` first. If Square refuses, it unlocks. If Square gives no
+    clear answer it stays locked, and approving again repeats the same idempotency key, so it cannot
+    pay twice.
+
 ### Gift cards (#297)
 - `giftCards` — **domain router** in `maple-square` (ADR-029), every route gated `Admin`
   with the Square access token and strings (except the public `purchaseGiftCard`). Square

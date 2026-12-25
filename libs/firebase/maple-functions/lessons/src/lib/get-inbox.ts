@@ -29,6 +29,7 @@ import {
   MusicTogetherSectionRepository,
   RegistrationRepository,
   SyncConflictRepository,
+  WorkShiftRepository,
 } from '@maple/firebase/database';
 import { loadWaitlistFollowUps } from '@maple/firebase/maple-functions/class-waitlist';
 import { collectNeedsAttention } from '@maple/firebase/maple-functions/get-needs-attention';
@@ -74,6 +75,7 @@ export async function getInbox(): Promise<GetInboxResponse> {
     craftClubMembers,
     pendingAgreements,
     syncConflicts,
+    openWorkShifts,
     activeInstructors,
     upcomingClasses,
     refundedRegistrations,
@@ -89,6 +91,7 @@ export async function getInbox(): Promise<GetInboxResponse> {
     CraftClubMemberRepository.findAll(),
     AgreementRequestRepository.findAll({ status: 'pending' }),
     SyncConflictRepository.findPending(),
+    WorkShiftRepository.findOpen(),
     // Contractor readiness is admin-only, which the inbox is.
     InstructorRepository.findAll({ status: 'active' }),
     ClassRepository.findAll({ upcoming: true }),
@@ -181,6 +184,7 @@ export async function getInbox(): Promise<GetInboxResponse> {
     classes,
     needsAttention: scan.groups,
     syncConflicts,
+    openWorkShifts,
     refundedRegistrations: partialRefunds,
     refundReviews,
     cancellationRequests,
