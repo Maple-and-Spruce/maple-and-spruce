@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 // Opened by customers from an email, so the tab names the studio.
 export const metadata: Metadata = {
-  title: 'Class suggestion emails | Maple & Spruce Folk Arts Collective',
+  title: 'Email choices | Maple & Spruce Folk Arts Collective',
   robots: { index: false, follow: false },
   referrer: 'no-referrer',
 };

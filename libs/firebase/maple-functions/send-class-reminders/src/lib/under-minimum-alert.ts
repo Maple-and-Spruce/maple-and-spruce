@@ -37,7 +37,7 @@ const adminAlertEmail = defineString('ADMIN_ALERT_EMAIL', {
 });
 
 /** Base URL of the admin portal, for the link to the class in the alert. */
-const adminPortalUrl = defineString('ADMIN_PORTAL_URL', {
+export const adminPortalUrl = defineString('ADMIN_PORTAL_URL', {
   description: 'Admin portal origin, used to link staff alerts to records',
   default: 'https://business.mapleandsprucefolkarts.com',
 });

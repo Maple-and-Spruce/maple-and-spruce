@@ -33,6 +33,12 @@ import {
 } from '@maple/firebase/integration-test-utils';
 
 interface SendClassRemindersResult {
+  followUps: {
+    emailsSent: number;
+    skippedRecentlyAsked: number;
+    skippedOptedOut: number;
+    failed: number;
+  };
   mailQueued: number;
   skippedAlreadySent: number;
   skippedNotPaid: number;
@@ -320,7 +326,8 @@ describe('sendClassReminders (via triggerClassReminders)', () => {
       expect(mail.template.data['className']).toBe('Today Pottery');
       expect(typeof mail.template.data['classDate']).toBe('string');
       expect(typeof mail.template.data['classStartTime']).toBe('string');
-      expect(typeof mail.template.data['googleReviewUrl']).toBe('string');
+      // The review request waits until the day after (class-follow-up).
+      expect(mail.template.data).not.toHaveProperty('googleReviewUrl');
       // Default location applies when class.location is unset.
       expect(mail.template.data['classLocation']).toBe(
         '688 Beulah Rd, Morgantown, WV 26508'
@@ -570,6 +577,69 @@ describe('sendClassReminders (via triggerClassReminders)', () => {
       expect(result.data?.mailQueued).toBe(0);
       expect(result.data?.classesWithSessionToday).toBe(0);
       expect(await listReminderMail()).toHaveLength(0);
+    });
+  });
+
+  describe('Day-after email', () => {
+    const seedYesterday = async (email: string, extra = {}): Promise<void> => {
+      await setFirestoreDoc(
+        'classes',
+        'class-done',
+        buildClass({ name: 'Done Class', sessions: [timeAtOffsetDays(-1, 14)] })
+      );
+      await setFirestoreDoc('registrations', 'reg-done', {
+        ...buildRegistration({ classId: 'class-done', email, name: 'Robin' }),
+        ...extra,
+      });
+    };
+    const loadTemplate = () =>
+      setFirestoreDoc('email-templates', 'class-follow-up', {
+        subject: 's',
+        html: 'h',
+      });
+
+    it('sends one, once, with a working opt-out link', async () => {
+      await loadTemplate();
+      await seedYesterday('robin@example.com');
+      const first = await callTriggerAsAdmin(adminUser.idToken);
+      expect(first.data?.followUps.emailsSent).toBe(1);
+      const [mail] = await listReminderMail();
+      const { to, template } = mail.data as {
+        to: string;
+        template: { name: string; data: Record<string, string> };
+      };
+      expect(to).toBe('robin@example.com');
+      expect(template.name).toBe('class-follow-up');
+      expect(template.data['newsletterUrl']).toBeTruthy();
+      expect(template.data['optOutUrl']).toMatch(/\/email-opt-out#.{20,}/);
+      expect(await listFirestoreDocs('emailOptOutLinks')).toHaveLength(1);
+
+      const second = await callTriggerAsAdmin(adminUser.idToken);
+      expect(second.data?.followUps.emailsSent).toBe(0);
+      expect(second.data?.followUps.skippedRecentlyAsked).toBe(1);
+      expect(await listReminderMail()).toHaveLength(1);
+    });
+
+    it('stops for someone who uses the link in the email', async () => {
+      await loadTemplate();
+      await seedYesterday('robin@example.com');
+      await callTriggerAsAdmin(adminUser.idToken);
+      const [mail] = await listReminderMail();
+      const { template } = mail.data as {
+        template: { data: Record<string, string> };
+      };
+      const token = template.data['optOutUrl'].split('#')[1];
+      const optOut = await callFunction({
+        functionName: 'classWaitlist/optOutOfWaitlistEmails',
+        data: { token },
+      });
+      expect(optOut.status).toBe(200);
+
+      // Another registration, with no sent stamp: only the opt-out stops it.
+      await seedYesterday('robin@example.com');
+      const result = await callTriggerAsAdmin(adminUser.idToken);
+      expect(result.data?.followUps.skippedOptedOut).toBe(1);
+      expect(await listReminderMail()).toHaveLength(1);
     });
   });
 

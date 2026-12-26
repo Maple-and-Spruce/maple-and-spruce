@@ -2,7 +2,8 @@
  * Email Opt-Out Repository
  *
  * "Stop these emails" for the occasional emails the portal itself sends about
- * other classes (the waitlist follow-up). Newsletter unsubscribes live in
+ * other classes (the waitlist follow-up) or asking for a review (the
+ * day-after class email). Newsletter unsubscribes live in
  * MailerLite and are copied here when they turn up on a waitlist. Booking emails (confirmations, reminders) are not affected.
  *
  * - `emailOptOutLinks/{sha256(token)}`: one per email sent, naming the address

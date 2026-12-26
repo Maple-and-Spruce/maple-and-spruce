@@ -24,7 +24,9 @@ import { createHash } from 'crypto';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import {
   EMULATOR_CONFIG,
+  callFunction,
   clearFirestoreEmulator,
+  createTestUser,
   getFirestoreDoc,
   listFirestoreDocs,
   setFirestoreDoc,
@@ -577,6 +579,77 @@ describe('Meta CAPI Purchase triggers', () => {
       } finally {
         await setGa4Failure(null);
       }
+    });
+  });
+
+  describe('sendRegistrationConversion → mailing list opt-in', () => {
+    async function signupsFor(email: string): Promise<MailerLiteRequest[]> {
+      const { requests } = await mailerLiteState();
+      return requests.filter(
+        (r) => r.path === '/api/subscribers' && r.body?.['email'] === email,
+      );
+    }
+
+    async function confirm(id: string, over: Record<string, unknown>) {
+      const doc = classRegistration({ confirmationNumber: `MS-${id}`, ...over });
+      await setFirestoreDoc('registrations', id, doc);
+      await setFirestoreDoc('registrations', id, { ...doc, status: 'confirmed' });
+    }
+
+    it('adds only the buyer who ticked the box, to the attendees group', async () => {
+      const stamp = Date.now();
+      const yes = `yes-${stamp}@example.com`;
+      const no = `no-${stamp}@example.com`;
+      await confirm(`opt-no-${stamp}`, { customerEmail: no, marketingOptIn: false });
+      await confirm(`opt-yes-${stamp}`, { customerEmail: yes, marketingOptIn: true });
+
+      const deadline = Date.now() + TRIGGER_WAIT_TIMEOUT_MS;
+      while (Date.now() < deadline && !(await signupsFor(yes)).length) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+      const [signup] = await signupsFor(yes);
+      expect(signup?.body).toMatchObject({
+        groups: ['test-group'],
+        resubscribe: false,
+      });
+      await waitForMailerLiteOrderCalls(`MS-opt-no-${stamp}`);
+      expect(await signupsFor(no)).toHaveLength(0);
+    });
+
+    it('is signed up by the daily job after MailerLite was down', async () => {
+      const stamp = Date.now();
+      const email = `later-${stamp}@example.com`;
+      const id = `opt-later-${stamp}`;
+      const answer = async () =>
+        (await getFirestoreDoc('registrations', id))?.['marketingOptInResult'];
+
+      await setMailerLiteFailure(503);
+      try {
+        await confirm(id, {
+          customerEmail: email,
+          marketingOptIn: true,
+          // A real timestamp, as checkout writes it: the job looks it up by date.
+          createdAt: new Date(),
+        });
+        const deadline = Date.now() + TRIGGER_WAIT_TIMEOUT_MS;
+        while (Date.now() < deadline && !(await signupsFor(email)).length) {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+        }
+        expect(await signupsFor(email)).toHaveLength(1);
+        expect(await answer()).toBeUndefined();
+      } finally {
+        await setMailerLiteFailure(null);
+      }
+
+      const admin = await createTestUser(`opt-${stamp}@example.com`, 'test-password-1');
+      await setFirestoreDoc('admins', admin.uid, { userId: admin.uid, email: admin.email });
+      const run = await callFunction<
+        Record<string, never>,
+        { optInRetries: { added: number } }
+      >({ functionName: 'triggerClassReminders', data: {}, idToken: admin.idToken });
+      expect(run.status).toBe(200);
+      expect(run.data?.optInRetries.added).toBeGreaterThanOrEqual(1);
+      expect(await answer()).toBe('added');
     });
   });
 

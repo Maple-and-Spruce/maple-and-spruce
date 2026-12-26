@@ -4,7 +4,8 @@ import { Alert, Box, Button, Typography } from '@mui/material';
 import type { RequestState } from '@maple/ts/domain';
 
 /**
- * The page behind "Stop these emails" in the waitlist follow-up. Public: the
+ * The page behind "Stop these emails" in the waitlist follow-up and the
+ * day-after class email. Public: the
  * link is the key. It asks for one click instead of acting on load, because
  * mail scanners open links on their own.
  *
@@ -28,12 +29,12 @@ export function EmailOptOutView({
         Maple &amp; Spruce Folk Arts
       </Typography>
       <Typography variant="h4" component="h1" sx={{ mb: 2 }}>
-        Class suggestion emails
+        Class suggestions and review requests
       </Typography>
       {optOutState.status === 'success' ? (
         <Alert severity="success">
-          Done. We won&apos;t send you class suggestions from our waitlists
-          again.
+          Done. We won&apos;t send you class suggestions from our waitlists or
+          ask you for reviews again.
         </Alert>
       ) : !hasToken ? (
         <Alert severity="error">
@@ -44,7 +45,7 @@ export function EmailOptOutView({
         <>
           <Typography sx={{ mb: 3 }}>
             We sometimes email people from a class waitlist about similar
-            classes. Emails about classes you book, and about a spot opening on
+            classes, and ask for a review after a class. Emails about classes you book, and about a spot opening on
             a waitlist you join, will still reach you.
           </Typography>
           {optOutState.status === 'error' && (

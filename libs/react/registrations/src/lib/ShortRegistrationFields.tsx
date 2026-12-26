@@ -16,6 +16,7 @@ import {
   type OutlinedInputProps,
 } from '@mui/material';
 import { fonts } from '@maple/react/theme';
+import { MarketingOptIn } from './MarketingOptIn';
 import { shortFormTokens as t } from './short-form-theme';
 
 /** One extra person's row, as far as this form shows it. */
@@ -65,6 +66,8 @@ interface ShortRegistrationFieldsProps {
   /** Leaving the box prices the code too, in case Apply is never pressed. */
   onDiscountBlur: () => void;
   discountMessage: { kind: 'applied' | 'notApplied'; text: string } | null;
+  marketingOptIn: boolean;
+  onMarketingOptInChange: (value: boolean) => void;
   phone: string;
   phoneError: string | null;
   onPhoneChange: (value: string) => void;
@@ -101,6 +104,10 @@ export function ShortRegistrationFields(
         error={props.emailError}
         autoComplete="email"
         required
+      />
+      <MarketingOptIn
+        checked={props.marketingOptIn}
+        onChange={props.onMarketingOptInChange}
       />
 
       {group ? (

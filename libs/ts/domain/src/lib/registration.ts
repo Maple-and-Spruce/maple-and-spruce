@@ -79,6 +79,17 @@ export interface Registration {
   /** Customer phone (optional) */
   customerPhone?: string;
   /**
+   * The customer ticked "Email me new classes" at checkout. Only `true` is
+   * consent to marketing email; absent means they were never asked (#35).
+   */
+  marketingOptIn?: boolean;
+  /**
+   * What MailerLite answered to that opt-in: `added`, or `refused` for someone
+   * who had unsubscribed (or a bad address). Absent means it has not got
+   * through yet, and the daily job tries again.
+   */
+  marketingOptInResult?: 'added' | 'refused';
+  /**
    * Number of spots. Server derives this from `1 + additionalAttendees.length`
    * so capacity rollups, pricing, and admin views keep working unchanged.
    */
@@ -242,6 +253,12 @@ export interface Registration {
    * today's session.
    */
   reminderSentForSessions?: Record<string, Date>;
+  /**
+   * When the day-after email (thank you, review link) was queued. Only
+   * `sendClassReminders` writes it. It also stops a repeat customer being
+   * asked for a review after every class.
+   */
+  followUpSentAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -258,6 +275,8 @@ export type CreateRegistrationInput = Omit<
   | 'noteAlertSentAt'
   | 'reminderSentAt'
   | 'reminderSentForSessions'
+  | 'followUpSentAt'
+  | 'marketingOptInResult'
   | 'refundedAt'
   | 'refundedAmountCents'
   | 'squareRefundId'

@@ -301,21 +301,29 @@ async function api(
  * Put someone on the mailing list because they asked to be on it. Only ever
  * call this for a person's own sign-up; a purchase is not one.
  *
- * Safe to repeat: an existing subscriber is left as they are. `resubscribe`
- * brings back someone who had unsubscribed. Without it MailerLite refuses them
- * with a 422, and a person who signs up again means it.
+ * Safe to repeat: an existing subscriber is left as they are, and `groupId`
+ * adds them to that group without removing them from others. `resubscribe`
+ * (the default) brings back someone who had unsubscribed: a person who fills
+ * in the newsletter form again means it. Pass `false` to respect the earlier
+ * unsubscribe; MailerLite then refuses them with a 422.
  *
  * @see https://developers.mailerlite.com/api/subscribers#createupsert-subscriber
  */
 export async function subscribe(
   config: MailerLiteConnection,
-  person: { email: string; ip?: string },
+  person: {
+    email: string;
+    ip?: string;
+    groupId?: string;
+    resubscribe?: boolean;
+  },
 ): Promise<void> {
   await api(config, '/subscribers', {
     method: 'POST',
     body: {
       email: person.email.trim().toLowerCase(),
-      resubscribe: true,
+      resubscribe: person.resubscribe ?? true,
+      ...(person.groupId ? { groups: [person.groupId] } : {}),
       ...(person.ip ? { ip_address: person.ip } : {}),
     },
   });

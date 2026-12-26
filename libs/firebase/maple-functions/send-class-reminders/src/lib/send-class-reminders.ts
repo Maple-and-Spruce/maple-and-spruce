@@ -23,6 +23,12 @@
  *      is 7 days out and whose confirmed seats are below its
  *      `minimumEnrollment` (once per class; see `under-minimum-alert.ts`).
  *
+ *   6. The day after a registration's last session: email the customer a
+ *      thank-you with the Google review link (see `class-follow-up.ts`).
+ *
+ *   7. Retry mailing list opt-ins that never reached MailerLite (see
+ *      `retry-opt-ins.ts`).
+ *
  * Emails are queued via the firestore-send-email extension by writing a doc
  * to the `mail` collection. The Handlebars template body lives in the
  * `email-templates/class-reminder` Firestore doc (seeded by
@@ -31,9 +37,9 @@
  *
  * Compliance:
  *   This is a transactional / relationship message under CAN-SPAM (a
- *   reminder for a class the customer paid for). The Google review CTA is
- *   a small footer section, not the headline. Physical address is included
- *   for legitimacy. No unsubscribe link — adding one would confuse
+ *   reminder for a class the customer paid for), with nothing promotional
+ *   in it: the Google review link is in the day-after email, which has its
+ *   own opt-out link. Physical address is included for legitimacy. No unsubscribe link — adding one would confuse
  *   recipients ("will I miss my class?") and is not required for
  *   relationship messages.
  *
@@ -53,6 +59,18 @@ import type { Class, ClassSession, Registration } from '@maple/ts/domain';
 import { isPrivateHoursClass } from '@maple/ts/domain';
 import { TIMEZONE, getEtDayWindow } from './et-day-window';
 import {
+  EMPTY_FOLLOW_UP_RESULT,
+  runClassFollowUps,
+  type ClassFollowUpResult,
+} from './class-follow-up';
+import {
+  EMPTY_RETRY_RESULT,
+  mailerLiteApiKey,
+  retryMissedOptIns,
+  type RetryOptInsResult,
+} from './retry-opt-ins';
+import {
+  adminPortalUrl,
   runUnderMinimumAlerts,
   type UnderMinimumAlertResult,
 } from './under-minimum-alert';
@@ -80,7 +98,7 @@ const DEFAULT_CLASS_LOCATION = '688 Beulah Rd, Morgantown, WV 26508';
  */
 const googleReviewUrl = defineString('GOOGLE_REVIEW_URL', {
   description:
-    'Google Business Profile review shortlink for the class reminder email CTA',
+    'Google Business Profile review shortlink for the day-after class email',
   default: 'https://g.page/r/REPLACE_WITH_GOOGLE_CID/review',
 });
 
@@ -101,6 +119,10 @@ export interface SendClassRemindersResult {
   underMinimum: UnderMinimumAlertResult;
   /** Customer notes emailed to instructors for classes starting tomorrow */
   instructorNotes: InstructorNotesResult;
+  /** Day-after emails for classes that finished yesterday */
+  followUps: ClassFollowUpResult;
+  /** Mailing list sign-ups that had not reached MailerLite, tried again */
+  optInRetries: RetryOptInsResult;
 }
 
 /**
@@ -186,7 +208,6 @@ export async function runSendClassReminders(
   }
 
   const { start, end } = getTodayWindow(now);
-  const reviewUrl = googleReviewUrl.value();
 
   // Pull every published class. We can't query "session today" directly
   // because `sessions` is an array — the data set is small (a few dozen
@@ -221,6 +242,27 @@ export async function runSendClassReminders(
     instructorNotes = { ...EMPTY_INSTRUCTOR_NOTES_RESULT };
   }
 
+  // Fenced off the same way: a review request must never cost a reminder.
+  let followUps: ClassFollowUpResult;
+  try {
+    followUps = await runClassFollowUps(
+      publishedClasses,
+      { review: googleReviewUrl.value(), portal: adminPortalUrl.value() },
+      now
+    );
+  } catch (error) {
+    console.error('[sendClassReminders] Class follow-ups failed', error);
+    followUps = { ...EMPTY_FOLLOW_UP_RESULT };
+  }
+
+  let optInRetries: RetryOptInsResult;
+  try {
+    optInRetries = await retryMissedOptIns(now);
+  } catch (error) {
+    console.error('[sendClassReminders] Opt-in retries failed', error);
+    optInRetries = { ...EMPTY_RETRY_RESULT };
+  }
+
   const todayClasses = publishedClasses
     .map((c) => ({ class: c, session: findSessionToday(c, start, end) }))
     .filter(
@@ -239,6 +281,8 @@ export async function runSendClassReminders(
       classesWithSessionToday: 0,
       underMinimum,
       instructorNotes,
+      followUps,
+      optInRetries,
     };
   }
 
@@ -292,7 +336,6 @@ export async function runSendClassReminders(
         classDate: formatClassDate(sessionStart),
         classStartTime: formatClassTime(sessionStart),
         classLocation: classEntity.location || DEFAULT_CLASS_LOCATION,
-        googleReviewUrl: reviewUrl,
       };
       if (instructorName) {
         data['instructorName'] = instructorName;
@@ -329,6 +372,8 @@ export async function runSendClassReminders(
     classesWithSessionToday: todayClasses.length,
     underMinimum,
     instructorNotes,
+    followUps,
+    optInRetries,
   };
 }
 
@@ -340,6 +385,7 @@ export const sendClassReminders = onSchedule(
     schedule: '0 8 * * *', // 8:00 AM every day
     timeZone: TIMEZONE,
     region: 'us-east4',
+    secrets: [mailerLiteApiKey],
   },
   async () => {
     await runSendClassReminders(new Date());

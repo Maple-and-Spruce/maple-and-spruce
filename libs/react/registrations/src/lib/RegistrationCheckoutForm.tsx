@@ -32,6 +32,7 @@ import {
 import type { CardTokenizeResult, GiftCardFieldApi } from './SquareCardForm';
 import { GiftCardSection, type GiftCardStatus } from './GiftCardSection';
 import { CostSummary } from './CostSummary';
+import { MarketingOptIn } from './MarketingOptIn';
 import { ShortRegistrationFields } from './ShortRegistrationFields';
 import { ShortCostLines } from './ShortCostLines';
 import {
@@ -247,6 +248,8 @@ interface RegistrationCheckoutFormProps {
     customerEmail: string;
     customerName: string;
     customerPhone?: string;
+    /** The buyer ticked "Email me new classes". */
+    marketingOptIn?: boolean;
     quantity: number;
     additionalAttendees?: Attendee[];
     slotStart?: string;
@@ -282,6 +285,8 @@ interface RegistrationCheckoutFormProps {
     customerEmail: string;
     customerName: string;
     customerPhone?: string;
+    /** The buyer ticked "Email me new classes". */
+    marketingOptIn?: boolean;
     quantity: number;
     additionalAttendees?: Attendee[];
     slotStart?: string;
@@ -355,6 +360,8 @@ export function RegistrationCheckoutForm({
   const customerName = useSignal('');
   const customerEmail = useSignal('');
   const customerPhone = useSignal('');
+  // Never ticked for them: only their own tick is consent.
+  const marketingOptIn = useSignal(false);
   const additionalAttendees = useSignal<AttendeeRow[]>([]);
   const discountCode = useSignal('');
   const notes = useSignal('');
@@ -800,6 +807,7 @@ export function RegistrationCheckoutForm({
         customerEmail: customerEmail.value.trim(),
         customerName: customerName.value.trim(),
         customerPhone: customerPhone.value.trim() || undefined,
+        marketingOptIn: marketingOptIn.value,
         quantity: quantity.value,
         additionalAttendees:
           additionalAttendeesPayload.value.length > 0
@@ -842,6 +850,7 @@ export function RegistrationCheckoutForm({
       customerName,
       customerEmail,
       customerPhone,
+      marketingOptIn,
       quantity,
       additionalAttendeesPayload,
       discountCode,
@@ -1030,6 +1039,7 @@ export function RegistrationCheckoutForm({
         customerEmail: customerEmail.value.trim(),
         customerName: customerName.value.trim(),
         customerPhone: customerPhone.value.trim() || undefined,
+        marketingOptIn: marketingOptIn.value,
         quantity: quantity.value,
         additionalAttendees:
           additionalAttendeesPayload.value.length > 0
@@ -1066,6 +1076,7 @@ export function RegistrationCheckoutForm({
     customerName,
     customerEmail,
     customerPhone,
+    marketingOptIn,
     quantity,
     additionalAttendeesPayload,
     discountCode,
@@ -1612,6 +1623,8 @@ export function RegistrationCheckoutForm({
                       text: "That code didn't change the price. Check it and try again.",
                     }
             }
+            marketingOptIn={marketingOptIn.value}
+            onMarketingOptInChange={(v) => (marketingOptIn.value = v)}
             phone={customerPhone.value}
             phoneError={getFieldError('customerPhone')}
             onPhoneChange={(v) => (customerPhone.value = formatPhoneNumber(v))}
@@ -1661,6 +1674,10 @@ export function RegistrationCheckoutForm({
                 }
                 required
                 fullWidth
+              />
+              <MarketingOptIn
+                checked={marketingOptIn.value}
+                onChange={(v) => (marketingOptIn.value = v)}
               />
               <TextField
                 label="Phone Number (optional)"
