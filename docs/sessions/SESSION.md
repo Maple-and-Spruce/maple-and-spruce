@@ -13,8 +13,9 @@
   times are always in person.
 - An online lesson needs no block and no room, so any time saves. Its calendar event stays, with no
   room. A replacement booked with a credit for an online lesson is online too.
-- **Known gap:** nothing stops an online lesson overlapping another lesson of the same teacher. The
-  room check used to catch that by accident.
+- Adding or editing a lesson warns when it overlaps another of the same teacher's (`TeacherOverlap`).
+  It does not stop the save. Not covered: "Make online" (the time does not change), rescheduling with
+  a credit, pushing back a week, and booking from Next lessons.
 
 ### Backlog batch (2026-12-26, PRs #402, #477 to #487, #492)
 

@@ -763,6 +763,12 @@ export default function StudentDetailPage() {
       : (id) => chargeNow({ studentId, retryChargeId: id }),
   };
 
+  /** For naming who a teacher's overlapping lesson is with. */
+  const studentName = (id: string): string | undefined =>
+    studentsState.status === 'success'
+      ? studentsState.data.find((s) => s.id === id)?.name
+      : undefined;
+
   /** One menu for a lesson, whichever tab shows it. */
   const lessonActionHandlers: LessonActionHandlers = {
     onMove: (lesson) => setEditLesson(lesson),
@@ -1090,6 +1096,7 @@ export default function StudentDetailPage() {
         bookedAt={lessons
           .filter((l) => l.status !== 'cancelled')
           .map((l) => l.scheduledAt)}
+        studentName={studentName}
         onCreateSingle={async (input: ScheduleSingleInput) => {
           await createLesson(input);
         }}
@@ -1132,6 +1139,7 @@ export default function StudentDetailPage() {
         primaryTeacherId={student.primaryTeacherId}
         instructors={instructors}
         blocks={blocks}
+        studentName={studentName}
         onSubmit={handleEditSubmit}
         isSubmitting={isSubmitting}
       />

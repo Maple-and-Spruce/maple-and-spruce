@@ -24,6 +24,7 @@ import {
   useStudentLessonSchedules,
 } from './useStudentLessonSchedules';
 import { useStudents } from './useStudents';
+import { useTeacherLessons } from './useTeacherLessons';
 
 const stamps = { createdAt: new Date('2026-06-01T00:00:00.000Z'), updatedAt: new Date('2026-06-01T00:00:00.000Z') };
 /** What the server sends: dates as text, with a list of where they are. */
@@ -290,5 +291,37 @@ describe('useInbox', () => {
       await refresh;
     });
     expect(shown()).toEqual(['b']);
+  });
+});
+
+describe('useTeacherLessons', () => {
+  it('asks for one teacher over whole days, and again only when the day changes', async () => {
+    const call = answer(() => ({ lessons: [{ id: 'l1', scheduledAt: new Date('2026-12-08T21:00:00Z') }] }));
+    mocks.routes = { 'lessons/getLessons': call };
+    const { wrapper } = queryWrapper();
+    const { result, rerender } = renderHook(
+      ({ dates }: { dates: Date[] }) => useTeacherLessons('t1', dates),
+      { wrapper, initialProps: { dates: [new Date(2026, 11, 8, 16), new Date('nope')] } }
+    );
+    await waitFor(() => expect(ids(result.current.teacherLessonsState)).toEqual(['l1']));
+    expect(call).toHaveBeenCalledWith({
+      teacherId: 't1',
+      from: new Date(2026, 11, 8).toISOString(),
+      to: new Date(2026, 11, 8, 23, 59, 59, 999).toISOString(),
+    });
+
+    rerender({ dates: [new Date(2026, 11, 8, 17)] });
+    expect(call).toHaveBeenCalledTimes(1);
+    rerender({ dates: [new Date(2026, 11, 9, 17)] });
+    expect(result.current.teacherLessonsState.status).toBe('loading');
+    await waitFor(() => expect(call).toHaveBeenCalledTimes(2));
+  });
+
+  it('waits for a real date', () => {
+    const call = answer(() => ({ lessons: [] }));
+    mocks.routes = { 'lessons/getLessons': call };
+    const { result } = render(() => useTeacherLessons('t1', [new Date('nope')]));
+    expect(result.current.teacherLessonsState.status).toBe('idle');
+    expect(call).not.toHaveBeenCalled();
   });
 });
