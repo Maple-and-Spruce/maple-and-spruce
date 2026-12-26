@@ -70,7 +70,7 @@ function describeExisting(purchase: GiftCardPurchase): string {
   const value = formatGiftCardDollars(purchase.valueCents);
   const what =
     purchase.kind === 'class'
-      ? `a ${value} class certificate for ${purchase.className ?? 'a class'}`
+      ? `a ${value} class voucher for ${purchase.className ?? 'a class'}`
       : `a ${value} gift card`;
   switch (giftCardPurchaseSource(purchase)) {
     case 'issued':
@@ -83,7 +83,7 @@ function describeExisting(purchase: GiftCardPurchase): string {
 }
 
 /**
- * Make a register-sold card a class certificate. Its value is what was loaded
+ * Make a register-sold card a class voucher. Its value is what was loaded
  * when it was sold, read from its Square history, not today's balance.
  */
 export async function markClassCertificate(
@@ -106,7 +106,7 @@ export async function markClassCertificate(
   if (!card) throwNotFound('Gift card', data.giftCardId);
   if (card.state !== 'active') {
     throwFailedPrecondition(
-      'Only an active card can be a class certificate. Sell or load it in Square first.'
+      'Only an active card can be a class voucher. Sell or load it in Square first.'
     );
   }
 
@@ -114,7 +114,7 @@ export async function markClassCertificate(
   const valueCents = originalGiftCardValueCents(activities);
   if (!valueCents) {
     throwFailedPrecondition(
-      "Square's history for this card doesn't show how much was put on it, so it can't be a class certificate here."
+      "Square's history for this card doesn't show how much was put on it, so it can't be a class voucher here."
     );
   }
 

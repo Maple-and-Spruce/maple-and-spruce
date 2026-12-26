@@ -6,6 +6,25 @@
 
 ## Current Status
 
+### Class gifts are "class vouchers", not gift cards (2026-12-26)
+
+- **Why:** a customer could not tell what a class gift card was good for. Two gifts now have two
+  names: a **gift card** (money) and a **class voucher** (one class, they pick the date).
+- **Voucher covers the whole class.** The 10% limit on what the studio covers is gone, but only
+  while the voucher is unspent. Not for private hours. See `docs/guides/gift-cards.md`.
+- **Printables** carry the names and message, and a voucher shows a picture of the class type.
+- **After merging:** run the email seed (`--only=gift-card,gift-card-purchase-confirmation,registration-confirmation`,
+  dev then `--prod`), install the library update in Webflow, and point the page's two links at
+  `#give-gift-card` and `#give-class`.
+
+### Give a class seat as a gift (2026-12-26)
+
+- Class checkout asks "Who is this seat for?". A gift puts the other person on the roster and gives
+  the buyer a printable card (`/gift-seat`). See `docs/guides/giving-a-seat.md`.
+- **After merging:** run the email seed
+  (`--only=registration-confirmation,registration-confirmation-attendee,class-reminder`, dev then
+  `--prod`) and install the library update in Webflow.
+
 ### Online lessons, booked directly (2026-12-26)
 
 - Katie makes lessons virtual one at a time, so this is per lesson: an "Online lesson" switch when
@@ -13,8 +32,9 @@
   times are always in person.
 - An online lesson needs no block and no room, so any time saves. Its calendar event stays, with no
   room. A replacement booked with a credit for an online lesson is online too.
-- **Known gap:** nothing stops an online lesson overlapping another lesson of the same teacher. The
-  room check used to catch that by accident.
+- Adding or editing a lesson, and booking from Next lessons, warns when it overlaps another of the same teacher's (`TeacherOverlap`).
+  It does not stop the save. Not covered: "Make online" (the time does not change), rescheduling with
+  a credit, and pushing back a week.
 
 ### New-class emails and the day-after email (2026-12-26, #35, #37, #38)
 
@@ -81,6 +101,9 @@ Two things dev testing caught that the suites did not:
   Money > Staff Hours, which makes the Square timecard. Waiting shifts show in the Home inbox.
 - **Before first use:** set the PIN, team member and rates in Settings > Staff hours, then approve one
   real shift and check it in Square. That is the first use of the live token's timecard permission.
+- **Lessons (2026-12-26):** a third kind of work, entered as hours with no student. Set the Lessons rate
+  in Settings first; until then lesson hours can be entered but not approved. Payroll prep used to add
+  teaching hours from the Hope records, so it must stop doing that once these are in use.
 
 ### Studio photo tool (2026-12-22)
 

@@ -123,6 +123,45 @@ export function lessonOccupiedRoom(
   return lesson.virtual ? null : lessonRoom(lesson.room);
 }
 
+/**
+ * The teacher's lessons a proposed one would overlap, soonest first.
+ *
+ * A lesson in the same room is left out: the room check refuses that save, so
+ * there is nothing to warn about. What is left is what no other check catches,
+ * such as an online lesson over one in the room. Back to back is not an overlap.
+ */
+export function overlappingLessons(
+  proposed: {
+    teacherId: string;
+    /** One start for a single lesson, one per lesson for a series. */
+    starts: Date[];
+    durationMinutes: number;
+    /** The room it would take; null when online. */
+    room: RoomId | null;
+    /** The lesson being edited, which cannot overlap itself. */
+    lessonId?: string;
+  },
+  lessons: Lesson[]
+): Lesson[] {
+  const { teacherId, starts, durationMinutes, room, lessonId } = proposed;
+  const end = (start: Date, minutes: number) =>
+    start.getTime() + minutes * 60_000;
+  return lessons
+    .filter(
+      (lesson) =>
+        lesson.teacherId === teacherId &&
+        lesson.id !== lessonId &&
+        lesson.status !== 'cancelled' &&
+        (room === null || lessonOccupiedRoom(lesson) !== room) &&
+        starts.some(
+          (start) =>
+            start.getTime() < end(lesson.scheduledAt, lesson.durationMinutes) &&
+            lesson.scheduledAt.getTime() < end(start, durationMinutes)
+        )
+    )
+    .sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
+}
+
 export interface Lesson {
   id: string;
   studentId: string;

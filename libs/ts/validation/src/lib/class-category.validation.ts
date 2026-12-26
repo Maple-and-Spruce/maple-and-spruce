@@ -85,7 +85,7 @@ export const classCategoryValidation = staticSuite(
 
     test(
       'giftCertificatePriceCents',
-      'Enter a certificate price to sell this type as a gift certificate',
+      'Enter a voucher price to sell this type as a class voucher',
       () => {
         if (data.giftCertificateEnabled) {
           enforce(data.giftCertificatePriceCents).isNotNullish();
@@ -95,7 +95,7 @@ export const classCategoryValidation = staticSuite(
 
     test(
       'giftCertificatePriceCents',
-      'The certificate price must be more than $0',
+      'The voucher price must be more than $0',
       () => {
         if (
           data.giftCertificateEnabled &&

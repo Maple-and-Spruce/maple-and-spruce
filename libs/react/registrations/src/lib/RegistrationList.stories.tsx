@@ -26,6 +26,10 @@ function registration(
   };
 }
 
+const GIFT = registration('reg-gift', {
+  gift: { recipientName: 'Olive Thompson', sendTo: 'buyer' },
+});
+
 const LONG_NOTE =
   'My son has a severe latex allergy, so please no latex gloves or balloons near his seat. ' +
   'He also uses a wheelchair, so a table near the door would be ideal. Thank you!';
@@ -141,5 +145,16 @@ export const MovedToAnotherClass: Story = {
     await expect(canvas.getByText('to Hand-Built Clay')).toBeInTheDocument();
     await expect(canvas.getByText('moved from Wreath Making')).toBeInTheDocument();
     await expect(canvas.queryByText('cancelled')).toBeNull();
+  },
+};
+
+/** A gift: staff see who is coming, and who paid. */
+export const Gift: Story = {
+  args: { registrationsState: { status: 'success', data: [GIFT] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Olive Thompson')).toBeVisible();
+    await expect(canvas.getByText('Gift from Robin Ashfield')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'View Olive Thompson' })).toBeVisible();
   },
 };

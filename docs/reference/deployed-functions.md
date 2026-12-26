@@ -530,6 +530,8 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   - Approving locks the shift as `approving` first. If Square refuses, it unlocks. If Square gives no
     clear answer it stays locked, and approving again repeats the same idempotency key, so it cannot
     pay twice.
+  - A shift is `shop`, `handyman` or `lessons`. `approveWorkShift` refuses a kind that has no rate in
+    `appConfig/workShifts`, which is how `lessons` starts out.
 
 ### Gift cards (#297)
 - `giftCards` — **domain router** in `maple-square` (ADR-029), every route gated `Admin`

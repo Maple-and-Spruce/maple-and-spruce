@@ -111,6 +111,15 @@ describe('WorkShiftRepository', () => {
     ).toMatchObject({ ok: true, shift: { teamMemberId: 'TM1', hourlyRateCents: 1700 } });
   });
 
+  it('will not approve a kind of work with no rate, and leaves it waiting', async () => {
+    const shift = await WorkShiftRepository.create({ ...input, kind: 'lessons' });
+    expect(await WorkShiftRepository.startApproval(shift.id, shift.updatedAt, pay)).toEqual({
+      ok: false,
+      reason: 'no-rate',
+    });
+    expect(await WorkShiftRepository.update(shift.id, input)).toMatchObject({ ok: true });
+  });
+
   it('will not approve hours the admin has not seen', async () => {
     const shift = await WorkShiftRepository.create(input);
     expect(await WorkShiftRepository.startApproval(shift.id, new Date(0), pay)).toEqual({

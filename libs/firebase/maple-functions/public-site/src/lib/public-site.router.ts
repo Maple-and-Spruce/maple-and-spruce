@@ -29,6 +29,8 @@ import type {
   CalculateRegistrationCostResponse,
   GetGiftCardOptionsRequest,
   GetGiftCardOptionsResponse,
+  GetGiftSeatRequest,
+  GetGiftSeatResponse,
   GetPublicClassRequest,
   GetPublicClassResponse,
   GetPublicMusicTogetherDemosRequest,
@@ -48,6 +50,7 @@ import type {
 } from '@maple/ts/firebase/api-types';
 import { calculateRegistrationCost } from './calculate-registration-cost';
 import { getGiftCardOptions } from './get-gift-card-options';
+import { getGiftSeat } from './get-gift-seat';
 import { getPublicClass } from './get-public-class';
 import { getPublicMusicTogetherDemos } from './get-public-music-together-demos';
 import { getPublicMusicTogetherSection } from './get-public-music-together-section';
@@ -120,6 +123,16 @@ export const publicSite = Functions.router(
         LookupRegistrationForCancellationRequest,
         LookupRegistrationForCancellationResponse
       >(lookupRegistrationForCancellation),
+
+    /**
+     * The printable card for a seat given as a gift, by the secret link in the
+     * buyer's email. App Check `monitor`: the page is on the admin app, which
+     * has none. Throttled per IP.
+     */
+    getGiftSeat: Functions.endpoint
+      .withAppCheck('monitor')
+      .throttling('getGiftSeat', codeLookupThrottles())
+      .asRoute<GetGiftSeatRequest, GetGiftSeatResponse>(getGiftSeat),
 
     // ── Music Together widgets ────────────────────────────────────────────
 

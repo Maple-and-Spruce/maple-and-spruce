@@ -56,7 +56,7 @@ const styles = `
 // ---------------------------------------------------------------------------
 
 const registrationConfirmationSubject =
-  'Your registration for {{className}} is confirmed!';
+  '{{#if giftFor}}{{giftFor}} has a seat in {{className}}{{else}}Your registration for {{className}} is confirmed!{{/if}}';
 
 const registrationConfirmationHtml = `<!DOCTYPE html>
 <html lang="en">
@@ -72,9 +72,19 @@ const registrationConfirmationHtml = `<!DOCTYPE html>
     <h1>Maple &amp; Spruce Folk Arts</h1>
   </div>
   <div class="content">
+    {{#if giftFor}}
+    <h2>{{giftFor}}'s seat is saved</h2>
+    <p>Hi {{customerName}},</p>
+    <p>Thank you for giving a class! {{#if giftEmailedTo}}We emailed {{giftFor}} at {{giftEmailedTo}} to tell them.{{else}}We have not told {{giftFor}}, so it is yours to share.{{/if}}</p>
+    {{#if giftPrintUrl}}
+    <p style="text-align: center; margin: 24px 0 8px;"><a href="{{giftPrintUrl}}" style="display: inline-block; background-color: #56664A; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 999px; font-weight: bold;">Print their card</a></p>
+    <p style="text-align: center; font-size: 14px;">It has your names, your message and the class date.</p>
+    {{/if}}
+    {{else}}
     <h2>You're registered!</h2>
     <p>Hi {{customerName}},</p>
     <p>Thank you for registering. We're excited to have you join us!</p>
+    {{/if}}
 
     <table class="detail-table">
       <tr>
@@ -99,7 +109,7 @@ const registrationConfirmationHtml = `<!DOCTYPE html>
       </tr>
       {{#if classCertificateCover}}
       <tr>
-        <td class="label">Class certificate covers</td>
+        <td class="label">Class voucher covers</td>
         <td>&minus;{{classCertificateCover}}</td>
       </tr>
       {{/if}}
@@ -179,8 +189,8 @@ const registrationConfirmationHtml = `<!DOCTYPE html>
 
     {{#if waiverUrl}}
     <div class="highlight-box">
-      <strong style="color: #4A3728;">Action Required: Sign Your Waiver</strong><br>
-      <p>Please review and sign your class waiver before attending. This is required for participation.</p>
+      <strong style="color: #4A3728;">Action Required: {{#if giftFor}}{{giftFor}} needs to sign a waiver{{else}}Sign Your Waiver{{/if}}</strong><br>
+      <p>{{#if giftFor}}{{giftFor}} needs to sign this before class{{#if giftEmailedTo}}, and we sent it to them too{{else}}. Please send them this link once they know{{/if}}.{{else}}Please review and sign your class waiver before attending. This is required for participation.{{/if}}</p>
       <p style="text-align: center; margin: 12px 0 4px;">
         <a href="{{waiverUrl}}" style="display: inline-block; background-color: #6B7B5E; color: #ffffff; padding: 10px 28px; text-decoration: none; border-radius: 4px; font-weight: bold;">Sign Waiver</a>
       </p>
@@ -501,7 +511,7 @@ const registrationCancelledOnlineStaffHtml = `<!DOCTYPE html>
 // ---------------------------------------------------------------------------
 
 const registrationConfirmationAttendeeSubject =
-  '{{registrantName}} signed you up for {{className}}';
+  '{{#if isGift}}{{registrantName}} saved you a seat in {{className}}{{else}}{{registrantName}} signed you up for {{className}}{{/if}}';
 
 const registrationConfirmationAttendeeHtml = `<!DOCTYPE html>
 <html lang="en">
@@ -517,9 +527,11 @@ const registrationConfirmationAttendeeHtml = `<!DOCTYPE html>
     <h1>Maple &amp; Spruce Folk Arts</h1>
   </div>
   <div class="content">
-    <h2>You're registered!</h2>
+    <h2>{{#if isGift}}{{registrantName}} saved you a seat!{{else}}You're registered!{{/if}}</h2>
     <p>{{#if attendeeName}}Hi {{attendeeName}},{{else}}Hello,{{/if}}</p>
-    <p><strong>{{registrantName}}</strong> signed you up for <strong>{{className}}</strong>. We're excited to have you join us! No action is needed on your end &mdash; they've already taken care of payment.</p>
+    {{#if giftMessage}}<p style="color: #4A3728; font-size: 18px; font-style: italic; white-space: pre-line;">{{giftMessage}}</p>{{/if}}
+    {{#if isGift}}<p><strong>{{registrantName}}</strong> is giving you a class: <strong>{{className}}</strong>. It is all paid for. Just come!</p>{{else}}
+    <p><strong>{{registrantName}}</strong> signed you up for <strong>{{className}}</strong>. We're excited to have you join us! No action is needed on your end &mdash; they've already taken care of payment.</p>{{/if}}
 
     <table class="detail-table">
       <tr>
@@ -548,6 +560,13 @@ const registrationConfirmationAttendeeHtml = `<!DOCTYPE html>
         <a href="{{google}}" style="color: #6B7B5E; font-weight: bold;">Google</a> &middot;
         <a href="{{outlook}}" style="color: #6B7B5E; font-weight: bold;">Outlook</a></p>
       {{/each}}
+    </div>
+    {{/if}}
+
+    {{#if waiverUrl}}
+    <div class="highlight-box">
+      <strong style="color: #4A3728;">Please sign your waiver before class</strong><br>
+      <p style="text-align: center; margin: 12px 0 4px;"><a href="{{waiverUrl}}" style="display: inline-block; background-color: #56664A; color: #ffffff; padding: 10px 28px; text-decoration: none; border-radius: 4px; font-weight: bold;">Sign Waiver</a></p>
     </div>
     {{/if}}
 
@@ -611,9 +630,9 @@ const classReminderHtml = `<!DOCTYPE html>
     <h1>Maple &amp; Spruce Folk Arts</h1>
   </div>
   <div class="content">
-    <h2>See you today!</h2>
+    <h2>{{#if giftFor}}{{giftFor}}'s class is today{{else}}See you today!{{/if}}</h2>
     <p>Hi {{customerName}},</p>
-    <p>Just a friendly reminder that your <strong>{{className}}</strong> class at Maple &amp; Spruce is today.</p>
+    <p>Just a friendly reminder that {{#if giftFor}}{{giftFor}}'s{{else}}your{{/if}} <strong>{{className}}</strong> class at Maple &amp; Spruce is today.{{#if giftFor}} Please make sure they know the time.{{/if}}</p>
 
     <table class="detail-table">
       <tr>
@@ -1650,7 +1669,7 @@ const mtFirstClass48hHtml = mtLayout(
 // ---------------------------------------------------------------------------
 
 const giftCardSubject =
-  '{{#if forBuyer}}Your Maple & Spruce gift card{{else}}{{buyerName}} sent you a Maple & Spruce gift card{{/if}}';
+  '{{#if isClass}}{{#if forBuyer}}Your class voucher is ready to print{{else}}{{buyerName}} is giving you a class at Maple & Spruce{{/if}}{{else}}{{#if forBuyer}}Your Maple & Spruce gift card{{else}}{{buyerName}} sent you a Maple & Spruce gift card{{/if}}{{/if}}';
 
 /** The printed certificate's artwork, also on the website's gift card page. */
 const GIFT_CARD_ART_URL =
@@ -1694,14 +1713,14 @@ const giftCardCertificate = `
         <td align="center" style="padding: 28px 20px; color: #413023;">
           <img src="${GIFT_CARD_ART_URL}" alt="Hands placing stained glass leaves" width="170" style="display: block; width: 170px; max-width: 60%; height: auto; border: 0; margin: 0 auto 16px;">
           <p style="margin: 0; font-size: {{#if isClass}}28px{{else}}34px{{/if}}; line-height: 1.2; font-weight: bold;">{{#if headline}}{{headline}}{{else}}{{description}}{{/if}}</p>
-          <p style="margin: 0 0 8px; font-size: 24px; line-height: 1.3; font-weight: bold;">{{#if isClass}}Class Gift Card{{else}}Gift Card{{/if}}</p>
+          <p style="margin: 0 0 8px; font-size: 24px; line-height: 1.3; font-weight: bold;">{{#if isClass}}Class Voucher{{else}}Gift Card{{/if}}</p>
           {{#if recipientName}}<p style="margin: 0; font-size: 16px;">For {{recipientName}}</p>{{/if}}
           {{#if giftFor}}<p style="margin: 0; font-size: 16px;">For {{giftFor}}</p>{{/if}}
           <p style="margin: 0; font-size: 16px;">From {{buyerName}}</p>
           {{#if message}}<p style="margin: 16px 0 0; font-size: 17px; line-height: 1.5; font-style: italic; white-space: pre-line;">{{message}}</p>{{/if}}
-          <p style="margin: 20px 0 8px; font-size: 14px; color: #546346;">Gift card code</p>
+          <p style="margin: 20px 0 8px; font-size: 14px; color: #546346;">{{#if isClass}}Class voucher code{{else}}Gift card code{{/if}}</p>
           <p style="margin: 0;"><span style="display: inline-block; background-color: #ffffff; border: 2px dashed #56664A; color: #4A3728; font-family: 'Courier New', monospace; font-size: 22px; font-weight: bold; letter-spacing: 2px; padding: 12px 18px; border-radius: 6px;">{{code}}</span></p>
-          <p style="margin: 16px 0 0; font-size: 14px; color: #546346;">Good for classes and handmade goods at Maple &amp; Spruce. It never expires.</p>
+          <p style="margin: 16px 0 0; font-size: 14px; color: #546346;">{{#if isClass}}Good for one class, materials included. It never expires.{{else}}Good for classes and handmade goods at Maple &amp; Spruce. It never expires.{{/if}}</p>
         </td>
       </tr>
     </table>`;
@@ -1711,7 +1730,7 @@ const giftCardHtml = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Your Maple &amp; Spruce gift card</title>
+<title>{{#if isClass}}Your class voucher{{else}}Your Maple &amp; Spruce gift card{{/if}}</title>
 <style>${styles}${giftCardStyles}</style>
 </head>
 <body>
@@ -1719,28 +1738,33 @@ const giftCardHtml = `<!DOCTYPE html>
   <div class="gc-content">
     <div class="gc-no-print">
     {{#if forBuyer}}
-    <h2>Your gift card is ready</h2>
+    <h2>Your {{#if isClass}}class voucher{{else}}gift card{{/if}} is ready</h2>
     <p>Hi {{buyerName}},</p>
     {{#if printUrl}}
-    <p>Thank you! Your gift card{{#if giftFor}} for {{giftFor}}{{/if}} is ready to print on the same certificate we print in the shop. Open it, then print it or save it as a PDF.</p>
-    <p class="gc-no-print" style="text-align: center; margin: 24px 0;"><a class="gc-button" href="{{printUrl}}" style="color: #ffffff;">Print your gift certificate</a></p>
+    <p>Thank you! Your {{#if isClass}}class voucher{{else}}gift card{{/if}}{{#if giftFor}} for {{giftFor}}{{/if}} is ready, with your names{{#if message}} and message{{/if}} on it. Open it, then print it or save it as a PDF.</p>
+    <p class="gc-no-print" style="text-align: center; margin: 24px 0;"><a class="gc-button" href="{{printUrl}}" style="color: #ffffff;">Print your {{#if isClass}}class voucher{{else}}gift card{{/if}}</a></p>
     <p>Anyone with this link can see the code, so keep this email to yourself. You can also print this email, or write the code below on a card.</p>
     {{else}}
-    <p>Thank you! Here is the gift card you bought{{#if giftFor}} for {{giftFor}}{{/if}}. Print this email and tuck it in an envelope, or write the code on a card.</p>
+    <p>Thank you! Here is the {{#if isClass}}class voucher{{else}}gift card{{/if}} you bought{{#if giftFor}} for {{giftFor}}{{/if}}. Print this email and tuck it in an envelope, or write the code on a card.</p>
     {{/if}}
     {{else}}
-    <h2>{{buyerName}} sent you a gift card!</h2>
+    <h2>{{#if isClass}}{{buyerName}} is giving you a class!{{else}}{{buyerName}} sent you a gift card!{{/if}}</h2>
     <p>{{#if recipientName}}Hi {{recipientName}},{{else}}Hello,{{/if}}</p>
-    <p>You can use it for a class or for something handmade in our shop.</p>
+    {{#if isClass}}<p>You are going to make something! Your class is {{headline}}. You pick the date, and materials are included.</p>{{else}}<p>You can use it for a class or for something handmade in our shop.</p>{{/if}}
     {{/if}}
     </div>
 ${giftCardCertificate}
 
     <h3>How to use it</h3>
     <ul>
+      {{#if isClass}}
+      <li>Choose a {{headline}} date at mapleandsprucefolkarts.com/upcoming-classes.</li>
+      <li>At checkout, choose "Have a gift card or class voucher?" and enter the code. It covers one class in full.</li>
+      <li>Would you like something else instead? Its value can go toward another class or anything in our shop.</li>
+      {{else}}
       <li>For a class: choose one at mapleandsprucefolkarts.com/upcoming-classes and enter the code at checkout.</li>
       <li>In the shop: show this email or the code at the register.</li>
-      {{#if isClass}}<li>It pays for one class of this type. Any money left over spends like a regular gift card.</li>{{/if}}
+      {{/if}}
       <li>It can't be used for Music Together, which is a separate business.</li>
     </ul>
 
@@ -1766,26 +1790,26 @@ ${giftCardCertificate}
 // ---------------------------------------------------------------------------
 
 const giftCardPurchaseConfirmationSubject =
-  'Your gift card for {{#if recipientName}}{{recipientName}}{{else}}{{recipientEmail}}{{/if}} is on its way';
+  'Your {{#if isClass}}class voucher{{else}}gift card{{/if}} for {{#if recipientName}}{{recipientName}}{{else}}{{recipientEmail}}{{/if}} is on its way';
 
 const giftCardPurchaseConfirmationHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Gift card sent</title>
+<title>Your gift is on its way</title>
 <style>${styles}${giftCardStyles}</style>
 </head>
 <body>
 <div class="wrapper">${giftCardHeader}
   <div class="gc-content">
-    <h2>Your gift card is on its way</h2>
+    <h2>Your {{#if isClass}}class voucher{{else}}gift card{{/if}} is on its way</h2>
     <p>Hi {{buyerName}},</p>
-    <p>Thank you! We emailed your gift card to {{#if recipientName}}{{recipientName}} at {{/if}}{{recipientEmail}}.</p>
+    <p>Thank you! We emailed your {{#if isClass}}class voucher{{else}}gift card{{/if}} to {{#if recipientName}}{{recipientName}} at {{/if}}{{recipientEmail}}.</p>
 
     <table class="detail-table">
       <tr>
-        <td class="label">Gift card for</td>
+        <td class="label">{{#if isClass}}Good for{{else}}Gift card for{{/if}}</td>
         <td>{{description}}</td>
       </tr>
       {{#if last4}}

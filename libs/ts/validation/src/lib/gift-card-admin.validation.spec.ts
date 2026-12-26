@@ -37,7 +37,7 @@ describe('issueGiftCardValidation', () => {
     ]);
   });
 
-  it('needs a class type and a value for a class certificate', () => {
+  it('needs a class type and a value for a class voucher', () => {
     const result = issueGiftCardValidation({ ...validIssue, kind: 'class', amountCents: undefined });
     expect(result.getErrors('classCategoryId')).toEqual(['Choose a class type']);
     expect(result.getErrors('valueCents')).toHaveLength(1);

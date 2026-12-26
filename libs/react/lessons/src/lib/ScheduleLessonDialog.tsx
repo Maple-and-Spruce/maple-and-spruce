@@ -70,6 +70,7 @@ import { generateWeeklyDates, type SeriesCadence } from './series-dates';
 import { formatBlockOption } from './block-format';
 import { BlockAttributionChoice } from './BlockAttributionChoice';
 import { OnlineLessonSwitch } from './OnlineLessonSwitch';
+import { TeacherOverlap } from './TeacherOverlap';
 
 type Mode = 'single' | 'series';
 type EndType = 'count' | 'date';
@@ -100,6 +101,8 @@ interface ScheduleLessonDialogProps {
    * days, so a makeup does not land on top of a regular lesson.
    */
   bookedAt?: Date[];
+  /** Names the student in an overlapping lesson, when known. */
+  studentName?: (studentId: string) => string | undefined;
   /** "Now", for stories and tests. Defaults to the real clock. */
   now?: Date;
   onCreateSingle: (input: ScheduleSingleInput) => Promise<unknown>;
@@ -196,6 +199,7 @@ export function ScheduleLessonDialog({
   defaultDurationMinutes = 30,
   standingSchedule,
   bookedAt,
+  studentName,
   now: nowProp,
   onCreateSingle,
   onCreateSeries,
@@ -767,6 +771,19 @@ export function ScheduleLessonDialog({
                 'Override for a substitute on a one-off lesson.'}
             </FormHelperText>
           </FormControl>
+
+          {open && (
+            <TeacherOverlap
+              teacherId={teacherId.value}
+              teacherName={
+                instructors.find((i) => i.id === teacherId.value)?.name
+              }
+              starts={datesToCheck.value}
+              durationMinutes={durationMinutes.value}
+              room={online.value ? null : room.value}
+              studentName={studentName}
+            />
+          )}
 
           {/* Block attribution (legacy #689, legacy #835). The lesson must sit inside
               one of the teacher's blocks. A time outside is offered a one-click

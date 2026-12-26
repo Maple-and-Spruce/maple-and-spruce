@@ -35,7 +35,7 @@ describe('workShiftValidation', () => {
 });
 
 describe('workShiftSettingsValidation', () => {
-  const settings = { teamMemberId: 'TM1', rateCents: { shop: 1100, handyman: 1700 } };
+  const settings = { teamMemberId: 'TM1', rateCents: { shop: 1100, handyman: 1700, lessons: 2300 } };
 
   it('passes with or without a new PIN', () => {
     expect(workShiftSettingsValidation(settings).hasErrors()).toBe(false);
@@ -46,10 +46,11 @@ describe('workShiftSettingsValidation', () => {
     expect(workShiftSettingsValidation({ ...settings, pin }).hasErrors('pin')).toBe(true);
   });
 
-  it('needs a team member and both rates', () => {
+  it('needs a team member and every rate', () => {
     const result = workShiftSettingsValidation({ teamMemberId: '', rateCents: { shop: 0 } });
     expect(Object.keys(result.getErrors()).sort()).toEqual([
       'rateCents.handyman',
+      'rateCents.lessons',
       'rateCents.shop',
       'teamMemberId',
     ]);

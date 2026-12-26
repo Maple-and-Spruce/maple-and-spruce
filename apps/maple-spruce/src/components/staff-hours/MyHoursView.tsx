@@ -76,7 +76,6 @@ function PinForm({ shiftsState, onUnlock }: MyHoursViewProps) {
         autoFocus
         label="PIN"
         value={pin}
-        disabled={isChecking}
         onChange={(e) => {
           const digits = e.target.value.replace(/\D/g, '').slice(0, WORK_SHIFT_PIN_LENGTH);
           setPin(digits);
@@ -85,6 +84,8 @@ function PinForm({ shiftsState, onUnlock }: MyHoursViewProps) {
         }}
         slotProps={{
           htmlInput: {
+            // Not `disabled`, which would drop focus and make a second try need a click.
+            readOnly: isChecking,
             inputMode: 'numeric',
             autoComplete: 'off',
             // Masked with CSS, not type="password", so the browser never

@@ -23,6 +23,8 @@ import {
 import type {
   CreateRegistrationRequest,
   CreateRegistrationResponse,
+  GetGiftSeatRequest,
+  GetGiftSeatResponse,
   UpdateClassRequest,
   UpdateClassResponse,
 } from '@maple/ts/firebase/api-types';
@@ -118,6 +120,60 @@ describe('createRegistration', () => {
       expect(result.data?.registration.pricePaidCents).toBe(4770);
       expect(result.data?.confirmationNumber).toBeDefined();
       expect(result.data?.confirmationNumber).toMatch(/^MS-[A-Z0-9]{6}$/);
+    });
+
+    it('saves a seat as a gift, and the emailed link opens its card', async () => {
+      const result = await callFunction<
+        CreateRegistrationRequest,
+        CreateRegistrationResponse
+      >({
+        functionName: 'createRegistration',
+        data: {
+          classId: ATTRIBUTION_CLASS_ID,
+          customerEmail: 'gift-buyer@example.com',
+          customerName: 'Robin Ashfield',
+          quantity: 1,
+          paymentNonce: 'cnon:card-nonce-ok',
+          gift: {
+            recipientName: 'Olive',
+            recipientEmail: 'olive@example.com',
+            message: 'Have fun!',
+            sendTo: 'recipient',
+          },
+        },
+      });
+      expect(result.status).toBe(200);
+      const id = result.data?.registration.id as string;
+
+      const buyerMail = await getFirestoreDoc('mail', `registration-confirmation-${id}`);
+      const buyerTemplate = buyerMail?.['template'] as
+        | { data: Record<string, string> }
+        | undefined;
+      const buyerData = buyerTemplate?.data ?? {};
+      expect(buyerMail?.['to']).toBe('gift-buyer@example.com');
+      expect(buyerData['giftFor']).toBe('Olive');
+      const giftMail = await getFirestoreDoc('mail', `registration-confirmation-${id}-gift`);
+      expect(giftMail?.['to']).toBe('olive@example.com');
+
+      const link = new URL(buyerData['giftPrintUrl']);
+      expect(link.pathname).toBe('/gift-seat');
+      const openCard = (token: string) =>
+        callFunction<GetGiftSeatRequest, GetGiftSeatResponse>({
+          functionName: 'publicSite/getGiftSeat',
+          data: { token },
+        });
+      const card = await openCard(link.hash.slice(1));
+      expect(card.status).toBe(200);
+      expect(card.data).toMatchObject({
+        recipientName: 'Olive',
+        fromName: 'Robin Ashfield',
+        message: 'Have fun!',
+        className: 'Attribution Test Pottery',
+      });
+      expect(card.data?.classDate).toBeTruthy();
+
+      const forged = await openCard(`${id}.${'x'.repeat(32)}`);
+      expect(forged.status).not.toBe(200);
     });
 
     /**

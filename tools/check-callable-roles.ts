@@ -70,6 +70,11 @@ const PUBLIC_ALLOWLIST = new Set<string>([
   // confirmation number AND booking email, and returns the class name and
   // free cancellation date. App Check enforced, throttled per IP.
   'publicSite/lookupRegistrationForCancellation',
+  // The printable card for a class seat given as a gift, opened from the buyer's
+  // email. No login: the link carries a 192-bit secret stored on that one
+  // registration. Returns names, the note and the class; no email or payment.
+  // App Check monitor (the admin app has none), throttled per IP.
+  'publicSite/getGiftSeat',
   'publicSite/getPublicMusicTogetherSection',
   'publicSite/getPublicMusicTogetherSections',
   'publicSite/getPublicMusicTogetherDemos',

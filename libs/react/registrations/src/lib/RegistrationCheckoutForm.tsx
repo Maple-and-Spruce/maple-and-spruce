@@ -33,6 +33,7 @@ import type { CardTokenizeResult, GiftCardFieldApi } from './SquareCardForm';
 import { GiftCardSection, type GiftCardStatus } from './GiftCardSection';
 import { CostSummary } from './CostSummary';
 import { MarketingOptIn } from './MarketingOptIn';
+import { GiftSeatFields, NO_GIFT, type GiftSeatValues } from './GiftSeatFields';
 import { ShortRegistrationFields } from './ShortRegistrationFields';
 import { ShortCostLines } from './ShortCostLines';
 import {
@@ -51,6 +52,7 @@ import type {
 import { APPLE_PAY_MESSAGE, parseApplePayWindowMessage } from '@maple/ts/domain';
 import type {
   CalculateRegistrationCostResponse,
+  RegistrationGiftInput,
   CreateRegistrationResponse,
   InlineAgreementSigningData,
   PreviewGiftCardForClassRequest,
@@ -253,6 +255,8 @@ interface RegistrationCheckoutFormProps {
     marketingOptIn?: boolean;
     quantity: number;
     additionalAttendees?: Attendee[];
+    /** The first seat is a gift for someone else. */
+    gift?: RegistrationGiftInput;
     slotStart?: string;
     groupSize?: number;
     discountCode?: string;
@@ -268,7 +272,7 @@ interface RegistrationCheckoutFormProps {
     registerAgain?: boolean;
   }) => Promise<CreateRegistrationResponse>;
   /**
-   * Offer "Have a gift card?" (#301). When omitted, no gift card field is
+   * Offer "Have a gift card or class voucher?" (#301). When omitted, no gift card field is
    * created and the form is exactly as it was. Reads the card on the server
    * and returns what it would pay.
    */
@@ -290,6 +294,8 @@ interface RegistrationCheckoutFormProps {
     marketingOptIn?: boolean;
     quantity: number;
     additionalAttendees?: Attendee[];
+    /** The first seat is a gift for someone else. */
+    gift?: RegistrationGiftInput;
     slotStart?: string;
     groupSize?: number;
     discountCode?: string;
@@ -306,6 +312,8 @@ interface RegistrationCheckoutFormProps {
     agreementsSigned?: boolean;
     /** Private hours: ISO start of the hour booked. */
     slotStart?: string;
+    /** Set when the first seat is a gift. */
+    gift?: Pick<RegistrationGiftInput, 'recipientName' | 'sendTo'>;
     /** Gift card payments (#301), only when a gift card paid. Last 4 only. */
     giftCardLast4?: string;
     giftCardPaidCents?: number;
@@ -364,6 +372,7 @@ export function RegistrationCheckoutForm({
   // Never ticked for them: only their own tick is consent.
   const marketingOptIn = useSignal(false);
   const additionalAttendees = useSignal<AttendeeRow[]>([]);
+  const giftSeat = useSignal<GiftSeatValues>(NO_GIFT);
   const discountCode = useSignal('');
   const notes = useSignal('');
   // Private-hours classes: the day, the hour, and the group's rough size.
@@ -474,6 +483,22 @@ export function RegistrationCheckoutForm({
   );
   const currentAgreementIndex = useSignal(0);
   const hasRequiredAgreements = requiredAgreements.length > 0;
+  // Not for a private hour (one booking for a group), nor for a class that
+  // needs a signature now: the buyer cannot sign for the person coming.
+  const canGiveSeat = !isPrivateHours && !hasRequiredAgreements;
+  const giftPayload = useComputed<RegistrationGiftInput | undefined>(() => {
+    const seat = giftSeat.value;
+    if (!canGiveSeat || !seat.isGift) return undefined;
+    const message = seat.message.trim();
+    return {
+      recipientName: seat.recipientName.trim(),
+      sendTo: seat.sendTo,
+      ...(message ? { message } : {}),
+      ...(seat.sendTo === 'recipient'
+        ? { recipientEmail: seat.recipientEmail.trim() }
+        : {}),
+    };
+  });
   const allAgreementsSigned = useComputed(
     () =>
       !hasRequiredAgreements ||
@@ -526,6 +551,7 @@ export function RegistrationCheckoutForm({
       quantity: quantity.value,
       notes: notes.value || undefined,
       additionalAttendees: additionalAttendeesPayload.value,
+      gift: giftPayload.value,
       slotStart: isPrivateHours ? selectedSlot.value ?? undefined : undefined,
       groupSize: isPrivateHours ? groupSize.value ?? undefined : undefined,
     })
@@ -814,6 +840,7 @@ export function RegistrationCheckoutForm({
           additionalAttendeesPayload.value.length > 0
             ? additionalAttendeesPayload.value
             : undefined,
+        ...(giftPayload.value ? { gift: giftPayload.value } : {}),
         ...(isPrivateHours
           ? {
               slotStart: selectedSlot.value ?? undefined,
@@ -838,6 +865,14 @@ export function RegistrationCheckoutForm({
         quantity: quantity.value,
         agreementsSigned: result.agreementsSigned,
         slotStart: isPrivateHours ? selectedSlot.value ?? undefined : undefined,
+        ...(giftPayload.value
+          ? {
+              gift: {
+                recipientName: giftPayload.value.recipientName,
+                sendTo: giftPayload.value.sendTo,
+              },
+            }
+          : {}),
         ...(paid.giftCardLast4 ? { giftCardLast4: paid.giftCardLast4 } : {}),
         ...(paid.giftCardPaidCents ? { giftCardPaidCents: paid.giftCardPaidCents } : {}),
         ...(paid.cardPaidCents ? { cardPaidCents: paid.cardPaidCents } : {}),
@@ -854,6 +889,7 @@ export function RegistrationCheckoutForm({
       marketingOptIn,
       quantity,
       additionalAttendeesPayload,
+      giftPayload,
       discountCode,
       notes,
       publicClass.id,
@@ -1046,6 +1082,7 @@ export function RegistrationCheckoutForm({
           additionalAttendeesPayload.value.length > 0
             ? additionalAttendeesPayload.value
             : undefined,
+        ...(giftPayload.value ? { gift: giftPayload.value } : {}),
         ...(isPrivateHours
           ? {
               slotStart: selectedSlot.value ?? undefined,
@@ -1080,6 +1117,7 @@ export function RegistrationCheckoutForm({
     marketingOptIn,
     quantity,
     additionalAttendeesPayload,
+    giftPayload,
     discountCode,
     notes,
   ]);
@@ -1548,9 +1586,26 @@ export function RegistrationCheckoutForm({
           )}
         </PrivateHourPicker>
       )}
+      {canGiveSeat && (
+        <GiftSeatFields
+          values={giftSeat.value}
+          onChange={(change) => {
+            giftSeat.value = { ...giftSeat.value, ...change };
+            // "Register again" was about the person named before.
+            registerAgain.value = false;
+          }}
+          errors={{
+            recipientName: getFieldError('giftRecipientName'),
+            recipientEmail: getFieldError('giftRecipientEmail'),
+            message: getFieldError('giftMessage'),
+          }}
+          disabled={isSubmitting.value}
+        />
+      )}
       {isShort ? (
         <>
           <ShortRegistrationFields
+            isGift={!!giftPayload.value}
             name={customerName.value}
             nameError={getFieldError('customerName')}
             onNameChange={(v) => (customerName.value = v)}
@@ -1648,7 +1703,7 @@ export function RegistrationCheckoutForm({
           {/* Customer Info Section */}
           <Box>
             <Typography variant="h6" gutterBottom>
-              Your Information
+              {giftPayload.value ? 'About you' : 'Your Information'}
             </Typography>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <TextField
@@ -1672,7 +1727,9 @@ export function RegistrationCheckoutForm({
                   error={!!getFieldError('customerEmail')}
                   helperText={
                     getFieldError('customerEmail') ||
-                    'Confirmation will be sent to this address'
+                    (giftPayload.value
+                      ? 'For your receipt and the card to print'
+                      : 'Confirmation will be sent to this address')
                   }
                   required
                   fullWidth
@@ -1739,7 +1796,9 @@ export function RegistrationCheckoutForm({
           {!isPrivateHours && (
           <Box>
             <Typography variant="h6" gutterBottom>
-              Anyone else coming with you?
+              {giftPayload.value
+                ? `Is anyone coming with ${giftPayload.value.recipientName || 'them'}?`
+                : 'Anyone else coming with you?'}
             </Typography>
             <Typography
               variant="body2"

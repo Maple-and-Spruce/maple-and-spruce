@@ -125,7 +125,7 @@ export function GiftCardSettingsCard({
         <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
           The amounts the gift card page offers. Buyers tap one of the amounts, or choose
           &quot;Other amount&quot; and type any whole-dollar amount between the lowest and the
-          highest. Class gift certificates are switched on for each class type on the Class
+          highest. Class vouchers are switched on for each class type on the Class
           Categories page.
         </Typography>
 

@@ -241,7 +241,7 @@ describe('startOfMonthInTimeZone', () => {
 describe('classCertificateCushionCents', () => {
   const pottery = { kind: 'class' as const, valueCents: 6000, classCategoryId: 'cat-pottery' };
 
-  it('covers a class up to 10% dearer in full', () => {
+  it('covers a dearer class in full', () => {
     expect(
       classCertificateCushionCents({
         purchase: pottery,
@@ -252,7 +252,7 @@ describe('classCertificateCushionCents', () => {
     ).toBe(600);
   });
 
-  it('covers 10% of a dearer class and leaves the rest to pay', () => {
+  it('covers the whole difference however much dearer the class is', () => {
     expect(
       classCertificateCushionCents({
         purchase: pottery,
@@ -260,7 +260,7 @@ describe('classCertificateCushionCents', () => {
         classPriceCents: 7500,
         balanceCents: 6000,
       })
-    ).toBe(600);
+    ).toBe(1500);
   });
 
   it('covers nothing when the card already covers the class', () => {
@@ -309,25 +309,25 @@ describe('classCertificateCushionCents', () => {
       ).toBe(0);
     });
 
-    it('covers a dearer class and its tax within 10% of the value', () => {
-      // $41 class + tax = $43.46, $40 on the card, cap $4.00.
+    it('covers a dearer class and its tax', () => {
+      // $41 class + tax = $43.46, $40 on the card.
       const cover = classCertificateCushionCents({ ...base, classPriceCents: 4100, balanceCents: 4000 });
       expect(cover).toBe(326);
       const after = 4100 - cover;
       expect(after + Math.round(after * 0.06)).toBe(4000);
     });
 
-    it('stops at 10% of the value and leaves the rest to pay', () => {
-      // $50 class: covering the class and its tax would take more than $4.00.
-      expect(
-        classCertificateCushionCents({ ...base, classPriceCents: 5000, balanceCents: 4000 })
-      ).toBe(400);
+    it('covers a much dearer class and its tax, leaving nothing to pay', () => {
+      const cover = classCertificateCushionCents({ ...base, classPriceCents: 5000, balanceCents: 4000 });
+      expect(cover).toBe(1226);
+      const after = 5000 - cover;
+      expect(after + Math.round(after * 0.06)).toBe(4000);
     });
 
     it('never picks a price whose tax lands on half a cent', () => {
       // 25 * 6% = 1.5: a tie Square might round either way.
       const cover = classCertificateCushionCents({
-        purchase: { kind: 'class', valueCents: 1000, classCategoryId: 'c' },
+        purchase: { kind: 'class', valueCents: 26, classCategoryId: 'c' },
         classCategoryId: 'c',
         classPriceCents: 30,
         balanceCents: 26,
@@ -339,14 +339,16 @@ describe('classCertificateCushionCents', () => {
     });
   });
 
-  it('caps at 10% of the value even after the card was partly spent', () => {
-    expect(
-      classCertificateCushionCents({
-        purchase: pottery,
-        classCategoryId: 'cat-pottery',
-        classPriceCents: 6000,
-        balanceCents: 1000,
-      })
-    ).toBe(600);
+  it('covers nothing once any of the voucher has been spent', () => {
+    for (const balanceCents of [5999, 1000, 0]) {
+      expect(
+        classCertificateCushionCents({
+          purchase: pottery,
+          classCategoryId: 'cat-pottery',
+          classPriceCents: 6600,
+          balanceCents,
+        })
+      ).toBe(0);
+    }
   });
 });

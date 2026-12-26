@@ -4,7 +4,7 @@
  * Two actions, both admin only:
  *
  * - **Make it a class certificate**: a card sold at the register gets a record
- *   saying which class type it covers, so class checkout can add the 10%
+ *   saying which class type it covers, so class checkout can add the
  *   cushion (`classCertificateCushionCents`). Nothing changes in Square.
  * - **Give a free card**: the studio makes and loads a card without a sale.
  *   No money comes in; the value comes out of the studio's pocket when spent.

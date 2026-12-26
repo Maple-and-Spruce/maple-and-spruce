@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 // not the admin app. The page shows a code, so search engines stay out and no
 // referrer is sent from it.
 export const metadata: Metadata = {
-  title: 'Your gift certificate | Maple & Spruce Folk Arts Collective',
+  title: 'Your gift | Maple & Spruce Folk Arts Collective',
   robots: { index: false, follow: false },
   referrer: 'no-referrer',
 };

@@ -246,7 +246,9 @@ the admin, pre-loaded (#314).
 | Admin Gift Cards page (totals, cards, history, copy code, how it works) | Done | #297 |
 | Register gift card sales skipped by POS capture | Done | #298 |
 | Webflow `/gift-cards` page | Draft page made; widget drop + publish in the Designer | #299 |
-| Pay for classes with a gift card, 10% class-certificate cushion | Done (dark launch: off until `giftCardsEnabled` is turned on in Webflow) | #301 |
+| Class gifts sold as class vouchers; an unspent one covers one class of its type in full | Done | #498 |
+| Give a class seat as a gift: "Who is this seat for?" at class checkout, printable card at `/gift-seat` | Done | `docs/guides/giving-a-seat.md` |
+| Pay for classes with a gift card | Done (dark launch: off until `giftCardsEnabled` is turned on in Webflow) | #301 |
 | Own buy page with class certificates (`giftCards/purchaseGiftCard`, Webflow Gift Card component, admin "Bought online") | Done | #300 |
 | Admin: give a free card (`giftCards/issueGiftCard`), make a register card a class certificate (`giftCards/markClassCertificate`) | Done | #310 |
 | Amounts in Admin > Settings, gift certificates per class type, class-type picker on the buy page | Done | #309 |
@@ -263,8 +265,10 @@ the admin, pre-loaded (#314).
 | Settings > Staff hours: PIN, Square team member, pay rates | Done |
 | Home inbox row while shifts wait for approval | Done |
 
-Lessons are not entered here; payroll prep adds them from the Hope records. One staff member is
-supported.
+A shift is Shop, Handyman or Lessons, each with its own rate. Lessons are entered as hours only, with
+no student: they pay the teacher but do not record or bill a lesson. **Pay lesson hours from these
+timecards only**, not also from the Hope records or Teacher Payouts. A kind with no rate set can be
+entered but not approved. One staff member is supported.
 
 ## Phase 4: Music Lessons - legacy Epic #10
 
@@ -411,6 +415,7 @@ lesson's payment (the charge or invoice line that named it) onto the new lesson.
 | Weather (#210): reschedule with a credit (`cancelledFor: 'weather'`) or hold online (`Lesson.virtual`) | **Complete** | `CancelLessonDialog` weather variant, Weather / In person on Upcoming + Activity |
 | Online lessons keep their calendar event (teacher's week) with no room (`lessonOccupiedRoom`) | **Complete** | `libs/ts/domain/src/lib/lesson.ts`, `on-lesson-write.ts`, `update-lesson.ts` |
 | Book, edit or switch a single lesson to online ("Online lesson" in the dialogs, "Make online" in the ⋮ menu). It needs no block and no room; back in person it takes a block that covers its time, if there is one | **Complete** | `OnlineLessonSwitch.tsx`, `lesson-actions.ts`, `create-lesson.ts`, `update-lesson.ts` |
+| Warn when a lesson being added, edited or booked from Next lessons overlaps another of the same teacher's that the room check does not cover (online, or another room). It never stops the save | **Complete** | `TeacherOverlap.tsx`, `overlappingLessons` in `lesson.ts`, `useTeacherLessons.ts` |
 | Push back a week: `lessons/pushLessonsBack` moves a lesson and every later one together (wall-clock across DST, room checked excluding the lessons moving, nothing written on refusal); Change on Next lessons + Push back on Upcoming | **Complete** | `libs/ts/domain/src/lib/push-lessons-back.ts`, `push-lessons-back.ts` (route), `PushLessonsBackDialog.tsx`, `apps/functions-integration-tests-lesson/src/push-lessons-back.spec.ts` |
 | "Online" label on My Week (own lessons, `MyWeekCommitment.online`) and the Today card | **Complete** | `get-my-week.ts`, `MyWeek.tsx`, `MyDayLessonCard.tsx` |
 

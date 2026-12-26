@@ -26,7 +26,7 @@ describe('giftCardPurchaseValidation', () => {
     expect(giftCardPurchaseValidation(valid).hasErrors()).toBe(false);
   });
 
-  it('passes a class certificate sent to the buyer with no recipient', () => {
+  it('passes a class voucher sent to the buyer with no recipient', () => {
     const result = giftCardPurchaseValidation({
       ...valid,
       kind: 'class',
@@ -44,12 +44,12 @@ describe('giftCardPurchaseValidation', () => {
     expect(errorsFor({ ...valid, amountCents })).toHaveProperty('amountCents');
   });
 
-  it('ignores the amount for a class certificate', () => {
+  it('ignores the amount for a class voucher', () => {
     const errors = errorsFor({ ...valid, kind: 'class', amountCents: 1, classId: 'c' });
     expect(errors).not.toHaveProperty('amountCents');
   });
 
-  it('needs a class type (or an old class link) for a class certificate', () => {
+  it('needs a class type (or an old class link) for a class voucher', () => {
     expect(errorsFor({ ...valid, kind: 'class', classId: '' })).toHaveProperty('classCategoryId');
     expect(errorsFor({ ...valid, kind: 'class', classCategoryId: 'cat-pottery' })).not.toHaveProperty(
       'classCategoryId'

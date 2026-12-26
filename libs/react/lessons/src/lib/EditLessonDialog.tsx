@@ -45,6 +45,7 @@ import {
 import { RoomSelect } from '@maple/react/rooms';
 import { formatBlockOption } from './block-format';
 import { OnlineLessonSwitch } from './OnlineLessonSwitch';
+import { TeacherOverlap } from './TeacherOverlap';
 
 interface EditLessonDialogProps {
   open: boolean;
@@ -54,6 +55,8 @@ interface EditLessonDialogProps {
   instructors: Instructor[];
   /** All blocks; filtered to the lesson's teacher for the block picker (legacy #689). */
   blocks: LessonBlock[];
+  /** Names the student in an overlapping lesson, when known. */
+  studentName?: (studentId: string) => string | undefined;
   onSubmit: (input: UpdateLessonInput) => Promise<unknown>;
   isSubmitting?: boolean;
 }
@@ -67,6 +70,7 @@ export function EditLessonDialog({
   primaryTeacherId,
   instructors,
   blocks,
+  studentName,
   onSubmit,
   isSubmitting = false,
 }: EditLessonDialogProps) {
@@ -236,6 +240,20 @@ export function EditLessonDialog({
               {errorFor('teacherId') ?? 'Change this to record a substitute.'}
             </FormHelperText>
           </FormControl>
+
+          {open && lesson.status !== 'cancelled' && (
+            <TeacherOverlap
+              teacherId={teacherId.value}
+              teacherName={
+                instructors.find((i) => i.id === teacherId.value)?.name
+              }
+              starts={[scheduledAt.value]}
+              durationMinutes={durationMinutes.value}
+              room={online.value ? null : room.value}
+              lessonId={lesson.id}
+              studentName={studentName}
+            />
+          )}
 
           {/* Block attribution (legacy #689). Includes an explicit "unattributed"
               option so grandfathered lessons can stay as-is or be migrated. */}

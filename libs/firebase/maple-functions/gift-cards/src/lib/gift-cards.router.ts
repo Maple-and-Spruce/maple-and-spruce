@@ -7,7 +7,7 @@
  * card's code is as good as cash.
  *
  * Four admin routes write: `markClassCertificate` records that a card sold
- * at the register is a class certificate (no Square write), `issueGiftCard`
+ * at the register is a class voucher (no Square write), `issueGiftCard`
  * makes and loads a free card in Square (#310), `printGiftCertificates`
  * makes a batch of printed certificates with no money on them (#314, #332),
  * `replaceGiftCard` moves a lost card's balance to a new card (#332), and
@@ -87,7 +87,7 @@ export const giftCards = Functions.router(giftCardsApi, {
     ),
 
   /**
-   * A card sold at the register becomes a class certificate for one class
+   * A card sold at the register becomes a class voucher for one class
    * type. Writes our record only; nothing changes in Square.
    */
   markClassCertificate: Functions.endpoint

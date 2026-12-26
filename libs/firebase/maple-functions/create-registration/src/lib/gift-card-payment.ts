@@ -28,6 +28,7 @@ import { PaymentError, type Square } from '@maple/firebase/square';
 import {
   certificateClassPriceCents,
   classCertificateCushionCents,
+  isPrivateHoursClass,
   giftCardRejectionMessage,
   type Class,
   type GiftCardPurchase,
@@ -35,7 +36,7 @@ import {
 } from '@maple/ts/domain';
 
 /** The name of the studio-covered discount on the Square order. */
-export const CLASS_CERTIFICATE_DISCOUNT_NAME = 'Class certificate';
+export const CLASS_CERTIFICATE_DISCOUNT_NAME = 'Class voucher';
 
 /** A gift card that can pay, with its purchase record if we sold it. */
 export interface UsableGiftCard {
@@ -79,13 +80,15 @@ export async function readUsableGiftCard(
  */
 export function classCertificateCoverCents(input: {
   giftCard: UsableGiftCard;
-  classEntity: Pick<Class, 'categoryId' | 'priceCents'>;
+  classEntity: Pick<Class, 'categoryId' | 'priceCents' | 'format'>;
   /** The order after any discount code, before tax. */
   subtotalCents: number;
   /** The sales tax rate the order is charged at (6 for 6%). */
   taxRatePercent: number;
 }): number {
   const { giftCard, classEntity, subtotalCents, taxRatePercent } = input;
+  // A private hour is one price for a whole group; a voucher is one person's class.
+  if (isPrivateHoursClass(classEntity)) return 0;
   return classCertificateCushionCents({
     purchase: giftCard.purchase,
     classCategoryId: classEntity.categoryId,

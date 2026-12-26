@@ -1172,7 +1172,7 @@ describe('RegistrationCheckoutForm — gift cards (#301)', () => {
   }
 
   async function applyCard(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(await screen.findByRole('button', { name: 'Have a gift card?' }));
+    await user.click(await screen.findByRole('button', { name: 'Have a gift card or class voucher?' }));
     await waitFor(() => expect(giftCardApi.attach).toHaveBeenCalled());
     await user.click(screen.getByRole('button', { name: 'Apply gift card' }));
   }
@@ -1180,7 +1180,7 @@ describe('RegistrationCheckoutForm — gift cards (#301)', () => {
   it('offers no gift card and asks the SDK for none without onPreviewGiftCard', async () => {
     renderForm();
     await screen.findByRole('button', { name: /Register & Pay \$50\.00/ });
-    expect(screen.queryByText('Have a gift card?')).not.toBeInTheDocument();
+    expect(screen.queryByText('Have a gift card or class voucher?')).not.toBeInTheDocument();
     expect(capturedEnableGiftCard).toBeUndefined();
     // Shown, exactly as before (false is the default).
     expect(capturedCardHidden).toBeFalsy();
@@ -1263,7 +1263,7 @@ describe('RegistrationCheckoutForm — gift cards (#301)', () => {
     expect(onTokenize).not.toHaveBeenCalled();
   });
 
-  it('shows the class certificate cover', async () => {
+  it('shows the class voucher cover', async () => {
     const user = userEvent.setup();
     renderForm(async () =>
       preview({
@@ -1274,7 +1274,7 @@ describe('RegistrationCheckoutForm — gift cards (#301)', () => {
       })
     );
     await applyCard(user);
-    expect(await screen.findByText('Class certificate covers:')).toBeInTheDocument();
+    expect(await screen.findByText('Class voucher covers:')).toBeInTheDocument();
     expect(screen.getByText('−$6.00')).toBeInTheDocument();
   });
 
@@ -1312,7 +1312,7 @@ describe('RegistrationCheckoutForm — gift cards (#301)', () => {
     await user.click(await screen.findByRole('button', { name: 'Remove gift card' }));
 
     expect(giftCardApi.destroy).toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Have a gift card?' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Have a gift card or class voucher?' })).toBeInTheDocument();
     fillCustomer();
     await user.click(screen.getByRole('button', { name: 'Register & Pay $50.00' }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
