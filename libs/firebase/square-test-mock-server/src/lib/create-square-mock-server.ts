@@ -11,6 +11,7 @@ import {
   resetGiftCardPaymentState,
 } from './routes/gift-card-payments';
 import { registerGiftCardRoutes, resetGiftCardState } from './routes/gift-cards';
+import { registerInvoiceRoutes, resetInvoices } from './routes/invoices';
 import { registerLaborRoutes, resetLaborState } from './routes/labor';
 
 export interface SquareMockInstance {
@@ -25,6 +26,7 @@ export function createSquareMockServer(): SquareMockInstance {
   // sales (#300) before gift card payments (#301), both before `square.ts`.
   registerGiftCardRoutes(server);
   registerGiftCardPaymentRoutes(server);
+  registerInvoiceRoutes(server);
   registerLaborRoutes(server);
   registerSquareRoutes(server);
 
@@ -35,6 +37,7 @@ export function createSquareMockServer(): SquareMockInstance {
       resetSquareState();
       resetGiftCardPaymentState();
       resetGiftCardState();
+      resetInvoices();
       resetLaborState();
     },
   };

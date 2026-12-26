@@ -6,8 +6,11 @@ import {
   isInvoiceStatusTransitionAllowed,
   type Invoice,
   type InvoiceLineItem,
+  type InvoicePaymentSource,
   type InvoiceStatus,
+  shouldCloseSquareInvoice,
   splitCentsEvenly,
+  squareAlsoPaidMessage,
 } from './invoice';
 
 describe('Invoice domain helpers', () => {
@@ -190,5 +193,47 @@ describe('splitCentsEvenly', () => {
   });
   it('gives nothing for no lessons', () => {
     expect(splitCentsEvenly(5000, 0)).toEqual([]);
+  });
+});
+
+describe('shouldCloseSquareInvoice', () => {
+  const settled = (source: InvoicePaymentSource, status: InvoiceStatus) => ({
+    status,
+    squareInvoiceId: 'SQ-INV-1',
+    paymentRecord: { source, recordedAt: new Date() },
+  });
+
+  it.each<[InvoicePaymentSource, boolean]>([
+    ['square-webhook', false],
+    ['admin-manual', true],
+    ['venmo-manual', true],
+    ['venmo-import', true],
+    ['square-pos', true],
+    ['square-manual', true],
+  ])('paid or voided after %s: %s', (source, expected) => {
+    expect(shouldCloseSquareInvoice(settled(source, 'paid'))).toBe(expected);
+    expect(shouldCloseSquareInvoice(settled(source, 'void'))).toBe(expected);
+  });
+
+  it('closes a voided invoice nobody paid', () => {
+    expect(
+      shouldCloseSquareInvoice({ status: 'void', squareInvoiceId: 'SQ-INV-1' })
+    ).toBe(true);
+  });
+
+  it('leaves live invoices, and ones Square never saw', () => {
+    const live = { squareInvoiceId: 'SQ-INV-1' };
+    expect(shouldCloseSquareInvoice({ ...live, status: 'draft' })).toBe(false);
+    expect(shouldCloseSquareInvoice({ ...live, status: 'sent' })).toBe(false);
+    expect(shouldCloseSquareInvoice({ status: 'paid' })).toBe(false);
+  });
+});
+
+describe('squareAlsoPaidMessage', () => {
+  it('does not claim a double payment for a card payment taken in Square', () => {
+    const message = squareAlsoPaidMessage({
+      paymentRecord: { source: 'square-manual', recordedAt: new Date() },
+    });
+    expect(message).toMatch(/If that is the card payment recorded here/);
   });
 });
