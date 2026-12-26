@@ -633,7 +633,8 @@ export function RegistrationWidget({
       customerName: string;
       customerPhone?: string;
       marketingOptIn?: boolean;
-      textOptIn?: boolean;
+      textReminderOptIn?: boolean;
+      textReviewOptIn?: boolean;
       quantity: number;
       discountCode?: string;
       notes?: string;
@@ -719,7 +720,8 @@ export function RegistrationWidget({
       customerName: string;
       customerPhone?: string;
       marketingOptIn?: boolean;
-      textOptIn?: boolean;
+      textReminderOptIn?: boolean;
+      textReviewOptIn?: boolean;
       quantity: number;
       additionalAttendees?: CreateRegistrationRequest['additionalAttendees'];
       discountCode?: string;

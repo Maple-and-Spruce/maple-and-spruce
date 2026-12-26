@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   params: {} as Record<string, string>,
   findClasses: vi.fn(),
   findByClassId: vi.fn(),
-  findRegistrations: vi.fn(),
+  findTextedForReview: vi.fn(),
   setTextSent: vi.fn(),
   sendText: vi.fn(),
 }));
@@ -18,7 +18,7 @@ vi.mock('@maple/firebase/database', () => ({
   ClassRepository: { findAll: mocks.findClasses },
   RegistrationRepository: {
     findByClassId: mocks.findByClassId,
-    findAll: mocks.findRegistrations,
+    findTextedForReview: mocks.findTextedForReview,
     setTextSent: mocks.setTextSent,
   },
 }));
@@ -62,7 +62,8 @@ const reg = (id: string, over: Partial<Registration> = {}): Registration =>
     classId: 'class-1',
     customerEmail: `${id}@example.com`,
     customerPhone: '(304) 555-0123',
-    textOptIn: true,
+    textReminderOptIn: true,
+    textReviewOptIn: true,
     status: 'confirmed',
     ...over,
   }) as Registration;
@@ -79,7 +80,7 @@ beforeEach(() => {
     TWILIO_MESSAGING_SERVICE_SID: 'MG1',
   };
   mocks.findClasses.mockResolvedValue([]);
-  mocks.findRegistrations.mockResolvedValue([]);
+  mocks.findTextedForReview.mockResolvedValue([]);
   mocks.findByClassId.mockResolvedValue([reg('a')]);
 });
 
@@ -135,8 +136,8 @@ describe('runClassTexts', () => {
 
   it('texts only people who asked, are coming, and gave a usable number', async () => {
     mocks.findByClassId.mockResolvedValue([
-      reg('never-asked', { textOptIn: undefined }),
-      reg('said-no', { textOptIn: false }),
+      reg('never-asked', { textReminderOptIn: undefined }),
+      reg('said-no', { textReminderOptIn: false }),
       reg('cancelled', { status: 'cancelled' }),
       reg('gift', { gift: { recipientName: 'Olive', sendTo: 'buyer' } }),
       reg('no-phone', { customerPhone: undefined }),
@@ -153,10 +154,38 @@ describe('runClassTexts', () => {
     expect((await run(cls([TODAY]))).remindersSent).toBe(1);
   });
 
-  it('asks a regular for a review once in 90 days', async () => {
-    mocks.findRegistrations.mockResolvedValue([reg('old', { textReviewSentAt: LAST_WEEK })]);
+  it('sends each kind only to people who ticked that box', async () => {
+    mocks.findByClassId.mockResolvedValue([
+      reg('reminders', { textReviewOptIn: false }),
+      reg('review', { textReminderOptIn: false, customerPhone: '3045550124' }),
+    ]);
+    await run(cls([TODAY]));
+    expect(sent().map((t) => t.to)).toEqual(['+13045550123']);
+    mocks.sendText.mockClear();
+    await run(cls([YESTERDAY]));
+    expect(sent().map((t) => t.to)).toEqual(['+13045550124']);
+  });
+
+  it.each([
+    ['the same email', { customerEmail: 'A@example.com', customerPhone: undefined }],
+    ['the same number', { customerEmail: 'other@example.com', customerPhone: '304-555-0123' }],
+  ])('never asks twice for a review: %s, however long ago', async (_what, before) => {
+    mocks.findTextedForReview.mockResolvedValue([
+      reg('old', { ...before, textReviewSentAt: new Date('2027-01-05') }),
+    ]);
     expect((await run(cls([YESTERDAY]))).reviewsSent).toBe(0);
     expect(mocks.setTextSent).not.toHaveBeenCalled();
+    // A reminder for their next class is still welcome.
+    expect((await run(cls([TODAY]))).remindersSent).toBe(1);
+  });
+
+  it('asks once when someone finished two classes the same day', async () => {
+    mocks.findByClassId.mockImplementation(async (id: string) => [
+      reg(`r-${id}`, { customerEmail: 'robin@example.com' }),
+    ]);
+    const two = [cls([YESTERDAY]), cls([YESTERDAY], { id: 'class-2' })];
+    expect((await run(...two)).reviewsSent).toBe(1);
+    expect(mocks.findTextedForReview).toHaveBeenCalledTimes(1);
   });
 
   it('accepts a STOP and does not try again', async () => {

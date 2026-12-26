@@ -7,11 +7,12 @@ review link after class. Both are on top of the emails.
 
 ## How it works
 
-1. "Text me class reminders and a review link" sits under the email box on the registration form, in
-   both layouts. It is never ticked for the buyer. Ticking it shows the terms and makes the mobile
-   number required.
-2. The choice is saved as `textOptIn` on the registration, in the same write that holds the seat. The
-   portal shows "Asked for class texts".
+1. Two boxes sit under the email box on the registration form, in both layouts, headed "Text me
+   (optional)": "Class reminders" and "Ask me for a review of my class". They are never ticked for the
+   buyer. There are two because the carriers want service and promotional texts agreed to separately.
+   Ticking either shows the terms and makes the mobile number required.
+2. The choices are saved as `textReminderOptIn` and `textReviewOptIn` on the registration, in the same
+   write that holds the seat. The portal shows which texts they asked for.
 3. The daily 8 AM `sendClassReminders` job sends the reminders (`class-texts.ts`) through Twilio
    (`@maple/firebase/twilio`).
 4. The thank-you goes out **an hour after class when it ends by 6 PM**, from `sendClassThankYouTexts`,
@@ -23,8 +24,9 @@ Things worth knowing:
 - **Two texts per class, at most.** The form, the site's Text Message Terms and the campaign we register
   with the carriers all promise it. A class of several weeks gets a text before the **first** session
   only, though the reminder email goes out for every session.
-- **One review link in 90 days** per customer, tracked by `textReviewSentAt`. This is separate from the
-  day-after email, so someone who asked for texts can get both.
+- **Nobody is ever texted for a review twice.** A customer who was asked once, matched by phone number
+  or email, is not asked again after a later class. The day-after email keeps its own 90-day rule, so
+  someone who ticked the box can get both.
 - **No texts for a gifted seat.** The number is the buyer's, and someone else is coming. The box goes
   away when the seat is marked as a gift; the reminder email still goes out.
 - **STOP is handled by Twilio.** It refuses to text that person again, and we count it as `refused`.

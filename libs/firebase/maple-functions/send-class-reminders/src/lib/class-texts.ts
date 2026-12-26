@@ -1,5 +1,5 @@
 /**
- * Texts for customers who ticked "Text me class reminders and a review link":
+ * Texts for customers who ticked one of the two "Text me" boxes at checkout:
  * one the morning of the FIRST session, and a thank-you with the Google review
  * link after the last (`thankYouDueAt`). Both are on top of the emails.
  *
@@ -21,11 +21,12 @@ import { isE2ETestEmail } from '@maple/firebase/functions';
 import { sendText, TwilioError, type TwilioConfig } from '@maple/firebase/twilio';
 import {
   isPrivateHoursClass,
+  normalizeEmail,
   toUsPhoneE164,
   type Class,
   type Registration,
 } from '@maple/ts/domain';
-import { FOLLOW_UP_QUIET_DAYS, lastSessionStart } from './class-follow-up';
+import { lastSessionStart } from './class-follow-up';
 import { getEtDayWindow, TIMEZONE } from './et-day-window';
 
 /** Bound to the schedule here, and to `triggerClassReminders` by name. */
@@ -160,16 +161,19 @@ export function classTextsEnabled(): boolean {
   return !!twilioConfig();
 }
 
-/** Texted a review link in the last 90 days, for any class. */
-async function reviewTextedRecently(
-  registration: Registration,
-  now: Date
-): Promise<boolean> {
-  const since = now.getTime() - FOLLOW_UP_QUIET_DAYS * 24 * 60 * 60 * 1000;
-  const theirs = await RegistrationRepository.findAll({
-    customerEmail: registration.customerEmail,
-  });
-  return theirs.some((r) => (r.textReviewSentAt?.getTime() ?? 0) > since);
+/**
+ * Everyone ever texted for a review, by number and by email. Asked once, a
+ * customer is never texted for one again, whatever they book next.
+ */
+async function everAskedForReview(): Promise<{
+  numbers: Set<string | undefined>;
+  emails: Set<string>;
+}> {
+  const asked = await RegistrationRepository.findTextedForReview();
+  return {
+    numbers: new Set(asked.map((r) => toUsPhoneE164(r.customerPhone))),
+    emails: new Set(asked.map((r) => normalizeEmail(r.customerEmail))),
+  };
 }
 
 export async function runClassTexts(
@@ -201,13 +205,15 @@ export async function runClassTexts(
     c.sessions.some((s) => kinds.some((kind) => isDue(kind, c, s.dateTime)))
   );
 
+  // Read once, and only on a run that might ask someone.
+  let asked: Awaited<ReturnType<typeof everAskedForReview>> | undefined;
+
   for (const classEntity of classes) {
     const registrations = (
       await RegistrationRepository.findByClassId(classEntity.id)
     ).filter(
       (r) =>
         r.status === 'confirmed' &&
-        r.textOptIn === true &&
         // The number is the buyer's, and someone else is coming.
         !r.gift &&
         !isE2ETestEmail(r.customerEmail)
@@ -223,6 +229,11 @@ export async function runClassTexts(
       );
 
       for (const registration of registrations) {
+        const wanted =
+          kind === 'reminder'
+            ? registration.textReminderOptIn
+            : registration.textReviewOptIn;
+        if (wanted !== true) continue;
         const to = toUsPhoneE164(registration.customerPhone);
         const start =
           kind === 'reminder'
@@ -232,11 +243,12 @@ export async function runClassTexts(
         if (!isDue(kind, classEntity, start)) continue;
 
         try {
-          if (
-            kind === 'review' &&
-            (await reviewTextedRecently(registration, now))
-          ) {
-            continue;
+          if (kind === 'review') {
+            asked ??= await everAskedForReview();
+            const email = normalizeEmail(registration.customerEmail);
+            if (asked.numbers.has(to) || asked.emails.has(email)) continue;
+            asked.numbers.add(to);
+            asked.emails.add(email);
           }
           // Stamped first: a crash in between costs one text, which beats
           // sending it twice.

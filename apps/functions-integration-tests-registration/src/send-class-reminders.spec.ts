@@ -684,7 +684,7 @@ describe('sendClassReminders (via triggerClassReminders)', () => {
     });
 
     it('sends one reminder on the day, once', async () => {
-      await seed([timeAtOffsetDays(0, 14)], { textOptIn: true });
+      await seed([timeAtOffsetDays(0, 14)], { textReminderOptIn: true });
       const first = await callTriggerAsAdmin(adminUser.idToken);
       expect(first.data?.texts.remindersSent).toBe(1);
       const [text] = await listTexts();
@@ -698,16 +698,33 @@ describe('sendClassReminders (via triggerClassReminders)', () => {
     // An afternoon class: due an hour later, so due whenever this suite runs.
     it('sends the thank-you after the last session', async () => {
       await seed([timeAtOffsetDays(-8, 14), timeAtOffsetDays(-1, 14)], {
-        textOptIn: true,
+        textReviewOptIn: true,
       });
       const run = await callTriggerAsAdmin(adminUser.idToken);
       expect(run.data?.texts).toMatchObject({ remindersSent: 0, reviewsSent: 1 });
       expect((await listTexts())[0].Body).toContain('Leave a review: http');
     });
 
+    it('never texts a repeat customer for a second review', async () => {
+      // Asked a year ago, under another email but from the same phone.
+      await setFirestoreDoc('registrations', 'reg-old', {
+        ...buildRegistration({
+          classId: 'class-old',
+          email: 'robin.old@example.com',
+          name: 'Robin',
+        }),
+        customerPhone: '304-555-0123',
+        textReviewSentAt: timeAtOffsetDays(-365),
+      });
+      await seed([timeAtOffsetDays(-1, 14)], { textReviewOptIn: true });
+      const run = await callTriggerAsAdmin(adminUser.idToken);
+      expect(run.data?.texts.reviewsSent).toBe(0);
+      expect(await listTexts()).toEqual([]);
+    });
+
     it('still sends the email when someone replied STOP', async () => {
       await seed([timeAtOffsetDays(0, 14)], {
-        textOptIn: true,
+        textReminderOptIn: true,
         customerPhone: '(304) 555-0110',
       });
       const run = await callTriggerAsAdmin(adminUser.idToken);
@@ -717,7 +734,7 @@ describe('sendClassReminders (via triggerClassReminders)', () => {
 
     it('tries again on the next run when Twilio was down', async () => {
       await seed([timeAtOffsetDays(0, 14)], {
-        textOptIn: true,
+        textReminderOptIn: true,
         customerPhone: '(304) 555-0150',
       });
       const run = await callTriggerAsAdmin(adminUser.idToken);

@@ -25,7 +25,8 @@ export interface RegistrationValidationInput {
   customerName?: string;
   customerPhone?: string;
   /** Asked for texts, so the phone number stops being optional. */
-  textOptIn?: boolean;
+  textReminderOptIn?: boolean;
+  textReviewOptIn?: boolean;
   quantity?: number;
   notes?: string;
   staffNotes?: string;
@@ -95,7 +96,7 @@ export const registrationValidation = staticSuite(
     });
 
     test('customerPhone', 'Enter a US mobile number to get texts', () => {
-      if (data.textOptIn) {
+      if (data.textReminderOptIn || data.textReviewOptIn) {
         enforce(toUsPhoneE164(data.customerPhone)).isNotNullish();
       }
     });

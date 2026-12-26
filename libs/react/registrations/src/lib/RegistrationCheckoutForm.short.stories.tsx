@@ -228,19 +228,19 @@ export const TextsNotOffered: Story = {
     const canvas = within(canvasElement);
     await canvas.findByRole('button', { name: 'Pay $63.60' });
     await expect(
-      canvas.queryByRole('checkbox', { name: /Text me/ })
+      canvas.queryByRole('group', { name: /Text me/ })
     ).not.toBeInTheDocument();
   },
 };
 
-/** Ticking the texts box shows the terms and asks for a mobile number. */
+/** Ticking either texts box shows the terms and asks for a mobile number. */
 export const AsksForTexts: Story = {
   args: { offerTexts: true },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const pay = await canvas.findByRole('button', { name: 'Pay $63.60' });
     await waitFor(() => expect(pay).toBeEnabled());
-    const box = canvas.getByRole('checkbox', { name: /Text me class reminders/ });
+    const box = canvas.getByRole('checkbox', { name: 'Class reminders' });
     await expect(box).not.toBeChecked();
     await expect(canvas.queryByText(/Reply STOP/)).not.toBeInTheDocument();
     await userEvent.type(canvas.getByLabelText('Name'), 'Robin Ashfield');
@@ -263,7 +263,8 @@ export const AsksForTexts: Story = {
     await waitFor(() =>
       expect(args.onSubmit).toHaveBeenCalledWith(
         expect.objectContaining({
-          textOptIn: true,
+          textReminderOptIn: true,
+          textReviewOptIn: false,
           customerPhone: '(304) 555-0123',
         })
       )
@@ -278,13 +279,13 @@ export const NoTextsForAGift: Story = {
     const canvas = within(canvasElement);
     const pay = await canvas.findByRole('button', { name: 'Pay $63.60' });
     await waitFor(() => expect(pay).toBeEnabled());
-    await userEvent.click(canvas.getByRole('checkbox', { name: /Text me/ }));
+    await userEvent.click(canvas.getByRole('checkbox', { name: /review of my class/ }));
     await userEvent.click(
       canvas.getByRole('radio', { name: 'Someone else, as a gift' })
     );
     await userEvent.type(canvas.getByLabelText(/Their name/), 'Olive');
     await expect(
-      canvas.queryByRole('checkbox', { name: /Text me/ })
+      canvas.queryByRole('group', { name: /Text me/ })
     ).not.toBeInTheDocument();
     await expect(canvas.queryByLabelText('Mobile number')).toBeNull();
     await userEvent.type(canvas.getByLabelText('Your name'), 'Robin Ashfield');
@@ -292,7 +293,10 @@ export const NoTextsForAGift: Story = {
     await userEvent.click(pay);
     await waitFor(() =>
       expect(args.onSubmit).toHaveBeenCalledWith(
-        expect.objectContaining({ textOptIn: false })
+        expect.objectContaining({
+          textReminderOptIn: false,
+          textReviewOptIn: false,
+        })
       )
     );
   },

@@ -61,7 +61,14 @@ function docToRegistration(
     marketingOptIn:
       typeof data.marketingOptIn === 'boolean' ? data.marketingOptIn : undefined,
     marketingOptInResult: data.marketingOptInResult ?? undefined,
-    textOptIn: typeof data.textOptIn === 'boolean' ? data.textOptIn : undefined,
+    textReminderOptIn:
+      typeof data.textReminderOptIn === 'boolean'
+        ? data.textReminderOptIn
+        : undefined,
+    textReviewOptIn:
+      typeof data.textReviewOptIn === 'boolean'
+        ? data.textReviewOptIn
+        : undefined,
     quantity: data.quantity,
     additionalAttendees: parseAdditionalAttendees(data.additionalAttendees),
     gift: parseGift(data.gift),
@@ -383,6 +390,16 @@ export const RegistrationRepository = {
    * filter on "has a note" cheaply, so the caller keeps the ones with one; a
    * month of registrations is a small read.
    */
+  async findTextedForReview(): Promise<Registration[]> {
+    const snapshot = await db
+      .collection(COLLECTION)
+      .where('textReviewSentAt', '>', new Date(0))
+      .get();
+    return snapshot.docs
+      .map((doc) => docToRegistration(doc))
+      .filter((r): r is Registration => r !== undefined);
+  },
+
   async findCreatedSince(since: Date): Promise<Registration[]> {
     const snapshot = await db
       .collection(COLLECTION)

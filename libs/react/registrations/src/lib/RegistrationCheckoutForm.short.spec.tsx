@@ -226,7 +226,8 @@ describe('both layouts send the same data', () => {
       customerEmail: 'olive@example.com',
       customerPhone: '(304) 555-0123',
       marketingOptIn: true,
-      textOptIn: false,
+      textReminderOptIn: false,
+      textReviewOptIn: false,
       quantity: 3,
       additionalAttendees: [
         { name: 'Test Friend', email: 'friend@example.com' },
