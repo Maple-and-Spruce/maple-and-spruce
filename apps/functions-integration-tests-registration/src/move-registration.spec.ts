@@ -31,6 +31,8 @@ const klass = (name: string, days: number, overrides: Record<string, unknown> = 
   name,
   description: 'A class.',
   sessions: [{ dateTime: inDays(days) }],
+  // The class list is sorted by it, so a class without it is never listed.
+  firstSessionAt: inDays(days),
   durationMinutes: 120,
   capacity: 8,
   priceCents: 9000,

@@ -29,6 +29,8 @@ const klass = (name: string, instructorId: string, at: Date) => ({
   description: 'A class.',
   instructorId,
   sessions: [{ dateTime: at }],
+  // The class list is sorted by it, so a class without it is never listed.
+  firstSessionAt: at,
   durationMinutes: 60,
   capacity: 8,
   priceCents: 10000,
