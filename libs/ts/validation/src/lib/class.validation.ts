@@ -79,7 +79,7 @@ export const classValidation = staticSuite(
 
     // Format (optional; missing = seats)
     test('format', 'Format must be valid', () => {
-      if (data.format !== undefined) {
+      if (data.format != null) {
         enforce(data.format).inside(CLASS_FORMATS as ClassFormat[]);
       }
     });

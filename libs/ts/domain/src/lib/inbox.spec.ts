@@ -1157,8 +1157,8 @@ describe('instructors ready to pay', () => {
   it('says who, how much and for what, and links to the class payouts tab', () => {
     expect(item()).toMatchObject({
       kind: 'instructor-payout',
-      title: 'Fern Alder · $390.00',
-      detail: 'Evergreen Wreaths, Felted Ornaments',
+      title: 'Fern Alder',
+      detail: '$390.00 · Evergreen Wreaths, Felted Ornaments',
       href: '/payouts?tab=classes',
       occurredAt: '2026-10-10T18:00:00.000Z',
       urgent: false,

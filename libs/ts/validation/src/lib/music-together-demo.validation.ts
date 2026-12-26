@@ -23,7 +23,8 @@ export interface MusicTogetherDemoValidationInput {
 }
 
 function parseDate(value: Date | string | undefined): Date | undefined {
-  if (value === undefined) return undefined;
+  // An empty box arrives as `null`, and `new Date(null)` is 1970.
+  if (value == null) return undefined;
   const d = value instanceof Date ? value : new Date(value);
   return isNaN(d.getTime()) ? undefined : d;
 }

@@ -515,7 +515,7 @@ describe('getInbox', () => {
     const { items } = await getInbox();
     expect(mocks.loadInstructorPayoutsDue).toHaveBeenCalledWith(NOW);
     expect(items.filter((i) => i.kind === 'instructor-payout')).toEqual([
-      expect.objectContaining({ title: 'Fern Alder · $390.00', href: '/payouts?tab=classes' }),
+      expect.objectContaining({ title: 'Fern Alder', href: '/payouts?tab=classes' }),
     ]);
   });
 

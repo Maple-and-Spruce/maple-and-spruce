@@ -42,9 +42,11 @@ function isRealDay(value: string): boolean {
   return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+// The admin app sends a box left empty as `null`, so "not given" is null or
+// undefined in every optional field here.
 function throughDateTest(data: { throughDate?: string }): void {
   test('throughDate', 'Through date must be a real date (YYYY-MM-DD)', () => {
-    if (data.throughDate === undefined) return;
+    if (data.throughDate == null) return;
     enforce(
       typeof data.throughDate === 'string' &&
         DAY.test(data.throughDate) &&
@@ -68,7 +70,7 @@ function paymentTests(data: Omit<MarkClassInstructorStatementPaidInput, 'id'>): 
   });
 
   test('paymentReference', 'Reference must be 200 characters or fewer', () => {
-    if (data.paymentReference === undefined) return;
+    if (data.paymentReference == null) return;
     enforce(data.paymentReference).isString().shorterThanOrEquals(200);
   });
 }

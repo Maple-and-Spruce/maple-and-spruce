@@ -915,8 +915,9 @@ function instructorPayoutItems(sources: InboxSources): InboxItem[] {
     // Another class, or a change to the amount, is a new key and comes back.
     key: `instructor-payout:${due.instructorId}:${ms(due.lastSessionAt)}:${due.owedCents}`,
     kind: 'instructor-payout' as const,
-    title: `${due.instructorName} · ${dollars(due.owedCents)}`,
-    detail: due.classNames.join(', '),
+    title: due.instructorName,
+    // First, so a narrow card cannot cut the amount off.
+    detail: `${dollars(due.owedCents)} · ${due.classNames.join(', ')}`,
     href: CLASS_INSTRUCTOR_PAYOUTS_PATH,
     actionLabel: 'Review',
     occurredAt: due.firstSessionAt.toISOString(),

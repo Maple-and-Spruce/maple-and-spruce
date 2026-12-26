@@ -22,6 +22,23 @@ describe('musicTogetherSectionValidation', () => {
     expect(musicTogetherSectionValidation(valid).hasErrors()).toBe(false);
   });
 
+  it('accepts a plan and dates left empty, which the admin app sends as null', () => {
+    const empty = {
+      ...valid,
+      installmentPlan: null,
+      enrollmentOpensAt: null,
+      enrollmentClosesAt: null,
+    } as unknown as MusicTogetherSectionValidationInput;
+    expect(musicTogetherSectionValidation(empty).getErrors()).toEqual({});
+    // An empty opening date is not 1970, so any closing date is fine.
+    expect(
+      musicTogetherSectionValidation({
+        ...empty,
+        enrollmentOpensAt: new Date('2026-08-01T14:00:00Z'),
+      }).getErrors()
+    ).toEqual({});
+  });
+
   it('requires a name', () => {
     expect(
       musicTogetherSectionValidation({ ...valid, name: '' }).hasErrors('name')

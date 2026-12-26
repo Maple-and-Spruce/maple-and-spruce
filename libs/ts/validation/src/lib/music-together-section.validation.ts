@@ -39,7 +39,8 @@ export interface MusicTogetherSectionValidationInput {
 }
 
 function parseDate(value: Date | string | undefined): Date | undefined {
-  if (value === undefined) return undefined;
+  // An empty box arrives as `null`, and `new Date(null)` is 1970.
+  if (value == null) return undefined;
   const d = value instanceof Date ? value : new Date(value);
   return isNaN(d.getTime()) ? undefined : d;
 }
@@ -79,7 +80,7 @@ export const musicTogetherSectionValidation = staticSuite(
     // Installment plan is optional. When offered it needs 2+ rows, each with a
     // positive amount and a valid due date, in ascending date order.
     test('installmentPlan', 'An installment plan must have at least 2 charges', () => {
-      if (data.installmentPlan !== undefined && data.installmentPlan.length > 0) {
+      if (data.installmentPlan && data.installmentPlan.length > 0) {
         enforce(data.installmentPlan.length).greaterThanOrEquals(2);
       }
     });
@@ -109,13 +110,13 @@ export const musicTogetherSectionValidation = staticSuite(
     });
 
     test('enrollmentOpensAt', 'Enrollment open date must be valid', () => {
-      if (data.enrollmentOpensAt !== undefined) {
+      if (data.enrollmentOpensAt != null) {
         enforce(parseDate(data.enrollmentOpensAt)).isNotNullish();
       }
     });
 
     test('enrollmentClosesAt', 'Enrollment close date must be valid', () => {
-      if (data.enrollmentClosesAt !== undefined) {
+      if (data.enrollmentClosesAt != null) {
         enforce(parseDate(data.enrollmentClosesAt)).isNotNullish();
       }
     });
