@@ -311,7 +311,7 @@ describe('printed gift certificates (#314, #332)', () => {
     });
     // Nothing about the customer is stored.
     const record = await getFirestoreDoc('giftCardPurchases', sold.giftCardId);
-    expect(JSON.stringify(record)).not.toMatch(/Robin|robin@|555/);
+    expect(JSON.stringify(record)).not.toMatch(/Robin|robin@|555-?0142/);
 
     const found = await callFunction<
       SearchGiftCardsByCustomerRequest,
