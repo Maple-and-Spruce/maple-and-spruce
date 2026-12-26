@@ -30,6 +30,7 @@ export function TextOptIn({
     <FormControlLabel
       control={
         <Checkbox
+          name={key === 'reminders' ? 'textReminders' : 'textReview'}
           checked={value[key]}
           onChange={(e) => onChange({ ...value, [key]: e.target.checked })}
           sx={{ pl: 0, py: 0.75 }}

@@ -165,6 +165,7 @@ Phased rollout of customer-facing interactions on the Webflow site.
 |---------|--------|----------|
 | Webflow Code Component library | **Complete** | `apps/webflow-components/` |
 | Registration widget (React) | **Complete** | `apps/webflow-components/src/RegistrationWidget.tsx` |
+| Registration form in the page's own HTML | **In Review** | `apps/webflow-components/src/lib/instant-form.ts`. On when Webflow's **Spots Display** prop is bound to the class field |
 | Shadow DOM + MUI styling | **Complete** | `@webflow/emotion-utils` decorator |
 | Shadow DOM + Square SDK | **Complete** | External card mount workaround in `SquareCardForm.tsx` |
 | Published to workspace | **Complete** | Katie's Workspace, "Maple & Spruce Components" |
