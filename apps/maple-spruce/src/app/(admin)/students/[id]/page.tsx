@@ -42,6 +42,7 @@ import {
   instrumentLabel,
   SCHEDULE_TIME_ZONE,
   invoicedLessonIds,
+  isAutoChargeEligible,
   lessonBillingState,
   planPushLessonsBack,
   resolvePrivatePayLessonRateCents,
@@ -281,6 +282,12 @@ export default function StudentDetailPage() {
   const cardLabel = student?.squareCardId
     ? describeCard(student.cardBrand, student.cardLast4)
     : undefined;
+
+  /** The server refuses a card charge for an inactive student; say so first. */
+  const chargeBlocked =
+    student && !isHope && !isAutoChargeEligible(student)
+      ? 'This student is inactive, so the card cannot be charged. Set them to active in Settings first.'
+      : undefined;
 
   const handleMoveNext = async (item: NextLessonItem, to: Date) => {
     if (item.lessonId) {
@@ -580,6 +587,8 @@ export default function StudentDetailPage() {
     try {
       await updateLesson({ id: lesson.id, status: 'cancelled' });
       setCancellingLesson(null);
+      // The server takes the lesson off any charge not yet taken, or cancels it.
+      await refetchBilling();
     } catch (err) {
       setCancelError(errorMessageFor(err, 'Could not cancel the lesson'));
     } finally {
@@ -837,6 +846,7 @@ export default function StudentDetailPage() {
           charge={unsettled}
           lessonDates={unsettledDates}
           cardLabel={cardLabel}
+          chargeBlocked={chargeBlocked}
           invoiceCents={unsettledLessons.reduce((sum, l) => sum + priceOf(l), 0)}
           busy={paying}
           error={payError}
@@ -857,6 +867,7 @@ export default function StudentDetailPage() {
           priceOf={priceOf}
           isHope={isHope}
           cardLabel={cardLabel}
+          chargeBlocked={chargeBlocked}
           busy={paying}
           error={payError}
           notice={payNotice}
@@ -998,7 +1009,7 @@ export default function StudentDetailPage() {
             lessonsState={lessonsState}
             labelOf={activityLabel}
             isHope={isHope}
-            hasCard={Boolean(cardLabel)}
+            hasCard={Boolean(cardLabel) && !chargeBlocked}
             instructors={instructors}
             highlightLessonId={chargeLessonId}
             busy={
@@ -1044,7 +1055,11 @@ export default function StudentDetailPage() {
                 error={chargeError}
                 onCancelCharge={(id) => stopCharge(id, 'cancelled')}
                 onWaiveCharge={(id, reason) => stopCharge(id, 'waived', reason)}
-                onRetryCharge={(id) => chargeNow({ studentId, retryChargeId: id })}
+                onRetryCharge={
+                  chargeBlocked
+                    ? undefined
+                    : (id) => chargeNow({ studentId, retryChargeId: id })
+                }
               />
             </>
           )}
@@ -1192,6 +1207,7 @@ export default function StudentDetailPage() {
         studentId={student.id}
         invoice={editingInvoice}
         lessons={lessons}
+        lessonPriceCents={priceOf}
         charges={charges}
         invoices={invoices}
         onCreate={(input: CreateInvoiceInput) =>

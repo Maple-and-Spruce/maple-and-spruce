@@ -178,12 +178,22 @@ interface BillingRow {
 function dateCaption(record: BillingRecord): string {
   if (record.kind === 'invoice') {
     const { invoice } = record;
-    if (invoice.status === 'paid' && invoice.paidAt) {
+    // Kept after a void: the money did come in, whatever happened next (#106).
+    if (invoice.paidAt) {
       return `Sent · paid ${shortDate(invoice.paidAt, false)}`;
     }
     return invoice.issuedAt ? 'Sent' : 'Drafted';
   }
   return record.charge.status === 'paid' ? 'Charged' : 'Due';
+}
+
+/** What cancelling gives up, and what can still be done about those lessons. */
+function describeCancel(
+  charge: Pick<LessonScheduledCharge, 'amountCents' | 'lessonIds'>
+): string {
+  const n = charge.lessonIds.length;
+  const [lessons, them] = n === 1 ? ['1 lesson', 'it'] : [`${n} lessons`, 'them'];
+  return `${formatCents(charge.amountCents)} for ${lessons} will not be taken, now or automatically later. You can still send an invoice for ${them}.`;
 }
 
 /** "4 lessons" plus the span of dates they fall on, when known. */
@@ -241,10 +251,9 @@ function CoversCell({
 function StatusCell({ record }: { record: BillingRecord }) {
   if (record.kind === 'invoice') {
     const { invoice } = record;
-    const attribution =
-      invoice.status === 'paid' && invoice.paymentRecord
-        ? paymentAttribution(invoice.paymentRecord.source)
-        : null;
+    const attribution = invoice.paymentRecord
+      ? paymentAttribution(invoice.paymentRecord.source)
+      : null;
     return (
       <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', gap: 0.5 }}>
         <Chip
@@ -429,6 +438,9 @@ export function BillingTable({
   const [showSettled, setShowSettled] = useState(defaultShowSettled);
   const [waiving, setWaiving] = useState<LessonScheduledCharge | null>(null);
   const [reason, setReason] = useState('');
+  const [cancelling, setCancelling] = useState<LessonScheduledCharge | null>(
+    null
+  );
 
   const invoices = useMemo(
     () => (invoicesState.status === 'success' ? invoicesState.data : []),
@@ -592,7 +604,7 @@ export function BillingTable({
                 color="inherit"
                 disabled={busy}
                 aria-label="Cancel charge"
-                onClick={() => onCancelCharge(charge.id)}
+                onClick={() => setCancelling(charge)}
               >
                 Cancel
               </Button>
@@ -608,7 +620,6 @@ export function BillingTable({
       onRecordPayment,
       onVoidInvoice,
       onDeleteInvoice,
-      onCancelCharge,
       onRetryCharge,
       chargePendingId,
     ]
@@ -694,6 +705,33 @@ export function BillingTable({
           </Stack>
         }
       />
+
+      <Dialog
+        open={!!cancelling}
+        onClose={() => setCancelling(null)}
+        fullWidth
+        maxWidth="sm"
+      >
+        <DialogTitle>Cancel this charge?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="textSecondary">
+            {cancelling && describeCancel(cancelling)}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCancelling(null)}>Back</Button>
+          <Button
+            variant="contained"
+            color="error"
+            onClick={() => {
+              if (cancelling) onCancelCharge(cancelling.id);
+              setCancelling(null);
+            }}
+          >
+            Cancel the charge
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog
         open={!!waiving}

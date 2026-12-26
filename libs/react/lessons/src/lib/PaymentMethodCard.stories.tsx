@@ -131,6 +131,32 @@ export const LinksACard: Story = {
   },
 };
 
+/** Square takes a while, so the card says it is working until it is done (#106). */
+export const SaysItIsLinking: Story = {
+  args: { onLink: fn(() => new Promise<void>(() => undefined)) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Link' }));
+
+    await expect(canvas.getByRole('button', { name: 'Linking…' })).toBeDisabled();
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      'Linking the card. This can take about 10 seconds.'
+    );
+  },
+};
+
+/** Once it is done, whether or not it worked, the card can be tried again. */
+export const LinkingFailed: Story = {
+  args: { onLink: fn(async () => undefined), error: 'Could not link that card' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Link' }));
+    await expect(await canvas.findByRole('button', { name: 'Link' })).toBeEnabled();
+    await expect(canvas.getByRole('status')).toBeEmptyDOMElement();
+    await expect(canvas.getByText('Could not link that card')).toBeInTheDocument();
+  },
+};
+
 /** A card already on file reads back plainly, and can be detached. */
 export const ShowsTheLinkedCard: Story = {
   args: {

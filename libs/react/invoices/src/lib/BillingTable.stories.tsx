@@ -291,7 +291,8 @@ export const ManualAndAutomaticChargesAreLabelled: Story = {
   },
 };
 
-export const CancelChargeCallsOnCancel: Story = {
+/** Cancelling cannot be undone, so it asks first (#106). */
+export const CancelChargeAsksFirst: Story = {
   args: {
     chargesState: charges([upcomingBlock]),
   },
@@ -299,6 +300,20 @@ export const CancelChargeCallsOnCancel: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(
       await canvas.findByRole('button', { name: /cancel charge/i })
+    );
+    const dialog = within(await screen.findByRole('dialog'));
+    await expect(
+      dialog.getByText(/\$165\.00 for 4 lessons will not be taken/)
+    ).toBeInTheDocument();
+
+    // Backing out cancels nothing.
+    await userEvent.click(dialog.getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(args.onCancelCharge).not.toHaveBeenCalled();
+
+    await userEvent.click(canvas.getByRole('button', { name: /cancel charge/i }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Cancel the charge' })
     );
     await waitFor(() => {
       expect(args.onCancelCharge).toHaveBeenCalledWith('chg-upcoming');
@@ -596,6 +611,17 @@ export const PaidViaSquareBadge: Story = {
     const canvas = within(canvasElement);
     expect(await canvas.findByText(/paid via square/i)).toBeInTheDocument();
     expect(canvas.queryByText(/marked paid manually/i)).toBeNull();
+  },
+};
+
+/** Voiding a paid invoice does not erase that it was paid, or how (#106). */
+export const VoidedAfterPaymentStillSaysPaid: Story = {
+  args: { invoicesState: invoices([{ ...mockInvoicePaid, status: 'void' }]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(await canvas.findByText('void')).toBeInTheDocument();
+    expect(canvas.getByText('Sent · paid Mar 25')).toBeInTheDocument();
+    expect(canvas.getByText(/paid via square/i)).toBeInTheDocument();
   },
 };
 

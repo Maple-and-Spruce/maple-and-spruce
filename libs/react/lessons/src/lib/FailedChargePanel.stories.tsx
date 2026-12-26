@@ -64,6 +64,22 @@ export const InvoiceInstead: Story = {
   },
 };
 
+/** An inactive student is not charged, but can still be sent an invoice (#106). */
+export const InactiveStudent: Story = {
+  args: {
+    chargeBlocked:
+      'This student is inactive, so the card cannot be charged. Set them to active in Settings first.',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/This student is inactive/)).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: /Try again/ })).toBeDisabled();
+    await expect(
+      canvas.getByRole('button', { name: 'Send an invoice instead' })
+    ).toBeEnabled();
+  },
+};
+
 /** No answer from Square: the money may have moved, so no invoice is offered. */
 export const NotConfirmed: Story = {
   args: {
