@@ -263,8 +263,10 @@ the admin, pre-loaded (#314).
 | Settings > Staff hours: PIN, Square team member, pay rates | Done |
 | Home inbox row while shifts wait for approval | Done |
 
-Lessons are not entered here; payroll prep adds them from the Hope records. One staff member is
-supported.
+A shift is Shop, Handyman or Lessons, each with its own rate. Lessons are entered as hours only, with
+no student: they pay the teacher but do not record or bill a lesson. **Pay lesson hours from these
+timecards only**, not also from the Hope records or Teacher Payouts. A kind with no rate set can be
+entered but not approved. One staff member is supported.
 
 ## Phase 4: Music Lessons - legacy Epic #10
 

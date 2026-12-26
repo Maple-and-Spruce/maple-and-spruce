@@ -114,6 +114,28 @@ export const EnterAShift: Story = {
   },
 };
 
+/** Lessons are hours like any other: no student is asked for. */
+export const EnterLessons: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Lessons' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Different day' }));
+    fireEvent.change(canvas.getByLabelText('Date'), { target: { value: yesterday } });
+    await userEvent.type(canvas.getByLabelText('Start'), '5');
+    await userEvent.tab();
+    await userEvent.keyboard('7{Enter}');
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledWith({
+        date: yesterday,
+        startTime: '17:00',
+        endTime: '19:00',
+        kind: 'lessons',
+        note: undefined,
+      })
+    );
+  },
+};
+
 /** Keyboard only: type both times and press Enter. */
 export const TypeAndPressEnter: Story = {
   play: async ({ canvasElement, args }) => {
