@@ -222,6 +222,82 @@ export const AsksForNewClassEmails: Story = {
   },
 };
 
+/** The texts box is not offered until it is turned on. */
+export const TextsNotOffered: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('button', { name: 'Pay $63.60' });
+    await expect(
+      canvas.queryByRole('checkbox', { name: /Text me/ })
+    ).not.toBeInTheDocument();
+  },
+};
+
+/** Ticking the texts box shows the terms and asks for a mobile number. */
+export const AsksForTexts: Story = {
+  args: { offerTexts: true },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const pay = await canvas.findByRole('button', { name: 'Pay $63.60' });
+    await waitFor(() => expect(pay).toBeEnabled());
+    const box = canvas.getByRole('checkbox', { name: /Text me class reminders/ });
+    await expect(box).not.toBeChecked();
+    await expect(canvas.queryByText(/Reply STOP/)).not.toBeInTheDocument();
+    await userEvent.type(canvas.getByLabelText('Name'), 'Robin Ashfield');
+    await userEvent.type(canvas.getByLabelText('Email'), 'robin@example.com');
+    await userEvent.click(box);
+    await expect(canvas.getByText(/Reply STOP to end or HELP/)).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Terms' })).toHaveAttribute(
+      'href',
+      'https://mapleandsprucefolkarts.com/text-message-terms'
+    );
+
+    await userEvent.click(pay);
+    await expect(
+      await canvas.findByText('Enter a US mobile number to get texts')
+    ).toBeVisible();
+    await expect(args.onSubmit).not.toHaveBeenCalled();
+
+    await userEvent.type(canvas.getByLabelText('Mobile number'), '3045550123');
+    await userEvent.click(pay);
+    await waitFor(() =>
+      expect(args.onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          textOptIn: true,
+          customerPhone: '(304) 555-0123',
+        })
+      )
+    );
+  },
+};
+
+/** A gift is for someone else, whose number we do not have: no texts. */
+export const NoTextsForAGift: Story = {
+  args: { offerTexts: true },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const pay = await canvas.findByRole('button', { name: 'Pay $63.60' });
+    await waitFor(() => expect(pay).toBeEnabled());
+    await userEvent.click(canvas.getByRole('checkbox', { name: /Text me/ }));
+    await userEvent.click(
+      canvas.getByRole('radio', { name: 'Someone else, as a gift' })
+    );
+    await userEvent.type(canvas.getByLabelText(/Their name/), 'Olive');
+    await expect(
+      canvas.queryByRole('checkbox', { name: /Text me/ })
+    ).not.toBeInTheDocument();
+    await expect(canvas.queryByLabelText('Mobile number')).toBeNull();
+    await userEvent.type(canvas.getByLabelText('Your name'), 'Robin Ashfield');
+    await userEvent.type(canvas.getByLabelText('Your email'), 'robin@example.com');
+    await userEvent.click(pay);
+    await waitFor(() =>
+      expect(args.onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ textOptIn: false })
+      )
+    );
+  },
+};
+
 /** The narrowest column: a 320px phone. */
 export const SmallestPhone: Story = {
   parameters: { width: 272 },

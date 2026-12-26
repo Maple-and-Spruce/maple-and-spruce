@@ -295,6 +295,11 @@ interface RegistrationWidgetProps {
    * short form, to preview it with the new class page.
    */
   formLayout?: string;
+  /**
+   * 'show' offers class texts. Leave it hidden until the carriers approve the
+   * number, or people would sign up for texts that never come.
+   */
+  classTexts?: string;
 }
 
 /** What a gift card paid, for the success screen (#301). Last 4 only. */
@@ -432,6 +437,7 @@ export function RegistrationWidget({
   showDigitalWallets,
   giftCardsEnabled,
   formLayout,
+  classTexts,
 }: RegistrationWidgetProps) {
   const digitalWalletsEnabled = showDigitalWallets === 'show';
   const giftCardsOn = giftCardsEnabled === 'show';
@@ -627,6 +633,7 @@ export function RegistrationWidget({
       customerName: string;
       customerPhone?: string;
       marketingOptIn?: boolean;
+      textOptIn?: boolean;
       quantity: number;
       discountCode?: string;
       notes?: string;
@@ -712,6 +719,7 @@ export function RegistrationWidget({
       customerName: string;
       customerPhone?: string;
       marketingOptIn?: boolean;
+      textOptIn?: boolean;
       quantity: number;
       additionalAttendees?: CreateRegistrationRequest['additionalAttendees'];
       discountCode?: string;
@@ -862,6 +870,7 @@ export function RegistrationWidget({
                     giftCardsOn ? handlePreviewGiftCard : undefined
                   }
                   checkBrowserVerification={checkWidgetVerification}
+                  offerTexts={classTexts === 'show'}
                   layout={
                     formLayout === 'short' || previewingNewDesign
                       ? 'short'

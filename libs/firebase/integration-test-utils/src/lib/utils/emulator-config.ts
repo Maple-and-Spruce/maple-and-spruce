@@ -12,6 +12,7 @@ const GA4_MOCK_SERVER_PORT = 9995 + OFFSET;
 const META_CAPI_MOCK_SERVER_PORT = 9994 + OFFSET;
 const TALLY_MOCK_SERVER_PORT = 9993 + OFFSET;
 const MAILERLITE_MOCK_SERVER_PORT = 9992 + OFFSET;
+const TWILIO_MOCK_SERVER_PORT = 9991 + OFFSET;
 
 export const EMULATOR_CONFIG = {
   projectId: 'maple-and-spruce-dev',
@@ -35,6 +36,8 @@ export const EMULATOR_CONFIG = {
   tallyMockServerUrl: `http://localhost:${TALLY_MOCK_SERVER_PORT}`,
   /** MailerLite e-commerce API mock server */
   mailerLiteMockServerUrl: `http://localhost:${MAILERLITE_MOCK_SERVER_PORT}`,
+  /** Twilio messages mock server */
+  twilioMockServerUrl: `http://localhost:${TWILIO_MOCK_SERVER_PORT}`,
   portOffset: OFFSET,
 } as const;
 

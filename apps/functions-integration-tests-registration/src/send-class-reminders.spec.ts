@@ -29,10 +29,17 @@ import {
 import type { TestUser } from '@maple/firebase/integration-test-utils';
 import {
   ADMIN_USER,
+  EMULATOR_CONFIG,
   NON_ADMIN_USER,
 } from '@maple/firebase/integration-test-utils';
 
 interface SendClassRemindersResult {
+  texts: {
+    remindersSent: number;
+    reviewsSent: number;
+    refused: number;
+    failed: number;
+  };
   followUps: {
     emailsSent: number;
     skippedRecentlyAsked: number;
@@ -640,6 +647,83 @@ describe('sendClassReminders (via triggerClassReminders)', () => {
       const result = await callTriggerAsAdmin(adminUser.idToken);
       expect(result.data?.followUps.skippedOptedOut).toBe(1);
       expect(await listReminderMail()).toHaveLength(1);
+    });
+  });
+
+  describe('Texts', () => {
+    const SENT = `${EMULATOR_CONFIG.twilioMockServerUrl}/__sent`;
+    const seed = async (sessions: Date[], extra = {}): Promise<void> => {
+      await setFirestoreDoc(
+        'classes',
+        'class-text',
+        buildClass({ name: 'Text Class', sessions })
+      );
+      await setFirestoreDoc('registrations', 'reg-text', {
+        ...buildRegistration({
+          classId: 'class-text',
+          email: 'robin@example.com',
+          name: 'Robin',
+        }),
+        customerPhone: '(304) 555-0123',
+        ...extra,
+      });
+    };
+    const listTexts = async (): Promise<Array<{ To: string; Body: string }>> =>
+      (await fetch(SENT)).json();
+
+    beforeEach(async () => {
+      await fetch(SENT, { method: 'DELETE' });
+    });
+
+    it('texts nobody who did not ask', async () => {
+      await seed([timeAtOffsetDays(0, 14)]);
+      const run = await callTriggerAsAdmin(adminUser.idToken);
+      expect(run.data?.mailQueued).toBe(1);
+      expect(run.data?.texts.remindersSent).toBe(0);
+      expect(await listTexts()).toEqual([]);
+    });
+
+    it('sends one reminder on the day, once', async () => {
+      await seed([timeAtOffsetDays(0, 14)], { textOptIn: true });
+      const first = await callTriggerAsAdmin(adminUser.idToken);
+      expect(first.data?.texts.remindersSent).toBe(1);
+      const [text] = await listTexts();
+      expect(text.To).toBe('+13045550123');
+      expect(text.Body).toContain('Text Class is today at 2:00 PM');
+
+      await callTriggerAsAdmin(adminUser.idToken);
+      expect(await listTexts()).toHaveLength(1);
+    });
+
+    // An afternoon class: due an hour later, so due whenever this suite runs.
+    it('sends the thank-you after the last session', async () => {
+      await seed([timeAtOffsetDays(-8, 14), timeAtOffsetDays(-1, 14)], {
+        textOptIn: true,
+      });
+      const run = await callTriggerAsAdmin(adminUser.idToken);
+      expect(run.data?.texts).toMatchObject({ remindersSent: 0, reviewsSent: 1 });
+      expect((await listTexts())[0].Body).toContain('Leave a review: http');
+    });
+
+    it('still sends the email when someone replied STOP', async () => {
+      await seed([timeAtOffsetDays(0, 14)], {
+        textOptIn: true,
+        customerPhone: '(304) 555-0110',
+      });
+      const run = await callTriggerAsAdmin(adminUser.idToken);
+      expect(run.data?.texts.refused).toBe(1);
+      expect(run.data?.mailQueued).toBe(1);
+    });
+
+    it('tries again on the next run when Twilio was down', async () => {
+      await seed([timeAtOffsetDays(0, 14)], {
+        textOptIn: true,
+        customerPhone: '(304) 555-0150',
+      });
+      const run = await callTriggerAsAdmin(adminUser.idToken);
+      expect(run.data?.texts.failed).toBe(1);
+      const stored = await getFirestoreDoc('registrations', 'reg-text');
+      expect(stored?.['textReminderSentAt'] ?? null).toBeNull();
     });
   });
 

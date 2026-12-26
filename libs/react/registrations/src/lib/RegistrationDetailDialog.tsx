@@ -413,6 +413,11 @@ export function RegistrationDetailDialog({
                 Asked for new class emails
               </Typography>
             )}
+            {registration.textOptIn && (
+              <Typography variant="body2" color="textSecondary">
+                Asked for class texts
+              </Typography>
+            )}
           </Box>
 
           <Divider />

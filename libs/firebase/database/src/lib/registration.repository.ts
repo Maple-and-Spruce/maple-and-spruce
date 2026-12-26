@@ -61,6 +61,7 @@ function docToRegistration(
     marketingOptIn:
       typeof data.marketingOptIn === 'boolean' ? data.marketingOptIn : undefined,
     marketingOptInResult: data.marketingOptInResult ?? undefined,
+    textOptIn: typeof data.textOptIn === 'boolean' ? data.textOptIn : undefined,
     quantity: data.quantity,
     additionalAttendees: parseAdditionalAttendees(data.additionalAttendees),
     gift: parseGift(data.gift),
@@ -128,6 +129,12 @@ function docToRegistration(
     ),
     followUpSentAt: data.followUpSentAt
       ? toDate(data.followUpSentAt)
+      : undefined,
+    textReminderSentAt: data.textReminderSentAt
+      ? toDate(data.textReminderSentAt)
+      : undefined,
+    textReviewSentAt: data.textReviewSentAt
+      ? toDate(data.textReviewSentAt)
       : undefined,
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
@@ -770,6 +777,21 @@ export const RegistrationRepository = {
       .collection(COLLECTION)
       .doc(id)
       .update({ followUpSentAt: now, updatedAt: now });
+  },
+
+  /**
+   * Record that a text went out, or pass `null` to take that back when it
+   * plainly did not, so the next run tries again.
+   */
+  async setTextSent(
+    id: string,
+    field: 'textReminderSentAt' | 'textReviewSentAt',
+    sentAt: Date | null
+  ): Promise<void> {
+    await db
+      .collection(COLLECTION)
+      .doc(id)
+      .update({ [field]: sentAt, updatedAt: new Date() });
   },
 
   /** A registration read inside a caller's own transaction. */

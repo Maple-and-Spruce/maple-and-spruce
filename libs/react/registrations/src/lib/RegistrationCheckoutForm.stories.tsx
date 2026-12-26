@@ -319,3 +319,19 @@ export const PriceFailed: Story = {
     await expect(args.onSubmit).not.toHaveBeenCalled();
   },
 };
+
+/** Asking for texts shows the terms and turns the phone number into a must. */
+export const AsksForTexts: Story = {
+  args: { offerTexts: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole('checkbox', { name: /Text me class reminders/ });
+    await expect(box).not.toBeChecked();
+    await expect(canvas.getByLabelText('Phone Number (optional)')).not.toBeRequired();
+    await userEvent.click(box);
+    await expect(canvas.getByText(/Reply STOP to end or HELP/)).toBeVisible();
+    await expect(canvas.getByLabelText(/Mobile Number/)).toBeRequired();
+    await userEvent.click(box);
+    await expect(canvas.queryByText(/Reply STOP/)).toBeNull();
+  },
+};

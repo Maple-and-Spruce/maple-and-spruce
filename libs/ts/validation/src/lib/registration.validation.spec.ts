@@ -136,6 +136,28 @@ describe('registrationValidation', () => {
       expect(result.hasErrors('customerPhone')).toBe(false);
     });
 
+    it.each([undefined, '', '555-0123', '+44 20 7946 0958'])(
+      'needs a US number once texts are asked for (%s)',
+      (customerPhone) => {
+        const result = registrationValidation({
+          ...validRegistration,
+          customerPhone,
+          textOptIn: true,
+        });
+        expect(result.getErrors('customerPhone')).toContain(
+          'Enter a US mobile number to get texts'
+        );
+      }
+    );
+
+    it('accepts a US number for texts', () => {
+      const result = registrationValidation({
+        ...validRegistration,
+        textOptIn: true,
+      });
+      expect(result.isValid()).toBe(true);
+    });
+
     it('fails when phone is invalid', () => {
       const result = registrationValidation({
         ...validRegistration,

@@ -53,5 +53,11 @@ export default declareComponent(RegistrationWidget, {
       options: ['full', 'short'],
       defaultValue: 'full',
     }),
+    // Off until the carriers approve our texting number.
+    classTexts: props.Variant({
+      name: 'Class Texts',
+      options: ['show', 'hide'],
+      defaultValue: 'hide',
+    }),
   },
 });
