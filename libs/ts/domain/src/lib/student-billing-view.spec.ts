@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Invoice } from './invoice';
+import type { Lesson } from './lesson';
 import type { LessonScheduledCharge } from './lesson-scheduled-charge';
 import {
   buildBillingRecords,
+  buildStudentRecordRows,
   invoiceDate,
   isChargeSettled,
   isInvoiceSettled,
@@ -148,6 +150,88 @@ describe('buildBillingRecords', () => {
       [charge({ status: 'failed' })]
     );
     expect(records.map((r) => r.isSettled)).toEqual([true, false]);
+  });
+});
+
+describe('buildStudentRecordRows', () => {
+  const lesson = (id: string, day: number): Lesson => ({
+    id,
+    studentId: 'stu-1',
+    teacherId: 'teacher-1',
+    scheduledAt: at(day),
+    durationMinutes: 30,
+    status: 'scheduled',
+    createdAt: T0,
+    updatedAt: T0,
+  });
+  const block = [2, 9, 16, 23].map((day, i) => lesson(`les-${i + 2}`, day));
+
+  it('puts a block charge on each of its lessons, led by the latest', () => {
+    const rows = buildStudentRecordRows(block, [], [charge()]);
+    expect(rows.map((r) => r.id)).toEqual(['les-5', 'les-4', 'les-3', 'les-2']);
+    for (const row of rows) {
+      expect(row.billing).toHaveLength(1);
+      expect(row.billing[0].lead?.id).toBe('les-5');
+    }
+  });
+
+  it('leaves a lesson nobody billed with nothing on it', () => {
+    const [row] = buildStudentRecordRows([lesson('les-9', 1)], [], []);
+    expect(row.billing).toEqual([]);
+  });
+
+  it('keeps a bill with no lesson, on its own row and day', () => {
+    const strings = invoice({
+      id: 'inv-strings',
+      lineItems: [invoice().lineItems[1]],
+      issuedAt: at(12),
+    });
+    const rows = buildStudentRecordRows(block, [strings], []);
+    expect(rows.map((r) => r.id)).toEqual([
+      'les-5',
+      'les-4',
+      'invoice:inv-strings',
+      'les-3',
+      'les-2',
+    ]);
+    expect(rows[2].lesson).toBeUndefined();
+    expect(rows[2].billing[0].lead).toBeUndefined();
+  });
+
+  it('keeps a bill whose lessons were all deleted', () => {
+    const rows = buildStudentRecordRows([], [], [charge()]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe('automatic-charge:chg-1');
+  });
+
+  it('leads with a lesson that still exists when the latest was deleted', () => {
+    const rows = buildStudentRecordRows(block.slice(0, 2), [], [charge()]);
+    expect(rows.map((r) => r.billing[0].lead?.id)).toEqual(['les-3', 'les-3']);
+  });
+
+  it('shows an invoice with two lines for one lesson on it once', () => {
+    const [line] = invoice().lineItems;
+    const twice = invoice({ lineItems: [line, { ...line, id: 'line-3' }] });
+    const [row] = buildStudentRecordRows([lesson('les-1', 1)], [twice], []);
+    expect(row.billing).toHaveLength(1);
+  });
+
+  it('lists what is open, then paid, then called off', () => {
+    const one = { lessonIds: ['les-2'] };
+    const [row] = buildStudentRecordRows(
+      [block[0]],
+      [],
+      [
+        charge({ ...one, id: 'chg-waived', status: 'waived' }),
+        charge({ ...one, id: 'chg-paid', status: 'paid' }),
+        charge({ ...one, id: 'chg-failed', status: 'failed' }),
+      ]
+    );
+    expect(row.billing.map((b) => b.record.id)).toEqual([
+      'chg-failed',
+      'chg-paid',
+      'chg-waived',
+    ]);
   });
 });
 
