@@ -14,12 +14,18 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
 }));
 
+import { payoutsApi } from '@maple/ts/firebase/api-contract';
+import { INBOX_KEY } from './lesson-keys';
+import { queryWrapper } from './testing/query-wrapper';
 import {
   useClassInstructorPayouts,
   useClassInstructorStatement,
 } from './useClassInstructorPayouts';
 
-const wireStatement = {
+/** What the server sends: dates as text, with a list of where they are. */
+const sent = (data: unknown) => ({ data: payoutsApi.wire.encode(data) });
+
+const statement = {
   id: 'stmt-1',
   instructorId: 'inst-1',
   instructorName: 'Test Instructor',
@@ -31,7 +37,7 @@ const wireStatement = {
       classId: 'class-1',
       className: 'Stained Glass Basics',
       totalSessions: 1,
-      sessions: [{ index: 0, at: '2026-10-07T22:00:00.000Z' }],
+      sessions: [{ index: 0, at: new Date('2026-10-07T22:00:00.000Z') }],
       includesEarlierMonths: false,
       headcount: 1,
       registrationIds: ['reg-1'],
@@ -40,7 +46,7 @@ const wireStatement = {
     },
   ],
   adjustments: [
-    { kind: 'refund', registrationId: 'reg-0', classId: 'c0', className: 'Weaving', refundedAt: '2026-10-20T12:00:00.000Z', shareCents: -1000 },
+    { kind: 'refund', registrationId: 'reg-0', classId: 'c0', className: 'Weaving', refundedAt: new Date('2026-10-20T12:00:00.000Z'), shareCents: -1000 },
     { kind: 'refund', registrationId: 'reg-9', classId: 'c0', className: 'Weaving', shareCents: -500 },
   ],
   grossCents: 5000,
@@ -48,12 +54,12 @@ const wireStatement = {
   adjustmentsCents: -1500,
   totalOwedCents: 2500,
   entryIds: [],
-  createdAt: '2026-11-02T12:00:00.000Z',
-  updatedAt: '2026-11-02T12:00:00.000Z',
-  voidedAt: '2026-11-03T12:00:00.000Z',
+  createdAt: new Date('2026-11-02T12:00:00.000Z'),
+  updatedAt: new Date('2026-11-02T12:00:00.000Z'),
+  voidedAt: new Date('2026-11-03T12:00:00.000Z'),
 };
 
-const wirePreview = { ...wireStatement, missingRateConfig: false };
+const unpaid = { ...statement, missingRateConfig: false };
 
 describe('useClassInstructorPayouts', () => {
   beforeEach(() => {
@@ -61,23 +67,25 @@ describe('useClassInstructorPayouts', () => {
     mocks.routes = {
       'payouts/previewClassInstructorPayouts': vi
         .fn()
-        .mockResolvedValue({ data: { previews: [wirePreview] } }),
-      'payouts/getClassInstructorStatements': vi.fn().mockResolvedValue({
-        data: { statements: [wireStatement], paidThisYearByInstructor: { 'inst-1': 9000 } },
-      }),
+        .mockResolvedValue(sent({ previews: [unpaid] })),
+      'payouts/getClassInstructorStatements': vi.fn().mockResolvedValue(
+        sent({ statements: [statement], paidThisYearByInstructor: { 'inst-1': 9000 } })
+      ),
       'payouts/generateClassInstructorStatement': vi
         .fn()
-        .mockResolvedValue({ data: { statement: wireStatement } }),
-      'payouts/markClassInstructorStatementPaid': vi.fn().mockResolvedValue({ data: {} }),
+        .mockResolvedValue(sent({ statement })),
+      'payouts/markClassInstructorStatementPaid': vi
+        .fn()
+        .mockResolvedValue(sent({ statement, email: 'queued' })),
       'payouts/voidClassInstructorStatement': vi.fn().mockResolvedValue({ data: {} }),
       'payouts/getClassInstructorStatement': vi
         .fn()
-        .mockResolvedValue({ data: { statement: wireStatement, staleReasons: [] } }),
+        .mockResolvedValue(sent({ statement, staleReasons: [] })),
     };
   });
 
-  it('loads the preview and the statements, turning wire strings back into dates', async () => {
-    const { result } = renderHook(() => useClassInstructorPayouts());
+  it('loads the preview and the statements, with dates as dates', async () => {
+    const { result } = renderHook(() => useClassInstructorPayouts(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.previewState.status).toBe('success'));
     await waitFor(() => expect(result.current.statementsState.status).toBe('success'));
 
@@ -99,7 +107,7 @@ describe('useClassInstructorPayouts', () => {
   it('reports failures as error state', async () => {
     mocks.routes['payouts/previewClassInstructorPayouts'].mockRejectedValue(new Error('boom'));
     mocks.routes['payouts/getClassInstructorStatements'].mockRejectedValue('nope');
-    const { result } = renderHook(() => useClassInstructorPayouts());
+    const { result } = renderHook(() => useClassInstructorPayouts(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.previewState).toEqual({ status: 'error', error: 'boom' }));
     await waitFor(() =>
       expect(result.current.statementsState).toEqual({ status: 'error', error: 'Failed to load statements' })
@@ -107,7 +115,7 @@ describe('useClassInstructorPayouts', () => {
   });
 
   it('generates, marks paid and voids, refreshing both lists each time', async () => {
-    const { result } = renderHook(() => useClassInstructorPayouts());
+    const { result } = renderHook(() => useClassInstructorPayouts(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.statementsState.status).toBe('success'));
     const preview = mocks.routes['payouts/previewClassInstructorPayouts'];
     const list = mocks.routes['payouts/getClassInstructorStatements'];
@@ -122,7 +130,8 @@ describe('useClassInstructorPayouts', () => {
     expect(generated).toMatchObject({ id: 'stmt-1', createdAt: expect.any(Date) });
 
     await act(async () => {
-      await result.current.markStatementPaid({ id: 'stmt-1', paidOn: '2026-11-05', paymentMethod: 'payroll' });
+      const email = await result.current.markStatementPaid({ id: 'stmt-1', paidOn: '2026-11-05', paymentMethod: 'payroll' });
+      expect(email).toBe('queued');
       await result.current.voidStatement('stmt-2');
     });
     expect(mocks.routes['payouts/voidClassInstructorStatement']).toHaveBeenCalledWith({ id: 'stmt-2' });
@@ -131,11 +140,44 @@ describe('useClassInstructorPayouts', () => {
   });
 });
 
+describe('recordPayment', () => {
+  const input = {
+    requestId: '0f3b1c52-7a51-4c1e-9d7a-2f6f0c1b9e11',
+    instructorId: 'inst-1',
+    expectedTotalCents: 2500,
+    paidOn: '2026-11-05',
+    paymentMethod: 'payroll' as const,
+  };
+
+  it.each([
+    ['recorded', () => Promise.resolve(sent({ outcome: 'recorded', statement, email: 'queued' }))],
+    ['refused', () => Promise.resolve(sent({ outcome: 'amount-changed', totalOwedCents: 100 }))],
+    ['lost', () => Promise.reject(new Error('Network unavailable'))],
+  ])('refreshes the page and the Home inbox when the payment is %s', async (kind, reply) => {
+    mocks.routes['payouts/recordClassInstructorPayment'] = vi.fn(reply);
+    const { wrapper, client } = queryWrapper();
+    client.setQueryData(INBOX_KEY, []);
+    const { result } = renderHook(() => useClassInstructorPayouts(), { wrapper });
+    await waitFor(() => expect(result.current.statementsState.status).toBe('success'));
+    const preview = mocks.routes['payouts/previewClassInstructorPayouts'];
+    const before = preview.mock.calls.length;
+
+    await act(async () => {
+      const sending = result.current.recordPayment(input);
+      if (kind === 'lost') await expect(sending).rejects.toThrow('Network unavailable');
+      else await sending;
+    });
+    expect(mocks.routes['payouts/recordClassInstructorPayment']).toHaveBeenCalledWith(input);
+    await waitFor(() => expect(preview.mock.calls.length).toBe(before + 1));
+    expect(client.getQueryState(INBOX_KEY)?.isInvalidated).toBe(true);
+  });
+});
+
 describe('useClassInstructorPayouts with a through date', () => {
   it('previews and generates only up to that day, and refetches when it changes', async () => {
     const { result, rerender } = renderHook(
       ({ throughDate }: { throughDate?: string }) => useClassInstructorPayouts({ throughDate }),
-      { initialProps: { throughDate: '2026-11-08' } as { throughDate?: string } }
+      { wrapper: queryWrapper().wrapper, initialProps: { throughDate: '2026-11-08' } as { throughDate?: string } }
     );
     await waitFor(() => expect(result.current.previewState.status).toBe('success'));
     const preview = mocks.routes['payouts/previewClassInstructorPayouts'];
@@ -156,7 +198,7 @@ describe('useClassInstructorPayouts with a through date', () => {
 
 describe('useClassInstructorStatement', () => {
   it('loads one statement and refreshes it after marking it paid', async () => {
-    const { result } = renderHook(() => useClassInstructorStatement('stmt-1'));
+    const { result } = renderHook(() => useClassInstructorStatement('stmt-1'), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.statementState.status).toBe('success'));
     const state = result.current.statementState;
     if (state.status !== 'success') throw new Error('unreachable');
@@ -170,7 +212,7 @@ describe('useClassInstructorStatement', () => {
 
   it('reports a failure', async () => {
     mocks.routes['payouts/getClassInstructorStatement'].mockRejectedValue(new Error('not found'));
-    const { result } = renderHook(() => useClassInstructorStatement('missing'));
+    const { result } = renderHook(() => useClassInstructorStatement('missing'), { wrapper: queryWrapper().wrapper });
     await waitFor(() =>
       expect(result.current.statementState).toEqual({ status: 'error', error: 'not found' })
     );

@@ -29,6 +29,9 @@ vi.mock('./get-calendar-events', () => ({ getCalendarEvents: vi.fn() }));
 vi.mock('./get-calendar-event', () => ({ getCalendarEvent: vi.fn() }));
 vi.mock('./create-calendar-event', () => ({ createCalendarEvent: vi.fn() }));
 vi.mock('./get-room-schedule', () => ({ getRoomSchedule: vi.fn() }));
+vi.mock('./get-rooms', () => ({ getRooms: vi.fn() }));
+vi.mock('./create-room', () => ({ createRoom: vi.fn() }));
+vi.mock('./update-room', () => ({ updateRoom: vi.fn() }));
 vi.mock('./update-calendar-event', () => ({ updateCalendarEvent: vi.fn() }));
 vi.mock('./delete-calendar-event', () => ({ deleteCalendarEvent: vi.fn() }));
 vi.mock('./get-calendar-embed-config', () => ({
@@ -49,6 +52,9 @@ import { getCalendarEvents } from './get-calendar-events';
 import { getCalendarEvent } from './get-calendar-event';
 import { createCalendarEvent } from './create-calendar-event';
 import { getRoomSchedule } from './get-room-schedule';
+import { getRooms } from './get-rooms';
+import { createRoom } from './create-room';
+import { updateRoom } from './update-room';
 import { updateCalendarEvent } from './update-calendar-event';
 import { deleteCalendarEvent } from './delete-calendar-event';
 import { getCalendarEmbedConfig } from './get-calendar-embed-config';
@@ -64,6 +70,9 @@ const handlers: Record<string, unknown> = {
   getCalendarEvent,
   createCalendarEvent,
   getRoomSchedule,
+  getRooms,
+  createRoom,
+  updateRoom,
   updateCalendarEvent,
   deleteCalendarEvent,
   getCalendarEmbedConfig,
@@ -78,11 +87,14 @@ const EVERY_STAFF_ROLE = [
   'getCalendarEvent',
   'createCalendarEvent',
   'getRoomSchedule',
+  'getRooms',
 ];
 /** Editing and deleting an event excludes lesson teachers. */
 const EXCEPT_LESSON_TEACHERS = ['updateCalendarEvent', 'deleteCalendarEvent'];
-/** The embed configuration behind /calendar/embed is admin-only. */
+/** Changing rooms, and the embed configuration behind /calendar/embed. */
 const ADMIN_ONLY = [
+  'createRoom',
+  'updateRoom',
   'getCalendarEmbedConfig',
   'updateCalendarEmbedConfig',
   'addCalendarEmbedSource',

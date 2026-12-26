@@ -22,11 +22,13 @@ All CI workflows use `pnpm/action-setup@v6.1.0` (the first release that can inst
 - Build — `nx affected -t build`
 - Unit tests with coverage
 - Storybook build (`nx affected -t build-storybook`) and interaction tests
+- Function wiring (`callable-roles` job): roles, one function per library, warm instances, tsconfig includes and codebase mappings, readable secret names
+- Function count ratchet: the functions the entry points export, against `function-count-baseline.json`
 - Integration tests (always builds the 4 functions codebases — affected conversion deferred until module boundary tags land)
 
-**Security audit is not a bare `pnpm audit`**: `pnpm audit` POSTs the whole dependency tree to npm's `/-/npm/v1/security/advisories/bulk` endpoint, which times out often enough to fail unrelated PRs — and it exits 1 for that exactly as it does for a real CVE. `tools/run-security-audit.sh` passes pnpm's own `--ignore-registry-errors` (which wraps only the *fetch*, so genuine advisories still fail), retries, and downgrades a sustained outage to a warning annotation rather than a red X. Accepted advisories and version pins live in `pnpm-workspace.yaml` (`auditConfig.ignoreGhsas` and `overrides`).
+**Security audit is not a bare `pnpm audit`**: `pnpm audit` POSTs the whole dependency tree to npm's `/-/npm/v1/security/advisories/bulk` endpoint, which times out often enough to fail unrelated PRs — and it exits 1 for that exactly as it does for a real CVE. `tools/run-security-audit.sh` passes pnpm's own `--ignore-registry-errors` (which wraps only the *fetch*, so genuine advisories still fail), retries, and downgrades a sustained outage to a warning annotation rather than a red X. Accepted advisories and version pins live in `pnpm-workspace.yaml` (`audit.ignore` and `overrides`).
 
-**Accepted advisories are rechecked daily.** An id in `auditConfig.ignoreGhsas` is hidden from `pnpm audit`, so neither the PR job nor the daily fixer ever sees it again, even after a patched release ships. The `Accepted advisories` job in `security-autofix.yml` runs `npx tsx tools/security-autofix.ts recheck-accepted`: it asks GitHub about each accepted id and compares the affected range with the versions in `pnpm-lock.yaml`. It fails, naming the line to change, when an entry is `fixable` (every affected copy has a patched release in its own major: delete the entry and the next daily run fixes it), `partly-fixable` (one major line is patched, another is not: add a scoped override and keep the entry), or `stale` (the advisory was withdrawn, or nothing affected is installed: delete the entry). A patch that exists only across a major version does not end the wait, the same line the fixer's gate draws.
+**Accepted advisories are rechecked daily.** An id in `audit.ignore` is hidden from `pnpm audit`, so neither the PR job nor the daily fixer ever sees it again, even after a patched release ships. The `Accepted advisories` job in `security-autofix.yml` runs `npx tsx tools/security-autofix.ts recheck-accepted`: it asks GitHub about each accepted id and compares the affected range with the versions in `pnpm-lock.yaml`. It fails, naming the line to change, when an entry is `fixable` (every affected copy has a patched release in its own major: delete the entry and the next daily run fixes it), `partly-fixable` (one major line is patched, another is not: add a scoped override and keep the entry), or `stale` (the advisory was withdrawn, or nothing affected is installed: delete the entry). A patch that exists only across a major version does not end the wait, the same line the fixer's gate draws.
 
 **Advisories already on `main` don't fail PRs.** The PR job compares against the base branch and only fails on advisories the PR introduces. Existing ones are fixed by the daily `security-autofix.yml` workflow, which opens a PR and approves this workflow's run on it (GitHub holds runs on GITHUB_TOKEN-created PRs for approval). If GitHub refuses the approval, it dispatches this workflow on the branch instead, which is why `build-check.yml` also accepts `workflow_dispatch` (checking the whole workspace there), and mirrors the result onto the PR as a commit status, and merges and dispatches `Deploy on merge` when the fix is manifest-only with no major jumps. See ADR-039 and `docs/guides/dependency-overrides.md`.
 
@@ -42,7 +44,9 @@ All CI workflows use `pnpm/action-setup@v6.1.0` (the first release that can inst
 
 ```
 merge to main
+  ├── deploy_scope       (which merges to deploy: all since the last green run)
   ├── prepare_and_build  (build affected codebases, upload artifacts)
+  ├── check_secrets      (each declared secret has a value; a missing prod one stops prod_gate)
   ├── deploy_functions_dev   → maple-and-spruce-dev
   ├── deploy_harness_dev     → maple-spruce-registration-test.web.app
   ├── deploy_vercel_dev      → admin app on dev Vercel project (business-dev.*)
@@ -50,7 +54,7 @@ merge to main
        └── prod_gate  ← promotion gate: dev must be green (no human approval)
             ├── deploy_functions_prod        → maple-and-spruce
             ├── publish_webflow_components   → Webflow library share
-            └── deploy_vercel_prod           → maple-spruce on Vercel
+            └── deploy_vercel_prod           → maple-spruce on Vercel (after deploy_functions_prod)
 
   + deploy_firestore_indexes_dev   (independent → maple-and-spruce-dev)
   + deploy_firestore_indexes        (independent → maple-and-spruce, prod)
@@ -62,9 +66,11 @@ merge to main
 
 **Why `deploy_vercel_dev` runs every merge and isn't gated**: dev must *lead* prod — it's the known-good environment we check before promoting. `vercel.json` sets `git.deploymentEnabled.main = false`, which disables Vercel's native git auto-deploy for **every** project linked to this repo (prod *and* dev), so without this job the dev project's production domain (`business-dev.*`) silently freezes at the last pre-disable commit. It runs unconditionally (no affected gate) because web-only changes don't flip the functions `has_changes` flag.
 
+**Why `deploy_vercel_prod` waits for `deploy_functions_prod`**: a new admin app often calls functions from the same merge. Deployed side by side, it could go live first, or stay live against old functions when their deploy failed. So it runs after the functions deploy, and only if that succeeded or was skipped (a web-app-only merge). The cost is that the admin app goes live later when functions change, by an hour or more on a full deploy. The other order still happens: new functions run behind the old admin app until its deploy finishes, so function changes must keep working with the previous version.
+
 **Why Firestore indexes don't gate**: index additions are forward-compatible (queries work without them, just slower or with a "missing index" error). Index builds take minutes server-side after the deploy submits the spec, so gating E2E on index readiness would add a lot of wall-clock without catching anything new. The PR-time analyzer (`tools/check-firestore-indexes.ts`) enforces declaration; that's the load-bearing check.
 
-**Indexes deploy to dev *and* prod**: there are two index-deploy jobs — `deploy_firestore_indexes_dev` (→ `maple-and-spruce-dev`) and `deploy_firestore_indexes` (→ prod). Both fire only when `firestore.indexes.json` changed in the merge (or on manual `workflow_dispatch`). Dev needs its own because the emulator doesn't enforce composite indexes, so a query missing a dev index passes every test and only fails against the live dev project. To backfill all declared indexes into a freshly-recreated dev project, run the workflow via `workflow_dispatch` (deploys regardless of file diff).
+**Indexes deploy to dev *and* prod**: there are two index-deploy jobs — `deploy_firestore_indexes_dev` (→ `maple-and-spruce-dev`) and `deploy_firestore_indexes` (→ prod). Both fire only when `firestore.indexes.json` changed in a merge the run covers (or on manual `workflow_dispatch`). Dev needs its own because the emulator doesn't enforce composite indexes, so a query missing a dev index passes every test and only fails against the live dev project. To backfill all declared indexes into a freshly-recreated dev project, run the workflow via `workflow_dispatch` (deploys regardless of file diff).
 
 **Concurrency**: `concurrency.group: deploy-on-merge`, `cancel-in-progress: false`. Two back-to-back merges otherwise race on the shared dev project (B's dev deploy overwrites A's mid-E2E). Cancel-in-progress stays off so we never abort a deploy halfway.
 
@@ -73,6 +79,10 @@ merge to main
 - Prod: `github-deployer@maple-and-spruce.iam.gserviceaccount.com`
 
 **Region**: All functions deploy to `us-east4` (Northern Virginia)
+
+**Missing secrets**: `check_secrets` runs `tools/check-firebase-secrets.ts` for the codebases being deployed, and asks Secret Manager whether each declared secret exists and its latest version is enabled. These are the requests `firebase deploy` makes itself, as the same service account, and they never return a value. A missing prod secret fails the job and keeps `prod_gate` closed, so functions, the admin app and the Webflow components all stay on the previous version. No token, no permission or a network error only warns. To recover, set the secret and re-run the failed jobs.
+
+**Vercel retries**: both Vercel deploys go through `tools/vercel-deploy.sh`, which tries up to 3 times, and only when every `Error:` line the CLI printed is a network failure (`fetch failed`, `ECONNRESET`, ...). Anything else fails on the first attempt.
 
 ### No GitHub Environment
 
@@ -117,12 +127,33 @@ and `tools/check-callable-roles.ts` also carry hardcoded codebase lists.
 
 ### How CI determines what to deploy
 
-1. **Affected detection**: `nx show projects --affected` finds changed function libraries (`firebase-maple-functions-*`)
+0. **Scope**: `tools/deploy-scope.ts` (the `deploy_scope` job) lists every merge since the last run of this workflow that **fully succeeded**. Functions, the admin app, Webflow components, indexes, rules and hosting all work from that list, so a run that fails before production is picked up by the next one (#407). See "Which merges a run covers" below.
+1. **Affected detection**: `nx show projects --affected` finds changed function libraries (`firebase-maple-functions-*`), one merge at a time, and the results are combined
+   - **Env files**: `.env.dev` and `.env.prod` belong to no nx project, so nx never reports them. See "Which functions an env change deploys" below.
 2. **Codebase mapping**: `function-codebases.json` maps each library to its codebase. Functions not in the mapping default to `maple-core`.
 3. **Build**: Only affected codebases are built via `nx run {project}:build`
-4. **Skip unchanged codebases**: `tools/unchanged-function-codebases.sh` rebuilds each affected codebase at the last commit whose merge run fully succeeded, and drops any codebase whose bundle is byte-identical (ignoring `*.d.ts` and the generated lockfile). It skips nothing if a deploy input outside the bundle changed (`.env.*`, `firebase.json`, `package.json`, the lockfile, the deploy workflow), or if anything about the comparison is in doubt. A manual `deploy_all` run bypasses it.
+4. **Skip unchanged codebases**: `tools/unchanged-function-codebases.sh` rebuilds each affected codebase at the last commit whose merge run fully succeeded, and drops any codebase whose bundle is byte-identical (ignoring `*.d.ts` and the generated lockfile). It skips nothing if a deploy input outside the bundle changed (`.env.*`, `firebase.json`, `package.json`, the lockfile, the deploy workflow), if a run since the last green one deployed functions (to dev or prod) and then failed, or if anything about the comparison is in doubt. A manual `deploy_all` run bypasses it.
 5. **Lockfile cleanup**: Nx-generated `pnpm-lock.yaml` files are deleted from `dist/` — they can miss aliased transitive deps (e.g. `square-legacy`). Firebase Cloud Build does a fresh `pnpm install` instead.
 6. **Deploy matrix**: one entry per codebase, deployed one codebase at a time (`max-parallel: 1`), with `tools/deploy-functions-batched.sh` splitting each into batches of 30.
+
+#### Which merges a run covers
+
+- **Each merge is compared with its own parent**, not `base..HEAD` in one diff. If a merge deploys, fails and is reverted, the combined diff is empty while the failed code is still live.
+- **"Last" green run means last started**, so re-running an old run counts as the rollback it is, and the next run ships everything after it again.
+- **Everything is deployed** when the last green commit can't be found or isn't in the current commit's history (a rollback, or a manual run from a branch), or when a failed run since then deployed a commit older than the last green one.
+- **A manual run without `deploy_all`** covers the same merges as a push would. Right after a green run that is none, so only indexes, rules and hosting deploy. Use `deploy_all` to force functions.
+
+#### Which functions an env change deploys
+
+`.env.dev` and `.env.prod` are copied into `dist/` at deploy time, so a new value only goes live when a function that reads it is deployed. For each merge that touched one of them, `tools/deploy-scope.ts` compares the keys before and after, finds the source files under `libs/` that name a changed key, and the workflow deploys every function nx says depends on those files.
+
+- **The two files are independent.** `.env.dev` adds functions to the dev deploy only, and `.env.prod` to the prod deploy only.
+- **How wide it goes depends on the key.** One read by a single function deploys that function. One read in a shared lib, such as `ALLOWED_ORIGINS`, deploys everything that uses the lib, which can be all of them.
+- **Comment and blank-line edits deploy nothing**, and so does removing a key no code names any more.
+- **All functions deploy** (to that file's project) when a set key isn't named by any function's code, when a codebase entry point names it, or when a line isn't `KEY=value`. So name keys literally in code: a name built at runtime (`${prefix}_URL`) can't be found.
+- A `.env.prod`-only change still goes through the dev E2E and `prod_gate`, but dev can't test the new value.
+
+**Daily drift check**: a failed run's changes ship with the *next* run, so if nothing else merges they wait. `deploy-drift.yml` runs `tools/deploy-scope.ts drift` every morning and fails when `main` is ahead of the last fully successful run and no deploy is running or queued. To clear it, fix or re-run the latest "Deploy on merge" run, or start one by hand.
 
 #### Why unchanged codebases are skipped
 
@@ -141,7 +172,7 @@ Each codebase app uses esbuild via `@nx/esbuild:esbuild`:
 
 ### Validation
 
-Run `./tools/validate-function-tsconfigs.sh` to check that:
+`./tools/validate-function-tsconfigs.sh` runs on every PR (`--fix` adds missing includes). It checks that:
 - Every function exported from an entry point has its library in the codebase's `tsconfig.app.json`
 - Every non-core function has a mapping in `function-codebases.json`
 

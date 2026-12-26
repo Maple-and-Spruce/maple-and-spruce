@@ -50,6 +50,8 @@ export interface NextLessonsPanelProps {
   isHope: boolean;
   /** The linked card, described ("Visa ••4242"); undefined when there is none. */
   cardLabel?: string;
+  /** Why the server would refuse a card charge, such as an inactive student. */
+  chargeBlocked?: string;
   busy: boolean;
   error?: string | null;
   /**
@@ -110,6 +112,7 @@ export function NextLessonsPanel({
   priceOf,
   isHope,
   cardLabel,
+  chargeBlocked,
   busy,
   error,
   notice,
@@ -145,9 +148,17 @@ export function NextLessonsPanel({
 
   if (viewState.status === 'error') {
     return (
-      <Alert severity="error">
-        Could not load the next lessons: {viewState.error}
-      </Alert>
+      <>
+        {/* What happened to a payment matters more than the reload after it. */}
+        {(error || notice) && (
+          <Alert severity={error ? 'error' : 'success'} sx={{ mb: 2 }}>
+            {error ?? notice}
+          </Alert>
+        )}
+        <Alert severity="error">
+          Could not load the next lessons: {viewState.error}
+        </Alert>
+      </>
     );
   }
 
@@ -207,14 +218,17 @@ export function NextLessonsPanel({
     );
   } else if (cardLabel) {
     actions = (
-      <Button
-        variant="contained"
-        size="large"
-        disabled={busy}
-        onClick={() => setConfirming('charge')}
-      >
-        {`Charge ${money(totalCents)} to ${cardLabel}`}
-      </Button>
+      <Stack spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+        {chargeBlocked && <Typography>{chargeBlocked}</Typography>}
+        <Button
+          variant="contained"
+          size="large"
+          disabled={busy || Boolean(chargeBlocked)}
+          onClick={() => setConfirming('charge')}
+        >
+          {`Charge ${money(totalCents)} to ${cardLabel}`}
+        </Button>
+      </Stack>
     );
   } else {
     actions = (
@@ -265,7 +279,7 @@ export function NextLessonsPanel({
                       // On this list only because it is not paid yet.
                       billed: false,
                       isHope,
-                      hasCard: Boolean(cardLabel),
+                      hasCard: Boolean(cardLabel) && !chargeBlocked,
                       now,
                     }}
                     handlers={lessonActions}

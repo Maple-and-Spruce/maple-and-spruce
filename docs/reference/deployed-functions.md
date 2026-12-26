@@ -11,12 +11,18 @@
 >
 > **Public callables used by the widgets** declare `.withAppCheck()` and `.throttling()`
 > (ADR-037): `createRegistration`, `createRegistrationCheckoutLink`,
-> `createMusicTogetherRegistration`, `createCraftClubSubscription`,
-> `updateCraftClubPaymentMethod`, `updateMusicTogetherPaymentMethod`, `publicSite/lookupDiscount`,
-> `requestCraftClubAccess`, `requestCraftClubManageLink`, `requestMusicTogetherManageLink`,
-> `publicSite/lookupRegistrationForCancellation`, `requestRegistrationCancellation`.
+> `createMusicTogetherRegistration`, `craftClubSubscriptions/createCraftClubSubscription`,
+> `craftClubSubscriptions/updateCraftClubPaymentMethod`, `updateMusicTogetherPaymentMethod`, `publicSite/lookupDiscount`,
+> `craftClub/requestCraftClubAccess`, `craftClub/requestCraftClubManageLink`, `requestMusicTogetherManageLink`,
+> `publicSite/lookupRegistrationForCancellation`, `registrationPayments/cancelOwnRegistration`,
+> `requestRegistrationCancellation`,
+> `craftClub/checkCraftClubEligibility`, `addMusicTogetherInterest`, `addMusicTogetherDemoRsvp`,
+> `addToMusicTogetherWaitlist`, `addToClassWaitlist`.
 > Over a limit they answer 429 `RESOURCE_EXHAUSTED`. App Check is enforced in prod (401 without
-> a valid token), except `createRegistrationCheckoutLink`, which stays in `monitor`.
+> a valid token), except `createRegistrationCheckoutLink`, `craftClub/checkCraftClubEligibility` and the four
+> sign-up forms (`addMusicTogetherInterest`, `addMusicTogetherDemoRsvp`, `addToMusicTogetherWaitlist`,
+> `addToClassWaitlist`), which stay in `monitor`: browsers inside Facebook and Instagram often cannot
+> get a token.
 
 ## Scheduled functions are prod-only
 
@@ -47,7 +53,7 @@ never fires schedules, and the suites drive the logic through the twins below.
 | `releaseStaleRegistrationHolds` | `npx tsx tools/release-stale-registration-holds.ts` (dry run), then `--execute` |
 | `expireAgreementRequests` | none; dev agreement requests just stay open past expiry |
 | `expirePastClassPages` | none; it was already a no-op in dev |
-| `pollEtsyOrdersScheduled` | `pollEtsyOrders` (admin callable, `maple-sync`): `{"data":{}}`, or `{"data":{"forceFullSync":true}}` to re-read every receipt |
+| `pollEtsyOrdersScheduled` | `etsy/pollEtsyOrders` (admin route, `maple-sync`): `{"data":{}}`, or `{"data":{"forceFullSync":true}}` to re-read every receipt |
 
 An admin callable without a UI button can be called with an admin's ID token. Sign in to the
 dev admin app, copy the `Authorization: Bearer …` value from any callable request in the
@@ -69,17 +75,14 @@ hosted-checkout testing leaves a class short a spot, run the hold tool above (it
 Core CRUD operations, auth, triggers, and admin functions. No heavy third-party dependencies.
 
 ### Artists
-- `artists` — **domain router** (ADR-029). One function serving five routes:
+- `artists` — **domain router** (ADR-029). One function serving six routes:
   `artists/getArtists`, `artists/getArtist`, `artists/createArtist`,
   `artists/updateArtist`, `artists/deleteArtist`. Each route keeps its own role gate,
   validation and uniqueness checks.
   The five per-endpoint originals (`getArtists`, `getArtist`, `createArtist`,
   `updateArtist`, `deleteArtist`) were deleted once the router was verified in dev —
   five Cloud Run services replaced by one.
-- `uploadArtistImage` — left off the router in this pilot to keep the change to the five
-  CRUD endpoints. It is built with `createAdminFunction` rather than the
-  `Functions.endpoint` chain, and it takes a base64 image body, so whether it wants its own
-  memory limit is worth measuring before it moves.
+- `artists/uploadArtistImage` _(admin)_ — joined the router in #75
 
 ### Products and categories (#68)
 - `products` — **domain router** (ADR-029) for shop inventory in `maple-core`, every route
@@ -87,10 +90,12 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
   `products/deleteProduct`, `products/importProducts` (#382: walkthrough CSV rows as drafts,
   deduped by `importKey`, at most 500 a call), `products/splitProduct` (#382: a draft not in
   Square into more specific drafts, carrying the quantity), `products/listEtsyTemplates` (#383:
-  every category and artist Etsy template, so the pipeline shows each Etsy checklist), `products/getCategories`, `products/createCategory`,
+  every category and artist Etsy template, so the pipeline shows each Etsy checklist),
+  `products/getEtsyTemplates`, `products/saveEtsyCategoryTemplate` and
+  `products/saveEtsyArtistTemplate` (admin only, #70; nothing in the admin app calls these three yet), `products/getCategories`, `products/createCategory`,
   `products/updateCategory`, `products/reorderCategories`, `products/deleteCategory`. The
-  product writes that call Square are on the `productCatalog` router in `maple-square`; `uploadCategoryGalleryImage` serves class categories and waits for the
-  classes router (#74).
+  product writes that call Square are on the `productCatalog` router in `maple-square`; photos for class
+  categories go through `classes/uploadCategoryGalleryImage`.
 - The eight per-endpoint originals are gone: deleted from dev and prod by hand on 2026-10-08,
   then removed from the codebase. Their Hosting rewrites in `firebase.json` went with them,
   along with the five that had pointed at the retired artist functions since #127.
@@ -188,8 +193,15 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
 - Claims live in `hopeSubmissions`, keyed by lesson id — one lesson, one claim. `Invoice` remains closed to Hope students.
 
 ### Music Lesson Invoices (private-pay)
-- `getInvoices`, `createInvoice`, `updateInvoice`, `deleteInvoice`
-- `recordInvoicePayment` _(records an off-Square payment against a sent invoice — `admin-manual` (cash/check) or `venmo-manual` (Venmo QR witnessed at a lesson); idempotent, admin-gated; see epic #51)_
+- `invoices` — **domain router** (ADR-029, #72) in `maple-core`. Hope students are refused:
+  - `invoices/getInvoices` _(admin + lesson-teacher)_
+  - `invoices/createInvoice`, `invoices/updateInvoice`, `invoices/deleteInvoice` _(admin; only a
+    draft can be deleted)_
+  - `invoices/recordInvoicePayment` _(admin + lesson-teacher, a teacher only for a lesson they
+    taught)_: an off-Square payment against a sent invoice, `admin-manual` (cash/check) or
+    `venmo-manual` (Venmo QR witnessed at a lesson); idempotent; see epic #51
+- The five per-endpoint originals, and `getSales` and `recordSale`, are gone from the codebase. They
+  stay **deployed** in `maple-core` until deleted by hand; CI does not prune.
 - `syncInvoiceToSquare` _(Firestore trigger on `invoices/{id}` — sends via Square Invoices API on draft → sent, cancels on sent → void)_
 - `squareWebhook` now additionally handles `invoice.payment_made` → flips matching invoice to `paid` with `paymentRecord.source = 'square-webhook'`
 
@@ -201,6 +213,9 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
   `payouts/markClassInstructorStatementPaid`, `payouts/voidClassInstructorStatement`.
   Preview and generate take an optional `throughDate` instead of a month (#344): a statement
   can be made any time for the finished sessions no statement has claimed.
+  `payouts/recordClassInstructorPayment` generates and marks paid in one transaction, for the
+  exact amount the page showed. Both ways of marking paid can email the instructor a summary
+  (`instructor-payout-paid` template).
   It computes and records; it never moves money.
   - Artist consignment payouts (legacy #313), formerly `getPayouts` / `generatePayout` /
     `markPayoutPaid`: `payouts/getArtistPayouts` (filters: artistId, status),
@@ -231,22 +246,61 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
   so moving them needed a Webflow publish. The eight per-endpoint originals keep serving the
   old widget bundle until that publish, then are deleted by hand.
 
+### Newsletter (website sign-up and news list)
+- `newsletter` _(router; see `docs/guides/newsletter-signup.md`)_
+  - `newsletter/joinNewsletter` _(public; adds an address to MailerLite and sends Meta a `Lead`)_
+  - `newsletter/getRecentNews` _(public; the last 4 newsletters sent to the whole list, 15-min cache)_
+
 ### Classes
-- `getClasses`, `getClass`, `createClass`, `updateClass`, `deleteClass`, `uploadClassImage`, `uploadClassGalleryImage`
+- `classes` — **domain router** in `maple-core` (ADR-029, #74) for staff:
+  - `classes/getClasses`, `classes/getClass` _(admin + clerk)_
+  - `classes/createClass`, `classes/updateClass`, `classes/deleteClass`, `classes/duplicateClass`,
+    `classes/uploadClassImage`, `classes/uploadClassGalleryImage` _(admin)_
+  - Categories: `classes/getClassCategories`, `classes/uploadCategoryGalleryImage` _(admin + clerk)_;
+    `classes/createClassCategory`, `classes/updateClassCategory`, `classes/deleteClassCategory`,
+    `classes/reorderClassCategories` _(admin)_
+- The twenty per-endpoint originals (these fourteen, the two waitlist reads, `getRegistrations`,
+  `getRegistration`, `updateRegistration` and `cancelRegistration`) are gone from the codebase. They
+  stay **deployed** until deleted by hand; CI does not prune. Only the admin app calls them.
+- `migrateClassSessions` _(admin)_ — a one-off migration, kept as it is. Its own notes say to delete it
+  once it has run in each project
 - `publicSite/getPublicClass` — see "Public widget reads" above
 - `addToClassWaitlist` _(public; idempotent email signup stored under `classes/{id}/waitlist/{emailKey}`)_
-- `getClassWaitlist` _(admin; returns a class's waitlist entries ordered earliest-signup-first plus a count; powers the portal roster's Waitlist section)_
-- `getClassWaitlistCounts` _(admin; `classId -> count` map for every class via a `waitlist` collection-group scan, filtered to `classes` parents; powers the classes-list Waitlist column)_
-- `notifyWaitlistOnSpotOpen` _(Firestore trigger on `registrations/{id}`; on active → inactive transition or delete, queues `class-spot-available` mail to every waitlist email then clears the subcollection)_
+- `notifyWaitlistOnSpotOpen` _(Firestore trigger on `registrations/{id}`; on active → inactive transition or delete, queues `class-spot-available` mail to every waitlist email then stamps them `notifiedAt`; the signups are kept for the follow-up)_
+- `classWaitlist` _(router; who is waiting, and following up with them, see `docs/guides/waitlist-follow-up.md`)_
+  - `classWaitlist/getClassWaitlist` _(admin + clerk; returns a class's waitlist entries ordered earliest-signup-first plus a count; powers the portal roster's Waitlist section)_
+  - `classWaitlist/getClassWaitlistCounts` _(admin + clerk; `classId -> count` map for every class via a `waitlist` collection-group scan, filtered to `classes` parents; powers the classes-list Waitlist column)_
+  - `classWaitlist/getWaitlistFollowUps` _(admin + clerk; who to tell about which open classes, by category)_
+  - `classWaitlist/sendWaitlistFollowUp` _(admin; emails the ticked people once each)_
+  - `classWaitlist/optOutOfWaitlistEmails` _(public; the email's "Stop these emails" link)_
 - `classCatalogFeed` _(public RSS 2.0 feed at `/catalog/classes.xml`; consumed by Meta Commerce Manager + Google Merchant Center; 15-min cache)_
+
+### Music Together — staff (#75)
+- `musicTogether` — **domain router** in `maple-core` (ADR-029), admin + mt-teacher on every route:
+  - Semesters: `musicTogether/getMusicTogetherSemesters`, `musicTogether/createMusicTogetherSemester`,
+    `musicTogether/updateMusicTogetherSemester`
+  - Sections: `musicTogether/getMusicTogetherSections`, `musicTogether/createMusicTogetherSection`,
+    `musicTogether/updateMusicTogetherSection`, `musicTogether/duplicateMusicTogetherSection`
+  - Demo classes: `musicTogether/getMusicTogetherDemos`, `musicTogether/createMusicTogetherDemo`,
+    `musicTogether/updateMusicTogetherDemo`, `musicTogether/deleteMusicTogetherDemo`,
+    `musicTogether/getMusicTogetherDemoRsvps`
+  - Families: `musicTogether/getMusicTogetherRoster`, and the interest list and waived payments below
+- `musicTogetherPayments` — **domain router** in `maple-square` (ADR-029), holding Music Together's own
+  Square credentials and not the shop's:
+  - `musicTogetherPayments/cancelMusicTogetherRegistration` _(admin + mt-teacher)_ — cancels, refunds
+    the policy amount or the one given, and drops payments still to come. If Square accepts one refund
+    and refuses the next, the registration stays open with what went back in `refund`; cancelling again
+    with the same amount finishes it
+- The sixteen per-endpoint originals, and `uploadArtistImage`, are gone from the codebase. They stay
+  **deployed** until deleted by hand; CI does not prune. Only the admin app calls them.
 
 ### Music Together — cross-section interest list (legacy #602)
 - `publicSite/getPublicMusicTogetherSections` _(public, on the `publicSite` router; customer-safe list of visible section options — id, name, first-session, location, derived status — drives the interest form's checkboxes)_
 - `addMusicTogetherInterest` _(public; idempotent-per-email upsert to `musicTogetherInterest/{emailKey}` capturing `interestedSectionIds[]` + preference/alternate-time/notes; validates + verifies referenced sections before writing. Broader than the per-section `addToMusicTogetherWaitlist` — works even when nothing is full. Also persists Meta attribution and sends a server-side `Lead` — see "Top-of-funnel attribution" below)_
-- `getMusicTogetherInterest` _(admin; returns all interest entries, a per-section demand tally (highest first), and a section-id→name map; powers the MT admin "Interest list" dialog)_
+- `musicTogether/getMusicTogetherInterest` _(admin + mt-teacher; returns all interest entries, a per-section demand tally (highest first), and a section-id→name map; powers the MT admin "Interest list" dialog)_
 
 ### Class Categories
-- `getClassCategories`, `uploadCategoryGalleryImage`
+- On the `classes` router; see "Classes" above
 
 ### Discounts
 - `discounts` — **domain router** (ADR-029, #62) for the staff side: `discounts/getDiscounts`,
@@ -282,15 +336,24 @@ Codes are **globally unique across programs** — a customer types a code withou
 `lookupDiscount` is public and called by **both** checkout widgets, each passing its own `program` (an omitted program defaults to `classes`, so a widget bundle deployed before scoping keeps working). A discount with `appliesTo: 'nth-slot-onward'` is additionally **rejected** by the MT path (`mtApplyDiscount` throws) and hidden from the MT admin form — MT prices a family, not slots, and additional children already get the sibling discount (legacy #599).
 
 ### Music Together — comped installments (legacy #791)
-- `waiveMusicTogetherInstallment` _(admin + mt-teacher; flips one `musicTogetherScheduledCharges` doc `scheduled → waived` inside a transaction, recording `waivedReason` + `waivedByUid`. The family stays enrolled and every other charge stands — only this one is never taken._
+- `musicTogether/waiveMusicTogetherInstallment` _(admin + mt-teacher; flips one `musicTogetherScheduledCharges` doc `scheduled → waived` inside a transaction, recording `waivedReason` + `waivedByUid`. The family stays enrolled and every other charge stands — only this one is never taken._
 
   `waived` is a **new terminal status, deliberately distinct from `cancelled`**: both stop `chargeMusicTogetherInstallments` (which queries `status == 'scheduled'`), but `cancelled` is written by `cancelMusicTogetherRegistration` and means the family left. Collapsing them would make a comped installment unreadable on the roster.
 
   Refuses a charge that is already `charging`/`paid`/`failed`/`cancelled`, and refuses any charge on a cancelled or refunded registration — money has moved or the family is gone, and the fix there is a refund, not a status rewrite. Lives in `maple-core`, not `maple-square`: waiving takes no payment and needs no MT Square credentials._
 
 ### Registrations (read/update)
-- `getRegistrations`, `getRegistration`, `updateRegistration` (the public price preview,
-  `calculateRegistrationCost`, is on `publicSite`)
+- `registrations` — **domain router** in `maple-core` (ADR-029, #74), admin + clerk on every route:
+  `registrations/getRegistrations`, `registrations/getRegistration`,
+  `registrations/updateRegistration` (the public price preview, `calculateRegistrationCost`, is on
+  `publicSite`), `registrations/getRegistrationMoveTargets` (upcoming seat classes with room for a
+  registration) and `registrations/moveRegistration`
+  - `moveRegistration` _(moves a registration and its payment to another class in one transaction: the
+    original becomes `cancelled` with `movedToRegistrationId`, a `confirmed` one with
+    `movedFromRegistrationId` takes over the `squarePaymentId`, both get a staff note and a history
+    entry, and the customer's email is queued. No money moves. Asking twice returns the first result.
+    Anything that adds up money by registration must skip `isMovedAway` ones: two registrations share
+    one payment.)_
 - `sendClassReminders` _(scheduled, prod only — daily at 8:00 AM ET; queues a day-of reminder email per paid registration whose class has a session today; idempotent via `reminderSentForSessions[sessionIso]`. Also emails staff about classes a week out below their minimum, and emails each class's instructor the customer notes the day before its first session (#325))_
 
 ### Calendar Events
@@ -305,19 +368,21 @@ Codes are **globally unique across programs** — a customer types a code withou
 
 ### Calendar Triggers
 - `onClassWrite` — Firestore trigger: auto-generates CalendarEvents from published classes
-- `onLessonWrite` — Firestore trigger: auto-generates a private (`public: false`) Spruce Room CalendarEvent per scheduled lesson; removes it on cancel/delete
+- `onLessonWrite` — Firestore trigger: auto-generates a private (`public: false`) CalendarEvent per scheduled lesson, in the lesson's room (Spruce if it names none); removes it on cancel/delete
 - `onMusicTogetherSectionWrite` — Firestore trigger: auto-generates a public `musictogether` CalendarEvent per session of a `visible` MT section; reconciles on edit and removes when the section is hidden or deleted
 
 ### Room Availability (#39)
-- `calendar/getRoomSchedule` — every staff role: busy windows for a room over a time range (powers the dashboard "Spruce Room" widget and booking conflict checks)
+- `calendar/getRoomSchedule` — every staff role: busy windows for a room over a time range (powers the dashboard room cards and booking conflict checks)
+- `calendar/getRooms` — every staff role: the rooms, retired ones included
+- `calendar/createRoom`, `calendar/updateRoom` _(admin)_ — add, rename, retire or bring back a room; retiring is refused while it has upcoming bookings
 
 ### Calendar Embed Config
 - `calendar/getCalendarEmbedConfig`, `calendar/updateCalendarEmbedConfig`, `calendar/addCalendarEmbedSource`, `calendar/removeCalendarEmbedSource` _(admin)_
 - `calendarEmbed` — HTTP: `/calendar/embed`
 
 ### Sales (Phase 5)
-- `recordSale` — manually record a product sale with automatic commission calculation, inventory movement, and quantity decrement
-- `getSales` — retrieve sales with optional filters (artistId, source, date range)
+- `products/recordSale` _(admin + clerk, #72)_ — manually record a product sale with automatic commission calculation, inventory movement, and quantity decrement
+- `products/getSales` _(admin + clerk, #72)_ — retrieve sales with optional filters (artistId, source, date range)
 
 ### Agreements & Waivers
 - `agreements` — **domain router** (ADR-029, #66), admin-only on every route:
@@ -351,7 +416,6 @@ stay **deployed** until checked on dev and deleted by hand; CI does not prune.
 
 ### Infrastructure
 - `healthCheck` _(public liveness probe; also served at `/healthCheck` via a hosting rewrite)_
-- `getSyncConflicts`, `getSyncConflictSummary`
 
 ### Top-of-funnel attribution (Music Together → Meta CAPI) (legacy #781)
 
@@ -384,15 +448,22 @@ ratchet for no behavioral gain).
 - `sendMusicTogetherConversion` — Firestore trigger on `musicTogetherRegistrations/{id}`. MT counterpart of `sendRegistrationConversion`: on the `pending → confirmed` transition of a paid MT registration, sends a Meta CAPI `Purchase` with `event_id = mt-<registrationId>`. **`value` is the family's FULL committed tuition** (sibling discount included), not the amount collected at registration — for an installment plan that is the sum of the whole plan, which carries a premium over paying in full. Installment 2 is charged around Week 5, far outside Meta's 7-day click window, so a follow-on event for it could never be attributed; reporting only installment 1 would just make installment families look half as valuable as pay-in-full families who commit the same total. **There is therefore no `Purchase` for installments 2..N — it would double-count.** `custom_data.amount_paid_today` carries the cash actually collected. Value source: `totalCommittedCents` on the registration. **Reports into the Music Together pixel (`META_PIXEL_ID_MUSIC_TOGETHER` = `1562555242035326`), NOT the Maple & Spruce `META_PIXEL_ID`** — MT advertises from its own Meta ad account (`act_1309930134551145`), and mixing the datasets would train the craft-class campaigns on MT enrollments and vice versa. Reuses the same `META_CAPI_TOKEN` secret — the Conversions API System User (`61573278578829`) already holds "Use events dataset" on both the MT and M&S datasets, so no new secret and no additional setup. The browser twin is `apps/webflow-components/src/lib/music-together-analytics.ts`; both sides must name the same pixel or the `mt-<registrationId>` dedup breaks and enrollments double-count. Best-effort: CAPI failures are logged and swallowed. Shared client: `@maple/firebase/meta-capi`.
 
 ### Craft Club (recurring studio-access membership)
-- `getCraftClubMembers` _(admin)_ — lists members, optional status filter
-- `approveCraftClubMember` _(admin)_ — pre-approves an email (upsert by email; promotes a `requested` record to `approved`)
-- `updateCraftClubMember` _(admin)_ — edits a member's notes/contact/status (e.g. revoke approval)
-- `checkCraftClubEligibility` _(public)_ — signup-gate lookup: `approved` / `active` / `requested` / `unknown`
-- `requestCraftClubAccess` _(public)_ — captures a non-approved email as a pending request (idempotent by email)
-- `requestCraftClubManageLink` _(public)_ — emails a single-use magic link to manage a membership; uniform response (no enumeration)
-- `startCraftClubSession` _(public)_ — exchanges a magic-link token (single-use) for a short-lived session token
-- `getCraftClubSubscription` _(public, session-gated)_ — returns the member's customer-safe subscription view
-- `requestRegistrationCancellation` _(public)_ — the website's cancel page: before a class's free cancellation date (two weeks before), records a cancellation request on the registration, emails Katie and the customer, and puts it on the Home Inbox. Never cancels or refunds. The page's lookup is `publicSite/lookupRegistrationForCancellation`. See `docs/guides/free-cancellation.md`
+- `craftClub` — **domain router** in `maple-core` (ADR-029, #71). Whatever changes the Square
+  subscription is on `craftClubSubscriptions`, in `maple-square`:
+  - `craftClub/getCraftClubMembers` _(admin)_ — lists members, optional status filter
+  - `craftClub/approveCraftClubMember` _(admin)_ — pre-approves an email (upsert by email; promotes a `requested` record to `approved`)
+  - `craftClub/updateCraftClubMember` _(admin)_ — edits a member's notes/contact/status (e.g. revoke approval)
+  - `craftClub/checkCraftClubEligibility` _(public)_ — signup-gate lookup: `approved` / `active` / `requested` / `unknown`
+  - `craftClub/requestCraftClubAccess` _(public)_ — captures a non-approved email as a pending request (idempotent by email)
+  - `craftClub/requestCraftClubManageLink` _(public)_ — emails a single-use magic link to manage a membership; uniform response (no enumeration)
+  - `craftClub/startCraftClubSession` _(public)_ — exchanges a magic-link token (single-use) for a short-lived session token
+  - `craftClub/getCraftClubSubscription` _(public, session-gated)_ — returns the member's customer-safe subscription view
+- The fourteen per-endpoint originals are gone from the codebase and stay **deployed** until deleted
+  by hand. **Seven of them are what the live `/craft-club-join` and `/craft-club-manage` pages call**
+  until the Webflow library update is accepted and the site published: `checkCraftClubEligibility`,
+  `requestCraftClubAccess`, `requestCraftClubManageLink`, `startCraftClubSession`,
+  `createCraftClubSubscription`, `cancelCraftClubSubscription` and `updateCraftClubPaymentMethod`. Deleting those first breaks joining and managing a membership.
+- `requestRegistrationCancellation` _(public)_ — what the website's cancel page sent before online cancelling (#130): records a cancellation request on the registration, emails Katie and the customer, and puts it on the Home Inbox. Never cancels or refunds. Kept until the website runs the new widget, which calls `registrationPayments/cancelOwnRegistration`; delete it by hand after that. See `docs/guides/free-cancellation.md`
 - `requestMusicTogetherManageLink` _(public)_ — emails a single-use magic link to update the card on file for an installment registration; uniform response (no enumeration)
 - `startMusicTogetherManageSession` _(public)_ — exchanges an MT magic-link token (single-use) for a short-lived session token + a customer-safe manage view (section + next installment)
 - _Subscribe + self-service Square mutations live in the `maple-square` codebase; subscription webhooks land in a later phase._
@@ -440,6 +511,25 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   product is in Square, and `makeProductSellable` sends a draft's one on along with the item;
   listing photos never go to Square and are what Etsy gets. `productCatalog/removeProductPhoto`
   takes one off and deletes its file (Square keeps its image).
+  `productCatalog/getSalesSummary` (#235) is the router's one read: Square orders since the 1st
+  of last month, summed for the Home page's Sales card. Net and gross match Square's Sales
+  Summary; the definitions are in `libs/ts/domain/src/lib/sales-summary.ts`. Maple & Spruce's
+  account only.
+
+### Staff hours
+- `workShifts` — **domain router** in `maple-square` (ADR-029). Hours typed in with a PIN, approved by
+  an admin, then sent to Square as timecards.
+  - Public, for the `/hours` page (no sign-in; every call carries the 6-digit PIN):
+    `workShifts/getMyWorkShifts`, `saveMyWorkShift`, `deleteMyWorkShift`. Five wrong PINs in 15 minutes
+    lock a visitor out, and 30 in a day lock everyone out; an admin can still add shifts. They never
+    return pay or Square ids, and only reach shifts not yet approved.
+  - Admin: `getWorkShifts`, `saveWorkShift`, `deleteWorkShift`, `approveWorkShift` (makes the timecard),
+    `getWorkShiftSettings`, `saveWorkShiftSettings`.
+  - Records are in `workShifts`. The PIN's scrypt hash, the Square team member and the pay rates are in
+    `appConfig/workShifts`. **Rates never go in this repo, which is public.**
+  - Approving locks the shift as `approving` first. If Square refuses, it unlocks. If Square gives no
+    clear answer it stays locked, and approving again repeats the same idempotency key, so it cannot
+    pay twice.
 
 ### Gift cards (#297)
 - `giftCards` — **domain router** in `maple-square` (ADR-029), every route gated `Admin`
@@ -548,29 +638,45 @@ Square SDK integration for payments, catalog management, and sync conflict resol
 - `processPosSale` — Firestore trigger on `posSaleRequests/{paymentId}` _(memory: 512MiB)_. Turns a completed in-person Square POS class sale into a `source:'pos'` registration. Fetches the payment/order/customer from Square, skips web-originated orders (`referenceId` dedup) and already-processed orders (`squareOrderId` idempotency), creates a registration per class line item, and emails the admin via the `mail` collection when the sale has no customer email. Requires `payment.created` + `payment.updated` enabled on the Square webhook subscription (both sandbox and prod) — see `docs/guides/pos-class-registration.md`.
 
 ### Registration operations (Square payments)
-- `createRegistration`, `cancelRegistration` (also refunds a registration cancelled without one;
-  records every cancel, refund and failed refund in `registrations/{id}/activity`, which
-  `getRegistration` returns)
+- `createRegistration`
+- `registrationPayments` — **domain router** in `maple-square` (ADR-029, #74):
+  - `registrationPayments/cancelRegistration` _(admin + clerk)_ — cancels, with a full or partial
+    refund if asked. Also refunds a registration cancelled without one. Records every cancel, refund
+    and failed refund in `registrations/{id}/activity`, which `registrations/getRegistration` returns
+  - `registrationPayments/cancelOwnRegistration` _(public)_ — the website's cancel page: a customer
+    cancels their own class registration before its free cancellation date and is refunded in full.
+    Anything unusual, or a refund Square refuses, goes to Katie. See `docs/guides/free-cancellation.md`
 
-### Sync conflict resolution
-- `detectSyncConflicts` _(memory: 512MiB, concurrency: 10)_ — detects mismatches between Firestore and Square/Etsy; accepts optional `system` filter (`square` | `etsy`)
-- `resolveSyncConflict` — resolves detected conflicts by pushing/pulling data to/from Square or Etsy
-
-### Cross-Channel Inventory Sync
-- `syncInventoryToSquare` — pushes current Firestore product quantities to Square via physical count adjustments
+### Sync conflicts (#69)
+- `syncConflicts` — **domain router** (ADR-029, ADR-012) in `maple-square` _(memory: 512MiB,
+  concurrency: 10)_. Every route is admin-only:
+  - `syncConflicts/getSyncConflicts`, `syncConflicts/getSyncConflictSummary` (the badge in the menu)
+  - `syncConflicts/detectSyncConflicts`: finds mismatches between our products and Square or Etsy;
+    takes an optional `system` filter (`square` | `etsy`)
+  - `syncConflicts/resolveSyncConflict`: settles one by pushing or pulling data
+- `productCatalog/syncInventoryToSquare` _(admin and clerk)_: sends one product's quantities to Square
+  by hand. Nothing in the admin app calls it yet
+- The five per-endpoint originals (`detectSyncConflicts`, `resolveSyncConflict`,
+  `syncInventoryToSquare` in `maple-square`; `getSyncConflicts`, `getSyncConflictSummary` in
+  `maple-core`) are gone from the codebase. They stay **deployed** until deleted by hand; CI does not
+  prune.
+- Everything else that syncs with Webflow or Square runs on a Firestore trigger, so it cannot be a
+  route.
 
 ### Craft Club subscription (Square)
-- `createCraftClubSubscription` _(public)_ — re-checks the approval gate server-side, then upserts the Square customer, stores the card on file from the Web Payments nonce, enrolls it in the $30/mo subscription plan, and mirrors the result onto the member record
-- `cancelCraftClubSubscription` _(public, session-gated)_ — cancels the Square subscription at period end, marks the member cancelled, and emails a confirmation
-- `updateCraftClubPaymentMethod` _(public, session-gated)_ — files a new card from a Web Payments nonce and points the subscription at it
+- `craftClubSubscriptions` — **domain router** in `maple-square` (ADR-029, #71). Every route holds the
+  Square credentials, as each did as its own function:
+  - `craftClubSubscriptions/createCraftClubSubscription` _(public)_ — re-checks the approval gate server-side, then upserts the Square customer, stores the card on file from the Web Payments nonce, enrolls it in the $30/mo subscription plan, and mirrors the result onto the member record
+  - `craftClubSubscriptions/cancelCraftClubSubscription` _(public, session-gated)_ — cancels the Square subscription at period end, marks the member cancelled, and emails a confirmation
+  - `craftClubSubscriptions/updateCraftClubPaymentMethod` _(public, session-gated)_ — files a new card from a Web Payments nonce and points the subscription at it
+  - `craftClubSubscriptions/adminPauseCraftClubSubscription` / `craftClubSubscriptions/adminResumeCraftClubSubscription` / `craftClubSubscriptions/adminCancelCraftClubSubscription` _(admin-only)_ — Square pause/resume/cancel + mirror member status (cancel also emails)
 - `updateMusicTogetherPaymentMethod` _(public, session-gated, MT Square account)_ — vaults a new card on file for an installment registration, repoints `registration.squareCardId` at it (retargets pending Week-5 scheduled charges), and disables the old card
-- `adminPauseCraftClubSubscription` / `adminResumeCraftClubSubscription` / `adminCancelCraftClubSubscription` _(admin-only)_ — Square pause/resume/cancel + mirror member status (cancel also emails)
 
 ### Lesson billing (#81, legacy #864)
 - `runLessonBilling` _(scheduled — daily 09:00 ET)_ — **paused since #157 (`LESSON_AUTOPAY_PAUSED`)**: it fires and charges nothing, so no card is charged unless someone presses the button. `triggerLessonBilling` still runs the logic on demand. When enabled, it plans each eligible student's charges from their billing rule, then takes the ones that are due against the card on file. Daily rather than weekly because a charge anchored "the day before the first lesson" has to land on that day. Hope students are never touched (they bill through the EMA portal). Planning subtracts every lesson an existing charge already covers before blocking, so a prepaid block is not billed again and a cancelled first lesson cannot make a block re-form under a new id and charge twice.
 - `lessonPayments` — **domain router** in `maple-square` (ADR-029, #67), admin-only on every route, each holding the Square access token and strings (which every route already held as its own function, so nothing widened). The four per-endpoint originals were removed from the code in #67 and are deleted from each project by hand.
 - `lessonPayments/triggerLessonBilling` _(admin-only)_ — the callable twin: a manual catch-up, a dry run, and the only way integration tests can reach an `onSchedule`. Wraps `executeLessonBilling`, imported from the `run-lesson-billing` library. **Deliberately ignores `LESSON_AUTOPAY_PAUSED`**: it is the manual "run billing" override (ADR-034).
-- `lessonPayments/chargeLessonsNow` _(admin-only)_ — takes money on the spot for a block of lessons a family is paying ahead for. Produces the same `LessonScheduledCharge` record the scheduled job would, already `paid`, so there is no second ledger. The atomic `create` at the charge's deterministic id **is** the lease, claimed before the payment, so a double click cannot take a second payment. Also retries a `failed` charge, reusing the original idempotency key so an attempt that did reach Square comes back as the same payment.
+- `lessonPayments/chargeLessonsNow` _(admin-only)_ — takes money on the spot for a block of lessons a family is paying ahead for. Produces the same `LessonScheduledCharge` record the scheduled job would, already `paid`, so there is no second ledger. The atomic `create` at the charge's deterministic id **is** the lease, claimed before the payment, so a double click cannot take a second payment. Also retries a `failed` charge. After a decline (`failure: 'declined'`) that is a new payment under a new idempotency key, because Square refuses a changed request, such as a new card, under a used one. After any other failure it reuses the key, so an attempt that did reach Square comes back as the same payment.
 - `lessons/getLessonBilling` _(admin-only, `maple-core`)_ — rules, charges and the studio rate table in one read, so the screen prices a prepayment from the same numbers the server charges from.
 - `lessonPayments/getSquareCardCandidates` / `lessonPayments/updateStudentSquareCard` _(admin-only)_ — find the card Katie already saved in the Square app and attach it to the right student. The read needs the Square SDK, which is why both live here.
 - `createCraftClubSubscription` also emails a welcome on success.
@@ -607,19 +713,29 @@ Webflow CMS synchronization. Isolates `webflow-api`.
 - `syncMusicTogetherDemoRsvpCount` — Firestore trigger on `musicTogetherDemos/{demoId}/rsvps/{rsvpId}`: re-syncs a Music Together demo to Webflow when an RSVP is created, deleted or changes status (spots remaining, `Full`). RSVPs are a subcollection the demo trigger never sees, so without this the public demo card kept the count from the last admin edit. Skips hidden and past demos.
 - `expirePastClassPages` _(scheduled — daily 3:30 AM ET)_ — keeps past class pages **live**: any published class whose last session has ended and whose Webflow item is not live is put back (draft flag cleared, item published). Past pages stay up as a record of what the studio has run, and the class page embed shows them as past with no registration. Until 2026-11 it did the opposite (unpublished them); it kept its name because the library name is the deploy filter. No-ops in dev.
 
-### Etsy OAuth
-- `etsyAuthUrl` — generates OAuth authorization URL for Etsy
-- `etsyAuthCallback` — exchanges authorization code for tokens
-- `getEtsyConnectionStatus` — checks if Etsy OAuth tokens are valid
-- `refreshEtsyShopId` — re-resolves the Etsy shop ID from the API
-
-### Etsy Push (catalog to Etsy)
-- `pushProductToEtsy` — creates a draft Etsy listing from a Firestore Product, uploads image, sets variant inventory. Since #383 it refuses a product whose Etsy checklist (`getEtsyReadiness`) is incomplete, naming what is missing, and lists the product's own materials ahead of the template's
-- `updateEtsyListing` — syncs current product data to an existing Etsy listing (title, description, prices, quantities)
-
-### Etsy Order Polling
-- `pollEtsyOrdersScheduled` — every 15 minutes (prod only): runs the order poll below
-- `pollEtsyOrders` — admin callable; polls Etsy Receipts API for new sales, creates Sale records + InventoryMovements, decrements variant quantities. The dev path for the scheduled poll
+### Etsy (#70)
+- `etsy` — **domain router** (ADR-029) in `maple-sync` for everything staff do with the Etsy shop.
+  Every route is admin-only:
+  - `etsy/etsyAuthUrl`, `etsy/etsyAuthCallback`: connect the shop
+  - `etsy/getEtsyConnectionStatus`: whether it is connected
+  - `etsy/refreshEtsyShopId`: re-resolves the shop ID from the API
+  - `etsy/listEtsyListings`: the shop's listings, and which are already products. Moved here from
+    `maple-core`
+  - `etsy/pushProductToEtsy`: creates a draft listing from a Product, uploads images, sets variant
+    inventory. Since #383 it refuses a product whose Etsy checklist (`getEtsyReadiness`) is
+    incomplete, naming what is missing, and lists the product's own materials ahead of the template's
+  - `etsy/updateEtsyListing`: syncs a product's current title, description, prices and quantities
+  - `etsy/syncInventoryToEtsy`: re-pushes one product's quantities by hand
+  - `etsy/pollEtsyOrders`: polls Etsy receipts for new sales, creates Sale records and
+    InventoryMovements, decrements variant quantities. The dev path for the scheduled poll
+- `importEtsyListings` stays its own function in `maple-square`: 512MiB, 540s, and both Square's and
+  Etsy's secrets
+- `pollEtsyOrdersScheduled`: every 15 minutes (prod only), runs the order poll above
+- The twelve per-endpoint originals (`etsyAuthUrl`, `etsyAuthCallback`, `getEtsyConnectionStatus`,
+  `refreshEtsyShopId`, `pushProductToEtsy`, `updateEtsyListing`, `pollEtsyOrders`,
+  `syncInventoryToEtsy` in `maple-sync`; `listEtsyListings`, `getEtsyTemplates`,
+  `saveEtsyCategoryTemplate`, `saveEtsyArtistTemplate` in `maple-core`) are gone from the codebase.
+  They stay **deployed** until deleted by hand; CI does not prune.
 
 ### Cross-Channel Inventory Sync
 For a product with an `etsyListingId`, Etsy, Square and the admin app move together:
@@ -632,7 +748,7 @@ For a product with an `etsyListingId`, Etsy, Square and the admin app move toget
 
 No loop: the webhook writes nothing when Square's count equals the stored quantity (Square echoing our own adjustment), and `syncProductInventoryToEtsy` acts only on a change in some variant's quantity, so its own `etsyCache.syncedAt` stamp ends there. A listing whose stock reaches 0 is set `inactive` on Etsy; restocking does not re-activate it.
 
+- `sendQueuedMail` — `mail/{id}` trigger (`maple-sync`): sends each queued email through Gmail (`docs/guides/email-sending.md`)
 - `syncProductInventoryToEtsy` — `products/{id}` trigger (`maple-sync`): pushes a linked product's quantities to Etsy when one changes
 - `syncEtsySaleToSquare` — `sales/{id}` create trigger (`maple-square`): takes an Etsy sale off the Square variation's stock
-- `syncInventoryToEtsy` — admin callable: re-pushes one product's quantities to its listing by hand
 - `tools/backfill-product-square-variation-ids.ts` — one-off: fills `squareVariationIds` on products written before the field (until it runs, the webhook only sees their first variant)

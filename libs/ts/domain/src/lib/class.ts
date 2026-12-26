@@ -11,7 +11,7 @@
  * Future payments will use Square (consistent with existing POS integration).
  */
 import type { GalleryImage } from './gallery-image';
-import type { Room } from './room';
+import type { RoomId } from './room';
 
 /**
  * Skill level recommendation for a class
@@ -119,7 +119,7 @@ export interface Class {
    * Which bookable room sessions occupy, if any. Flows through to the
    * derived CalendarEvents so the class blocks the room's availability.
    */
-  room?: Room | null;
+  room?: RoomId | null;
   /** Materials included in the price */
   materialsIncluded?: string;
   /** What students should bring */

@@ -70,7 +70,7 @@ Always use MUI theme colors, not hardcoded hex values.
 
 CI runs `nyc check-coverage --lines 80 --functions 80 --statements 80 --branches 50` against the merged coverage report. **80% is the CI floor; aim for ~85% on new code.** PRs that scrape by at 80.1% are fragile — a single unrelated refactor elsewhere can drag the merged number back under the line and break CI without anyone changing the tested code. 85% gives headroom while staying achievable.
 
-What's in coverage: production `src/**/*.ts`/`*.tsx` under `libs/` and `apps/` excluding the integration-test mock server, integration-test harness, Storybook config, and e2e harness (see `vitest.config.ts` exclude list). Integration tests and Storybook interaction tests are complementary signals, not a substitute — line/branch coverage comes from unit tests only.
+What's in coverage: production `src/**/*.ts`/`*.tsx` under `libs/` and `apps/` excluding the integration-test mock server, integration-test harness, Storybook config, and e2e harness (see `vitest.config.mts` exclude list). Integration tests and Storybook interaction tests are complementary signals, not a substitute — line/branch coverage comes from unit tests only.
 
 Concretely, when you add a new file:
 
@@ -79,7 +79,7 @@ Concretely, when you add a new file:
 - **HTTPS endpoint** — mock `onRequest` similarly; exercise signature verification, method rejection, event dispatch, and the catch-all error path. See `libs/firebase/maple-functions/square-webhook/src/lib/square-webhook.spec.ts` (endpoint describe block).
 - **Repository method** — add a spec in `libs/firebase/database/src/lib/{entity}.repository.spec.ts`. Mock `./utilities/database.config`. See `invoice.repository.spec.ts` and `registration.repository.spec.ts` for the mock-chain pattern.
 - **Square / Webflow service method** — add a sibling spec mocking the SDK client at the method level. See `libs/firebase/square/src/lib/invoices.service.spec.ts`.
-- **New lib with tests** — nothing to register. The root `vitest.config.ts` discovers every `*.spec.{ts,tsx}` in the workspace by a flat glob; the libs' own `vitest.config.ts` files are unused by that run, and `vitest.workspace.ts` no longer exists (a `test.projects` list silently dropped ~90 spec files and cratered merged coverage, which is why it went).
+- **New lib with tests** — nothing to register. The root `vitest.config.mts` discovers every `*.spec.{ts,tsx}` in the workspace by a flat glob; the libs' own `vitest.config.mts` files are unused by that run, and `vitest.workspace.ts` no longer exists (a `test.projects` list silently dropped ~90 spec files and cratered merged coverage, which is why it went).
 
 ### A spec can drop coverage ~7 points by importing nothing new
 

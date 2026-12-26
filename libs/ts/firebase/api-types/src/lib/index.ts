@@ -71,6 +71,8 @@ export type {
   CreateProductResponse,
   UpdateProductRequest,
   UpdateProductResponse,
+  SyncInventoryToSquareRequest,
+  SyncInventoryToSquareResponse,
   MakeProductSellableRequest,
   MakeProductSellableResponse,
   ImportProductsRequest,
@@ -219,6 +221,12 @@ export type {
   GetClassWaitlistResponse,
   GetClassWaitlistCountsRequest,
   GetClassWaitlistCountsResponse,
+  GetWaitlistFollowUpsRequest,
+  GetWaitlistFollowUpsResponse,
+  SendWaitlistFollowUpRequest,
+  SendWaitlistFollowUpResponse,
+  OptOutOfWaitlistEmailsRequest,
+  OptOutOfWaitlistEmailsResponse,
 } from './class-waitlist.types';
 
 // Phase 3c: Discount types
@@ -270,11 +278,23 @@ export type {
   DeleteCalendarEventResponse,
   GetRoomScheduleRequest,
   GetRoomScheduleResponse,
-  RoomScheduleWindow,
+  GetRoomsRequest,
+  GetRoomsResponse,
+  CreateRoomRequest,
+  CreateRoomResponse,
+  UpdateRoomRequest,
+  UpdateRoomResponse,
 } from './calendar-event.types';
 
 // Meta ad-attribution payload (shared by class + Music Together checkout)
 export type { MetaAttributionPayload } from './meta-attribution.types';
+export type {
+  JoinNewsletterRequest,
+  JoinNewsletterResponse,
+  GetRecentNewsRequest,
+  GetRecentNewsResponse,
+  NewsItem,
+} from './newsletter.types';
 
 // Google Analytics ids for the server-side GA4 `purchase` (class checkout)
 export type { GaAttributionPayload } from './ga-attribution.types';
@@ -289,6 +309,11 @@ export type {
   UpdateRegistrationResponse,
   CancelRegistrationRequest,
   CancelRegistrationResponse,
+  GetRegistrationMoveTargetsRequest,
+  GetRegistrationMoveTargetsResponse,
+  RegistrationMoveTarget,
+  MoveRegistrationRequest,
+  MoveRegistrationResponse,
   CalculateRegistrationCostRequest,
   CalculateRegistrationCostResponse,
   CreateRegistrationRequest,
@@ -299,6 +324,8 @@ export type {
   GetRegistrationStatusResponse,
   LookupRegistrationForCancellationRequest,
   LookupRegistrationForCancellationResponse,
+  CancelOwnRegistrationRequest,
+  CancelOwnRegistrationResponse,
   RequestRegistrationCancellationRequest,
   RequestRegistrationCancellationResponse,
 } from './registration.types';
@@ -386,6 +413,12 @@ export type {
   GetStudioDayResponse,
 } from './studio-day.types';
 
+// Admin Home dashboard: Square sales by period (#235)
+export type {
+  GetSalesSummaryRequest,
+  GetSalesSummaryResponse,
+} from './sales-summary.types';
+
 // Admin Home dashboard: the studio-wide inbox and "Mark done" (#235)
 export type {
   GetInboxRequest,
@@ -431,6 +464,8 @@ export type {
   GetClassInstructorStatementResponse,
   MarkClassInstructorStatementPaidRequest,
   MarkClassInstructorStatementPaidResponse,
+  RecordClassInstructorPaymentRequest,
+  RecordClassInstructorPaymentResponse,
   VoidClassInstructorStatementRequest,
   VoidClassInstructorStatementResponse,
 } from './class-instructor-payout.types';
@@ -519,6 +554,10 @@ export type {
   PushProductToEtsyResponse,
   UpdateEtsyListingRequest,
   UpdateEtsyListingResponse,
+  SyncInventoryToEtsyRequest,
+  SyncInventoryToEtsyResponse,
+  PollEtsyOrdersRequest,
+  PollEtsyOrdersResponse,
 } from './etsy-push.types';
 
 // Craft Club (recurring studio-access membership)
@@ -735,3 +774,24 @@ export type {
   PurchaseGiftCardResponse,
   GiftCardPurchaseDetails,
 } from './gift-card-purchase.types';
+// Staff hours: entered with a PIN, approved into Square timecards
+export type {
+  GetMyWorkShiftsRequest,
+  GetMyWorkShiftsResponse,
+  SaveMyWorkShiftRequest,
+  SaveMyWorkShiftResponse,
+  DeleteMyWorkShiftRequest,
+  DeleteMyWorkShiftResponse,
+  GetWorkShiftsRequest,
+  GetWorkShiftsResponse,
+  SaveWorkShiftRequest,
+  SaveWorkShiftResponse,
+  DeleteWorkShiftRequest,
+  DeleteWorkShiftResponse,
+  ApproveWorkShiftRequest,
+  ApproveWorkShiftResponse,
+  GetWorkShiftSettingsRequest,
+  GetWorkShiftSettingsResponse,
+  SaveWorkShiftSettingsRequest,
+  SaveWorkShiftSettingsResponse,
+} from './work-shift.types';

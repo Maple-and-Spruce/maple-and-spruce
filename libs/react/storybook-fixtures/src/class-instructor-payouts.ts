@@ -41,6 +41,16 @@ const refundAdjustment = {
   shareCents: -4000,
 };
 
+const allSeatsPaid = {
+  free: 0,
+  cancelledKept: 0,
+  refunded: 0,
+  neverPaid: 0,
+  moved: 0,
+  cancelled: 0,
+  onAnotherStatement: 0,
+};
+
 export const mockPreviewHazel: ClassInstructorPayoutPreview = {
   instructorId: 'instructor-hazel',
   instructorName: 'Hazel Marsh',
@@ -140,6 +150,11 @@ const perClassBase = {
 /** The first class is paid; the second has just finished and is on no statement. */
 export const mockPreviewSecondClassOwed: ClassInstructorPayoutPreview = {
   ...perClassBase,
+  instructorEmail: 'fern.alder@example.com',
+  // Twelve seats on the roster, eight of them paid for.
+  seatsByClass: {
+    'class-ornament': { ...allSeatsPaid, cancelledKept: 1, refunded: 1, neverPaid: 3 },
+  },
   classes: [ornamentLine],
   grossCents: 52000,
   shareCents: 39000,

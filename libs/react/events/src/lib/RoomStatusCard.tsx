@@ -9,17 +9,19 @@ import {
   CardContent,
   Chip,
   Skeleton,
+  Stack,
   Typography,
 } from '@mui/material';
 import MeetingRoomIcon from '@mui/icons-material/MeetingRoom';
 import {
-  getRoomLabel,
+  BUILT_IN_ROOM,
   getRoomStatus,
-  type Room,
+  type RoomId,
   type RoomBusyWindow,
   type RoomStatus,
 } from '@maple/ts/domain';
-import { useRoomSchedule } from '@maple/react/data';
+import { useRoomSchedule, useRooms } from '@maple/react/data/room-schedule';
+import { useRoomName } from '@maple/react/rooms';
 
 /** Format time as "4:30 PM" */
 function formatTime(date: Date): string {
@@ -43,13 +45,14 @@ export function RoomStatusCard({
   bookHref,
   scheduleHref,
 }: {
-  room: Room;
+  room: RoomId;
   /** When set, renders a "Book the room" action linking here. */
   bookHref?: string;
   /** When set, renders a "View schedule" action linking here. */
   scheduleHref?: string;
 }) {
   const { roomScheduleState } = useRoomSchedule(room);
+  const name = useRoomName(room);
 
   const status =
     roomScheduleState.status === 'success'
@@ -62,7 +65,7 @@ export function RoomStatusCard({
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
           <MeetingRoomIcon fontSize="small" color="primary" />
           <Typography variant="h6" component="h2">
-            {getRoomLabel(room)}
+            {name}
           </Typography>
           {status && (
             <Chip
@@ -97,6 +100,30 @@ export function RoomStatusCard({
         </CardActions>
       )}
     </Card>
+  );
+}
+
+/**
+ * One status card for each room in use. The Spruce Room's shows while the list
+ * loads, and on its own if the list can't be loaded.
+ */
+export function RoomStatusCards() {
+  const { roomsState } = useRooms();
+  const rooms =
+    roomsState.status === 'success'
+      ? roomsState.data.filter((r) => r.active)
+      : [BUILT_IN_ROOM];
+  return (
+    <Stack spacing={2}>
+      {rooms.map(({ id }) => (
+        <RoomStatusCard
+          key={id}
+          room={id}
+          bookHref={`/book-room?room=${encodeURIComponent(id)}`}
+          scheduleHref={`/room-schedule?room=${encodeURIComponent(id)}`}
+        />
+      ))}
+    </Stack>
   );
 }
 

@@ -7,8 +7,11 @@
  * `products` in `maple-core`; these stay apart because they need the Square
  * SDK and its secrets, and a router is per codebase.
  *
- * Every route already held the same Square access token and strings as its own
- * function, so sharing one widens nothing.
+ * `getSalesSummary` (#235) is the one read. It is here because it needs the same
+ * Square credentials and the same people may see it: whoever can open /sales.
+ *
+ * Every other route already held the same Square access token and strings as its
+ * own function, so sharing one widens nothing.
  *
  * Each route spells its gate and secrets out in full:
  * `tools/check-callable-roles.ts` reads `requiringRole` off the AST and cannot
@@ -19,55 +22,39 @@ import {
   SQUARE_SECRET_NAMES,
   SQUARE_STRING_NAMES,
 } from '@maple/firebase/square';
-import type {
-  AssignRegisterCodesRequest,
-  AssignRegisterCodesResponse,
-  CreateProductRequest,
-  CreateProductResponse,
-  MakeProductSellableRequest,
-  MakeProductSellableResponse,
-  MakeProductsSellableRequest,
-  MakeProductsSellableResponse,
-  UpdateProductRequest,
-  UpdateProductResponse,
-  RemoveProductPhotoRequest,
-  RemoveProductPhotoResponse,
-  UploadProductImageRequest,
-  UploadProductImageResponse,
-  UploadProductPhotoRequest,
-  UploadProductPhotoResponse,
-} from '@maple/ts/firebase/api-types';
+import { productCatalogApi } from '@maple/ts/firebase/api-contract';
 import { assignRegisterCodesToProducts } from './assign-register-codes';
 import { createProduct } from './create-product';
+import { getSalesSummary } from './get-sales-summary';
 import { makeProductSellable } from './make-product-sellable';
 import { makeProductsSellable } from './make-products-sellable';
 import { removeProductPhoto, uploadProductPhoto } from './product-photos';
+import { syncInventoryToSquare } from './sync-inventory-to-square';
 import { updateProduct } from './update-product';
 import { uploadProductImage } from './upload-product-image';
 
-export const productCatalog = Functions.router(
-  'productCatalog',
+export const productCatalog = Functions.router(productCatalogApi,
   {
     /** A new Square catalog item with its variations and stock, then the Firestore record. */
     createProduct: Functions.endpoint
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<CreateProductRequest, CreateProductResponse>(createProduct),
+      .asRoute(createProduct),
 
     /** Square-owned fields and stock go to Square first; the rest straight to Firestore. */
     updateProduct: Functions.endpoint
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<UpdateProductRequest, UpdateProductResponse>(updateProduct),
+      .asRoute(updateProduct),
 
     /** A draft goes into Square with its stock, so it can be sold at the register (#380). */
     makeProductSellable: Functions.endpoint
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<MakeProductSellableRequest, MakeProductSellableResponse>(
+      .asRoute(
         makeProductSellable,
       ),
 
@@ -76,7 +63,7 @@ export const productCatalog = Functions.router(
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<AssignRegisterCodesRequest, AssignRegisterCodesResponse>(
+      .asRoute(
         assignRegisterCodesToProducts,
       ),
 
@@ -85,16 +72,23 @@ export const productCatalog = Functions.router(
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<MakeProductsSellableRequest, MakeProductsSellableResponse>(
+      .asRoute(
         makeProductsSellable,
       ),
+
+    /** One product's quantities, sent to Square again by hand. */
+    syncInventoryToSquare: Functions.endpoint
+      .requiringRole([Role.Admin, Role.Clerk])
+      .usingSecrets(...SQUARE_SECRET_NAMES)
+      .usingStrings(...SQUARE_STRING_NAMES)
+      .asRoute(syncInventoryToSquare),
 
     /** The product's primary image, stored on Square's CDN. */
     uploadProductImage: Functions.endpoint
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<UploadProductImageRequest, UploadProductImageResponse>(
+      .asRoute(
         uploadProductImage,
       ),
 
@@ -106,7 +100,7 @@ export const productCatalog = Functions.router(
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<UploadProductPhotoRequest, UploadProductPhotoResponse>(
+      .asRoute(
         uploadProductPhoto,
       ),
 
@@ -115,9 +109,16 @@ export const productCatalog = Functions.router(
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<RemoveProductPhotoRequest, RemoveProductPhotoResponse>(
+      .asRoute(
         removeProductPhoto,
       ),
+
+    /** What Square took, by period, for the Sales card on Home. Reads only. */
+    getSalesSummary: Functions.endpoint
+      .requiringRole([Role.Admin, Role.Clerk])
+      .usingSecrets(...SQUARE_SECRET_NAMES)
+      .usingStrings(...SQUARE_STRING_NAMES)
+      .asRoute(getSalesSummary),
   },
   {
     // Making drafts sellable writes them to Square one at a time, ~1.5s each.
@@ -125,5 +126,8 @@ export const productCatalog = Functions.router(
     // instance carried on and finished, so the dialog reported a failure for a
     // run that had worked. 9 minutes covers a few hundred drafts.
     timeoutSeconds: 540,
+    // The shared Square bundle takes about 215MB before any request, and
+    // getSalesSummary reads two months of orders on top. It ran out at 256MB.
+    memory: '512MiB',
   },
 );

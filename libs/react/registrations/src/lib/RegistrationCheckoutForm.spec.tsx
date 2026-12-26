@@ -117,7 +117,7 @@ vi.mock('./SquareCardForm', () => ({
       onTokenizeRef(() => mockTokenizeImpl());
       if (enableGiftCard) onGiftCardRef?.(giftCardApi);
       onReady?.();
-      // eslint-disable-next-line react-hooks/exhaustive-deps
+      // oxlint-disable-next-line react/exhaustive-deps
     }, [onReady, onTokenizeRef]);
     useEffect(() => {
       capturedDigitalWalletTokenCallback = onDigitalWalletToken;

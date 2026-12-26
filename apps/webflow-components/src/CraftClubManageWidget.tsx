@@ -20,7 +20,6 @@ import {
   Divider,
   ThemeProvider,
 } from '@mui/material';
-import { httpsCallable } from 'firebase/functions';
 import { theme } from '@maple/react/theme';
 import { SquareCardForm } from '@maple/react/registrations';
 import type { CardTokenizeResult } from '@maple/react/registrations';
@@ -39,7 +38,7 @@ import type {
   UpdateCraftClubPaymentMethodRequest,
   UpdateCraftClubPaymentMethodResponse,
 } from '@maple/ts/firebase/api-types';
-import { getWidgetFunctions } from './firebase-init';
+import { getWidgetFunctions, routeCallable } from './firebase-init';
 
 type Mode = 'request' | 'loading' | 'manage' | 'linkSent' | 'error';
 
@@ -92,10 +91,10 @@ export function CraftClubManageWidget({
     let cancelled = false;
     (async () => {
       try {
-        const call = httpsCallable<
+        const call = routeCallable<
           StartCraftClubSessionRequest,
           StartCraftClubSessionResponse
-        >(functions, 'startCraftClubSession');
+        >(functions, 'craftClub', 'startCraftClubSession');
         const res = await call({ token: magicToken });
         if (cancelled) return;
         sessionTokenRef.current = res.data.sessionToken;
@@ -120,10 +119,10 @@ export function CraftClubManageWidget({
       setError(null);
       setBusy(true);
       try {
-        const call = httpsCallable<
+        const call = routeCallable<
           RequestCraftClubManageLinkRequest,
           RequestCraftClubManageLinkResponse
-        >(functions, 'requestCraftClubManageLink');
+        >(functions, 'craftClub', 'requestCraftClubManageLink');
         await call({ email: email.trim() });
         setMode('linkSent');
       } catch (err) {
@@ -140,10 +139,10 @@ export function CraftClubManageWidget({
     setError(null);
     setBusy(true);
     try {
-      const call = httpsCallable<
+      const call = routeCallable<
         CancelCraftClubSubscriptionRequest,
         CancelCraftClubSubscriptionResponse
-      >(functions, 'cancelCraftClubSubscription');
+      >(functions, 'craftClubSubscriptions', 'cancelCraftClubSubscription');
       const res = await call({ sessionToken: sessionTokenRef.current });
       setMember(res.data.member);
     } catch (err) {
@@ -161,10 +160,10 @@ export function CraftClubManageWidget({
     setBusy(true);
     try {
       const { nonce, verificationToken } = await tokenizeRef.current();
-      const call = httpsCallable<
+      const call = routeCallable<
         UpdateCraftClubPaymentMethodRequest,
         UpdateCraftClubPaymentMethodResponse
-      >(functions, 'updateCraftClubPaymentMethod');
+      >(functions, 'craftClubSubscriptions', 'updateCraftClubPaymentMethod');
       const res = await call({
         sessionToken: sessionTokenRef.current,
         paymentNonce: nonce,

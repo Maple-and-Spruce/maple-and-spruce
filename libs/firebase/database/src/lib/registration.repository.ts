@@ -26,6 +26,21 @@ import {
 const COLLECTION = 'registrations';
 
 /**
+ * How long one cancellation holds a registration. Longer than the function
+ * timeout (60s), so a holder still running never loses it, and short enough
+ * that a crashed one does not block a retry for long.
+ */
+export const CANCELLATION_LEASE_MS = 2 * 60 * 1000;
+
+/**
+ * The hold lives beside the registration, not on it: writing it fires none of
+ * the `registrations/{id}` triggers and it is never copied with the record.
+ */
+function cancellationLockRef(id: string): FirebaseFirestore.DocumentReference {
+  return db.collection(COLLECTION).doc(id).collection('locks').doc('cancellation');
+}
+
+/**
  * Convert Firestore document to Registration
  */
 function docToRegistration(
@@ -82,6 +97,11 @@ function docToRegistration(
     cancellationRequestedAt: data.cancellationRequestedAt
       ? toDate(data.cancellationRequestedAt)
       : undefined,
+    movedToRegistrationId: data.movedToRegistrationId ?? undefined,
+    movedToClassId: data.movedToClassId ?? undefined,
+    movedAt: data.movedAt ? toDate(data.movedAt) : undefined,
+    movedFromRegistrationId: data.movedFromRegistrationId ?? undefined,
+    movedFromClassId: data.movedFromClassId ?? undefined,
     confirmationNumber: data.confirmationNumber,
     // Default to 'web' so registrations created before the source field
     // existed (all of which were web checkouts) read back with a usable value.
@@ -384,6 +404,89 @@ export const RegistrationRepository = {
   },
 
   /**
+   * Take the one hold on cancelling this registration, so a double click, a
+   * second tab and staff cannot refund it at the same moment. Returns the
+   * registration as it is now, or `undefined` when someone else holds it (or
+   * it is gone). Give it back with `releaseCancellation`.
+   */
+  async claimCancellation(
+    id: string,
+    now: Date = new Date()
+  ): Promise<Registration | undefined> {
+    const lockRef = cancellationLockRef(id);
+    return db.runTransaction(async (tx) => {
+      const current = docToRegistration(
+        await tx.get(db.collection(COLLECTION).doc(id))
+      );
+      if (!current) return undefined;
+      if (await this.isCancellationHeld(tx, id, now)) return undefined;
+      tx.set(lockRef, {
+        heldUntil: new Date(now.getTime() + CANCELLATION_LEASE_MS),
+      });
+      return current;
+    });
+  },
+
+  /**
+   * Whether a cancellation holds this registration, read inside a caller's
+   * transaction. Taking the hold writes the document read here, so one taken
+   * while that transaction runs makes it start over and see it.
+   */
+  async isCancellationHeld(
+    tx: FirebaseFirestore.Transaction,
+    id: string,
+    now: Date
+  ): Promise<boolean> {
+    const heldUntil = (await tx.get(cancellationLockRef(id))).data()?.['heldUntil'];
+    return Boolean(heldUntil) && toDate(heldUntil).getTime() > now.getTime();
+  },
+
+  /** Give the hold back. Never throws: it runs out on its own anyway. */
+  async releaseCancellation(id: string): Promise<void> {
+    try {
+      await cancellationLockRef(id).delete();
+    } catch (error) {
+      console.error(`[registrations] could not release the hold on ${id}`, error);
+    }
+  },
+
+  /**
+   * Finish a customer's own cancellation: `refunded` with these refunds
+   * counted, or `cancelled` when nothing was paid. In a transaction, and each
+   * refund counts once, because Square's webhook may already have recorded
+   * the same refunds (see `applySquareRefund`).
+   */
+  async completeCustomerCancellation(
+    id: string,
+    refunds: readonly SquareRefundInput[],
+    at: Date
+  ): Promise<Registration> {
+    const docRef = db.collection(COLLECTION).doc(id);
+    return db.runTransaction(async (tx) => {
+      const current = docToRegistration(await tx.get(docRef));
+      if (!current) throw new Error(`Registration ${id} not found`);
+
+      let next = current;
+      let updates: Partial<Registration> = {};
+      for (const refund of refunds) {
+        const result = applySquareRefundToRegistration(next, refund);
+        if (result.outcome === 'duplicate') continue;
+        updates = { ...updates, ...result.updates };
+        next = { ...next, ...result.updates };
+      }
+      const status = refunds.length > 0 ? 'refunded' : 'cancelled';
+      if (next.status !== status && next.status !== 'refunded') {
+        updates.status = status;
+        if (status === 'refunded') updates.refundedAt = at;
+      }
+      if (Object.keys(updates).length === 0) return current;
+
+      tx.update(docRef, { ...updates, updatedAt: at });
+      return { ...current, ...updates, updatedAt: at };
+    });
+  },
+
+  /**
    * Registrations with a Square refund flagged for review since `since`. A
    * single range filter → automatic single-field index.
    */
@@ -459,6 +562,21 @@ export const RegistrationRepository = {
     const snapshot = await db
       .collection(COLLECTION)
       .where('refundedAmountCents', '>', 0)
+      .get();
+    return snapshot.docs
+      .map((doc) => docToRegistration(doc))
+      .filter((r): r is Registration => r !== undefined);
+  },
+
+  /**
+   * Every registration moved to another class. Payouts look for ones whose
+   * original class was already paid out. A single range filter → automatic
+   * single-field index.
+   */
+  async findMovedAway(): Promise<Registration[]> {
+    const snapshot = await db
+      .collection(COLLECTION)
+      .where('movedToRegistrationId', '>', '')
       .get();
     return snapshot.docs
       .map((doc) => docToRegistration(doc))
@@ -603,6 +721,13 @@ export const RegistrationRepository = {
       'updatedAt',
       now
     );
+  },
+
+  /** A registration read inside a caller's own transaction. */
+  fromSnapshot(
+    snapshot: FirebaseFirestore.DocumentSnapshot
+  ): Registration | undefined {
+    return docToRegistration(snapshot);
   },
 
   /**

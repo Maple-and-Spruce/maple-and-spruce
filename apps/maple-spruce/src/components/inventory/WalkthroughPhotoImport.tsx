@@ -22,21 +22,17 @@ import {
 } from '@mui/material';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { callRoute } from '@maple/react/data/call-route';
+import { createClient, productCatalogApi } from '@maple/ts/firebase/api-contract';
+import { useRefreshProducts } from '@maple/react/data/refresh-products';
 import {
   errorMessageFor,
   matchWalkthroughPhotos,
   type Product,
   type RequestState,
 } from '@maple/ts/domain';
-import type {
-  UploadProductPhotoRequest,
-  UploadProductPhotoResponse,
-} from '@maple/ts/firebase/api-types';
+
+const api = createClient(productCatalogApi, callRoute);
 
 export interface WalkthroughPhotoImportProps {
   productsState: RequestState<Product[]>;
@@ -54,11 +50,7 @@ function readAsBase64(file: File): Promise<string> {
 }
 
 async function callUpload(productId: string, file: File): Promise<void> {
-  const upload = httpsCallableFromURL<UploadProductPhotoRequest, UploadProductPhotoResponse>(
-    getMapleFunctions(),
-    routerCallableUrl('productCatalog', 'uploadProductPhoto'),
-  );
-  await upload({
+  await api.uploadProductPhoto({
     productId,
     kind: 'identification',
     imageBase64: await readAsBase64(file),
@@ -80,6 +72,7 @@ export function WalkthroughPhotoImport({
   const [replace, setReplace] = useState(false);
   const [run, setRun] = useState<Run>({ status: 'idle' });
   const input = useRef<HTMLInputElement>(null);
+  const refreshProducts = useRefreshProducts();
 
   const previews = useMemo(
     () => new Map(files.map((f) => [f.name, URL.createObjectURL(f)])),
@@ -130,6 +123,7 @@ export function WalkthroughPhotoImport({
       setRun({ status: 'running', done: done + failures.length, total: toUpload.length });
     }
     setRun({ status: 'finished', done, failures });
+    if (done > 0) void refreshProducts();
   };
 
   const running = run.status === 'running';

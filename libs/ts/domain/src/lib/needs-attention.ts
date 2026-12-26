@@ -92,10 +92,12 @@ export function isInvoiceOverdue(
 }
 
 export function hasInvoiceSyncFailed(
-  invoice: Pick<Invoice, 'squareSyncError' | 'status'>
+  invoice: Pick<Invoice, 'squareSyncError' | 'status' | 'squareInvoiceId'>
 ): boolean {
-  // A voided invoice's stale error is not a task.
-  return Boolean(invoice.squareSyncError) && invoice.status !== 'void';
+  if (!invoice.squareSyncError) return false;
+  // Voided before it ever reached Square: the send error is stale, not a task.
+  // Voided after, the error means the family can still pay it, or has (#104).
+  return invoice.status !== 'void' || Boolean(invoice.squareInvoiceId);
 }
 
 /**

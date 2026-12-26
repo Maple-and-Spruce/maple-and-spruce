@@ -27,44 +27,28 @@ import {
 import {
   ClassInstructorStatementRepository,
   ClassRepository,
+  InstructorRepository,
   RegistrationRepository,
   type StatementTransitionOutcome,
 } from '@maple/firebase/database';
 import {
-  instructorReadiness,
   isPayoutDay,
-  monthKeyInStudioZone,
   paidTotalForYear,
   paidTotalsByYear,
   statementStaleReasons,
   zonedDateKey,
   type ClassInstructorStatement,
+  type ClassInstructorStatementDraft,
 } from '@maple/ts/domain';
 import {
   generateClassInstructorStatementValidation,
   markClassInstructorStatementPaidValidation,
+  recordClassInstructorPaymentValidation,
 } from '@maple/ts/validation';
+import { payoutsApi } from '@maple/ts/firebase/api-contract';
 import type {
-  GeneratePayoutRequest,
-  GeneratePayoutResponse,
-  GetPayoutsRequest,
-  GetPayoutsResponse,
-  GetTeacherPayoutsRequest,
-  GetTeacherPayoutsResponse,
-  MarkPayoutPaidRequest,
-  MarkPayoutPaidResponse,
-  GenerateClassInstructorStatementRequest,
-  GenerateClassInstructorStatementResponse,
-  GetClassInstructorStatementRequest,
-  GetClassInstructorStatementResponse,
-  GetClassInstructorStatementsRequest,
-  GetClassInstructorStatementsResponse,
-  MarkClassInstructorStatementPaidRequest,
-  MarkClassInstructorStatementPaidResponse,
-  PreviewClassInstructorPayoutsRequest,
-  PreviewClassInstructorPayoutsResponse,
-  VoidClassInstructorStatementRequest,
-  VoidClassInstructorStatementResponse,
+  RecordClassInstructorPaymentRequest,
+  RecordClassInstructorPaymentResponse,
 } from '@maple/ts/firebase/api-types';
 import { buildDrafts, buildPreviews, loadPayoutMonthData } from './class-instructor-payout-data';
 import {
@@ -72,6 +56,7 @@ import {
   getArtistPayouts,
   markArtistPayoutPaid,
 } from './artist-payouts';
+import { emailPayoutSummary } from './payout-summary-email';
 import { getTeacherPayouts } from './teacher-payouts';
 
 function unwrap(outcome: StatementTransitionOutcome, id: string, verb: string): ClassInstructorStatement {
@@ -82,22 +67,85 @@ function unwrap(outcome: StatementTransitionOutcome, id: string, verb: string): 
   return outcome.statement;
 }
 
-export const payouts = Functions.router('payouts', {
+const ALREADY_CLAIMED =
+  'Some of these sessions were just put on another statement; refresh and try again';
+
+/**
+ * What a statement made now would hold: only sessions that have ended, and
+ * that no statement has claimed. Undefined when there is nothing to draft.
+ */
+async function loadDraft(
+  instructorId: string,
+  throughDate: string | undefined
+): Promise<ClassInstructorStatementDraft | undefined> {
+  const now = new Date();
+  const monthData = await loadPayoutMonthData(now, { instructorId });
+  if (monthData.instructors.length === 0) throwNotFound('Instructor', instructorId);
+  const [draft] = await buildDrafts(monthData, now, throughDate);
+  return draft;
+}
+
+/** Refuse, with the reason, a draft that can't become a statement. */
+function requirePayable(
+  draft: ClassInstructorStatementDraft | undefined,
+  throughDate: string | undefined
+): ClassInstructorStatementDraft & { payRate: number } {
+  if (!draft || draft.entries.length === 0) {
+    throwFailedPrecondition(
+      throughDate
+        ? `Nothing unpaid for this instructor up to ${throughDate}`
+        : 'Nothing unpaid for this instructor yet'
+    );
+  }
+  if (draft.missingRateConfig || draft.payRate === undefined) {
+    throwFailedPrecondition(
+      'This instructor has no percentage pay rate; set one on their profile first'
+    );
+  }
+  if (draft.totalOwedCents <= 0) {
+    throwFailedPrecondition(
+      'Refund adjustments cancel out what is owed so far; they carry to the next statement'
+    );
+  }
+  return { ...draft, payRate: draft.payRate };
+}
+
+/**
+ * The payment an earlier try of this same request recorded, if any. Its reply
+ * may have been lost, so the summary email is offered again (it is only ever
+ * queued once).
+ */
+async function recordedBefore(
+  request: RecordClassInstructorPaymentRequest
+): Promise<RecordClassInstructorPaymentResponse | undefined> {
+  const statement = await ClassInstructorStatementRepository.findById(request.requestId);
+  if (!statement) return undefined;
+  if (statement.status !== 'paid' || statement.instructorId !== request.instructorId) {
+    throwFailedPrecondition('This request was already used; refresh and try again');
+  }
+  return {
+    outcome: 'recorded',
+    statement,
+    email: await emailPayoutSummary(statement, request.emailInstructor),
+  };
+}
+
+export const payouts = Functions.router(payoutsApi, {
   previewClassInstructorPayouts: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<PreviewClassInstructorPayoutsRequest, PreviewClassInstructorPayoutsResponse>(
+    .asRoute(
       async (data) => {
         if (data.throughDate !== undefined && !isPayoutDay(data.throughDate)) {
           throwInvalidArgument('Through date must be YYYY-MM-DD');
         }
         const now = new Date();
         const [monthData, statements] = await Promise.all([
-          loadPayoutMonthData(monthKeyInStudioZone(now)),
+          loadPayoutMonthData(now),
           ClassInstructorStatementRepository.findAll(),
         ]);
         const drafts = await buildDrafts(monthData, now, data.throughDate);
         return {
-          previews: buildPreviews(drafts, statements, monthData.instructors, now),
+          previews: buildPreviews(drafts, statements, monthData, now),
           ...(data.throughDate !== undefined && { throughDate: data.throughDate }),
         };
       }
@@ -106,54 +154,25 @@ export const payouts = Functions.router('payouts', {
   generateClassInstructorStatement: Functions.endpoint
     .requiringRole(Role.Admin)
     .validating(generateClassInstructorStatementValidation)
-    .asRoute<GenerateClassInstructorStatementRequest, GenerateClassInstructorStatementResponse>(
+    .asRoute(
       async (data) => {
-        const now = new Date();
-        const monthData = await loadPayoutMonthData(
-          monthKeyInStudioZone(now),
-          data.instructorId
+        const draft = requirePayable(
+          await loadDraft(data.instructorId, data.throughDate),
+          data.throughDate
         );
-        if (monthData.instructors.length === 0) throwNotFound('Instructor', data.instructorId);
-
-        // Only sessions that have ended, and that no statement has claimed.
-        const [draft] = await buildDrafts(monthData, now, data.throughDate);
-        if (!draft || draft.entries.length === 0) {
-          throwFailedPrecondition(
-            data.throughDate
-              ? `Nothing unpaid for this instructor up to ${data.throughDate}`
-              : 'Nothing unpaid for this instructor yet'
-          );
-        }
-        if (draft.missingRateConfig || draft.payRate === undefined) {
-          throwFailedPrecondition(
-            'This instructor has no percentage pay rate; set one on their profile first'
-          );
-        }
-        if (draft.totalOwedCents <= 0) {
-          throwFailedPrecondition(
-            'Refund adjustments cancel out what is owed so far; they carry to the next statement'
-          );
-        }
 
         // The transaction refuses if any of these sessions was claimed since
         // the draft was built, so a double click or two admins cannot pay a
         // session twice.
-        const outcome = await ClassInstructorStatementRepository.generate({
-          ...draft,
-          payRate: draft.payRate,
-        });
-        if (outcome.kind === 'already-claimed') {
-          throwFailedPrecondition(
-            'Some of these sessions were just put on another statement; refresh and try again'
-          );
-        }
+        const outcome = await ClassInstructorStatementRepository.generate(draft);
+        if (outcome.kind === 'already-claimed') throwFailedPrecondition(ALREADY_CLAIMED);
         return { statement: outcome.statement };
       }
     ),
 
   getClassInstructorStatements: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetClassInstructorStatementsRequest, GetClassInstructorStatementsResponse>(
+    .asRoute(
       async (data) => {
         const statements = await ClassInstructorStatementRepository.findAll({
           instructorId: data.instructorId,
@@ -177,7 +196,7 @@ export const payouts = Functions.router('payouts', {
 
   getClassInstructorStatement: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetClassInstructorStatementRequest, GetClassInstructorStatementResponse>(
+    .asRoute(
       async (data) => {
         if (!data.id) throwInvalidArgument('Statement ID is required');
         const statement = await ClassInstructorStatementRepository.findById(data.id);
@@ -186,7 +205,8 @@ export const payouts = Functions.router('payouts', {
         if (statement.status !== 'pending') return { statement, staleReasons: [] };
 
         const classIds = statement.classes.map((c) => c.classId);
-        const [classes, registrations] = await Promise.all([
+        const [instructor, classes, registrations] = await Promise.all([
+          InstructorRepository.findById(statement.instructorId),
           Promise.all(classIds.map((id) => ClassRepository.findById(id))),
           Promise.all(classIds.map((id) => RegistrationRepository.findByClassId(id))),
         ]);
@@ -197,6 +217,7 @@ export const payouts = Functions.router('payouts', {
             classes.filter((c) => c !== undefined),
             registrations.flat()
           ),
+          instructorEmail: instructor?.email?.trim() || null,
         };
       }
     ),
@@ -204,20 +225,58 @@ export const payouts = Functions.router('payouts', {
   markClassInstructorStatementPaid: Functions.endpoint
     .requiringRole(Role.Admin)
     .validating(markClassInstructorStatementPaidValidation)
-    .asRoute<MarkClassInstructorStatementPaidRequest, MarkClassInstructorStatementPaidResponse>(
+    .asRoute(
       async (data) => {
         const outcome = await ClassInstructorStatementRepository.markPaid(data.id, {
           paidOn: data.paidOn,
           paymentMethod: data.paymentMethod,
           paymentReference: data.paymentReference?.trim() || undefined,
         });
-        return { statement: unwrap(outcome, data.id, 'marked paid') };
+        const statement = unwrap(outcome, data.id, 'marked paid');
+        return { statement, email: await emailPayoutSummary(statement, data.emailInstructor) };
+      }
+    ),
+
+  // "I paid this": generate and mark paid in one transaction. The statement's
+  // id is the request's, so a double submit records one payment.
+  recordClassInstructorPayment: Functions.endpoint
+    .requiringRole(Role.Admin)
+    .validating(recordClassInstructorPaymentValidation)
+    .asRoute(
+      async (data) => {
+        const before = await recordedBefore(data);
+        if (before) return before;
+
+        const draft = await loadDraft(data.instructorId, data.throughDate);
+        const totalOwedCents = draft?.totalOwedCents ?? 0;
+        if (totalOwedCents !== data.expectedTotalCents) {
+          // A second click can land after the first one has claimed everything.
+          return (await recordedBefore(data)) ?? { outcome: 'amount-changed', totalOwedCents };
+        }
+
+        const outcome = await ClassInstructorStatementRepository.generate(
+          requirePayable(draft, data.throughDate),
+          {
+            id: data.requestId,
+            payment: {
+              paidOn: data.paidOn,
+              paymentMethod: data.paymentMethod,
+              paymentReference: data.paymentReference?.trim() || undefined,
+            },
+          }
+        );
+        if (outcome.kind === 'already-claimed') throwFailedPrecondition(ALREADY_CLAIMED);
+        return {
+          outcome: 'recorded',
+          statement: outcome.statement,
+          email: await emailPayoutSummary(outcome.statement, data.emailInstructor),
+        };
       }
     ),
 
   voidClassInstructorStatement: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<VoidClassInstructorStatementRequest, VoidClassInstructorStatementResponse>(
+    .asRoute(
       async (data) => {
         if (!data.id) throwInvalidArgument('Statement ID is required');
         const outcome = await ClassInstructorStatementRepository.void(data.id);
@@ -227,17 +286,21 @@ export const payouts = Functions.router('payouts', {
 
   getArtistPayouts: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetPayoutsRequest, GetPayoutsResponse>(getArtistPayouts),
+    .asRoute(getArtistPayouts),
 
   generateArtistPayout: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GeneratePayoutRequest, GeneratePayoutResponse>(generateArtistPayout),
+    .asRoute(generateArtistPayout),
 
   markArtistPayoutPaid: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<MarkPayoutPaidRequest, MarkPayoutPaidResponse>(markArtistPayoutPaid),
+    .asRoute(markArtistPayoutPaid),
 
   getTeacherPayouts: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetTeacherPayoutsRequest, GetTeacherPayoutsResponse>(getTeacherPayouts),
+    .asRoute(getTeacherPayouts),
+}, {
+  // Works out every instructor's pay from all their registrations. At the 256MB
+  // default it ran out once in prod (2026-12-17), which ends a request partway.
+  memory: '512MiB',
 });

@@ -2,11 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   httpsCallable: vi.fn(),
+  routeCallable: vi.fn(),
 }));
 
 vi.mock('firebase/functions', () => ({
   httpsCallable: mocks.httpsCallable,
 }));
+
+vi.mock('../firebase-init', () => ({ routeCallable: mocks.routeCallable }));
 
 import { warmup } from './warmup';
 
@@ -74,6 +77,21 @@ describe('warmup() resilience — must never block or break the caller', () => {
     await warmup(fakeFunctions, 'a', 'b', 'c');
 
     expect(calls).toEqual(['a', 'b', 'c']);
+  });
+
+  it('wakes a router through one of its routes, without running it', async () => {
+    const send = vi.fn(async () => ({ data: { warm: true } }));
+    mocks.routeCallable.mockReturnValue(send);
+
+    await warmup(fakeFunctions, 'craftClub/checkCraftClubEligibility');
+
+    expect(mocks.routeCallable).toHaveBeenCalledWith(
+      fakeFunctions,
+      'craftClub',
+      'checkCraftClubEligibility'
+    );
+    expect(send).toHaveBeenCalledWith({ __warmup: true });
+    expect(mocks.httpsCallable).not.toHaveBeenCalled();
   });
 
   it('returns a Promise the caller can safely ignore', () => {

@@ -8,6 +8,8 @@ import type { RegistrationStatus } from './registration';
  * - `recorded-refunded-in-square`: staff recorded a refund already made in Square
  * - `refund-failed`: staff tried to refund it and the refund did not (all) go through
  * - `refunded-in-square`: Square reported a refund made outside the portal
+ * - `moved-to`: staff moved it to another class; that registration has the payment
+ * - `moved-from`: this registration was created by such a move
  * - `status-changed`: staff changed the status some other way
  */
 export const REGISTRATION_ACTIVITY_TYPES = [
@@ -16,6 +18,8 @@ export const REGISTRATION_ACTIVITY_TYPES = [
   'recorded-refunded-in-square',
   'refund-failed',
   'refunded-in-square',
+  'moved-to',
+  'moved-from',
   'status-changed',
 ] as const;
 
@@ -31,9 +35,11 @@ export interface RegistrationActivity {
   id: string;
   type: RegistrationActivityType;
   at: Date;
-  /** Who did it. Absent when Square reported it. */
+  /** Who did it. Absent when Square reported it, or the customer did it. */
   actorUid?: string;
   actorEmail?: string;
+  /** The customer did it themselves on the website's cancel page. */
+  byCustomer?: boolean;
   /** The registration's status before and after. */
   fromStatus?: RegistrationStatus;
   toStatus?: RegistrationStatus;
@@ -42,6 +48,11 @@ export interface RegistrationActivity {
   squareRefundIds?: string[];
   /** Why a refund failed. */
   error?: string;
+  /** The registration on the other side of a move. */
+  otherRegistrationId?: string;
+  /** The class on the other side of a move, and how it read at the time. */
+  otherClassId?: string;
+  otherClassLabel?: string;
 }
 
 export type CreateRegistrationActivityInput = Omit<RegistrationActivity, 'id'>;
@@ -103,6 +114,18 @@ export function describeRegistrationActivity(
 ): string {
   const amount =
     activity.amountCents !== undefined ? ` ${dollars(activity.amountCents)}` : '';
+  if (activity.byCustomer) {
+    switch (activity.type) {
+      case 'cancelled':
+        return 'Cancelled online by the customer, nothing to refund';
+      case 'refunded':
+        return `Cancelled online by the customer and refunded${amount}`;
+      case 'refund-failed':
+        return activity.amountCents
+          ? `Customer cancelled online, but the refund failed after${amount} went back`
+          : 'Customer cancelled online, but the refund failed';
+    }
+  }
   switch (activity.type) {
     case 'cancelled':
       return 'Cancelled without a refund';
@@ -122,6 +145,10 @@ export function describeRegistrationActivity(
         : 'Refund failed';
     case 'refunded-in-square':
       return `Square reported a refund of${amount}`;
+    case 'moved-to':
+      return `Moved to ${activity.otherClassLabel ?? 'another class'}, no refund`;
+    case 'moved-from':
+      return `Moved from ${activity.otherClassLabel ?? 'another class'}`;
     case 'status-changed':
       return `Status changed from ${activity.fromStatus ?? 'unknown'} to ${activity.toStatus ?? 'unknown'}`;
   }

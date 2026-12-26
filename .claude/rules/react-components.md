@@ -48,6 +48,12 @@ Brand colors for reference (use through MUI theme only):
 - Sage Green `#6B7B5E` - Primary/buttons
 - Warm Gray `#7A7A6E` - Body text
 
+## Tables
+
+Use `DataTable` from `@maple/react/ui/data-table` for any table that sorts, pages or scrolls
+sideways. It is the only table library here; do not add another. See "Data Tables" in
+`docs/architecture/PATTERNS-AND-PRACTICES.md`.
+
 ## MUI 9 Gotchas (silent, no type error)
 
 These compile and render, just wrong:
@@ -61,10 +67,6 @@ These compile and render, just wrong:
 - **Old prop names are ignored**, not rejected: `InputProps` / `inputProps` → `slotProps.input` /
   `slotProps.htmlInput`, `MenuListProps` → `slotProps.list`, `PaperProps` → `slotProps.paper`,
   `componentsProps` → `slotProps`.
-- **Data grid colours** come from `palette.DataGrid` (theme) and the
-  `--DataGrid-t-header-background-base` variable. A table that tints its header sets that
-  variable under `'&.MuiDataGrid-root'`, because a plain `sx` variable loses to MUI X's own
-  `<style>` rule.
 - **Date/time fields** are `MuiPickersOutlinedInput`, not `MuiOutlinedInput`, so input
   styling in the theme has to cover both.
 

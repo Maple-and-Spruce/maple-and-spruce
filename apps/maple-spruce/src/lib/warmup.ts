@@ -3,7 +3,9 @@ import {
   getMapleFunctions,
   routerCallableUrl,
 } from '@maple/ts/firebase/firebase-config';
-import type { CallableTarget } from '@maple/react/data';
+
+/** What to warm: a standalone function by name, or a route on a router. */
+type CallableTarget = string | { router: string; route: string };
 
 /**
  * Cloud Functions on the portal's first-paint critical path. Each is a
@@ -15,15 +17,16 @@ import type { CallableTarget } from '@maple/react/data';
  *
  * Keep this in sync with the functions the shell + dashboard call on mount:
  * - RolesProvider        -> getMyRoles
- * - AppShell             -> getSyncConflictSummary
- * - DashboardPage        -> getClasses / getRegistrations / lessons/getStudioDay
+ * - AppShell             -> syncConflicts/getSyncConflictSummary
+ * - DashboardPage        -> classes/getClasses, registrations/getRegistrations,
+ *                           lessons/getStudioDay
  * - room schedule widget -> getRoomSchedule (teachers' Home)
  */
 export const DASHBOARD_WARMUP_FUNCTIONS: readonly CallableTarget[] = [
   'getMyRoles',
-  'getSyncConflictSummary',
-  'getClasses',
-  'getRegistrations',
+  { router: 'classes', route: 'getClasses' },
+  { router: 'registrations', route: 'getRegistrations' },
+  { router: 'syncConflicts', route: 'getSyncConflictSummary' },
   { router: 'lessons', route: 'getStudioDay' },
   { router: 'calendar', route: 'getRoomSchedule' },
 ];
@@ -36,8 +39,13 @@ export const DASHBOARD_WARMUP_FUNCTIONS: readonly CallableTarget[] = [
  * optimization, never a correctness dependency.
  */
 export function warmupDashboard(): void {
+  warmCallables(DASHBOARD_WARMUP_FUNCTIONS);
+}
+
+/** Fire-and-forget: boots each target's instance ahead of a real call. */
+export function warmCallables(targets: readonly CallableTarget[]): void {
   const functions = getMapleFunctions();
-  for (const target of DASHBOARD_WARMUP_FUNCTIONS) {
+  for (const target of targets) {
     const callable =
       typeof target === 'string'
         ? httpsCallable(functions, target)

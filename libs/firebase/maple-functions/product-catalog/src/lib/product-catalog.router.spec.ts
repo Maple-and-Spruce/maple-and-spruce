@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 
 /**
- * The productCatalog router's wiring. These routes write to the live Square
- * catalog, so the gate and the credentials each route asks for are pinned
+ * The productCatalog router's wiring. All but one of these routes write to the
+ * live Square catalog, so the gate and the credentials each route asks for are pinned
  * exactly: admin and clerk, with the Square access token and strings and
  * nothing else.
  */
@@ -48,10 +48,12 @@ vi.mock('@maple/firebase/square', () => ({
   SQUARE_STRING_NAMES: ['SQUARE_LOCATION_ID', 'SQUARE_ENVIRONMENT'],
 }));
 
+vi.mock('./get-sales-summary', () => ({ getSalesSummary: vi.fn() }));
 vi.mock('./create-product', () => ({ createProduct: vi.fn() }));
 vi.mock('./update-product', () => ({ updateProduct: vi.fn() }));
 vi.mock('./make-product-sellable', () => ({ makeProductSellable: vi.fn() }));
 vi.mock('./make-products-sellable', () => ({ makeProductsSellable: vi.fn() }));
+vi.mock('./sync-inventory-to-square', () => ({ syncInventoryToSquare: vi.fn() }));
 vi.mock('./upload-product-image', () => ({ uploadProductImage: vi.fn() }));
 vi.mock('./product-photos', () => ({
   uploadProductPhoto: vi.fn(),
@@ -60,10 +62,12 @@ vi.mock('./product-photos', () => ({
 vi.mock('./assign-register-codes', () => ({ assignRegisterCodesToProducts: vi.fn() }));
 
 import { productCatalog } from './product-catalog.router';
+import { getSalesSummary } from './get-sales-summary';
 import { createProduct } from './create-product';
 import { updateProduct } from './update-product';
 import { makeProductSellable } from './make-product-sellable';
 import { makeProductsSellable } from './make-products-sellable';
+import { syncInventoryToSquare } from './sync-inventory-to-square';
 import { uploadProductImage } from './upload-product-image';
 import { assignRegisterCodesToProducts } from './assign-register-codes';
 import { removeProductPhoto, uploadProductPhoto } from './product-photos';
@@ -81,14 +85,16 @@ const handlers: Record<string, unknown> = {
   updateProduct,
   makeProductSellable,
   makeProductsSellable,
+  syncInventoryToSquare,
   uploadProductImage,
   uploadProductPhoto,
   removeProductPhoto,
   assignRegisterCodes: assignRegisterCodesToProducts,
+  getSalesSummary,
 };
 
 describe('productCatalog router', () => {
-  it('has exactly these eight routes', () => {
+  it('has exactly these ten routes', () => {
     expect(Object.keys(routes).sort()).toEqual(Object.keys(handlers).sort());
   });
 

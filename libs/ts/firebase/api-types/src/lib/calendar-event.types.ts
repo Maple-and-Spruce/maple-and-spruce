@@ -8,8 +8,12 @@ import type {
   CalendarEvent,
   CalendarEventType,
   CreateCalendarEventInput,
+  CreateRoomInput,
   Room,
+  RoomId,
+  RoomBusyWindow,
   UpdateCalendarEventInput,
+  UpdateRoomInput,
 } from '@maple/ts/domain';
 
 // ============================================================================
@@ -64,30 +68,38 @@ export interface UpdateCalendarEventResponse {
 // ============================================================================
 
 export interface GetRoomScheduleRequest {
-  room: Room;
-  /** ISO date string — start of the range (inclusive) */
-  start: string;
-  /** ISO date string — end of the range (exclusive) */
-  end: string;
-}
-
-/**
- * Serialized busy window. Mirrors `RoomBusyWindow` from @maple/ts/domain
- * with ISO-string dates for the wire; clients re-hydrate with `new Date()`.
- */
-export interface RoomScheduleWindow {
-  eventId: string;
-  title: string;
-  type: CalendarEventType;
-  sourceRef: string | null;
-  /** ISO date string */
-  start: string;
-  /** ISO date string */
-  end: string;
+  room: RoomId;
+  /** Start of the range (inclusive) */
+  start: Date;
+  /** End of the range (exclusive) */
+  end: Date;
 }
 
 export interface GetRoomScheduleResponse {
-  windows: RoomScheduleWindow[];
+  windows: RoomBusyWindow[];
+}
+
+// ============================================================================
+// Rooms
+// ============================================================================
+
+export type GetRoomsRequest = Record<string, never>;
+
+export interface GetRoomsResponse {
+  /** Every room, retired ones included */
+  rooms: Room[];
+}
+
+export interface CreateRoomRequest extends CreateRoomInput {}
+
+export interface CreateRoomResponse {
+  room: Room;
+}
+
+export interface UpdateRoomRequest extends UpdateRoomInput {}
+
+export interface UpdateRoomResponse {
+  room: Room;
 }
 
 // ============================================================================

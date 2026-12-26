@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => {
     createProduct: vi.fn(),
     findBySquareInvoiceId: vi.fn(),
     markPaidBySquareWebhook: vi.fn(),
+    recordSquareSyncError: vi.fn(),
     requestRefresh: vi.fn(),
     findBySubscriptionId: vi.fn(),
     craftClubUpdate: vi.fn(),
@@ -47,6 +48,7 @@ vi.mock('@maple/firebase/database', () => ({
   InvoiceRepository: {
     findBySquareInvoiceId: mocks.findBySquareInvoiceId,
     markPaidBySquareWebhook: mocks.markPaidBySquareWebhook,
+    recordSquareSyncError: mocks.recordSquareSyncError,
   },
   CatalogSyncRequestRepository: {
     requestRefresh: mocks.requestRefresh,
@@ -291,6 +293,55 @@ describe('Square Webhook - invoice.payment_made handler', () => {
     expect(mocks.markPaidBySquareWebhook).not.toHaveBeenCalled();
     expect(result.action).toBe('skipped');
     expect(result.details).toMatch(/already paid/i);
+  });
+
+  it.each(['paid', 'void'])(
+    'flags a second payment on an invoice settled by Venmo and now %s',
+    async (status) => {
+      const invoice = {
+        id: 'firebase-inv-4',
+        status,
+        paymentRecord: { source: 'venmo-manual' },
+      };
+      mocks.findBySquareInvoiceId.mockResolvedValue(invoice);
+
+      const { handleInvoicePaymentMade } = await import('./square-webhook');
+      const result = await handleInvoicePaymentMade(
+        makeEvent('SQ-INV-4', 'SQ-PAY-4')
+      );
+
+      expect(result.action).toBe('flagged');
+      expect(mocks.markPaidBySquareWebhook).not.toHaveBeenCalled();
+      expect(mocks.recordSquareSyncError).toHaveBeenCalledWith({
+        id: 'firebase-inv-4',
+        error: expect.stringMatching(/paid twice/),
+      });
+
+      // Square delivers it again: the flag is already there.
+      const { error } = mocks.recordSquareSyncError.mock.calls[0][0];
+      mocks.findBySquareInvoiceId.mockResolvedValue({
+        ...invoice,
+        squareSyncError: error,
+      });
+      await handleInvoicePaymentMade(makeEvent('SQ-INV-4', 'SQ-PAY-4'));
+      expect(mocks.recordSquareSyncError).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('does not reopen a voided invoice when its payment is delivered again', async () => {
+    mocks.findBySquareInvoiceId.mockResolvedValue({
+      id: 'firebase-inv-5',
+      status: 'void',
+      paymentRecord: { source: 'square-webhook' },
+    });
+
+    const { handleInvoicePaymentMade } = await import('./square-webhook');
+    const result = await handleInvoicePaymentMade(
+      makeEvent('SQ-INV-5', 'SQ-PAY-5')
+    );
+
+    expect(result.action).toBe('skipped');
+    expect(mocks.markPaidBySquareWebhook).not.toHaveBeenCalled();
   });
 
   it('skips gracefully when no matching Firestore invoice exists', async () => {
@@ -1141,6 +1192,22 @@ describe('handleRefundEvent (#144)', () => {
     const result = await handleRefundEvent(completed('rf-1', 2000));
     expect(result).toMatchObject({ action: 'skipped' });
     expect(result.details).toContain('vanished');
+  });
+
+  it('refunds the registration that holds the payment after a move, not the original', async () => {
+    const original = confirmedRegistration({
+      id: 'reg-0',
+      status: 'cancelled',
+      movedToRegistrationId: 'reg-1',
+    });
+    mocks.findAllBySquarePaymentId.mockResolvedValue([original, stored]);
+
+    const result = await handleRefundEvent(completed('rf-1', 6360));
+
+    expect(result.action).toBe('refunded');
+    expect(mocks.applySquareRefund).toHaveBeenCalledTimes(1);
+    expect(mocks.applySquareRefund).toHaveBeenCalledWith('reg-1', expect.anything());
+    expect(mocks.flagSquareRefundForReview).not.toHaveBeenCalled();
   });
 
   it('flags a single POS registration instead of applying the refund', async () => {

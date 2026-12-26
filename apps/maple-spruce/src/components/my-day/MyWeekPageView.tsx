@@ -45,6 +45,8 @@ export interface MyWeekPageViewProps {
   ) => void;
   /** Which action is running, on which lesson (legacy #805). */
   pending: { lessonId: string; action: MyDayCardAction } | null;
+  /** Why the last payment could not be recorded. */
+  paymentError?: string | null;
   /** Tab to open on. Defaults to the week. */
   initialTab?: MyWeekTab;
 }
@@ -68,6 +70,7 @@ export function MyWeekPageView({
   onThisWeek,
   onRecordPayment,
   pending,
+  paymentError = null,
   initialTab = DEFAULT_MY_WEEK_TAB,
 }: MyWeekPageViewProps) {
   const [tab, setTab] = useState<MyWeekTab>(initialTab);
@@ -113,6 +116,12 @@ export function MyWeekPageView({
           <Tab value="openings" label="Openings" />
         </Tabs>
       </Box>
+
+      {paymentError && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          Payment not recorded: {paymentError}
+        </Alert>
+      )}
 
       {tab === 'week' ? (
         <MyWeek

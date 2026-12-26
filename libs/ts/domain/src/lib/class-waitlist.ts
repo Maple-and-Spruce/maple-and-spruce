@@ -21,6 +21,22 @@ export interface ClassWaitlistEntry {
    */
   slotStart?: Date;
   createdAt: Date;
+  /**
+   * When this person was emailed that a spot opened. They are no longer
+   * waiting (a further cancellation does not email them again), but the
+   * signup is kept: it is still interest in this kind of class.
+   */
+  notifiedAt?: Date;
+  /**
+   * When this signup got its one follow-up email about other classes of the
+   * same category (`waitlist-follow-up.ts`). Set means never again.
+   */
+  followedUpAt?: Date;
+}
+
+/** Still waiting for a spot: not yet told that one opened. */
+export function isWaiting(entry: Pick<ClassWaitlistEntry, 'notifiedAt'>): boolean {
+  return !entry.notifiedAt;
 }
 
 export type CreateClassWaitlistEntryInput = {

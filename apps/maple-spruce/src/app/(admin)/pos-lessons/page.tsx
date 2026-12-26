@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import { Box, Chip, Tab, Tabs, Typography } from '@mui/material';
-import type {
-  PosLessonAttribution,
-  PosLessonAttributionStatus,
+import {
+  errorMessageFor,
+  type PosLessonAttribution,
+  type PosLessonAttributionStatus,
 } from '@maple/ts/domain';
 import type { PosLessonResolution } from '@maple/ts/firebase/api-types';
 import { usePosLessonAttributions, useStudents } from '@maple/react/data';
@@ -23,6 +24,12 @@ export default function PosLessonsPage() {
   const [activeTab, setActiveTab] = useState<TabValue>('pending');
   const [toReview, setToReview] = useState<PosLessonAttribution | null>(null);
   const [isResolving, setIsResolving] = useState(false);
+  const [resolveError, setResolveError] = useState<string | null>(null);
+
+  const review = (attribution: PosLessonAttribution | null) => {
+    setResolveError(null);
+    setToReview(attribution);
+  };
 
   const students =
     studentsState.status === 'success' ? studentsState.data : [];
@@ -46,9 +53,12 @@ export default function PosLessonsPage() {
   ) => {
     if (!toReview) return;
     setIsResolving(true);
+    setResolveError(null);
     try {
       await resolveAttribution(toReview.id, action, opts);
       setToReview(null);
+    } catch (err) {
+      setResolveError(errorMessageFor(err, 'Could not save that. Reload to check.'));
     } finally {
       setIsResolving(false);
     }
@@ -89,7 +99,7 @@ export default function PosLessonsPage() {
       <PosLessonAttributionTable
         attributionsState={attributionsState}
         studentsById={studentsById}
-        onReview={setToReview}
+        onReview={review}
         filteredAttributions={filtered}
       />
 
@@ -97,9 +107,10 @@ export default function PosLessonsPage() {
         attribution={toReview}
         students={students}
         open={!!toReview}
-        onClose={() => setToReview(null)}
+        onClose={() => review(null)}
         onResolve={handleResolve}
         isResolving={isResolving}
+        error={resolveError}
       />
     </>
   );

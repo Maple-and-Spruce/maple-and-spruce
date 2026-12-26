@@ -2,6 +2,7 @@
 
 import { ReactNode } from 'react';
 import { RolesProvider } from '@maple/react/auth';
+import { DataProvider } from '@maple/react/data';
 import { AppShell, PathRoleGuard } from '../../components/layout';
 
 /**
@@ -16,6 +17,9 @@ import { AppShell, PathRoleGuard } from '../../components/layout';
  * AppShellWrapper) and the gate (PathRoleGuard) read from it. The guard
  * resolves the current route to its allowed roles via the same map that
  * filters the nav; real enforcement is `requiringRole` server-side.
+ *
+ * DataProvider holds the query cache the data hooks share, so it survives
+ * navigation too. It is emptied when the signed-in user changes.
  */
 export default function AdminGroupLayout({
   children,
@@ -23,10 +27,12 @@ export default function AdminGroupLayout({
   children: ReactNode;
 }) {
   return (
-    <RolesProvider>
-      <AppShell>
-        <PathRoleGuard>{children}</PathRoleGuard>
-      </AppShell>
-    </RolesProvider>
+    <DataProvider>
+      <RolesProvider>
+        <AppShell>
+          <PathRoleGuard>{children}</PathRoleGuard>
+        </AppShell>
+      </RolesProvider>
+    </DataProvider>
   );
 }

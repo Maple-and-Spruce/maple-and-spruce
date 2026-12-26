@@ -36,8 +36,8 @@ import { TimePicker } from '@mui/x-date-pickers/TimePicker';
 import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import { httpsCallable } from 'firebase/functions';
-import { getMapleFunctions } from '@maple/ts/firebase/firebase-config';
+import { callRoute } from '@maple/react/data/call-route';
+import { classesApi, createClient } from '@maple/ts/firebase/api-contract';
 import type {
   Class,
   CreateClassInput,
@@ -48,10 +48,9 @@ import type {
   Instructor,
   ClassCategory,
   GalleryImage,
-  Room,
+  RoomId,
 } from '@maple/ts/domain';
 import {
-  ROOMS,
   buildPrivateHourSessions,
   buildPrivateHourSessionsByDate,
   describeMissingReadiness,
@@ -59,17 +58,10 @@ import {
   getPrivateHourDates,
   getSessionStartTimes,
   privateHourDatesShareStartTimes,
-  getRoomLabel,
   instructorReadiness,
   errorMessageFor,
 } from '@maple/ts/domain';
-import { RoomAvailability } from '@maple/react/rooms';
-import type {
-  UploadClassImageRequest,
-  UploadClassImageResponse,
-  UploadClassGalleryImageRequest,
-  UploadClassGalleryImageResponse,
-} from '@maple/ts/firebase/api-types';
+import { RoomAvailability, RoomSelect } from '@maple/react/rooms';
 import { GalleryEditor, ImageUpload, type ImageUploadState } from '@maple/react/ui';
 import { CategoryGalleryPickerDialog } from './CategoryGalleryPickerDialog';
 import { classValidation } from '@maple/ts/validation';
@@ -79,6 +71,8 @@ import {
   batch,
   useSignals,
 } from '@maple/react/signals';
+
+const api = createClient(classesApi, callRoute);
 
 interface ClassFormProps {
   open: boolean;
@@ -331,7 +325,7 @@ export function ClassForm({
   const skillLevel = useSignal<ClassSkillLevel>('all-levels');
   const status = useSignal<ClassStatus>('draft');
   const location = useSignal('Maple & Spruce');
-  const room = useSignal<Room | null>(null);
+  const room = useSignal<RoomId | null>(null);
   const durationMode = useSignal<'preset' | 'custom'>('preset');
   const materialsIncluded = useSignal('');
   const whatToBring = useSignal('');
@@ -433,7 +427,7 @@ export function ClassForm({
       }
       format.value = next;
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     [classItem]
   );
 
@@ -690,7 +684,7 @@ export function ClassForm({
         submitError.value = null;
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [open, classItem]);
 
   // ============================================================
@@ -753,48 +747,32 @@ export function ClassForm({
     file: File,
     classId?: string
   ): Promise<string> => {
-    const functions = getMapleFunctions();
-    const upload = httpsCallable<
-      UploadClassImageRequest,
-      UploadClassImageResponse
-    >(functions, 'uploadClassImage');
-
-    const imageBase64 = await readFileAsBase64(file);
-
-    const result = await upload({
+    const { success, url } = await api.uploadClassImage({
       classId,
-      imageBase64,
+      imageBase64: await readFileAsBase64(file),
       contentType: file.type,
     });
 
-    if (!result.data.success) {
+    if (!success) {
       throw new Error('Image upload failed');
     }
 
-    return result.data.url;
+    return url;
   };
 
   const uploadGalleryImage = useCallback(
     async (file: File): Promise<string> => {
-      const functions = getMapleFunctions();
-      const upload = httpsCallable<
-        UploadClassGalleryImageRequest,
-        UploadClassGalleryImageResponse
-      >(functions, 'uploadClassGalleryImage');
-
-      const imageBase64 = await readFileAsBase64(file);
-
-      const result = await upload({
+      const { success, url } = await api.uploadClassGalleryImage({
         classId: classItem?.id,
-        imageBase64,
+        imageBase64: await readFileAsBase64(file),
         contentType: file.type,
       });
 
-      if (!result.data.success) {
+      if (!success) {
         throw new Error('Gallery image upload failed');
       }
 
-      return result.data.url;
+      return url;
     },
     [classItem?.id]
   );
@@ -931,7 +909,6 @@ export function ClassForm({
   // Sorted selected dates for display
   const sortedDates = useMemo(
     () => [...selectedDates.value].sort((a, b) => a.getTime() - b.getTime()),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [selectedDates.value]
   );
 
@@ -1581,29 +1558,12 @@ export function ClassForm({
             />
 
             {/* Room */}
-            <FormControl fullWidth>
-              <InputLabel id="class-room-label">Room</InputLabel>
-              <Select<Room | ''>
-                labelId="class-room-label"
-                value={room.value ?? ''}
-                label="Room"
-                onChange={(e) =>
-                  (room.value =
-                    e.target.value === '' ? null : (e.target.value as Room))
-                }
-              >
-                <MenuItem value="">No specific room</MenuItem>
-                {ROOMS.map((r) => (
-                  <MenuItem key={r} value={r}>
-                    {getRoomLabel(r)}
-                  </MenuItem>
-                ))}
-              </Select>
-              <FormHelperText>
-                Set this if the class is held in a bookable room — its
-                sessions block the room and flag conflicts.
-              </FormHelperText>
-            </FormControl>
+            <RoomSelect
+              value={room.value}
+              onChange={(next) => (room.value = next)}
+              noneLabel="No specific room"
+              helperText="Set this if the class is held in a bookable room. Its sessions block the room and flag conflicts."
+            />
 
             {/* Per-session room availability when a room is chosen */}
             {room.value && roomChecks.value.length > 0 && (
@@ -1611,7 +1571,7 @@ export function ClassForm({
                 {roomChecks.value.map((check) => (
                   <Box key={check.start.toISOString()} data-testid="room-check">
                     <RoomAvailability
-                      room={room.value as Room}
+                      room={room.value as RoomId}
                       start={check.start}
                       end={check.end}
                       ignoreSourceRef={

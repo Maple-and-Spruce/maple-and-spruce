@@ -5,11 +5,15 @@ import { act, renderHook } from '@testing-library/react';
 const mocks = vi.hoisted(() => ({ push: vi.fn(), update: vi.fn() }));
 
 vi.mock('firebase/functions', () => ({
-  httpsCallable: (_functions: unknown, name: string) =>
-    name === 'pushProductToEtsy' ? mocks.push : mocks.update,
+  httpsCallableFromURL: (_functions: unknown, url: string) =>
+    url === 'etsy/pushProductToEtsy' ? mocks.push : mocks.update,
 }));
-vi.mock('@maple/ts/firebase/firebase-config', () => ({ getMapleFunctions: () => ({}) }));
+vi.mock('@maple/ts/firebase/firebase-config', () => ({
+  getMapleFunctions: () => ({}),
+  routerCallableUrl: (router: string, name: string) => `${router}/${name}`,
+}));
 
+import { queryWrapper } from './testing/query-wrapper';
 import { useEtsyPush } from './useEtsyPush';
 
 describe('useEtsyPush', () => {
@@ -22,7 +26,7 @@ describe('useEtsyPush', () => {
     mocks.push.mockResolvedValue({
       data: { success: false, error: 'Not ready for Etsy yet. Still needs: size.' },
     });
-    const { result } = renderHook(() => useEtsyPush());
+    const { result } = renderHook(() => useEtsyPush(), { wrapper: queryWrapper().wrapper });
 
     await act(async () => {
       await result.current.pushToEtsy('prod-1');
@@ -36,7 +40,7 @@ describe('useEtsyPush', () => {
 
   it('keeps a real push as success', async () => {
     mocks.push.mockResolvedValue({ data: { success: true, etsyListingId: '9' } });
-    const { result } = renderHook(() => useEtsyPush());
+    const { result } = renderHook(() => useEtsyPush(), { wrapper: queryWrapper().wrapper });
 
     await act(async () => {
       await result.current.pushToEtsy('prod-1');
@@ -47,7 +51,7 @@ describe('useEtsyPush', () => {
 
   it('shows a refused update as an error too', async () => {
     mocks.update.mockResolvedValue({ data: { success: false } });
-    const { result } = renderHook(() => useEtsyPush());
+    const { result } = renderHook(() => useEtsyPush(), { wrapper: queryWrapper().wrapper });
 
     await act(async () => {
       await result.current.updateEtsyListing('prod-1');

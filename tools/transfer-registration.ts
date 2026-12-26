@@ -1,4 +1,9 @@
 /**
+ * USE THE BUTTON INSTEAD: "Move to another class" on a registration in the
+ * admin portal (`registrations/moveRegistration`) does all of this in one
+ * transaction, and adds the history entries. This script is kept as a
+ * fallback, for a class the button does not offer.
+ *
  * Transfer a customer's registration from one class to another without
  * issuing a refund.
  *
@@ -167,6 +172,11 @@ async function main(): Promise<void> {
     // Staff-only. `notes` is the customer's own text and is emailed to the
     // instructor and the studio, so the transfer record never goes there.
     staffNotes: appendStaffNote(source.staffNotes as string, transferOut),
+    // Without these the original still counts as paid, and its instructor
+    // would be paid for this payment as well as the new class's.
+    movedToRegistrationId: newRegRef.id,
+    movedToClassId: toClassId,
+    movedAt: now,
     updatedAt: now,
   });
 
@@ -180,6 +190,8 @@ async function main(): Promise<void> {
     ...source,
     classId: toClassId,
     status: 'confirmed',
+    movedFromRegistrationId: fromRegId,
+    movedFromClassId: source.classId,
     staffNotes: appendStaffNote(source.staffNotes as string, transferIn),
     createdAt: now,
     updatedAt: now,

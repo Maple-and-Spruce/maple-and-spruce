@@ -43,8 +43,9 @@ export interface PaymentMethodCardProps {
   isLoading?: boolean;
   isSaving?: boolean;
   error?: string | null;
-  onLink: (squareCardId: string) => void;
-  onUnlink: () => void;
+  /** Return the promise, so the card can say it is working until it is done. */
+  onLink: (squareCardId: string) => void | Promise<void>;
+  onUnlink: () => void | Promise<void>;
 }
 
 /** "Visa ••4242", or just the last four when the brand is missing. */
@@ -66,6 +67,8 @@ function expiryNote(card: SquareCardOnFile): string | null {
   return null;
 }
 
+const UNLINKING = 'unlinking';
+
 export function PaymentMethodCard({
   student,
   cards,
@@ -77,6 +80,18 @@ export function PaymentMethodCard({
   onUnlink,
 }: PaymentMethodCardProps) {
   const [showAll, setShowAll] = useState(false);
+  /** The card being linked, or `UNLINKING`. Square can take about 10 seconds. */
+  const [working, setWorking] = useState<string | null>(null);
+  const busy = isSaving || working !== null;
+
+  const run = async (what: string, action: () => void | Promise<void>) => {
+    setWorking(what);
+    try {
+      await action();
+    } finally {
+      setWorking(null);
+    }
+  };
 
   // Hope students bill through the EMA portal, so a card on file would never
   // be charged and offering one is just confusing.
@@ -112,6 +127,17 @@ export function PaymentMethodCard({
           {error}
         </Alert>
       )}
+      <Box role="status">
+        {working !== null && (
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5 }}>
+            <CircularProgress size={16} />
+            <Typography variant="body2" color="textSecondary">
+              {working === UNLINKING ? 'Unlinking the card.' : 'Linking the card.'}{' '}
+              This can take about 10 seconds.
+            </Typography>
+          </Stack>
+        )}
+      </Box>
       {student.squareCardId ? (
         <Stack spacing={1}>
           <Stack direction="row" spacing={1.5} sx={{
@@ -122,8 +148,12 @@ export function PaymentMethodCard({
             </Typography>
             <Chip size="small" color="success" label="On file" />
             <Box sx={{ flexGrow: 1 }} />
-            <Button size="small" disabled={isSaving} onClick={onUnlink}>
-              Unlink
+            <Button
+              size="small"
+              disabled={busy}
+              onClick={() => run(UNLINKING, onUnlink)}
+            >
+              {working === UNLINKING ? 'Unlinking…' : 'Unlink'}
             </Button>
           </Stack>
 
@@ -178,10 +208,12 @@ export function PaymentMethodCard({
                   <Button
                     variant="contained"
                     size="small"
-                    disabled={isSaving}
-                    onClick={() => onLink(match.card.cardId)}
+                    disabled={busy}
+                    onClick={() =>
+                      run(match.card.cardId, () => onLink(match.card.cardId))
+                    }
                   >
-                    Link
+                    {working === match.card.cardId ? 'Linking…' : 'Link'}
                   </Button>
                 </Paper>
               ))}
@@ -218,10 +250,10 @@ export function PaymentMethodCard({
                   </Box>
                   <Button
                     size="small"
-                    disabled={isSaving}
-                    onClick={() => onLink(card.cardId)}
+                    disabled={busy}
+                    onClick={() => run(card.cardId, () => onLink(card.cardId))}
                   >
-                    Link
+                    {working === card.cardId ? 'Linking…' : 'Link'}
                   </Button>
                 </Paper>
               ))}

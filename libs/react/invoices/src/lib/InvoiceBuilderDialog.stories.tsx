@@ -89,7 +89,7 @@ export const CreateDraftWithTypedLine: Story = {
     await userEvent.clear(qty);
     await userEvent.type(qty, '4');
 
-    const rate = canvas.getByLabelText(/^rate$/i);
+    const rate = canvas.getByLabelText(/^rate/i);
     await userEvent.type(rate, '32.50');
 
     await userEvent.click(
@@ -171,7 +171,7 @@ export const RemoveLineButton: Story = {
 };
 
 export const AddFromLessonPicker: Story = {
-  args: { open: true },
+  args: { open: true, lessonPriceCents: () => 4125 },
   play: async ({ args }) => {
     const canvas = await waitForDialog();
 
@@ -193,20 +193,12 @@ export const AddFromLessonPicker: Story = {
       popover.getByRole('button', { name: /add selected/i })
     );
 
-    // A new line was inserted from the lesson — expect 2 descriptions now
+    // The lesson replaces the empty line the dialog opened with, at the
+    // student's price (#106).
     await waitFor(() => {
-      expect(canvas.getAllByLabelText(/description/i).length).toBe(2);
+      expect(canvas.getByLabelText(/^rate/i)).toHaveValue(41.25);
     });
-
-    // Fill the typed line so submission works
-    const descs = canvas.getAllByLabelText(/description/i);
-    await userEvent.type(descs[0], 'Monthly tuition');
-    const rate = canvas.getAllByLabelText(/^rate$/i)[0];
-    await userEvent.type(rate, '130');
-
-    // Fill the lesson-inserted line's rate
-    const rates = canvas.getAllByLabelText(/^rate$/i);
-    await userEvent.type(rates[1], '32.50');
+    await expect(canvas.getAllByLabelText(/description/i)).toHaveLength(1);
 
     await userEvent.click(
       canvas.getByRole('button', { name: /create draft/i })
@@ -215,10 +207,63 @@ export const AddFromLessonPicker: Story = {
     await waitFor(() => {
       expect(args.onCreate).toHaveBeenCalledTimes(1);
       const arg = (args.onCreate as ReturnType<typeof fn>).mock.calls[0][0];
-      expect(arg.lineItems.length).toBe(2);
-      // The second line was created from a lesson, so it carries the lessonId
-      expect(arg.lineItems[1].lessonId).toBeDefined();
+      expect(arg.lineItems).toHaveLength(1);
+      expect(arg.lineItems[0].lessonId).toBe(mockLessonUpcomingSingle.id);
+      expect(arg.lineItems[0].unitAmountCents).toBe(4125);
+      expect(arg.lineItems[0].subtotalCents).toBe(4125);
+      // Only the dialog knows about this; the server is not sent it.
+      expect(arg.lineItems[0]).not.toHaveProperty('unpriced');
     });
+  },
+};
+
+/** A line somebody has started typing is kept when a lesson is added. */
+export const AddFromLessonKeepsATypedLine: Story = {
+  args: { open: true, lessonPriceCents: () => 4125 },
+  play: async () => {
+    const canvas = await waitForDialog();
+    await userEvent.type(canvas.getByLabelText(/description/i), 'Violin strings');
+    await userEvent.click(
+      canvas.getByRole('button', { name: /add from lesson/i })
+    );
+    await userEvent.click((await canvas.findAllByRole('checkbox'))[0]);
+    await userEvent.click(canvas.getByRole('button', { name: /add selected/i }));
+
+    await waitFor(() => {
+      expect(canvas.getAllByLabelText(/description/i)).toHaveLength(2);
+    });
+    await expect(canvas.getAllByLabelText(/description/i)[0]).toHaveValue(
+      'Violin strings'
+    );
+  },
+};
+
+/**
+ * No price is set for this student, so the line has none and will not save
+ * without one. A lesson used to go out at $0 this way. $0 can still be typed.
+ */
+export const LessonWithNoKnownPriceNeedsOne: Story = {
+  args: { open: true, lessonPriceCents: () => 0 },
+  play: async ({ args }) => {
+    const canvas = await waitForDialog();
+    await userEvent.click(
+      canvas.getByRole('button', { name: /add from lesson/i })
+    );
+    await userEvent.click((await canvas.findAllByRole('checkbox'))[0]);
+    await userEvent.click(canvas.getByRole('button', { name: /add selected/i }));
+
+    const rate = await canvas.findByLabelText(/^rate/i);
+    await waitFor(() => expect(rate).toHaveValue(null));
+
+    const save = canvas.getByRole('button', { name: /create draft/i });
+    await userEvent.click(save);
+    await expect(await canvas.findByText('Enter a price')).toBeInTheDocument();
+    await expect(args.onCreate).not.toHaveBeenCalled();
+
+    await userEvent.type(rate, '0');
+    await expect(canvas.queryByText('Enter a price')).not.toBeInTheDocument();
+    await userEvent.click(save);
+    await waitFor(() => expect(args.onCreate).toHaveBeenCalledTimes(1));
   },
 };
 
@@ -232,7 +277,7 @@ export const RunningTotalUpdatesLive: Story = {
     const qty = canvas.getByLabelText(/^qty$/i);
     await userEvent.clear(qty);
     await userEvent.type(qty, '4');
-    const rate = canvas.getByLabelText(/^rate$/i);
+    const rate = canvas.getByLabelText(/^rate/i);
     await userEvent.type(rate, '32.50');
 
     const dialog = within(canvas.getByRole('dialog'));

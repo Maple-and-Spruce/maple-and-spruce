@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import type { PublicClass } from '@maple/ts/domain';
 import { RegistrationWidget } from './RegistrationWidget';
 
@@ -67,26 +68,85 @@ vi.mock('@maple/react/registrations', () => ({
   RegistrationCheckoutForm: ({
     onCalculateCost,
     publicClass,
+    layout,
   }: {
     onCalculateCost: (id: string, qty: number) => Promise<unknown>;
     publicClass: PublicClass;
+    layout?: string;
   }) => {
     void onCalculateCost(publicClass.id, 1).catch(() => undefined);
-    return <div>Checkout form</div>;
+    return (
+      <div data-testid="checkout-form" data-layout={layout}>
+        Checkout form
+        <input aria-label="Email" />
+        <input aria-label="Name" />
+      </div>
+    );
   },
 }));
 
 
-function renderWidget() {
+function renderWidget(formLayout?: string) {
   return render(
     <RegistrationWidget
       classId="class-closing"
       squareAppId="sandbox-app"
       squareLocationId="LOC1"
       env="emulator"
+      formLayout={formLayout}
     />
   );
 }
+
+describe('RegistrationWidget: which form layout', () => {
+  beforeEach(() => {
+    nextClass = makeClass({ registrationOpen: true });
+  });
+  afterEach(() => {
+    cleanup();
+    window.history.replaceState(null, '', '/');
+  });
+
+  const layoutShown = async (): Promise<string | null> =>
+    (await screen.findByTestId('checkout-form')).getAttribute('data-layout');
+
+  it("shows today's form unless told otherwise", async () => {
+    renderWidget();
+    expect(await layoutShown()).toBe('full');
+  });
+
+  it('shows the short form when the Webflow setting says so', async () => {
+    renderWidget('short');
+    expect(await layoutShown()).toBe('short');
+  });
+
+  it('shows the short form for ?design=new, to preview the new page', async () => {
+    window.history.replaceState(null, '', '/?design=new');
+    renderWidget('full');
+    expect(await layoutShown()).toBe('short');
+  });
+
+  it('ignores any other ?design value', async () => {
+    window.history.replaceState(null, '', '/?design=old');
+    renderWidget();
+    expect(await layoutShown()).toBe('full');
+  });
+
+  it('renders the same HTML on the server whatever the address says', () => {
+    const html = (): string =>
+      renderToString(
+        <RegistrationWidget
+          classId="class-closing"
+          squareAppId="sandbox-app"
+          squareLocationId="LOC1"
+          env="emulator"
+        />
+      );
+    const plain = html();
+    window.history.replaceState(null, '', '/?design=new');
+    expect(html()).toBe(plain);
+  });
+});
 
 describe('RegistrationWidget trusts the server clock', () => {
   beforeEach(() => {
@@ -208,5 +268,37 @@ describe('RegistrationWidget registration cutoff, no server verdict', () => {
     expect(
       await screen.findByText('Registration is closed')
     ).toBeInTheDocument();
+  });
+});
+
+describe('RegistrationWidget: counting started registrations', () => {
+  type Layer = { event?: string }[];
+  const win = window as unknown as { dataLayer?: Layer };
+  const started = (): Layer =>
+    (win.dataLayer ?? []).filter((e) => e.event === 'begin_checkout');
+
+  beforeEach(() => {
+    win.dataLayer = [];
+    nextClass = makeClass({
+      sessions: [{ dateTime: new Date(Date.now() + 7 * 864e5).toISOString() }],
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    delete win.dataLayer;
+  });
+
+  it('counts once, on the first field change, without what was typed', async () => {
+    renderWidget();
+    const email = await screen.findByLabelText('Email');
+    expect(started()).toHaveLength(0);
+
+    fireEvent.change(email, { target: { value: 'robin@example.com' } });
+    fireEvent.change(screen.getByLabelText('Name'), {
+      target: { value: 'Robin Ashfield' },
+    });
+
+    expect(started()).toHaveLength(1);
+    expect(JSON.stringify(win.dataLayer)).not.toMatch(/robin|ashfield/i);
   });
 });

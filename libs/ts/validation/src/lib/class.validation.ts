@@ -9,7 +9,6 @@ import { staticSuite } from './static-suite';
 import {
   CLASS_FORMATS,
   GALLERY_IMAGE_MAX,
-  ROOMS,
   sessionsOverlap,
   type ClassFormat,
   type CreateClassInput,
@@ -225,10 +224,11 @@ export const classValidation = staticSuite(
       }
     });
 
-    // Room validation (optional, but must be a known room when set)
+    // Room validation (optional, but not blank when set).
+    // Whether the room exists is the server's check: `assertRoomCanBeBooked`.
     test('room', 'Room must be valid', () => {
       if (data.room !== undefined && data.room !== null) {
-        enforce(data.room).inside(ROOMS);
+        enforce(data.room).isNotBlank();
       }
     });
 

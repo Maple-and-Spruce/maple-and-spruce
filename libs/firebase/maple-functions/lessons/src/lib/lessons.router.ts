@@ -25,62 +25,7 @@ import {
   inboxDismissalValidation,
   lessonBlockValidation,
 } from '@maple/ts/validation';
-import type {
-  CreateLessonBlockRequest,
-  CreateLessonBlockResponse,
-  CreateLessonRequest,
-  CreateLessonResponse,
-  CreateLessonSeriesRequest,
-  CreateLessonSeriesResponse,
-  CreateStudentLessonScheduleRequest,
-  CreateStudentLessonScheduleResponse,
-  DismissInboxItemRequest,
-  DismissInboxItemResponse,
-  DeleteLessonBlockRequest,
-  DeleteLessonBlockResponse,
-  DeleteLessonRequest,
-  DeleteLessonResponse,
-  GetInboxRequest,
-  GetInboxResponse,
-  GetLessonBillingRequest,
-  GetLessonBillingResponse,
-  GetLessonBlocksRequest,
-  GetLessonBlocksResponse,
-  GetLessonInquiriesRequest,
-  GetLessonInquiriesResponse,
-  GetLessonsRequest,
-  GetLessonsResponse,
-  GetMyDayLessonsRequest,
-  GetMyDayLessonsResponse,
-  GetMyWeekRequest,
-  GetMyWeekResponse,
-  GetPosLessonAttributionSummaryRequest,
-  GetPosLessonAttributionSummaryResponse,
-  GetPosLessonAttributionsRequest,
-  GetPosLessonAttributionsResponse,
-  GetStudentLessonSchedulesRequest,
-  GetStudentLessonSchedulesResponse,
-  GetStudioDayRequest,
-  GetStudioDayResponse,
-  PushLessonsBackRequest,
-  PushLessonsBackResponse,
-  RescheduleLessonWithCreditRequest,
-  RescheduleLessonWithCreditResponse,
-  ResolvePosLessonAttributionRequest,
-  ResolvePosLessonAttributionResponse,
-  SaveLessonBillingRuleRequest,
-  SaveLessonBillingRuleResponse,
-  UpdateLessonBlockRequest,
-  UpdateLessonBlockResponse,
-  UpdateLessonInquiryStatusRequest,
-  UpdateLessonInquiryStatusResponse,
-  UpdateLessonRequest,
-  UpdateLessonResponse,
-  UpdateLessonScheduledChargeRequest,
-  UpdateLessonScheduledChargeResponse,
-  UpdateStudentLessonScheduleRequest,
-  UpdateStudentLessonScheduleResponse,
-} from '@maple/ts/firebase/api-types';
+import { lessonsApi } from '@maple/ts/firebase/api-contract';
 import { getLessons } from './get-lessons';
 import { createLesson } from './create-lesson';
 import { createLessonSeries } from './create-lesson-series';
@@ -109,169 +54,145 @@ import { getPosLessonAttributions } from './get-pos-lesson-attributions';
 import { getPosLessonAttributionSummary } from './get-pos-lesson-attribution-summary';
 import { resolvePosLessonAttribution } from './resolve-pos-lesson-attribution';
 
-export const lessons = Functions.router('lessons', {
+export const lessons = Functions.router(lessonsApi, {
   // Lessons
   getLessons: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<GetLessonsRequest, GetLessonsResponse>(getLessons),
+    .asRoute(getLessons),
 
   createLesson: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<CreateLessonRequest, CreateLessonResponse>(createLesson),
+    .asRoute(createLesson),
 
   createLessonSeries: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<CreateLessonSeriesRequest, CreateLessonSeriesResponse>(
+    .asRoute(
       createLessonSeries,
     ),
 
   updateLesson: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<UpdateLessonRequest, UpdateLessonResponse>(updateLesson),
+    .asRoute(updateLesson),
 
   deleteLesson: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<DeleteLessonRequest, DeleteLessonResponse>(deleteLesson),
+    .asRoute(deleteLesson),
 
   // Cancel a lesson and book its replacement, moving its payment over (#209)
   rescheduleLessonWithCredit: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<
-      RescheduleLessonWithCreditRequest,
-      RescheduleLessonWithCreditResponse
-    >(rescheduleLessonWithCredit),
+    .asRoute(rescheduleLessonWithCredit),
 
   // Push a lesson and every later one back a week, together
   pushLessonsBack: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<PushLessonsBackRequest, PushLessonsBackResponse>(pushLessonsBack),
+    .asRoute(pushLessonsBack),
 
   // Lesson blocks: the teaching windows lessons must fall inside
   getLessonBlocks: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<GetLessonBlocksRequest, GetLessonBlocksResponse>(getLessonBlocks),
+    .asRoute(getLessonBlocks),
 
   createLessonBlock: Functions.endpoint
     .requiringRole(Role.Admin)
     .validating(lessonBlockValidation)
-    .asRoute<CreateLessonBlockRequest, CreateLessonBlockResponse>(
+    .asRoute(
       createLessonBlock,
     ),
 
   updateLessonBlock: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<UpdateLessonBlockRequest, UpdateLessonBlockResponse>(
+    .asRoute(
       updateLessonBlock,
     ),
 
   deleteLessonBlock: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<DeleteLessonBlockRequest, DeleteLessonBlockResponse>(
+    .asRoute(
       deleteLessonBlock,
     ),
 
   // Weekly times: planning notes that book nothing (ADR-034)
   getStudentLessonSchedules: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<
-      GetStudentLessonSchedulesRequest,
-      GetStudentLessonSchedulesResponse
-    >(getStudentLessonSchedules),
+    .asRoute(getStudentLessonSchedules),
 
   createStudentLessonSchedule: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<
-      CreateStudentLessonScheduleRequest,
-      CreateStudentLessonScheduleResponse
-    >(createStudentLessonSchedule),
+    .asRoute(createStudentLessonSchedule),
 
   updateStudentLessonSchedule: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<
-      UpdateStudentLessonScheduleRequest,
-      UpdateStudentLessonScheduleResponse
-    >(updateStudentLessonSchedule),
+    .asRoute(updateStudentLessonSchedule),
 
   // A teacher's own day and week
   getMyDayLessons: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<GetMyDayLessonsRequest, GetMyDayLessonsResponse>(getMyDayLessons),
+    .asRoute(getMyDayLessons),
 
   getMyWeek: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<GetMyWeekRequest, GetMyWeekResponse>(getMyWeek),
+    .asRoute(getMyWeek),
 
   // The whole studio's day, every teacher, for the admin Home dashboard (#235)
   getStudioDay: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetStudioDayRequest, GetStudioDayResponse>(getStudioDay),
+    .asRoute(getStudioDay),
 
   // The studio-wide inbox on the admin Home, and "Mark done" (#235). Here
   // rather than its own function: the Home page already calls getStudioDay,
   // so the inbox lands on the same warm instance.
   getInbox: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetInboxRequest, GetInboxResponse>(getInbox),
+    .asRoute(getInbox),
 
   dismissInboxItem: Functions.endpoint
     .requiringRole(Role.Admin)
     .validating(inboxDismissalValidation)
-    .asRoute<DismissInboxItemRequest, DismissInboxItemResponse>(
+    .asRoute(
       dismissInboxItem,
     ),
 
   // Lesson inquiries (leads from the Tally form)
   getLessonInquiries: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetLessonInquiriesRequest, GetLessonInquiriesResponse>(
+    .asRoute(
       getLessonInquiries,
     ),
 
   updateLessonInquiryStatus: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<
-      UpdateLessonInquiryStatusRequest,
-      UpdateLessonInquiryStatusResponse
-    >(updateLessonInquiryStatus),
+    .asRoute(updateLessonInquiryStatus),
 
   // Billing rules and scheduled charges. Charging itself is on the maple-square side.
   getLessonBilling: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetLessonBillingRequest, GetLessonBillingResponse>(
+    .asRoute(
       getLessonBilling,
     ),
 
   saveLessonBillingRule: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<SaveLessonBillingRuleRequest, SaveLessonBillingRuleResponse>(
+    .asRoute(
       saveLessonBillingRule,
     ),
 
   updateLessonScheduledCharge: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<
-      UpdateLessonScheduledChargeRequest,
-      UpdateLessonScheduledChargeResponse
-    >(updateLessonScheduledCharge),
+    .asRoute(updateLessonScheduledCharge),
 
   // POS lesson attribution
   getPosLessonAttributions: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetPosLessonAttributionsRequest, GetPosLessonAttributionsResponse>(
+    .asRoute(
       getPosLessonAttributions,
     ),
 
   getPosLessonAttributionSummary: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<
-      GetPosLessonAttributionSummaryRequest,
-      GetPosLessonAttributionSummaryResponse
-    >(getPosLessonAttributionSummary),
+    .asRoute(getPosLessonAttributionSummary),
 
   resolvePosLessonAttribution: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<
-      ResolvePosLessonAttributionRequest,
-      ResolvePosLessonAttributionResponse
-    >(resolvePosLessonAttribution),
+    .asRoute(resolvePosLessonAttribution),
 });

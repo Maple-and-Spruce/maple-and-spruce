@@ -30,15 +30,26 @@ function docToActivity(
     at: toDate(data.at),
     actorUid: data.actorUid,
     actorEmail: data.actorEmail,
+    byCustomer: data.byCustomer,
     fromStatus: data.fromStatus,
     toStatus: data.toStatus,
     amountCents: data.amountCents,
     squareRefundIds: data.squareRefundIds,
     error: data.error,
+    otherRegistrationId: data.otherRegistrationId,
+    otherClassId: data.otherClassId,
+    otherClassLabel: data.otherClassLabel,
   };
 }
 
 export const RegistrationActivityRepository = {
+  /** A new, empty entry, for a transaction that writes it with the change itself. */
+  newEntryRef(
+    registrationId: string
+  ): FirebaseFirestore.DocumentReference {
+    return activityCollection(registrationId).doc();
+  },
+
   /** Add one entry to a registration's history. */
   async add(
     registrationId: string,

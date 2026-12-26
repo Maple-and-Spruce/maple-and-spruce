@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 import { fn, expect, within, userEvent, waitFor } from 'storybook/test';
 import type {
@@ -293,6 +294,39 @@ export const CancelsWithPartialRefund: Story = {
 };
 
 /**
+ * The page keeps this dialog mounted. One section's refund message must be
+ * gone when the next section's roster opens.
+ */
+export const ForgetsTheRefundMessageOnClose: Story = {
+  args: CancelsWithPartialRefund.args,
+  render: function OpenAndClose(args) {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Next section</button>
+        <RosterDialog {...args} open={open} onClose={() => setOpen(false)} />
+      </>
+    );
+  },
+  play: async () => {
+    const canvas = body();
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /cancel registration for Jamie Rivera/i })
+    );
+    await userEvent.click(await canvas.findByRole('button', { name: /confirm cancel/i }));
+    await canvas.findByText(/\$50\.00 refunded/);
+
+    await waitFor(() => expect(canvas.queryByText(/confirm cancel/i)).not.toBeInTheDocument());
+    // The message has a Close button of its own; the dialog's comes after it.
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Close' }).at(-1)!);
+    await waitFor(() => expect(canvas.queryByRole('dialog')).not.toBeInTheDocument());
+    await userEvent.click(canvas.getByRole('button', { name: 'Next section' }));
+    await canvas.findByRole('dialog');
+    await expect(canvas.queryByText(/refunded/)).not.toBeInTheDocument();
+  },
+};
+
+/**
  * The refund field rejects an amount above what was captured, disabling the
  * confirm button so an over-refund can't be submitted.
  */
@@ -553,5 +587,56 @@ export const OpensCancelAndPrefillsThePolicyRefund: Story = {
     await waitFor(() =>
       expect(args.onCancelRegistration).toHaveBeenCalledWith('reg-1', 13200)
     );
+  },
+};
+
+/**
+ * A refund that spanned two payments and stopped after the first. The roster
+ * says how much went back, and trying again starts from the original amount.
+ */
+export const FinishesAnUnfinishedRefund: Story = {
+  args: {
+    rosterState: {
+      status: 'success',
+      data: {
+        section: withFamilies.section,
+        waitlist: [],
+        entries: [
+          {
+            registration: reg({
+              refund: {
+                requestedCents: 20000,
+                accepted: [
+                  { squarePaymentId: 'pay-1', squareRefundId: 'ref-1', amountCents: 13200 },
+                ],
+                error: 'The refund was declined',
+              },
+            }),
+            charges: [{ ...charge('paid'), squarePaymentId: 'pay-2' }],
+            pastDue: false,
+          },
+        ],
+      },
+    },
+    onCancelRegistration: fn(async () => ({
+      registrationId: 'reg-1',
+      status: 'refunded' as const,
+      refundCents: 20000,
+      cancelledChargeCount: 0,
+    })),
+  },
+  play: async ({ args }) => {
+    const canvas = body();
+    await canvas.findByText('Refund unfinished: $132.00 of $200.00 sent');
+    await userEvent.click(
+      canvas.getByRole('button', { name: /cancel registration for Jamie Rivera/i })
+    );
+    await canvas.findByText(/An earlier refund did not finish \(The refund was declined\)/);
+    await expect(canvas.getByLabelText(/refund amount/i)).toHaveValue(200);
+    await userEvent.click(canvas.getByRole('button', { name: /confirm cancel/i }));
+    await waitFor(() =>
+      expect(args.onCancelRegistration).toHaveBeenCalledWith('reg-1', 20000)
+    );
+    await canvas.findByText(/\$200\.00 refunded/);
   },
 };

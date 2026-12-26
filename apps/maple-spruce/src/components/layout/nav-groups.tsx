@@ -14,6 +14,7 @@ import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import EventIcon from '@mui/icons-material/Event';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import MeetingRoomIcon from '@mui/icons-material/MeetingRoom';
+import DoorFrontIcon from '@mui/icons-material/DoorFront';
 import EventNoteIcon from '@mui/icons-material/EventNote';
 import ViewWeekIcon from '@mui/icons-material/ViewWeek';
 import ForwardToInboxIcon from '@mui/icons-material/ForwardToInbox';
@@ -29,6 +30,7 @@ import ManageAccountsIcon from '@mui/icons-material/ManageAccounts';
 import PaletteIcon from '@mui/icons-material/Palette';
 import StorefrontIcon from '@mui/icons-material/Storefront';
 import CardGiftcardIcon from '@mui/icons-material/CardGiftcard';
+import ScheduleIcon from '@mui/icons-material/Schedule';
 import { createIntentHref } from './create-intent';
 import type { NavAction, NavGroup, NavItem } from '@maple/react/layout';
 import type { UserRole } from '@maple/ts/domain';
@@ -211,16 +213,21 @@ function roleNavGroups(
           roles: ['mt-teacher', 'clerk'],
         },
         {
-          label: 'Spruce Room Schedule',
+          label: 'Room Schedule',
           href: '/room-schedule',
           icon: <EventNoteIcon />,
           roles: ALL_ROLES,
         },
         {
-          label: 'Book the Spruce Room',
+          label: 'Book a Room',
           href: '/book-room',
           icon: <MeetingRoomIcon />,
           roles: ALL_ROLES,
+        },
+        {
+          label: 'Rooms',
+          href: '/rooms',
+          icon: <DoorFrontIcon />,
         },
       ],
     },
@@ -257,6 +264,11 @@ function roleNavGroups(
           label: 'Gift Cards',
           href: '/gift-cards',
           icon: <CardGiftcardIcon />,
+        },
+        {
+          label: 'Staff Hours',
+          href: '/staff-hours',
+          icon: <ScheduleIcon />,
         },
       ],
     },
@@ -314,7 +326,7 @@ const CREATE_ACTIONS: RoleNavAction[] = [
     roles: ['lesson-teacher'],
   },
   {
-    label: 'Book the Spruce Room',
+    label: 'Book a Room',
     href: '/book-room',
     icon: <MeetingRoomIcon fontSize="small" />,
     roles: ALL_ROLES,

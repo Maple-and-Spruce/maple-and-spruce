@@ -8,6 +8,7 @@
  */
 import {
   assertCanManageLesson,
+  assertRoomCanBeBooked,
   assertRoomIsFree,
   type FunctionContext,
   resolveLessonBlock,
@@ -70,6 +71,7 @@ export async function createLesson(
   // Two things cannot be in the room at once (legacy #841). Checked against
   // calendar events, so a rental or a Music Together class blocks the slot
   // just as another lesson would.
+  await assertRoomCanBeBooked(coerced.room);
   await assertRoomIsFree([
     {
       room: coerced.room,

@@ -7,7 +7,7 @@
 import { test, enforce, only } from 'vest';
 import { staticSuite } from './static-suite';
 import type { CreateCalendarEventInput } from '@maple/ts/domain';
-import { CALENDAR_EVENT_TYPES, ROOMS } from '@maple/ts/domain';
+import { CALENDAR_EVENT_TYPES } from '@maple/ts/domain';
 
 /**
  * Validate calendar event form data
@@ -81,10 +81,11 @@ export const calendarEventValidation = staticSuite(
       }
     });
 
-    // Room validation (optional, but must be a known room when set)
+    // Room validation (optional, but not blank when set).
+    // Whether the room exists is the server's check: `assertRoomCanBeBooked`.
     test('room', 'Room must be valid', () => {
       if (data.room !== undefined && data.room !== null) {
-        enforce(data.room).inside(ROOMS);
+        enforce(data.room).isNotBlank();
       }
     });
 

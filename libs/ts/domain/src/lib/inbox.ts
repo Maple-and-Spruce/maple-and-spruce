@@ -16,6 +16,8 @@
  *  - needs-attention rows, with taught-but-unbilled and blockless lessons
  *    limited to the last `INBOX_LESSON_LOOKBACK_DAYS`
  *  - pending inventory sync conflicts, as one row
+ *  - staff hours waiting for approval, as one row; it leaves once every shift
+ *    is approved, and comes back when another is entered
  *  - a class registration refunded in part (in the Square dashboard) while
  *    the student stays enrolled, for `INBOX_REFUND_LOOKBACK_DAYS`
  *  - a Square refund on a sale that included a class but could not be pinned
@@ -29,6 +31,10 @@
  *    family gave on a Music Together one, made within
  *    `INBOX_NOTE_LOOKBACK_DAYS`; it leaves when someone marks it done or the
  *    registration is cancelled
+ *  - a class category with past waitlisters to tell about its open classes,
+ *    one row each; it leaves once they are emailed or the classes fill
+ *  - a contract instructor owed for classes they have finished teaching, one
+ *    row each with the payouts page's amount; it leaves once they are paid
  *
  * "Mark done" hides an item for everyone. It is keyed on the item's `key`,
  * which starts with the kind and names the record **and** the state that made
@@ -52,7 +58,13 @@ import {
   formatFreeCancellationDeadline,
   hasOpenCancellationRequest,
 } from './free-cancellation';
+import { CLASS_INSTRUCTOR_PAYOUTS_PATH } from './class-instructor-payment';
+import type { InstructorPayoutDue } from './class-instructor-payment';
+import { WAITLIST_FOLLOW_UP_PATH } from './waitlist-follow-up';
+import type { WaitlistFollowUp } from './waitlist-follow-up';
 import { zonedDateKey } from './schedule-format';
+import { formatWorkMinutes, totalWorkShiftMinutes } from './work-shift';
+import type { WorkShift } from './work-shift';
 import {
   describeMissingReadiness,
   instructorEditHref,
@@ -67,12 +79,15 @@ export type InboxItemKind =
   | 'craft-club-requested'
   | 'agreement-unsigned'
   | 'sync-conflicts'
+  | 'staff-hours'
   | 'refund-partial'
   | 'refund-review'
   | 'cancellation-request'
   | 'instructor-not-ready'
   | 'class-under-minimum'
   | 'registration-note'
+  | 'waitlist-follow-up'
+  | 'instructor-payout'
   | NeedsAttentionKind;
 
 /**
@@ -89,15 +104,18 @@ export const INBOX_KIND_LABELS: Record<InboxItemKind, string> = {
   'craft-club-requested': 'Craft Club',
   'agreement-unsigned': 'Unsigned',
   'sync-conflicts': 'Sync',
+  'staff-hours': 'Hours',
   'refund-partial': 'Part refund',
   'refund-review': 'Check refund',
   'cancellation-request': 'Cancel request',
   'instructor-not-ready': 'Not cleared',
   'class-under-minimum': 'Under minimum',
   'registration-note': 'Note',
+  'waitlist-follow-up': 'Waitlist',
+  'instructor-payout': 'Ready to pay',
   'lesson-unbilled': 'Not billed',
   'invoice-overdue': 'Overdue',
-  'invoice-sync-failed': 'Not sent',
+  'invoice-sync-failed': 'Check Square',
   'hope-unsubmitted': 'Hope claim',
   'lesson-unattributed': 'No block',
 };
@@ -218,6 +236,10 @@ export interface InboxSources {
   needsAttention: ReadonlyArray<NeedsAttentionGroup>;
   /** Pending sync conflicts. */
   syncConflicts: ReadonlyArray<{ detectedAt: Date }>;
+  /** Staff shifts not yet approved. */
+  openWorkShifts: ReadonlyArray<
+    Pick<WorkShift, 'updatedAt' | 'startTime' | 'endTime'>
+  >;
   /**
    * Registrations with any money refunded; only open partial refunds are
    * used. Their class names come from `classes`.
@@ -305,6 +327,10 @@ export interface InboxSources {
   >;
   /** Music Together section names, by id. */
   sectionNames: ReadonlyMap<string, string>;
+  /** Categories with waitlisters to email (`buildWaitlistFollowUps`). */
+  waitlistFollowUps: ReadonlyArray<WaitlistFollowUp>;
+  /** Contract instructors owed for finished classes, as the payouts page has it. */
+  instructorPayoutsDue: ReadonlyArray<InstructorPayoutDue>;
   /** Shop timezone for day words and clock times. */
   timeZone?: string;
 }
@@ -549,7 +575,7 @@ function needsAttentionItems(sources: InboxSources): InboxItem[] {
         href: row.href ?? '/',
         actionLabel: NEEDS_ATTENTION_ACTIONS[row.kind],
         occurredAt: at.toISOString(),
-        // An invoice that never reached Square means nobody was asked to pay.
+        // Nobody was asked to pay, or the family can pay (or has paid) twice.
         urgent: row.kind === 'invoice-sync-failed',
       });
     }
@@ -655,6 +681,24 @@ function syncConflictItems(sources: InboxSources): InboxItem[] {
       title: `${pending.length} inventory sync ${pending.length === 1 ? 'conflict' : 'conflicts'}`,
       detail: 'Square or Etsy disagrees with the portal',
       href: '/sync-conflicts',
+      actionLabel: 'Review',
+      occurredAt: new Date(latest).toISOString(),
+      urgent: false,
+    },
+  ];
+}
+
+function staffHoursItems(sources: InboxSources): InboxItem[] {
+  const open = sources.openWorkShifts;
+  if (open.length === 0) return [];
+  const latest = Math.max(...open.map((s) => ms(s.updatedAt)));
+  return [
+    {
+      key: `staff-hours:${open.length}:${latest}`,
+      kind: 'staff-hours',
+      title: `${open.length} ${open.length === 1 ? 'shift' : 'shifts'} to approve`,
+      detail: `${formatWorkMinutes(totalWorkShiftMinutes(open))} not yet in Square`,
+      href: '/staff-hours',
       actionLabel: 'Review',
       occurredAt: new Date(latest).toISOString(),
       urgent: false,
@@ -845,6 +889,41 @@ function cancellationRequestItems(
   return items;
 }
 
+function waitlistFollowUpItems(sources: InboxSources): InboxItem[] {
+  return sources.waitlistFollowUps.map((f) => {
+    const people = f.people.length;
+    const open = f.openClasses.length;
+    const signupAt = Date.parse(f.latestSignupAt);
+    const classAt = Date.parse(f.latestClassAt);
+    return {
+      // "Mark done" holds until someone new signs up or a new class is
+      // published: neither date moves back when people book or classes fill.
+      key: `waitlist-follow-up:${f.categoryId}:${signupAt}:${classAt}`,
+      kind: 'waitlist-follow-up' as const,
+      title: f.categoryName,
+      detail: `${people} from the waitlist to tell about ${open} open ${open === 1 ? 'class' : 'classes'}`,
+      href: WAITLIST_FOLLOW_UP_PATH,
+      actionLabel: 'Review',
+      occurredAt: new Date(Math.max(signupAt, classAt)).toISOString(),
+      urgent: false,
+    };
+  });
+}
+
+function instructorPayoutItems(sources: InboxSources): InboxItem[] {
+  return sources.instructorPayoutsDue.map((due) => ({
+    // Another class, or a change to the amount, is a new key and comes back.
+    key: `instructor-payout:${due.instructorId}:${ms(due.lastSessionAt)}:${due.owedCents}`,
+    kind: 'instructor-payout' as const,
+    title: `${due.instructorName} · ${dollars(due.owedCents)}`,
+    detail: due.classNames.join(', '),
+    href: CLASS_INSTRUCTOR_PAYOUTS_PATH,
+    actionLabel: 'Review',
+    occurredAt: due.firstSessionAt.toISOString(),
+    urgent: false,
+  }));
+}
+
 /**
  * Sort rank: failed charges, then agreements for a class within 48 hours,
  * uncleared instructors teaching within a week and classes under their
@@ -885,10 +964,13 @@ export function buildInboxItems(sources: InboxSources): InboxItem[] {
     ...craftClubItems(sources),
     ...needsAttentionItems(sources),
     ...syncConflictItems(sources),
+    ...staffHoursItems(sources),
     ...partialRefundItems(sources),
     ...refundReviewItems(sources),
     ...registrationNoteItems(sources),
     ...cancellationRequestItems(sources, tz),
+    ...waitlistFollowUpItems(sources),
+    ...instructorPayoutItems(sources),
   ]);
 }
 

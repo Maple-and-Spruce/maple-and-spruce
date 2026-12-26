@@ -26,34 +26,13 @@ import {
 import { giftCardSettingsValidation } from '@maple/ts/validation';
 import { instrumentListProblem, LESSON_LENGTHS } from '@maple/ts/domain';
 import type { LessonRateByLength } from '@maple/ts/domain';
-import type {
-  GetBusinessPaymentConfigRequest,
-  GetBusinessPaymentConfigResponse,
-  GetGiftCardSettingsRequest,
-  GetGiftCardSettingsResponse,
-  GetInstrumentsRequest,
-  GetInstrumentsResponse,
-  GetLessonRatesConfigRequest,
-  GetLessonRatesConfigResponse,
-  GetPosLessonConfigRequest,
-  GetPosLessonConfigResponse,
-  SaveInstrumentsRequest,
-  SaveInstrumentsResponse,
-  UpdateBusinessPaymentConfigRequest,
-  UpdateBusinessPaymentConfigResponse,
-  UpdateGiftCardSettingsRequest,
-  UpdateGiftCardSettingsResponse,
-  UpdateLessonRatesConfigRequest,
-  UpdateLessonRatesConfigResponse,
-  UpdatePosLessonConfigRequest,
-  UpdatePosLessonConfigResponse,
-} from '@maple/ts/firebase/api-types';
+import { settingsApi } from '@maple/ts/firebase/api-contract';
 
-export const settings = Functions.router('settings', {
+export const settings = Functions.router(settingsApi, {
   /** Read by anyone who adds or edits a student, teachers included. */
   getInstruments: Functions.endpoint
     .requiringRole([Role.Admin, Role.LessonTeacher])
-    .asRoute<GetInstrumentsRequest, GetInstrumentsResponse>(async () => {
+    .asRoute(async () => {
       const { instruments } = await InstrumentsConfigRepository.get();
       return { instruments };
     }),
@@ -64,7 +43,7 @@ export const settings = Functions.router('settings', {
    */
   saveInstruments: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<SaveInstrumentsRequest, SaveInstrumentsResponse>(
+    .asRoute(
       async (data, context) => {
         const instruments = (data?.instruments ?? []).map((o) => ({
           key: String(o?.key ?? ''),
@@ -83,7 +62,7 @@ export const settings = Functions.router('settings', {
   /** The default private-pay lesson rates by length (legacy #629). */
   getLessonRatesConfig: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetLessonRatesConfigRequest, GetLessonRatesConfigResponse>(
+    .asRoute(
       async () => {
         const config = await LessonRatesConfigRepository.get();
         return { config };
@@ -96,7 +75,7 @@ export const settings = Functions.router('settings', {
    */
   updateLessonRatesConfig: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<UpdateLessonRatesConfigRequest, UpdateLessonRatesConfigResponse>(
+    .asRoute(
       async (data, context) => {
         if (!data?.rateByLength || typeof data.rateByLength !== 'object') {
           throwInvalidArgument('rateByLength must be an object');
@@ -128,7 +107,7 @@ export const settings = Functions.router('settings', {
    */
   getBusinessPaymentConfig: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetBusinessPaymentConfigRequest, GetBusinessPaymentConfigResponse>(
+    .asRoute(
       async () => {
         const config = await BusinessPaymentConfigRepository.get();
         return { config };
@@ -138,10 +117,7 @@ export const settings = Functions.router('settings', {
   /** Stored without a leading @. An empty value clears it. */
   updateBusinessPaymentConfig: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<
-      UpdateBusinessPaymentConfigRequest,
-      UpdateBusinessPaymentConfigResponse
-    >(async (data, context) => {
+    .asRoute(async (data, context) => {
       const raw = (data?.venmoHandle ?? '').trim().replace(/^@/, '');
       if (raw && !/^[A-Za-z0-9_-]{5,30}$/.test(raw)) {
         throwInvalidArgument(
@@ -158,7 +134,7 @@ export const settings = Functions.router('settings', {
   /** The Square catalog object ids that count as music lessons at the POS (legacy #628). */
   getPosLessonConfig: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetPosLessonConfigRequest, GetPosLessonConfigResponse>(
+    .asRoute(
       async () => {
         const config = await PosLessonConfigRepository.get();
         return { config };
@@ -168,7 +144,7 @@ export const settings = Functions.router('settings', {
   /** De-dupes and trims the ids; stamps the editor uid. */
   updatePosLessonConfig: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<UpdatePosLessonConfigRequest, UpdatePosLessonConfigResponse>(
+    .asRoute(
       async (data, context) => {
         if (!Array.isArray(data?.lessonCatalogObjectIds)) {
           throwInvalidArgument('lessonCatalogObjectIds must be an array');
@@ -197,7 +173,7 @@ export const settings = Functions.router('settings', {
    */
   getGiftCardSettings: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetGiftCardSettingsRequest, GetGiftCardSettingsResponse>(
+    .asRoute(
       async () => {
         const settings = await GiftCardSettingsRepository.get();
         return { settings };
@@ -210,7 +186,7 @@ export const settings = Functions.router('settings', {
    */
   updateGiftCardSettings: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<UpdateGiftCardSettingsRequest, UpdateGiftCardSettingsResponse>(
+    .asRoute(
       async (data, context) => {
         const input = {
           presetCents: data?.presetCents,

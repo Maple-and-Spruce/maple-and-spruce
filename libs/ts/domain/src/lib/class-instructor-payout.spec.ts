@@ -113,11 +113,35 @@ describe('registrationEarnsInstructorShare', () => {
     expect(registrationEarnsInstructorShare(reg({ status: 'no-show' }))).toBe(true);
   });
 
-  it('counts a cancellation only when nothing was refunded', () => {
-    expect(registrationEarnsInstructorShare(reg({ status: 'cancelled' }))).toBe(true);
+  it('counts a paid cancellation only when nothing was refunded', () => {
     expect(
-      registrationEarnsInstructorShare(reg({ status: 'cancelled', refundedAt: created }))
+      registrationEarnsInstructorShare(reg({ status: 'cancelled', squarePaymentId: 'pay-1' }))
+    ).toBe(true);
+    expect(
+      registrationEarnsInstructorShare(
+        reg({ status: 'cancelled', squarePaymentId: 'pay-1', refundedAt: created })
+      )
     ).toBe(false);
+  });
+
+  it('excludes a cancellation left behind by a failed payment — nothing was collected', () => {
+    expect(
+      registrationEarnsInstructorShare(
+        reg({
+          status: 'cancelled',
+          notes: 'Payment failed: Card declined (Square: CVV_FAILURE)',
+        })
+      )
+    ).toBe(false);
+  });
+
+  it('counts confirmed and no-show whether or not a payment id is recorded', () => {
+    expect(
+      registrationEarnsInstructorShare(reg({ status: 'confirmed', squarePaymentId: 'pay-1' }))
+    ).toBe(true);
+    expect(
+      registrationEarnsInstructorShare(reg({ status: 'no-show', squarePaymentId: 'pay-1' }))
+    ).toBe(true);
   });
 
   it('excludes pending and refunded', () => {
@@ -222,14 +246,15 @@ describe('buildClassInstructorStatementDraft', () => {
     ]);
   });
 
-  it('counts no-shows and unrefunded cancellations, not pending or refunded', () => {
+  it('counts no-shows and paid, unrefunded cancellations, not pending, refunded or declined', () => {
     const draft = build({
       registrationsByClass: {
         'class-1': [
           reg({ id: 'r-confirmed' }),
           reg({ id: 'r-noshow', status: 'no-show' }),
-          reg({ id: 'r-cancel-kept', status: 'cancelled' }),
-          reg({ id: 'r-cancel-refunded', status: 'cancelled', refundedAt: created }),
+          reg({ id: 'r-cancel-kept', status: 'cancelled', squarePaymentId: 'pay-kept' }),
+          reg({ id: 'r-cancel-refunded', status: 'cancelled', squarePaymentId: 'pay-ref', refundedAt: created }),
+          reg({ id: 'r-cancel-declined', status: 'cancelled', notes: 'Payment failed: GENERIC_DECLINE' }),
           reg({ id: 'r-pending', status: 'pending' }),
           reg({ id: 'r-refunded', status: 'refunded' }),
         ],
@@ -885,6 +910,20 @@ describe('statementStaleReasons', () => {
     ]);
   });
 
+  it('flags a registration on it that turns out never to have been paid', () => {
+    expect(
+      statementStaleReasons(statement, [klass()], [reg({ status: 'cancelled' })])
+    ).toEqual([
+      { kind: 'registration-no-longer-earns', classId: 'class-1', registrationId: 'reg-1', status: 'cancelled' },
+    ]);
+  });
+
+  it('keeps a paid, unrefunded cancellation on the statement', () => {
+    expect(
+      statementStaleReasons(statement, [klass()], [reg({ status: 'cancelled', squarePaymentId: 'pay-1' })])
+    ).toEqual([]);
+  });
+
   it('flags a class whose sessions were edited', () => {
     const edited = klass({ sessions: ['2026-10-07T22:00:00Z', '2026-10-14T22:00:00Z'] });
     expect(statementStaleReasons(statement, [edited], [reg()])).toEqual([
@@ -902,6 +941,66 @@ describe('statementStaleReasons', () => {
 
   it('ignores records it was not given', () => {
     expect(statementStaleReasons(statement, [], [])).toEqual([]);
+  });
+});
+
+describe('a registration moved to another class', () => {
+  const movedAt = new Date('2026-10-20T15:00:00Z');
+  const original = reg({
+    status: 'cancelled',
+    squarePaymentId: 'pay-1',
+    movedToRegistrationId: 'reg-2',
+    movedToClassId: 'class-2',
+    movedAt,
+  });
+  const other = klass({ id: 'class-2', name: 'Mosaics', instructorId: 'inst-2', sessions: ['2026-10-28T22:00:00Z'] });
+  const became = reg({
+    id: 'reg-2',
+    classId: 'class-2',
+    squarePaymentId: 'pay-1',
+    movedFromRegistrationId: 'reg-1',
+    movedFromClassId: 'class-1',
+  });
+  const both = {
+    classes: [klass(), other],
+    registrationsByClass: { 'class-1': [original], 'class-2': [became] },
+  };
+
+  it('pays only the new class for the one payment', () => {
+    expect(build(both).totalOwedCents).toBe(0);
+    expect(
+      build({ ...both, instructor: instructor({ id: 'inst-2' }) }).totalOwedCents
+    ).toBe(4000);
+  });
+
+  it('comes off the next statement when the original class was already paid out', () => {
+    const paid = {
+      ...both,
+      existingEntries: [entry({ id: classSessionEntryId('reg-1', 0), shareCents: 4000 })],
+      paidStatementIds: new Set(['stmt-sep']),
+    };
+    const draft = build(paid);
+    expect(draft.adjustments).toEqual([
+      expect.objectContaining({ kind: 'moved', registrationId: 'reg-1', movedAt, shareCents: -4000 }),
+    ]);
+    // Once claimed, it is not taken off a second time.
+    const next = build({
+      ...paid,
+      existingEntries: [
+        ...paid.existingEntries,
+        entry({ id: classRefundEntryId('reg-1'), kind: 'class-refund', shareCents: -4000 }),
+      ],
+    });
+    expect(next.adjustments).toEqual([]);
+  });
+
+  it('makes a pending statement for the original class out of date', () => {
+    const draft = build({ registrationsByClass: { 'class-1': [reg()] } });
+    expect(
+      statementStaleReasons({ status: 'pending', classes: draft.classes }, [klass()], [original])
+    ).toEqual([
+      expect.objectContaining({ kind: 'registration-no-longer-earns', registrationId: 'reg-1', moved: true }),
+    ]);
   });
 });
 

@@ -7,10 +7,10 @@ It loads the live site and checks that the page-level redesign scripts on
 types into a field, submits a form, registers, joins a waitlist or presses a
 payment button. Safe to point at prod.
 
-| Spec                       | Covers                                                                                                                                                                                                         |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `upcoming-classes.spec.ts` | `msx` list, month headings, date blocks, craft chips + "All", "Open seats" toggle, row CTA → `/classes/<slug>#register` (desktop), phone sticky bar + no sideways scroll                                       |
-| `class-page.spec.ts`       | First listed class and (if any) a full class: `cpx` hero facts, register CTA text + `#register`, registration widget mounts (waited for, not filled), no empty info cards, phone booking bar hides at the form |
+| Spec                       | Covers                                                                                                                                                                                                                                                                                                                    |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `upcoming-classes.spec.ts` | Photo wall: every upcoming date is on it, picking an open or full date shows the booking bar → `/classes/<slug>#register`. "By date": `msx` list, month headings, date blocks, craft chips + "All", "Open seats" toggle, row CTA → `/classes/<slug>#register` (desktop), row tap → class page (phone), no sideways scroll |
+| `class-page.spec.ts`       | First listed class and (if any) a full class: day tile (date, time, seats), price, register CTA text + `#register`, registration widget mounts (waited for, not filled), no empty info cards, phone booking bar hides at the form                                                                                         |
 
 Class URLs are discovered from `/upcoming-classes` on every run, so the suite
 follows the calendar. With nothing listed, the tests skip.

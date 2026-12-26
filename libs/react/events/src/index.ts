@@ -1,7 +1,7 @@
 export { CalendarEventList } from './lib/CalendarEventList';
-export { RoomStatusCard } from './lib/RoomStatusCard';
+export { RoomStatusCard, RoomStatusCards } from './lib/RoomStatusCard';
 export { CalendarEventForm } from './lib/CalendarEventForm';
-export { BookSpruceRoomForm } from './lib/BookSpruceRoomForm';
+export { BookRoomForm } from './lib/BookRoomForm';
 export {
   CalendarEventFilterToolbar,
   type CalendarEventFilterValues,

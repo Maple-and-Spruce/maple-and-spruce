@@ -51,7 +51,7 @@ describe('getEtsyConnectionStatus', () => {
 
   it('rejects non-admin users', async () => {
     const result = await callFunction<GetEtsyConnectionStatusRequest>({
-      functionName: 'getEtsyConnectionStatus',
+      functionName: 'etsy/getEtsyConnectionStatus',
       data: {},
       idToken: nonAdminUser.idToken,
     });
@@ -63,7 +63,7 @@ describe('getEtsyConnectionStatus', () => {
       GetEtsyConnectionStatusRequest,
       GetEtsyConnectionStatusResponse
     >({
-      functionName: 'getEtsyConnectionStatus',
+      functionName: 'etsy/getEtsyConnectionStatus',
       data: {},
       idToken: adminUser.idToken,
     });
@@ -85,7 +85,7 @@ describe('getEtsyConnectionStatus', () => {
       GetEtsyConnectionStatusRequest,
       GetEtsyConnectionStatusResponse
     >({
-      functionName: 'getEtsyConnectionStatus',
+      functionName: 'etsy/getEtsyConnectionStatus',
       data: {},
       idToken: adminUser.idToken,
     });
@@ -108,7 +108,7 @@ describe('getEtsyConnectionStatus', () => {
       GetEtsyConnectionStatusRequest,
       GetEtsyConnectionStatusResponse
     >({
-      functionName: 'getEtsyConnectionStatus',
+      functionName: 'etsy/getEtsyConnectionStatus',
       data: {},
       idToken: adminUser.idToken,
     });

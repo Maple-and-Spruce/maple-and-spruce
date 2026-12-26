@@ -422,6 +422,33 @@ describe('processPosSale — dedup', () => {
     expect(mocks.markProcessed).toHaveBeenCalledWith('PAY-1');
   });
 
+  it('leaves a registration that was moved to another class cancelled', async () => {
+    mocks.getOrder.mockResolvedValue({
+      orderId: 'ORDER-1',
+      referenceId: 'reg-moved',
+      lineItems: [{ catalogObjectId: 'VAR_A', quantity: 1 }],
+    });
+    const moved = {
+      status: 'cancelled',
+      squarePaymentId: 'PAY-1',
+      movedToRegistrationId: 'reg-new',
+    };
+    mocks.findById.mockResolvedValue({
+      ...moved,
+      id: 'reg-moved',
+      source: 'web',
+      classId: 'class-1',
+      quantity: 1,
+    });
+    mocks.freshReg = moved;
+
+    await handler(makeEvent({ orderId: 'ORDER-1' }));
+
+    expect(mocks.txnUpdate).not.toHaveBeenCalled();
+    expect(mocks.queueRegistrationConfirmation).not.toHaveBeenCalled();
+    expect(mocks.markProcessed).toHaveBeenCalledWith('PAY-1');
+  });
+
   it('honors a late payment on a reaper-cancelled hold but alerts staff when it overbooks', async () => {
     mocks.getPayment.mockResolvedValue({
       status: 'COMPLETED',

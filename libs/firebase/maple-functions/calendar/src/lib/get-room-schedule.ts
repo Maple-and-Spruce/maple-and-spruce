@@ -10,8 +10,7 @@
  * exist for private events, so this must not be publicly callable.
  */
 import { throwInvalidArgument } from '@maple/firebase/functions';
-import { CalendarEventRepository } from '@maple/firebase/database';
-import { ROOMS } from '@maple/ts/domain';
+import { CalendarEventRepository, RoomRepository } from '@maple/firebase/database';
 import type {
   GetRoomScheduleRequest,
   GetRoomScheduleResponse,
@@ -20,14 +19,15 @@ import type {
 export async function getRoomSchedule(
   data: GetRoomScheduleRequest,
 ): Promise<GetRoomScheduleResponse> {
-  if (!data.room || !ROOMS.includes(data.room)) {
+  if (!data.room || !(await RoomRepository.findById(data.room))) {
     throwInvalidArgument('A valid room is required');
   }
 
+  // Still parsed: a page without the contract sends text (ADR-041).
   const start = data.start ? new Date(data.start) : undefined;
   const end = data.end ? new Date(data.end) : undefined;
   if (!start || isNaN(start.getTime()) || !end || isNaN(end.getTime())) {
-    throwInvalidArgument('start and end must be valid ISO date strings');
+    throwInvalidArgument('start and end must be valid dates');
   }
   if (end.getTime() <= start.getTime()) {
     throwInvalidArgument('end must be after start');
@@ -45,8 +45,8 @@ export async function getRoomSchedule(
       title: e.title,
       type: e.type,
       sourceRef: e.sourceRef,
-      start: e.startDateTime.toISOString(),
-      end: e.endDateTime.toISOString(),
+      start: e.startDateTime,
+      end: e.endDateTime,
     })),
   };
 }

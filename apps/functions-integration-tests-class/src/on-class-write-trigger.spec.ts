@@ -90,7 +90,7 @@ describe('onClassWrite Trigger', () => {
 
     afterAll(async () => {
       await callFunction<DeleteClassRequest>({
-        functionName: 'deleteClass',
+        functionName: 'classes/deleteClass',
         data: { id: classId },
         idToken: adminUser.idToken,
       });
@@ -103,7 +103,7 @@ describe('onClassWrite Trigger', () => {
         CreateClassRequest,
         CreateClassResponse
       >({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           name: 'Trigger Test Pottery',
           description: 'A class that should generate a calendar event automatically.',
@@ -150,7 +150,7 @@ describe('onClassWrite Trigger', () => {
 
     afterAll(async () => {
       await callFunction<DeleteClassRequest>({
-        functionName: 'deleteClass',
+        functionName: 'classes/deleteClass',
         data: { id: classId },
         idToken: adminUser.idToken,
       });
@@ -162,7 +162,7 @@ describe('onClassWrite Trigger', () => {
         CreateClassRequest,
         CreateClassResponse
       >({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           name: 'Draft Trigger Test',
           description: 'This draft class should not generate a calendar event.',
@@ -203,7 +203,7 @@ describe('onClassWrite Trigger', () => {
 
     afterAll(async () => {
       await callFunction<DeleteClassRequest>({
-        functionName: 'deleteClass',
+        functionName: 'classes/deleteClass',
         data: { id: classId },
         idToken: adminUser.idToken,
       });
@@ -216,7 +216,7 @@ describe('onClassWrite Trigger', () => {
         CreateClassRequest,
         CreateClassResponse
       >({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           name: 'Update Trigger Test',
           description: 'This class will be updated to test trigger sync.',
@@ -240,7 +240,7 @@ describe('onClassWrite Trigger', () => {
         UpdateClassRequest,
         UpdateClassResponse
       >({
-        functionName: 'updateClass',
+        functionName: 'classes/updateClass',
         data: {
           id: classId,
           name: 'Renamed Trigger Test',
@@ -277,7 +277,7 @@ describe('onClassWrite Trigger', () => {
         CreateClassRequest,
         CreateClassResponse
       >({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           name: 'Delete Trigger Test',
           description: 'This class will be deleted to test trigger cleanup.',
@@ -313,7 +313,7 @@ describe('onClassWrite Trigger', () => {
 
       // Delete the class
       await callFunction<DeleteClassRequest>({
-        functionName: 'deleteClass',
+        functionName: 'classes/deleteClass',
         data: { id: classId },
         idToken: adminUser.idToken,
       });

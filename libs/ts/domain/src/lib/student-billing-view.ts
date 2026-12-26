@@ -125,7 +125,80 @@ export function buildBillingRecords(
   return records.sort((a, b) => a.date.getTime() - b.date.getTime());
 }
 
-/** Label for the Type column. */
+/** A record on one row of the student's table. */
+export interface StudentRecordEntry {
+  record: BillingRecord;
+  /**
+   * The lesson whose row carries this record's amount: the latest it covers.
+   * Every other lesson it covers points at that one, so four lessons paid
+   * together show one amount and not four (#84). Absent on a row of its own.
+   */
+  lead?: Lesson;
+}
+
+/** A lesson with what bills it, or a bill that has no lesson to sit on. */
+export interface StudentRecordRow {
+  id: string;
+  date: Date;
+  lesson?: Lesson;
+  billing: StudentRecordEntry[];
+}
+
+/** What still wants something first, then paid, then what was called off. */
+function billingRank(record: BillingRecord): number {
+  if (!record.isSettled) return 0;
+  const { status } = record.kind === 'invoice' ? record.invoice : record.charge;
+  return status === 'paid' ? 1 : 2;
+}
+
+/**
+ * The student's lessons with their billing folded in (#84).
+ *
+ * A bill for no lesson (strings, a recital fee), or only for lessons since
+ * deleted, gets a row of its own on the day it is about. Nothing is dropped:
+ * every record is on at least one row, and its amount is on exactly one.
+ */
+export function buildStudentRecordRows(
+  lessons: Lesson[],
+  invoices: Invoice[],
+  charges: LessonScheduledCharge[]
+): StudentRecordRow[] {
+  const byId = new Map(lessons.map((lesson) => [lesson.id, lesson]));
+  const billing = new Map<string, StudentRecordEntry[]>();
+  const alone: StudentRecordRow[] = [];
+
+  for (const record of buildBillingRecords(invoices, charges)) {
+    const covered = [...new Set(record.lessonIds)]
+      .map((id) => byId.get(id))
+      .filter((lesson): lesson is Lesson => lesson !== undefined)
+      .sort((a, b) => b.scheduledAt.getTime() - a.scheduledAt.getTime());
+    if (covered.length === 0) {
+      alone.push({
+        id: `${record.kind}:${record.id}`,
+        date: record.date,
+        billing: [{ record }],
+      });
+    }
+    for (const lesson of covered) {
+      const entries = billing.get(lesson.id) ?? [];
+      billing.set(lesson.id, [...entries, { record, lead: covered[0] }]);
+    }
+  }
+
+  return [
+    ...lessons.map((lesson) => ({
+      id: lesson.id,
+      date: lesson.scheduledAt,
+      lesson,
+      billing: (billing.get(lesson.id) ?? []).sort(
+        (a, b) => billingRank(a.record) - billingRank(b.record)
+      ),
+    })),
+    ...alone,
+  ].sort((a, b) => b.date.getTime() - a.date.getTime());
+}
+
+/** What kind of record it is, in words. */
 export const BILLING_RECORD_KIND_LABELS: Record<BillingRecordKind, string> = {
   invoice: 'Invoice',
   'automatic-charge': 'Automatic charge',

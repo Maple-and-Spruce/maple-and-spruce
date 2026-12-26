@@ -8,6 +8,8 @@ type Handler = (
 ) => Promise<unknown>;
 
 const mocks = vi.hoisted(() => ({
+  withAppCheck: vi.fn(),
+  throttling: vi.fn(),
   capturedHandler: null as ((...args: unknown[]) => Promise<unknown>) | null,
   findById: vi.fn(),
   demoRsvpAdd: vi.fn(),
@@ -24,6 +26,8 @@ vi.mock('@maple/firebase/functions', () => {
   }
   const endpoint = {
     withOptions: vi.fn(() => endpoint),
+    withAppCheck: mocks.withAppCheck.mockImplementation(() => endpoint),
+    throttling: mocks.throttling.mockImplementation(() => endpoint),
     usingSecrets: vi.fn(() => endpoint),
     handle: vi.fn((h: typeof mocks.capturedHandler) => {
       mocks.capturedHandler = h;
@@ -31,6 +35,7 @@ vi.mock('@maple/firebase/functions', () => {
     }),
   };
   return {
+    signupThrottles: () => ['ip', 'email'],
     Functions: { endpoint },
     queueMail: mocks.queueMail,
     throwValidationError: (errs: Record<string, string[]>) => {
@@ -99,6 +104,17 @@ const validRsvp = {
   name: 'Jamie Rivera',
   email: 'jamie@example.com',
 };
+
+// Read before any test clears the mocks: the chain runs once, on import.
+const declaredAppCheck = mocks.withAppCheck.mock.calls[0];
+const declaredThrottle = mocks.throttling.mock.calls[0];
+
+describe('addMusicTogetherDemoRsvp protection', () => {
+  it('checks App Check without refusing, and limits by IP and email', () => {
+    expect(declaredAppCheck).toEqual(['monitor']);
+    expect(declaredThrottle).toEqual(['addMusicTogetherDemoRsvp', ['ip', 'email']]);
+  });
+});
 
 describe('addMusicTogetherDemoRsvp', () => {
   beforeEach(() => {

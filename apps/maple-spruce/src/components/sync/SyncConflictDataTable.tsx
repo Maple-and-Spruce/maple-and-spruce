@@ -7,10 +7,8 @@ import {
   IconButton,
   Typography,
   Alert,
-  Paper,
   Tooltip,
 } from '@mui/material';
-import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import WarningIcon from '@mui/icons-material/Warning';
 import ErrorIcon from '@mui/icons-material/Error';
@@ -22,7 +20,7 @@ import type {
   RequestState,
 } from '@maple/ts/domain';
 import { formatPrice } from '@maple/ts/domain';
-import { surfaces, borders, radii, shadows } from '@maple/react/theme';
+import { DataTable, type DataTableColumn } from '@maple/react/ui/data-table';
 
 interface SyncConflictDataTableProps {
   conflictsState: RequestState<SyncConflict[]>;
@@ -64,37 +62,21 @@ const statusIcons: Record<SyncConflictStatus, React.ReactNode> = {
   ignored: <ErrorIcon fontSize="small" />,
 };
 
-/**
- * Convert Firestore Timestamp or Date to a formatted string
- * Firestore returns timestamps as objects with toDate() or seconds/nanoseconds
- */
-function formatDate(date: Date | { toDate?: () => Date; seconds?: number }): string {
-  let jsDate: Date;
+const detectedFormat = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+});
 
-  if (date instanceof Date) {
-    jsDate = date;
-  } else if (typeof date === 'object' && date !== null) {
-    if ('toDate' in date && typeof date.toDate === 'function') {
-      jsDate = date.toDate();
-    } else if ('seconds' in date && typeof date.seconds === 'number') {
-      jsDate = new Date(date.seconds * 1000);
-    } else {
-      return '—';
-    }
-  } else {
-    return '—';
-  }
+function productName(conflict: SyncConflict): string {
+  const name =
+    conflict.localState.name || conflict.externalState.name || conflict.productId;
+  return conflict.variantLabel ? `${name} (${conflict.variantLabel})` : name;
+}
 
-  if (isNaN(jsDate.getTime())) {
-    return '—';
-  }
-
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(jsDate);
+function systemName({ externalState: { system } }: SyncConflict): string {
+  return systemLabels[system] ?? system;
 }
 
 export function SyncConflictDataTable({
@@ -102,38 +84,44 @@ export function SyncConflictDataTable({
   onResolve,
   filteredConflicts,
 }: SyncConflictDataTableProps) {
-  const columns: GridColDef[] = useMemo(
+  const rowsState = useMemo<RequestState<SyncConflict[]>>(
+    () =>
+      conflictsState.status === 'success' && filteredConflicts
+        ? { status: 'success', data: filteredConflicts }
+        : conflictsState,
+    [conflictsState, filteredConflicts]
+  );
+
+  const columns = useMemo<DataTableColumn<SyncConflict>[]>(
     () => [
       {
-        field: 'type',
-        headerName: 'Type',
-        width: 160,
-        renderCell: (params: GridRenderCellParams<SyncConflict>) => (
+        id: 'type',
+        accessorFn: (conflict) => typeLabels[conflict.type],
+        header: 'Type',
+        size: 160,
+        cell: ({ row: { original: conflict } }) => (
           <Chip
-            label={typeLabels[params.row.type]}
+            label={typeLabels[conflict.type]}
             size="small"
-            color={typeColors[params.row.type]}
+            color={typeColors[conflict.type]}
             variant="outlined"
           />
         ),
       },
       {
-        field: 'product',
-        headerName: 'Product',
-        flex: 1,
-        minWidth: 180,
-        valueGetter: (_value, row: SyncConflict) => {
-          const name = row.localState.name || row.externalState.name || row.productId;
-          return row.variantLabel ? `${name} (${row.variantLabel})` : name;
-        },
+        id: 'product',
+        header: 'Product',
+        size: 180,
+        accessorFn: productName,
       },
       {
-        field: 'localState',
-        headerName: 'Local State',
-        width: 150,
-        renderCell: (params: GridRenderCellParams<SyncConflict>) => {
-          const state = params.row.localState;
-          const type = params.row.type;
+        id: 'localState',
+        enableSorting: false,
+        header: 'Local State',
+        size: 150,
+        cell: ({ row: { original: conflict } }) => {
+          const state = conflict.localState;
+          const type = conflict.type;
 
           if (type === 'missing_local') {
             return (
@@ -157,26 +145,26 @@ export function SyncConflictDataTable({
         },
       },
       {
-        field: 'system',
-        headerName: 'System',
-        width: 90,
-        valueGetter: (_value, row: SyncConflict) =>
-          systemLabels[row.externalState.system] ?? row.externalState.system,
-        renderCell: (params: GridRenderCellParams<SyncConflict>) => (
+        id: 'system',
+        header: 'System',
+        size: 110,
+        accessorFn: systemName,
+        cell: ({ row: { original: conflict } }) => (
           <Chip
-            label={systemLabels[params.row.externalState.system] ?? params.row.externalState.system}
+            label={systemName(conflict)}
             size="small"
             variant="outlined"
           />
         ),
       },
       {
-        field: 'externalState',
-        headerName: 'External State',
-        width: 150,
-        renderCell: (params: GridRenderCellParams<SyncConflict>) => {
-          const state = params.row.externalState;
-          const type = params.row.type;
+        id: 'externalState',
+        enableSorting: false,
+        header: 'External State',
+        size: 150,
+        cell: ({ row: { original: conflict } }) => {
+          const state = conflict.externalState;
+          const type = conflict.type;
 
           if (type === 'missing_external') {
             return (
@@ -200,11 +188,12 @@ export function SyncConflictDataTable({
         },
       },
       {
-        field: 'difference',
-        headerName: 'Difference',
-        width: 130,
-        renderCell: (params: GridRenderCellParams<SyncConflict>) => {
-          const { localState, externalState, type } = params.row;
+        id: 'difference',
+        enableSorting: false,
+        header: 'Difference',
+        size: 130,
+        cell: ({ row: { original: conflict } }) => {
+          const { localState, externalState, type } = conflict;
 
           if (type === 'quantity_mismatch') {
             const diff = localState.quantity - externalState.quantity;
@@ -222,7 +211,7 @@ export function SyncConflictDataTable({
             const diff = localState.price - externalState.price;
             return (
               <Chip
-                label={`${diff > 0 ? '+' : ''}${formatPrice(diff)}`}
+                label={`${diff > 0 ? '+' : '-'}${formatPrice(Math.abs(diff))}`}
                 size="small"
                 color={diff > 0 ? 'success' : 'error'}
                 variant="outlined"
@@ -238,36 +227,37 @@ export function SyncConflictDataTable({
         },
       },
       {
-        field: 'detectedAt',
-        headerName: 'Detected',
-        width: 130,
-        valueGetter: (_value, row: SyncConflict) => row.detectedAt,
-        renderCell: (params: GridRenderCellParams<SyncConflict>) => (
+        id: 'detectedAt',
+        accessorFn: (conflict) => conflict.detectedAt.getTime(),
+        header: 'Detected',
+        size: 150,
+        cell: ({ row: { original: conflict } }) => (
           <Typography variant="body2">
-            {formatDate(params.row.detectedAt)}
+            {detectedFormat.format(conflict.detectedAt)}
           </Typography>
         ),
       },
       {
-        field: 'status',
-        headerName: 'Status',
-        width: 120,
-        renderCell: (params: GridRenderCellParams<SyncConflict>) => (
+        accessorKey: 'status',
+        header: 'Status',
+        size: 120,
+        cell: ({ row: { original: conflict } }) => (
           <Chip
-            icon={statusIcons[params.row.status] as React.ReactElement}
-            label={params.row.status}
+            icon={statusIcons[conflict.status] as React.ReactElement}
+            label={conflict.status}
             size="small"
-            color={statusColors[params.row.status]}
-            variant={params.row.status === 'pending' ? 'filled' : 'outlined'}
+            color={statusColors[conflict.status]}
+            variant={conflict.status === 'pending' ? 'filled' : 'outlined'}
           />
         ),
       },
       {
-        field: 'resolution',
-        headerName: 'Resolution',
-        width: 130,
-        renderCell: (params: GridRenderCellParams<SyncConflict>) => {
-          if (!params.row.resolution) {
+        id: 'resolution',
+        accessorFn: (conflict) => conflict.resolution ?? '',
+        header: 'Resolution',
+        size: 130,
+        cell: ({ row: { original: conflict } }) => {
+          if (!conflict.resolution) {
             return (
               <Typography variant="body2" color="textSecondary">
                 —
@@ -275,32 +265,30 @@ export function SyncConflictDataTable({
             );
           }
 
-          const systemName = systemLabels[params.row.externalState.system] ?? params.row.externalState.system;
+          const system = systemName(conflict);
           const resolutionLabels: Record<string, string> = {
             use_local: 'Used Local',
-            use_external: `Used ${systemName}`,
+            use_external: `Used ${system}`,
             manual: 'Manual',
             ignored: 'Ignored',
           };
 
           return (
-            <Tooltip title={params.row.notes || ''}>
+            <Tooltip title={conflict.notes || ''}>
               <Typography variant="body2">
-                {resolutionLabels[params.row.resolution] || params.row.resolution}
+                {resolutionLabels[conflict.resolution] || conflict.resolution}
               </Typography>
             </Tooltip>
           );
         },
       },
       {
-        field: 'actions',
-        headerName: 'Actions',
-        width: 100,
-        sortable: false,
-        filterable: false,
-        disableColumnMenu: true,
-        renderCell: (params: GridRenderCellParams<SyncConflict>) => {
-          if (params.row.status !== 'pending') {
+        id: 'actions',
+        header: 'Actions',
+        size: 100,
+        enableSorting: false,
+        cell: ({ row: { original: conflict } }) => {
+          if (conflict.status !== 'pending') {
             return (
               <Typography variant="body2" color="textSecondary">
                 —
@@ -311,7 +299,7 @@ export function SyncConflictDataTable({
           return (
             <Tooltip title="Resolve conflict">
               <IconButton
-                onClick={() => onResolve(params.row)}
+                onClick={() => onResolve(conflict)}
                 size="small"
                 color="primary"
                 aria-label="Resolve"
@@ -334,15 +322,6 @@ export function SyncConflictDataTable({
     );
   }
 
-  if (conflictsState.status === 'idle') {
-    return null;
-  }
-
-  // Use filtered conflicts if provided, otherwise use all conflicts from state
-  const conflicts =
-    filteredConflicts ??
-    (conflictsState.status === 'success' ? conflictsState.data : []);
-
   if (conflictsState.status === 'success' && conflictsState.data.length === 0) {
     return (
       <Box
@@ -360,57 +339,14 @@ export function SyncConflictDataTable({
   }
 
   return (
-    <Paper
-      elevation={0}
-      sx={{
-        width: '100%',
-        backgroundColor: surfaces.paper,
-        borderRadius: `${radii.lg}px`,
-        border: `1px solid ${borders.default}`,
-        boxShadow: shadows.sm,
-        overflow: 'hidden',
-      }}
-    >
-      <DataGrid
-        rows={conflicts}
-        columns={columns}
-        loading={conflictsState.status === 'loading'}
-        pageSizeOptions={[10, 25, 50]}
-        initialState={{
-          pagination: { paginationModel: { pageSize: 25 } },
-          sorting: { sortModel: [{ field: 'detectedAt', sort: 'desc' }] },
-        }}
-        disableRowSelectionOnClick
-        autoHeight
-        sx={{
-          border: 'none',
-          backgroundColor: surfaces.paper,
-          // MUI X 9 sets its theme variables from a later <style> rule with the
-          // same specificity as sx, so a plain sx variable loses. `&.MuiDataGrid-root`
-          // doubles the class and wins.
-          '&.MuiDataGrid-root': {
-            '--DataGrid-t-header-background-base': surfaces.tableHeader,
-          },
-          '& .MuiDataGrid-columnHeaders': {
-            backgroundColor: surfaces.tableHeader,
-            borderBottom: `1px solid ${borders.subtle}`,
-          },
-          '& .MuiDataGrid-columnHeaderTitle': {
-            fontWeight: 600,
-          },
-          '& .MuiDataGrid-cell': {
-            display: 'flex',
-            alignItems: 'center',
-            borderColor: borders.subtle,
-          },
-          '& .MuiDataGrid-row:last-child .MuiDataGrid-cell': {
-            borderBottom: 'none',
-          },
-          '& .MuiDataGrid-footerContainer': {
-            borderTop: `1px solid ${borders.subtle}`,
-          },
-        }}
-      />
-    </Paper>
+    <DataTable
+      label="Sync conflicts"
+      rowsState={rowsState}
+      columns={columns}
+      getRowId={(conflict) => conflict.id}
+      initialSort={{ id: 'detectedAt', desc: true }}
+      pinned={{ end: ['actions'] }}
+      emptyMessage="No conflicts with this status"
+    />
   );
 }

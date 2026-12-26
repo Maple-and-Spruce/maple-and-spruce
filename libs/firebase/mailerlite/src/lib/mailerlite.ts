@@ -1,5 +1,7 @@
 /**
- * Minimal MailerLite e-commerce client.
+ * Minimal MailerLite client: e-commerce orders, who has unsubscribed
+ * (`findUnmailableEmails`), the website's sign-up (`subscribe`) and its news
+ * list (`listNewsletters`), at the end.
  *
  * Sends orders to a MailerLite "custom" shop so campaign and automation reports
  * show the sales they earned. MailerLite credits an order to an email when the
@@ -210,4 +212,179 @@ export async function tryRecordOrder(
     });
     return false;
   }
+}
+
+/** What reading subscribers needs: no shop. */
+export type MailerLiteConnection = Omit<MailerLiteConfig, 'shopId'>;
+
+/** Statuses that mean "do not send this person marketing". */
+const UNMAILABLE_STATUSES = ['unsubscribed', 'junk', 'bounced'];
+
+/** Pages of 1000. Far past this list; stops a cursor that never ends. */
+const MAX_SUBSCRIBER_PAGES = 20;
+
+/**
+ * Every address that unsubscribed, reported us as spam, or bounced, in lower
+ * case. Throws when MailerLite cannot say, including when there is more than
+ * was read: a caller about to send must not take a partial list for a whole one.
+ *
+ * @see https://developers.mailerlite.com/api/subscribers#list-all-subscribers
+ */
+export async function findUnmailableEmails(
+  config: MailerLiteConnection,
+): Promise<Set<string>> {
+  const found = new Set<string>();
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_SUBSCRIBER_PAGES; page++) {
+    const query = new URLSearchParams({
+      'filter[status]': UNMAILABLE_STATUSES.join(','),
+      limit: '1000',
+      ...(cursor ? { cursor } : {}),
+    });
+    const response = await fetch(`${config.baseUrl}/api/subscribers?${query}`, {
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(
+        config.timeoutMs ?? DEFAULT_MAILERLITE_TIMEOUT_MS,
+      ),
+    });
+    if (!response.ok) {
+      const body = await response.text().catch(() => '');
+      throw new MailerLiteError(response.status, body);
+    }
+    const result = (await response.json()) as {
+      data?: Array<{ email: string; status: string }>;
+      meta?: { next_cursor?: string | null };
+    };
+    if (!Array.isArray(result.data)) {
+      throw new Error('MailerLite: unexpected subscribers response');
+    }
+    for (const subscriber of result.data) {
+      // Checked here too, so an ignored filter cannot suppress everyone.
+      if (UNMAILABLE_STATUSES.includes(subscriber.status)) {
+        found.add(subscriber.email.trim().toLowerCase());
+      }
+    }
+    cursor = result.meta?.next_cursor ?? undefined;
+    if (!cursor) return found;
+  }
+  throw new Error('MailerLite: too many subscriber pages');
+}
+
+async function api(
+  config: MailerLiteConnection,
+  path: string,
+  init: { method: 'GET' } | { method: 'POST'; body: unknown },
+): Promise<unknown> {
+  const response = await fetch(`${config.baseUrl}/api${path}`, {
+    method: init.method,
+    headers: {
+      Authorization: `Bearer ${config.apiKey}`,
+      Accept: 'application/json',
+      ...(init.method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(init.method === 'POST' ? { body: JSON.stringify(init.body) } : {}),
+    signal: AbortSignal.timeout(
+      config.timeoutMs ?? DEFAULT_MAILERLITE_TIMEOUT_MS,
+    ),
+  });
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    throw new MailerLiteError(response.status, body);
+  }
+  return response.json();
+}
+
+/**
+ * Put someone on the mailing list because they asked to be on it. Only ever
+ * call this for a person's own sign-up; a purchase is not one.
+ *
+ * Safe to repeat: an existing subscriber is left as they are. `resubscribe`
+ * brings back someone who had unsubscribed. Without it MailerLite refuses them
+ * with a 422, and a person who signs up again means it.
+ *
+ * @see https://developers.mailerlite.com/api/subscribers#createupsert-subscriber
+ */
+export async function subscribe(
+  config: MailerLiteConnection,
+  person: { email: string; ip?: string },
+): Promise<void> {
+  await api(config, '/subscribers', {
+    method: 'POST',
+    body: {
+      email: person.email.trim().toLowerCase(),
+      resubscribe: true,
+      ...(person.ip ? { ip_address: person.ip } : {}),
+    },
+  });
+}
+
+/** A newsletter's subject, public web version and send time. */
+export interface MailerLiteNewsletter {
+  title: string;
+  url: string;
+  sentAt: string;
+}
+
+/** Where MailerLite serves the public web version of an email. */
+const PREVIEW_ORIGIN = 'https://preview.mailerlite.io/';
+
+/** Far more than the site shows, since some are filtered out below. */
+const NEWSLETTERS_READ = 25;
+
+/**
+ * Newsletters that went to EVERY subscriber, newest first.
+ *
+ * One sent to a group or segment (class attendees, say) was not written for
+ * the public, so only campaigns with an empty recipient filter count. Subjects
+ * that use a merge tag (`{$name}`) are left out: they only read right in the
+ * email.
+ *
+ * @see https://developers.mailerlite.com/api/campaigns#campaign-list
+ */
+export async function listNewsletters(
+  config: MailerLiteConnection,
+): Promise<MailerLiteNewsletter[]> {
+  const query = new URLSearchParams({
+    'filter[status]': 'sent',
+    'filter[type]': 'regular',
+    limit: String(NEWSLETTERS_READ),
+  });
+  const result = (await api(config, `/campaigns?${query}`, {
+    method: 'GET',
+  })) as {
+    data?: Array<{
+      status?: string;
+      filter?: unknown;
+      started_at?: string | null;
+      emails?: Array<{ subject?: string | null; preview_url?: string | null }>;
+    }>;
+  };
+  if (!Array.isArray(result.data)) {
+    throw new Error('MailerLite: unexpected campaigns response');
+  }
+  return result.data
+    .flatMap((campaign) => {
+      const toEveryone =
+        Array.isArray(campaign.filter) && campaign.filter.length === 0;
+      const email = campaign.emails?.[0];
+      const title = email?.subject?.trim();
+      const url = email?.preview_url;
+      // "2026-12-15 16:00:53", in UTC.
+      const sent = new Date(`${campaign.started_at?.replace(' ', 'T')}Z`);
+      if (
+        campaign.status !== 'sent' ||
+        !toEveryone ||
+        !title ||
+        title.includes('{$') ||
+        !url?.startsWith(PREVIEW_ORIGIN) ||
+        Number.isNaN(sent.getTime())
+      ) {
+        return [];
+      }
+      return [{ title, url, sentAt: sent.toISOString() }];
+    })
+    .sort((a, b) => b.sentAt.localeCompare(a.sentAt));
 }

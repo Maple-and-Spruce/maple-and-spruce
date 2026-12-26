@@ -26,6 +26,7 @@ import type {
   CraftClubMemberStatus,
 } from '@maple/ts/domain';
 import { CRAFT_CLUB_MONTHLY_PRICE_CENTS, errorMessageFor } from '@maple/ts/domain';
+import { CopyActiveEmailsButton } from '../../../components/craft-club/CopyActiveEmailsButton';
 import { useCraftClubMembers } from '../../../hooks';
 
 const STATUS_LABELS: Record<CraftClubMemberStatus, string> = {
@@ -66,6 +67,8 @@ export default function CraftClubPage() {
 
   const { membersState, approveMember, updateMember, subscriptionAction } =
     useCraftClubMembers(filters);
+  // The same list, and no second request, until a filter is picked.
+  const { membersState: allMembersState } = useCraftClubMembers();
 
   // Approve-by-email form
   const [email, setEmail] = useState('');
@@ -73,6 +76,25 @@ export default function CraftClubPage() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [rowBusyId, setRowBusyId] = useState<string | null>(null);
+  const [rowError, setRowError] = useState<string | null>(null);
+
+  /** Runs one member's action. A failure has to be seen: they may still be charged. */
+  const runForMember = useCallback(
+    async (member: CraftClubMember, doing: string, action: () => Promise<unknown>) => {
+      setRowBusyId(member.id);
+      setRowError(null);
+      try {
+        await action();
+      } catch (err) {
+        setRowError(
+          `Could not ${doing} ${member.email}: ${errorMessageFor(err, 'it may not have gone through. Reload the page to check.')}`
+        );
+      } finally {
+        setRowBusyId(null);
+      }
+    },
+    []
+  );
 
   const monthlyPrice = (CRAFT_CLUB_MONTHLY_PRICE_CENTS / 100).toFixed(2);
 
@@ -99,47 +121,24 @@ export default function CraftClubPage() {
     [approveMember, email, name]
   );
 
-  const handlePromoteRequest = useCallback(
-    async (member: CraftClubMember) => {
-      setRowBusyId(member.id);
-      try {
-        await approveMember({ email: member.email });
-      } finally {
-        setRowBusyId(null);
-      }
-    },
-    [approveMember]
-  );
+  const handlePromoteRequest = (member: CraftClubMember) =>
+    runForMember(member, 'approve', () => approveMember({ email: member.email }));
 
-  const handleRevoke = useCallback(
-    async (member: CraftClubMember) => {
-      setRowBusyId(member.id);
-      try {
-        await updateMember({ id: member.id, status: 'cancelled' });
-      } finally {
-        setRowBusyId(null);
-      }
-    },
-    [updateMember]
-  );
+  const handleRevoke = (member: CraftClubMember) =>
+    runForMember(member, 'revoke', () => updateMember({ id: member.id, status: 'cancelled' }));
 
-  const handleSubscriptionAction = useCallback(
-    async (action: 'pause' | 'resume' | 'cancel', member: CraftClubMember) => {
-      if (action === 'cancel') {
-        const ok = window.confirm(
-          `Cancel ${member.email}'s Craft Club membership? They keep access through the current period.`
-        );
-        if (!ok) return;
-      }
-      setRowBusyId(member.id);
-      try {
-        await subscriptionAction(action, member.id);
-      } finally {
-        setRowBusyId(null);
-      }
-    },
-    [subscriptionAction]
-  );
+  const handleSubscriptionAction = async (
+    action: 'pause' | 'resume' | 'cancel',
+    member: CraftClubMember
+  ) => {
+    if (action === 'cancel') {
+      const ok = window.confirm(
+        `Cancel ${member.email}'s Craft Club membership? They keep access through the current period.`
+      );
+      if (!ok) return;
+    }
+    await runForMember(member, action, () => subscriptionAction(action, member.id));
+  };
 
   const members =
     membersState.status === 'success' ? membersState.data : [];
@@ -199,7 +198,16 @@ export default function CraftClubPage() {
       </Paper>
 
       {/* Filter */}
-      <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 2,
+          mb: 2,
+        }}
+      >
         <FormControl size="small" sx={{ minWidth: 180 }}>
           <InputLabel>Filter by Status</InputLabel>
           <Select
@@ -223,7 +231,14 @@ export default function CraftClubPage() {
             ))}
           </Select>
         </FormControl>
+        <CopyActiveEmailsButton allMembersState={allMembersState} />
       </Box>
+
+      {rowError && (
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setRowError(null)}>
+          {rowError}
+        </Alert>
+      )}
 
       {membersState.status === 'loading' && (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>

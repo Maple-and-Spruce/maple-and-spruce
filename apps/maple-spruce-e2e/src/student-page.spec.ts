@@ -14,8 +14,8 @@ import {
  * The student page, assembled: real Next.js app, real callables, seeded
  * emulator data (#84, #88).
  *
- * The tables are covered component by component in Storybook. What only this
- * can prove is the page's wiring — that the charges reach the billing table,
+ * The table is covered in Storybook. What only this can prove is the page's
+ * wiring — that lessons, invoices and charges reach the one table,
  * and that Waive, Cancel and Mark paid call the server with the right
  * arguments and the table refetches into the right state afterwards.
  */
@@ -33,7 +33,15 @@ async function openStudent(page: Page, id: string, name: string) {
 const billingRow = (page: Page, amount: string) =>
   page.getByRole('row').filter({ hasText: amount });
 
-test.describe('Student page — lessons and billing tables', () => {
+/** Opens a row's ⋮ menu and picks one of the things in it. */
+async function pickFromMenu(page: Page, amount: string, item: RegExp) {
+  await billingRow(page, amount)
+    .getByRole('button', { name: /^More for/ })
+    .click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+test.describe('Student page — lessons and billing table', () => {
   test.beforeEach(async () => {
     // Every test starts from the seeded state, including a retry of one that
     // already waived or paid something.
@@ -58,7 +66,7 @@ test.describe('Student page — lessons and billing tables', () => {
     ).toHaveCount(0);
   });
 
-  test('billing shows what needs attention, and history on request', async ({
+  test('each lesson says what paid for it, and the open bills can be singled out', async ({
     page,
   }) => {
     await openStudent(page, STUDENT_ID, STUDENT_NAME);
@@ -72,48 +80,49 @@ test.describe('Student page — lessons and billing tables', () => {
     );
     await expect(billingRow(page, AMOUNTS.sentInvoice)).toBeVisible();
 
-    // Settled rows are hidden by default.
-    await expect(billingRow(page, AMOUNTS.manualPaidCharge)).toHaveCount(0);
-    await expect(billingRow(page, AMOUNTS.paidInvoice)).toHaveCount(0);
-
-    await page.getByLabel(/show paid & closed/i).click();
     await expect(billingRow(page, AMOUNTS.manualPaidCharge)).toContainText(
       'Manual charge'
     );
+    // An invoice with no lesson on it is in the same table.
     await expect(billingRow(page, AMOUNTS.paidInvoice)).toContainText(
-      'Marked paid manually'
+      'marked paid'
     );
+
+    // Only what still wants something.
+    await page.getByLabel(/only open billing/i).click();
+    await expect(billingRow(page, AMOUNTS.manualPaidCharge)).toHaveCount(0);
+    await expect(billingRow(page, AMOUNTS.paidInvoice)).toHaveCount(0);
+    await expect(billingRow(page, AMOUNTS.sentInvoice)).toBeVisible();
   });
 
   test('waive, cancel and mark paid reach the server and settle the rows', async ({
     page,
   }) => {
     await openStudent(page, STUDENT_ID, STUDENT_NAME);
+    const onlyOpen = page.getByLabel(/only open billing/i);
+    await onlyOpen.click();
 
-    // Waive: asks why, then the charge settles and leaves the default view.
-    await billingRow(page, AMOUNTS.chargeToWaive)
-      .getByRole('button', { name: /waive charge/i })
-      .click();
+    // Waive: asks why, then the charge settles and leaves the open bills.
+    await pickFromMenu(page, AMOUNTS.chargeToWaive, /^Waive the/);
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel(/reason/i).fill('Makeup for a cancelled lesson');
     await dialog.getByRole('button', { name: /waive \$41\.25/i }).click();
     await expect(billingRow(page, AMOUNTS.chargeToWaive)).toHaveCount(0);
 
     // Cancel.
-    await billingRow(page, AMOUNTS.chargeToCancel)
-      .getByRole('button', { name: /cancel charge/i })
-      .click();
+    await pickFromMenu(page, AMOUNTS.chargeToCancel, /^Cancel the/);
+    await page.getByRole('button', { name: 'Cancel the charge' }).click();
     await expect(billingRow(page, AMOUNTS.chargeToCancel)).toHaveCount(0);
 
     // Mark a sent invoice paid via Venmo.
     await billingRow(page, AMOUNTS.sentInvoice)
-      .getByRole('button', { name: /mark invoice paid/i })
+      .getByRole('button', { name: 'Mark paid' })
       .click();
     await page.getByRole('menuitem', { name: /paid via venmo/i }).click();
     await expect(billingRow(page, AMOUNTS.sentInvoice)).toHaveCount(0);
 
     // All three are on record as what was done, not merely gone.
-    await page.getByLabel(/show paid & closed/i).click();
+    await onlyOpen.click();
     await expect(billingRow(page, AMOUNTS.chargeToWaive)).toContainText(
       'Makeup for a cancelled lesson'
     );
@@ -121,10 +130,10 @@ test.describe('Student page — lessons and billing tables', () => {
       'Waived'
     );
     await expect(billingRow(page, AMOUNTS.chargeToCancel)).toContainText(
-      'Cancelled'
+      'Charge cancelled'
     );
     await expect(billingRow(page, AMOUNTS.sentInvoice)).toContainText(
-      'Paid via Venmo'
+      'via Venmo'
     );
 
     // And it survives a reload, so it was the server, not local state.
@@ -132,19 +141,18 @@ test.describe('Student page — lessons and billing tables', () => {
     await expect(
       page.getByRole('heading', { name: STUDENT_NAME, level: 1 })
     ).toBeVisible({ timeout: 20_000 });
-    await page.getByLabel(/show paid & closed/i).click();
     await expect(billingRow(page, AMOUNTS.chargeToCancel)).toContainText(
-      'Cancelled'
+      'Charge cancelled'
     );
   });
 
-  test('a Hope Scholarship student has no billing table', async ({ page }) => {
+  test('a Hope Scholarship student has no billing', async ({ page }) => {
     await openStudent(page, HOPE_STUDENT_ID, HOPE_STUDENT_NAME);
 
     // The seeded Hope student has no lessons; the record says so, and there
     // is nothing to charge from.
     await expect(page.getByText('No lessons yet.')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('button', { name: /^More for/ })).toHaveCount(0);
-    await expect(page.getByLabel(/show paid & closed/i)).toHaveCount(0);
+    await expect(page.getByLabel(/only open billing/i)).toHaveCount(0);
   });
 });

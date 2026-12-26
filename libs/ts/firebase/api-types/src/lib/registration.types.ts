@@ -92,6 +92,50 @@ export interface CancelRegistrationResponse {
 }
 
 // ============================================================================
+// Move Registration to another class (Admin)
+// ============================================================================
+
+export interface GetRegistrationMoveTargetsRequest {
+  /** The registration to move. */
+  id: string;
+}
+
+/** A class the registration could move to: published, ahead, with room for it. */
+export interface RegistrationMoveTarget {
+  classId: string;
+  name: string;
+  /** The first session. */
+  startsAt: Date;
+  sessionCount: number;
+  /** Per spot, before tax. */
+  priceCents: number;
+  openSpots: number;
+}
+
+export interface GetRegistrationMoveTargetsResponse {
+  /** Soonest first. */
+  targets: RegistrationMoveTarget[];
+}
+
+export interface MoveRegistrationRequest {
+  id: string;
+  targetClassId: string;
+  /** Email the customer that their spot on the new class is reserved. */
+  emailCustomer: boolean;
+  /** Added to the staff notes on both registrations, e.g. how a price difference is settled. */
+  note?: string;
+}
+
+export interface MoveRegistrationResponse {
+  /** The original, now cancelled without a refund. */
+  original: Registration;
+  /** The new one, holding the seat and the payment. */
+  registration: Registration;
+  /** Whether an email to the customer was queued. */
+  emailed: boolean;
+}
+
+// ============================================================================
 // Calculate Registration Cost (Public - for checkout form)
 // ============================================================================
 
@@ -311,9 +355,41 @@ export type LookupRegistrationForCancellationResponse =
       freeCancellationUntil?: string;
       /** The customer already asked to cancel; Katie has the request. */
       cancellationRequested: boolean;
+      status: 'confirmed' | 'cancelled' | 'refunded';
+      amountPaidCents: number;
+      /** What has gone back so far. */
+      refundedCents: number;
+      /**
+       * Whether cancelling refunds straight away, or goes to Katie to finish.
+       * Present with `freeCancellationUntil`. A preview: the cancellation
+       * itself decides again.
+       */
+      cancelledBy?: 'online' | 'katie';
     };
 
-/** Ask Katie to cancel a registration before its free cancellation date. */
+/** Cancel one's own class registration before its free cancellation date. */
+export interface CancelOwnRegistrationRequest {
+  confirmationNumber: string;
+  email: string;
+}
+
+/**
+ * - `cancelled`: done, and `refundedCents` is on its way back (0 if nothing
+ *   was paid)
+ * - `requested`: Katie will finish it. `refundedCents` is any part Square
+ *   already accepted.
+ * - `in-progress`: another try holds it, or the last step did not save.
+ *   Looking it up again in a few minutes shows where it stands.
+ */
+export type CancelOwnRegistrationResponse =
+  | { outcome: 'cancelled'; refundedCents: number }
+  | { outcome: 'requested'; refundedCents: number }
+  | { outcome: 'in-progress' };
+
+/**
+ * Ask Katie to cancel a registration before its free cancellation date. Only
+ * cancel pages published before online cancellation still send this.
+ */
 export interface RequestRegistrationCancellationRequest {
   confirmationNumber: string;
   email: string;

@@ -19,6 +19,7 @@ import type {
   DeleteCalendarEventRequest,
   DeleteCalendarEventResponse,
 } from '@maple/ts/firebase/api-types';
+import { calendarApi, createClient } from '@maple/ts/firebase/api-contract';
 
 function futureStart(): Date {
   const d = new Date();
@@ -70,6 +71,101 @@ describe('Calendar Event Functions', () => {
   afterAll(async () => {
     await clearAuthEmulator();
     await clearFirestoreEmulator();
+  });
+
+  // The rest of this file calls the router the way a page without the contract
+  // does. This is the way the portal does (ADR-041).
+  describe('With the typed contract', () => {
+    it('books a room and reads it back with dates as dates', async () => {
+      const api = createClient(calendarApi, async (router, route, data) => {
+        const result = await callFunction<unknown, unknown>({
+          functionName: `${router}/${route}`,
+          data,
+          idToken: adminUser.idToken,
+        });
+        expect(result.status).toBe(200);
+        return result.data;
+      });
+      const startDateTime = new Date('2027-03-04T15:00:00.000Z');
+      const endDateTime = new Date('2027-03-04T16:00:00.000Z');
+      const { calendarEvent } = await api.createCalendarEvent({
+        ...SAMPLE_EVENT,
+        room: 'spruce',
+        startDateTime,
+        endDateTime,
+      });
+      expect(calendarEvent).toMatchObject({ startDateTime, endDateTime });
+
+      const { windows } = await api.getRoomSchedule({
+        room: 'spruce',
+        start: new Date('2027-03-04T00:00:00.000Z'),
+        end: new Date('2027-03-05T00:00:00.000Z'),
+      });
+      expect(windows).toMatchObject([
+        { eventId: calendarEvent.id, start: startDateTime, end: endDateTime },
+      ]);
+
+      await api.deleteCalendarEvent({ id: calendarEvent.id });
+    });
+  });
+
+  describe('Managed rooms', () => {
+    const api = createClient(calendarApi, async (router, route, data) => {
+      const result = await callFunction<unknown, unknown>({
+        functionName: `${router}/${route}`,
+        data,
+        idToken: adminUser.idToken,
+      });
+      if (result.status !== 200) throw new Error(JSON.stringify(result.error));
+      return result.data;
+    });
+    const at = (hour: number) => new Date(Date.UTC(2027, 4, 6, hour));
+    const book = (room: string, hour: number) =>
+      api.createCalendarEvent({
+        ...SAMPLE_EVENT,
+        type: 'event',
+        room,
+        startDateTime: at(hour),
+        endDateTime: at(hour + 1),
+      });
+    const windowsIn = async (room: string) =>
+      (await api.getRoomSchedule({ room, start: at(0), end: at(23) })).windows;
+
+    it('adds a room that is booked apart from Spruce, then retires it', async () => {
+      expect((await api.getRooms({})).rooms).toMatchObject([
+        { id: 'spruce', name: 'Spruce Room', active: true },
+      ]);
+
+      const { room } = await api.createRoom({ name: 'Test Loft' });
+      await expect(api.createRoom({ name: 'test loft' })).rejects.toThrow(/already exists/);
+
+      const { calendarEvent } = await book(room.id, 15);
+      expect(await windowsIn(room.id)).toMatchObject([{ eventId: calendarEvent.id }]);
+      expect(await windowsIn('spruce')).toEqual([]);
+
+      // Held while something is booked in it, free to retire after.
+      await expect(api.updateRoom({ id: room.id, active: false })).rejects.toThrow(
+        /1 upcoming booking/
+      );
+      await api.deleteCalendarEvent({ id: calendarEvent.id });
+      await api.updateRoom({ id: room.id, active: false });
+      await expect(book(room.id, 17)).rejects.toThrow(/no longer in use/);
+      expect((await api.getRooms({})).rooms).toMatchObject([
+        { id: 'spruce' },
+        { id: room.id, name: 'Test Loft', active: false },
+      ]);
+    });
+
+    it('renames Spruce without losing it, and never retires it', async () => {
+      await api.updateRoom({ id: 'spruce', name: 'Big Room' });
+      expect((await api.getRooms({})).rooms[0]).toMatchObject({ id: 'spruce', name: 'Big Room' });
+      await expect(api.updateRoom({ id: 'spruce', active: false })).rejects.toThrow();
+      await api.updateRoom({ id: 'spruce', name: 'Spruce Room' });
+    });
+
+    it('refuses a room that does not exist', async () => {
+      await expect(book('nowhere', 15)).rejects.toThrow(/does not exist/);
+    });
   });
 
   describe('Lesson-teacher calendar scoping (#49): book rooms only', () => {

@@ -1,80 +1,69 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { callDeduped } from './call-deduped';
-import type { RequestState, Room, RoomBusyWindow } from '@maple/ts/domain';
-import type {
-  GetRoomScheduleRequest,
-  GetRoomScheduleResponse,
-} from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { useQuery } from '@tanstack/react-query';
+import type { RoomId, RoomBusyWindow } from '@maple/ts/domain';
+import { calendarApi, createClient } from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
+import { useRequestState } from './use-request-state';
+
+const api = createClient(calendarApi, callRoute);
+
+/** Prefix of every room schedule query. */
+export const ROOM_SCHEDULE_KEY = ['roomSchedule'];
+
+/** The local calendar day, for keys: the clock ticking must not start a new request. */
+export const localDayKey = (d: Date): string =>
+  `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+
+async function fetchRoomWindows(room: RoomId, start: Date, end: Date): Promise<RoomBusyWindow[]> {
+  const { windows } = await api.getRoomSchedule({ room, start, end });
+  return windows.sort((a, b) => a.start.getTime() - b.start.getTime());
+}
+
+export interface RoomWindowsQuery {
+  room: RoomId;
+  /** Which stretch of time this is, by day. Changing it starts a new request. */
+  span: readonly string[];
+  /** The exact times, worked out when the request is made. Null to wait. */
+  range: () => { start: Date; end: Date } | null;
+  /**
+   * For deciding whether a time is free: never show an earlier answer while
+   * checking, since the room may have been booked since.
+   */
+  forBooking?: boolean;
+}
 
 /**
- * Hook for fetching a room's busy windows for the rest of today.
- *
- * Powers point-in-time status displays (the dashboard "right now" widget).
- * Windows are re-hydrated to Date objects and sorted by start time.
+ * A room's busy windows over a span, soonest first. Always asks again when
+ * opened: classes, lessons and events all book rooms.
  */
-export function useRoomSchedule(room: Room) {
-  const [roomScheduleState, setRoomScheduleState] = useState<
-    RequestState<RoomBusyWindow[]>
-  >({
-    status: 'idle',
+export function useRoomWindows({ room, span, range, forBooking = false }: RoomWindowsQuery) {
+  const query = useQuery({
+    queryKey: [...ROOM_SCHEDULE_KEY, room, forBooking ? 'booking' : 'display', ...span],
+    queryFn: () => {
+      const times = range();
+      return times ? fetchRoomWindows(room, times.start, times.end) : [];
+    },
+    enabled: range() !== null,
+    staleTime: 0,
+    ...(forBooking && { gcTime: 0 }),
   });
+  return { roomScheduleState: useRequestState(query, 'Failed to fetch room schedule') };
+}
 
-  const fetchRoomSchedule = useCallback(async () => {
-    setRoomScheduleState({ status: 'loading' });
-
-    try {
-      const now = new Date();
-      const endOfDay = new Date(now);
-      endOfDay.setHours(23, 59, 59, 999);
-
-      // Dedupe by room only — `start`/`end` are derived from the current
-      // instant, so they differ by milliseconds between remounts and would
-      // otherwise defeat the in-flight dedupe.
-      const result = await callDeduped<
-        GetRoomScheduleRequest,
-        GetRoomScheduleResponse
-      >(
-        { router: 'calendar', route: 'getRoomSchedule' },
-        {
-          room,
-          start: now.toISOString(),
-          end: endOfDay.toISOString(),
-        },
-        `getRoomSchedule:${room}`
-      );
-
-      const windows: RoomBusyWindow[] = result.data.windows
-        .map((w) => ({
-          eventId: w.eventId,
-          title: w.title,
-          type: w.type,
-          sourceRef: w.sourceRef,
-          start: new Date(w.start),
-          end: new Date(w.end),
-        }))
-        .sort((a, b) => a.start.getTime() - b.start.getTime());
-
-      setRoomScheduleState({ status: 'success', data: windows });
-    } catch (error) {
-      console.error('Failed to fetch room schedule:', error);
-      setRoomScheduleState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch room schedule'),
-      });
-    }
-  }, [room]);
-
-  // Fetch on mount and when the room changes
-  useEffect(() => {
-    fetchRoomSchedule();
-  }, [fetchRoomSchedule]);
-
-  return {
-    roomScheduleState,
-    fetchRoomSchedule,
-  };
+/**
+ * A room's busy windows for the rest of today, for point-in-time displays (the
+ * dashboard "right now" widget).
+ */
+export function useRoomSchedule(room: RoomId) {
+  return useRoomWindows({
+    room,
+    span: ['today', localDayKey(new Date())],
+    range: () => {
+      const start = new Date();
+      const end = new Date(start);
+      end.setHours(23, 59, 59, 999);
+      return { start, end };
+    },
+  });
 }

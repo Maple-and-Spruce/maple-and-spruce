@@ -79,7 +79,7 @@ describe('updateRegistration', () => {
   describe('Auth guard', () => {
     it('should reject unauthenticated requests', async () => {
       const result = await callFunction<UpdateRegistrationRequest>({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { id: REGISTRATION_ID, status: 'no-show' },
       });
       expect(result.status).not.toBe(200);
@@ -87,7 +87,7 @@ describe('updateRegistration', () => {
 
     it('should reject non-admin users', async () => {
       const result = await callFunction<UpdateRegistrationRequest>({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { id: REGISTRATION_ID, status: 'no-show' },
         idToken: nonAdminUser.idToken,
       });
@@ -101,7 +101,7 @@ describe('updateRegistration', () => {
         UpdateRegistrationRequest,
         UpdateRegistrationResponse
       >({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { id: REGISTRATION_ID, status: 'no-show' },
         idToken: adminUser.idToken,
       });
@@ -118,7 +118,7 @@ describe('updateRegistration', () => {
 
     it("should refuse to change the customer's note (#326)", async () => {
       const result = await callFunction<UpdateRegistrationRequest>({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { id: REGISTRATION_ID, notes: 'Rewritten by staff' },
         idToken: adminUser.idToken,
       });
@@ -128,7 +128,7 @@ describe('updateRegistration', () => {
         UpdateRegistrationRequest,
         UpdateRegistrationResponse
       >({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { id: REGISTRATION_ID, staffNotes: 'Called back' },
         idToken: adminUser.idToken,
       });
@@ -140,7 +140,7 @@ describe('updateRegistration', () => {
         UpdateRegistrationRequest,
         UpdateRegistrationResponse
       >({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { id: REGISTRATION_ID, staffNotes: 'Window seat is held.' },
         idToken: adminUser.idToken,
       });
@@ -154,7 +154,7 @@ describe('updateRegistration', () => {
         UpdateRegistrationRequest,
         UpdateRegistrationResponse
       >({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { id: REGISTRATION_ID, staffNotes: '' },
         idToken: adminUser.idToken,
       });
@@ -167,7 +167,7 @@ describe('updateRegistration', () => {
         UpdateRegistrationRequest,
         UpdateRegistrationResponse
       >({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { id: REGISTRATION_ID, customerName: 'Updated Customer' },
         idToken: adminUser.idToken,
       });
@@ -180,7 +180,7 @@ describe('updateRegistration', () => {
   describe('Validation (Vest suite)', () => {
     it('should reject invalid customerEmail', async () => {
       const result = await callFunction<UpdateRegistrationRequest>({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { id: REGISTRATION_ID, customerEmail: 'not-an-email' },
         idToken: adminUser.idToken,
       });
@@ -189,7 +189,7 @@ describe('updateRegistration', () => {
 
     it('should reject customerName that is too short', async () => {
       const result = await callFunction<UpdateRegistrationRequest>({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { id: REGISTRATION_ID, customerName: 'A' },
         idToken: adminUser.idToken,
       });
@@ -198,7 +198,7 @@ describe('updateRegistration', () => {
 
     it('should reject quantity greater than 10', async () => {
       const result = await callFunction<UpdateRegistrationRequest>({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { id: REGISTRATION_ID, quantity: 42 },
         idToken: adminUser.idToken,
       });
@@ -207,7 +207,7 @@ describe('updateRegistration', () => {
 
     it('should reject quantity less than 1', async () => {
       const result = await callFunction<UpdateRegistrationRequest>({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { id: REGISTRATION_ID, quantity: 0 },
         idToken: adminUser.idToken,
       });
@@ -216,7 +216,7 @@ describe('updateRegistration', () => {
 
     it('should reject staff notes longer than 2000 characters', async () => {
       const result = await callFunction<UpdateRegistrationRequest>({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { id: REGISTRATION_ID, staffNotes: 'x'.repeat(2001) },
         idToken: adminUser.idToken,
       });
@@ -225,7 +225,7 @@ describe('updateRegistration', () => {
 
     it('should reject invalid customerPhone', async () => {
       const result = await callFunction<UpdateRegistrationRequest>({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { id: REGISTRATION_ID, customerPhone: 'abc' },
         idToken: adminUser.idToken,
       });
@@ -236,7 +236,7 @@ describe('updateRegistration', () => {
   describe('Not found', () => {
     it('should reject update for a non-existent registration', async () => {
       const result = await callFunction<UpdateRegistrationRequest>({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { id: 'does-not-exist', status: 'no-show' },
         idToken: adminUser.idToken,
       });
@@ -245,7 +245,7 @@ describe('updateRegistration', () => {
 
     it('should reject missing id', async () => {
       const result = await callFunction<Partial<UpdateRegistrationRequest>>({
-        functionName: 'updateRegistration',
+        functionName: 'registrations/updateRegistration',
         data: { status: 'no-show' },
         idToken: adminUser.idToken,
       });

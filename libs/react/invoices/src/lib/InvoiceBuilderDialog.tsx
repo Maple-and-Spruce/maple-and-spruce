@@ -43,9 +43,9 @@ import {
   computeInvoiceTotalCents,
   computeLineSubtotal,
   describeLessonBillingState,
-  describeLessonLine,
   canStillBillLesson,
   lessonBillingState,
+  lessonInvoiceLines,
   SCHEDULE_TIME_ZONE,
   newInvoiceLineId,
   errorMessageFor,
@@ -67,6 +67,11 @@ interface InvoiceBuilderDialogProps {
   invoice?: Invoice;
   /** Past lessons for the "Add from lesson" picker. */
   lessons: Lesson[];
+  /**
+   * What the student pays for one lesson, in cents; 0 when no rate is set.
+   * A lesson added without a known price has to be given one.
+   */
+  lessonPriceCents?: (lesson: Pick<Lesson, 'durationMinutes'>) => number;
   /**
    * The student's card charges and invoices, so the picker can say which
    * lessons are already spoken for instead of offering a second ask for the
@@ -101,32 +106,30 @@ function lessonPickerWhen(date: Date): string {
   }).format(date);
 }
 
-function blankLine(): InvoiceLineItem {
+/**
+ * A line being edited. `unpriced` means nobody has given it a price yet, which
+ * is not the same as a price of $0: $0 is allowed, but only when typed.
+ */
+type DraftLine = InvoiceLineItem & { unpriced?: boolean };
+
+function blankLine(): DraftLine {
   return {
     id: newInvoiceLineId(),
     description: '',
     quantity: 1,
     unitAmountCents: 0,
     subtotalCents: 0,
+    unpriced: true,
   };
 }
 
-/**
- * The line still arrives at $0 for a human to price — #106 — but the wording and
- * the day now come from `describeLessonLine`, the one description shared with
- * the commit card and the taught-lesson offer (#113). It formatted the date in
- * the *machine's* timezone before, so an admin a timezone west of the studio
- * raised invoices naming the previous day for an evening lesson.
- */
-function lineFromLesson(lesson: Lesson): InvoiceLineItem {
-  return {
-    id: newInvoiceLineId(),
-    description: describeLessonLine(lesson),
-    lessonId: lesson.id,
-    quantity: 1,
-    unitAmountCents: 0,
-    subtotalCents: 0,
-  };
+/** The empty line a new invoice opens with, still as it was. */
+function isUntouched(line: DraftLine): boolean {
+  return Boolean(line.unpriced) && !line.description.trim() && !line.lessonId;
+}
+
+function toLineItem({ unpriced: _unpriced, ...line }: DraftLine): InvoiceLineItem {
+  return line;
 }
 
 export function InvoiceBuilderDialog({
@@ -135,6 +138,7 @@ export function InvoiceBuilderDialog({
   studentId,
   invoice,
   lessons,
+  lessonPriceCents = () => 0,
   charges = [],
   invoices = [],
   onCreate,
@@ -143,7 +147,7 @@ export function InvoiceBuilderDialog({
 }: InvoiceBuilderDialogProps) {
   useSignals();
 
-  const lineItems = useSignal<InvoiceLineItem[]>([]);
+  const lineItems = useSignal<DraftLine[]>([]);
   const notes = useSignal('');
   const showValidationErrors = useSignal(false);
   const submitError = useSignal<string | null>(null);
@@ -168,7 +172,7 @@ export function InvoiceBuilderDialog({
       pickerAnchor.value = null;
       pickerSelected.value = {};
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [open, invoice]);
 
   const validation = useComputed(() =>
@@ -189,7 +193,7 @@ export function InvoiceBuilderDialog({
     return errs?.[0] ?? null;
   };
 
-  const updateLine = (id: string, patch: Partial<InvoiceLineItem>) => {
+  const updateLine = (id: string, patch: Partial<DraftLine>) => {
     lineItems.value = lineItems.value.map((line) =>
       line.id === id
         ? {
@@ -218,7 +222,17 @@ export function InvoiceBuilderDialog({
       .map(([id]) => lessons.find((l) => l.id === id))
       .filter((l): l is Lesson => !!l);
     if (picks.length === 0) return;
-    lineItems.value = [...lineItems.value, ...picks.map(lineFromLesson)];
+    const added = lessonInvoiceLines(
+      picks,
+      lessonPriceCents,
+      newInvoiceLineId
+    ).map(
+      (line): DraftLine => ({ ...line, unpriced: line.unitAmountCents <= 0 })
+    );
+    lineItems.value = [
+      ...lineItems.value.filter((line) => !isUntouched(line)),
+      ...added,
+    ];
     batch(() => {
       pickerAnchor.value = null;
       pickerSelected.value = {};
@@ -228,20 +242,22 @@ export function InvoiceBuilderDialog({
   const handleSubmit = useCallback(async () => {
     showValidationErrors.value = true;
     if (!validation.value.isValid()) return;
+    if (lineItems.value.some((line) => line.unpriced)) return;
     if (isSubmitting) return;
 
     submitError.value = null;
+    const lines = lineItems.value.map(toLineItem);
     try {
       if (invoice) {
         await onUpdate({
           id: invoice.id,
-          lineItems: lineItems.value,
+          lineItems: lines,
           notes: notes.value || undefined,
         });
       } else {
         await onCreate({
           studentId,
-          lineItems: lineItems.value,
+          lineItems: lines,
           notes: notes.value || undefined,
         });
       }
@@ -250,7 +266,7 @@ export function InvoiceBuilderDialog({
       submitError.value =
         errorMessageFor(error, 'Failed to save invoice');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [invoice, isSubmitting, onCreate, onUpdate, onClose, studentId]);
 
   /**
@@ -380,15 +396,24 @@ export function InvoiceBuilderDialog({
                     label="Rate"
                     size="small"
                     type="number"
-                    value={(line.unitAmountCents / 100).toString()}
+                    value={
+                      line.unpriced ? '' : (line.unitAmountCents / 100).toString()
+                    }
                     onChange={(e) => {
                       const n = parseFloat(e.target.value);
+                      const typed = Number.isFinite(n);
                       updateLine(line.id, {
-                        unitAmountCents: Number.isFinite(n)
-                          ? Math.round(n * 100)
-                          : 0,
+                        unitAmountCents: typed ? Math.round(n * 100) : 0,
+                        unpriced: !typed,
                       });
                     }}
+                    required
+                    error={showValidationErrors.value && line.unpriced}
+                    helperText={
+                      showValidationErrors.value && line.unpriced
+                        ? 'Enter a price'
+                        : undefined
+                    }
                     slotProps={{
                       input: {
                         startAdornment: (

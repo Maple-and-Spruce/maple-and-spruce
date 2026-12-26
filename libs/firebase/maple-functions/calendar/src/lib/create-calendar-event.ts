@@ -5,6 +5,7 @@
  * Deployed to us-east4 via CI/CD pipeline.
  */
 import {
+  assertRoomCanBeBooked,
   type FunctionContext,
   hasAnyRole,
   Role,
@@ -41,6 +42,8 @@ export async function createCalendarEvent(
       .join('; ');
     throw new Error(`Validation failed: ${errorMessages}`);
   }
+
+  await assertRoomCanBeBooked(data.room);
 
   const calendarEvent = await CalendarEventRepository.create(data);
 

@@ -34,8 +34,11 @@ import {
 import { FirebaseProject } from '@maple/firebase/functions';
 import {
   findVariantBySquareId,
+  isMovedAway,
   isSquareRefundRecorded,
   isSquareRefundUnambiguous,
+  squareAlsoPaidMessage,
+  wasPaidOnSquareInvoice,
   type CraftClubMemberStatus,
   type UpdateCraftClubMemberInput,
 } from '@maple/ts/domain';
@@ -241,6 +244,10 @@ export async function handleInventoryUpdate(
  * Match by squareInvoiceId and flip our Firestore invoice to paid with
  * paymentRecord { source: 'square-webhook', squarePaymentId }.
  *
+ * If the invoice was already settled another way (Venmo, cash, a register
+ * sale), the family has now paid twice. The first payment's record stays and
+ * the invoice is flagged for Katie instead (#104).
+ *
  * Payload shape (per Square docs):
  *   data.object.invoice.id                                → Square invoice id
  *   data.object.invoice.payment_requests[0]
@@ -283,8 +290,22 @@ export async function handleInvoicePaymentMade(
     };
   }
 
-  // Idempotent: already paid by a prior event → no-op.
-  if (invoice.status === 'paid') {
+  if (invoice.paymentRecord && !wasPaidOnSquareInvoice(invoice.paymentRecord)) {
+    const message = squareAlsoPaidMessage(invoice);
+    if (invoice.squareSyncError !== message) {
+      await InvoiceRepository.recordSquareSyncError({
+        id: invoice.id,
+        error: message,
+      });
+    }
+    return {
+      action: 'flagged',
+      details: `Invoice ${invoice.id} was already ${invoice.status} via ${invoice.paymentRecord.source}; Square payment ${squarePaymentId} needs review`,
+    };
+  }
+
+  // Idempotent: already paid by a prior event (and perhaps voided since).
+  if (invoice.status === 'paid' || invoice.paymentRecord) {
     return {
       action: 'skipped',
       details: `Invoice ${invoice.id} already paid (idempotent)`,
@@ -457,9 +478,14 @@ export async function handleRefundEvent(
     at: Number.isNaN(parsedAt.getTime()) ? new Date() : parsedAt,
   };
 
-  if (!isSquareRefundUnambiguous(matches)) {
+  // A registration moved to another class leaves its original on the same
+  // payment. The money belongs to the new one, so the original is not a match.
+  const holding = matches.filter((r) => !isMovedAway(r));
+  const owners = holding.length > 0 ? holding : matches;
+
+  if (!isSquareRefundUnambiguous(owners)) {
     const flagged: string[] = [];
-    for (const registration of matches) {
+    for (const registration of owners) {
       const result = await RegistrationRepository.flagSquareRefundForReview(
         registration.id,
         input
@@ -474,11 +500,11 @@ export async function handleRefundEvent(
     }
     return {
       action: 'flagged',
-      details: `refund ${refundId} of ${amountCents} cents on a payment with ${matches.length} registration(s) (${matches.map((r) => r.source).join(', ')}); flagged for review: ${flagged.join(', ')}`,
+      details: `refund ${refundId} of ${amountCents} cents on a payment with ${owners.length} registration(s) (${owners.map((r) => r.source).join(', ')}); flagged for review: ${flagged.join(', ')}`,
     };
   }
 
-  const [registration] = matches;
+  const [registration] = owners;
   const result = await RegistrationRepository.applySquareRefund(
     registration.id,
     input

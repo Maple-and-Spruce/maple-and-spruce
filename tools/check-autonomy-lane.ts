@@ -208,7 +208,7 @@ export function evaluateLane(input: LaneInput): LaneResult {
 
 function git(args: string[]): string {
   // A CI and dev tool: `git` from the runner's own PATH is the point.
-  // eslint-disable-next-line sonarjs/no-os-command-from-path
+  // oxlint-disable-next-line sonarjs/no-os-command-from-path
   return execFileSync('git', args, {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,

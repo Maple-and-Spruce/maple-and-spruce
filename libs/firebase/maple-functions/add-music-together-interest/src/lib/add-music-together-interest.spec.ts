@@ -8,6 +8,8 @@ type Handler = (
 ) => Promise<unknown>;
 
 const mocks = vi.hoisted(() => ({
+  withAppCheck: vi.fn(),
+  throttling: vi.fn(),
   capturedHandler: null as ((...args: unknown[]) => Promise<unknown>) | null,
   sectionFindById: vi.fn(),
   interestUpsert: vi.fn(),
@@ -22,6 +24,8 @@ vi.mock('@maple/firebase/functions', () => {
   }
   const endpoint = {
     withOptions: vi.fn(() => endpoint),
+    withAppCheck: mocks.withAppCheck.mockImplementation(() => endpoint),
+    throttling: mocks.throttling.mockImplementation(() => endpoint),
     usingSecrets: vi.fn(() => endpoint),
     handle: vi.fn((h: typeof mocks.capturedHandler) => {
       mocks.capturedHandler = h;
@@ -29,6 +33,7 @@ vi.mock('@maple/firebase/functions', () => {
     }),
   };
   return {
+    signupThrottles: () => ['ip', 'email'],
     Functions: { endpoint },
     throwInvalidArgument: (m: string) => {
       throw new HttpsError('invalid-argument', m);
@@ -87,6 +92,17 @@ const validEntry = {
   alternateTimesNote: 'Saturday mornings',
   notes: 'Two kids',
 };
+
+// Read before any test clears the mocks: the chain runs once, on import.
+const declaredAppCheck = mocks.withAppCheck.mock.calls[0];
+const declaredThrottle = mocks.throttling.mock.calls[0];
+
+describe('addMusicTogetherInterest protection', () => {
+  it('checks App Check without refusing, and limits by IP and email', () => {
+    expect(declaredAppCheck).toEqual(['monitor']);
+    expect(declaredThrottle).toEqual(['addMusicTogetherInterest', ['ip', 'email']]);
+  });
+});
 
 describe('addMusicTogetherInterest', () => {
   beforeEach(() => {

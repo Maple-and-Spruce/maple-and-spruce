@@ -33,6 +33,11 @@ const meta = {
       registration: { ...mockRegistrationConfirmed, id, status: 'refunded' as const },
     })),
     onUpdateStaffNotes: fn(async () => undefined),
+    // Moving to another class has its own stories: MoveRegistrationDialog.
+    classLabel: () => 'Wheel Pottery',
+    moveTargetsState: { status: 'idle' },
+    onMovePickerOpen: fn(),
+    onMove: fn(),
   },
 } satisfies Meta<typeof RegistrationDetailDialog>;
 

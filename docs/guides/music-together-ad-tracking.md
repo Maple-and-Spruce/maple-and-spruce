@@ -215,7 +215,7 @@ so the symptom is quietly halved attribution rather than an outage.
   widget is passing `result.data.eventId` through rather than building its own.
 - Locally:
   - `npx vitest run apps/webflow-components/src` — the browser side
-  - `npx vitest run --config vitest.storybook.config.ts apps/webflow-components/src/MusicTogetherDemoWidget.stories.tsx`
+  - `npx vitest run --config vitest.storybook.config.mts apps/webflow-components/src/MusicTogetherDemoWidget.stories.tsx`
     — the demo widget driven in a real browser, asserting the `Schedule` carries
     the server's `eventID`
   - `./tools/run-integration-tests.sh music-together` — the server side against
@@ -225,20 +225,6 @@ so the symptom is quietly halved attribution rather than an outage.
 
 ## Dev / prod isolation
 
-Both Firebase projects point at the same MT pixel, same as the craft-class
-setup — dev test signups land in production attribution.
-
-**This got sharper with this change.** It is no longer just `Purchase` (rare,
-and obviously a test): every dev demo RSVP and interest signup now posts a real
-`Schedule` / `Lead` with a **hashed email** to the production MT dataset. Those
-hashes are exactly what a lookalike audience is seeded from, so a handful of
-`verify-mt-*@mapleandsprucefolkarts.com` test families would teach Meta to go
-find more people like us.
-
-Tracked in **#78**: a separate dev pixel, or a `META_CAPI_ENABLED=false`
-switch in `.env.dev`. See the "Dev / prod isolation" section of
-`tally-lead-webhook-setup.md` for the pattern.
-
-Until then: **do not run repeated demo/interest test signups against the dev
-project**, and prune any test emails from the MT dataset before building a
-lookalike audience off it.
+Dev does not send to the MT pixel. `.env.dev` sets both Meta pixel ids to `dev-no-pixel`, so Meta refuses the event and
+the function logs it (#78). Before this, every dev demo RSVP and interest signup posted a `Schedule` or `Lead` with a
+hashed email to the production dataset. Prune test emails sent before then before building a lookalike audience.

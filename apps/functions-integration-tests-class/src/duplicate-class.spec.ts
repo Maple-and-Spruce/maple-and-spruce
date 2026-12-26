@@ -12,6 +12,7 @@ import {
   clearFirestoreEmulator,
   setFirestoreDoc,
   callFunction,
+  callFunctionOrThrow,
 } from '@maple/firebase/integration-test-utils';
 import type { TestUser } from '@maple/firebase/integration-test-utils';
 import {
@@ -85,7 +86,7 @@ describe('duplicateClass', () => {
     });
 
     // Create an instructor so the source class can reference one.
-    const instructorResult = await callFunction<
+    const { instructor } = await callFunctionOrThrow<
       CreateInstructorRequest,
       CreateInstructorResponse
     >({
@@ -101,25 +102,24 @@ describe('duplicateClass', () => {
       },
       idToken: adminUser.idToken,
     });
-    const instructorId = instructorResult.data!.instructor.id;
 
     // Seed a source class to duplicate.
-    const sourceResult = await callFunction<
+    const { class: source } = await callFunctionOrThrow<
       CreateClassRequest,
       CreateClassResponse
     >({
-      functionName: 'createClass',
-      data: { ...SOURCE_CLASS, instructorId },
+      functionName: 'classes/createClass',
+      data: { ...SOURCE_CLASS, instructorId: instructor.id },
       idToken: adminUser.idToken,
     });
-    sourceClassId = sourceResult.data!.class.id;
+    sourceClassId = source.id;
     createdClassIds.push(sourceClassId);
   });
 
   afterAll(async () => {
     for (const id of createdClassIds) {
       await callFunction<DeleteClassRequest>({
-        functionName: 'deleteClass',
+        functionName: 'classes/deleteClass',
         data: { id },
         idToken: adminUser.idToken,
       });
@@ -131,7 +131,7 @@ describe('duplicateClass', () => {
   describe('Auth guard', () => {
     it('should reject unauthenticated requests', async () => {
       const result = await callFunction<DuplicateClassRequest>({
-        functionName: 'duplicateClass',
+        functionName: 'classes/duplicateClass',
         data: { sourceClassId },
       });
       expect(result.status).toBe(401);
@@ -139,7 +139,7 @@ describe('duplicateClass', () => {
 
     it('should reject non-admin users', async () => {
       const result = await callFunction<DuplicateClassRequest>({
-        functionName: 'duplicateClass',
+        functionName: 'classes/duplicateClass',
         data: { sourceClassId },
         idToken: nonAdminUser.idToken,
       });
@@ -150,7 +150,7 @@ describe('duplicateClass', () => {
   describe('Domain guards', () => {
     it('should reject empty sourceClassId', async () => {
       const result = await callFunction<DuplicateClassRequest>({
-        functionName: 'duplicateClass',
+        functionName: 'classes/duplicateClass',
         data: { sourceClassId: '' },
         idToken: adminUser.idToken,
       });
@@ -161,7 +161,7 @@ describe('duplicateClass', () => {
 
     it('should return not-found for a non-existent source', async () => {
       const result = await callFunction<DuplicateClassRequest>({
-        functionName: 'duplicateClass',
+        functionName: 'classes/duplicateClass',
         data: { sourceClassId: 'class-does-not-exist' },
         idToken: adminUser.idToken,
       });
@@ -175,7 +175,7 @@ describe('duplicateClass', () => {
         DuplicateClassRequest,
         DuplicateClassResponse
       >({
-        functionName: 'duplicateClass',
+        functionName: 'classes/duplicateClass',
         data: { sourceClassId },
         idToken: adminUser.idToken,
       });

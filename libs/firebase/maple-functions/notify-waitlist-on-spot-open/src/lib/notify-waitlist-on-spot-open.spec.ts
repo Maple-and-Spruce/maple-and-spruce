@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   classFindById: vi.fn(),
   waitlistFind: vi.fn(),
   waitlistClear: vi.fn(),
-  waitlistDeleteEntries: vi.fn(),
+  waitlistMarkNotified: vi.fn(),
   mailDoc: vi.fn(),
   batchSet: vi.fn(),
   batchCommit: vi.fn(),
@@ -31,7 +31,7 @@ vi.mock('@maple/firebase/database', () => {
     ClassWaitlistRepository: {
       findByClassId: mocks.waitlistFind,
       clearByClassId: mocks.waitlistClear,
-      deleteEntries: mocks.waitlistDeleteEntries,
+      markNotified: mocks.waitlistMarkNotified,
     },
   };
 });
@@ -176,7 +176,7 @@ describe('notifyWaitlistOnSpotOpen handler', () => {
     expect(mocks.waitlistClear).not.toHaveBeenCalled();
   });
 
-  it('queues mail for each entry and clears the waitlist', async () => {
+  it('queues mail for each entry and marks everyone notified, keeping the signups', async () => {
     mocks.classFindById.mockResolvedValue(publishedClass);
     mocks.waitlistFind.mockResolvedValue([
       {
@@ -213,7 +213,12 @@ describe('notifyWaitlistOnSpotOpen handler', () => {
       'https://mapleandsprucefolkarts.com/classes/try-it-stained-glass'
     );
     expect(mocks.batchCommit).toHaveBeenCalledOnce();
-    expect(mocks.waitlistClear).toHaveBeenCalledWith('class-1');
+    expect(mocks.waitlistMarkNotified).toHaveBeenCalledWith(
+      'class-1',
+      ['alice@example.com', 'bob@example.com'],
+      expect.any(Date)
+    );
+    expect(mocks.waitlistClear).not.toHaveBeenCalled();
   });
 
   it('links to the real Webflow slug when the class has one', async () => {
@@ -247,7 +252,28 @@ describe('notifyWaitlistOnSpotOpen handler', () => {
     );
   });
 
-  it('clears waitlist without emailing when class is unpublished or gone', async () => {
+  it.each([
+    ['cancelled', { ...publishedClass, status: 'cancelled' }],
+    ['without sessions', { ...publishedClass, sessions: [] }],
+  ])('keeps everyone waiting when the class is %s', async (_label, cls) => {
+    mocks.classFindById.mockResolvedValue(cls);
+    mocks.waitlistFind.mockResolvedValue([
+      { id: 'a', classId: 'class-1', email: 'alice@example.com', createdAt: new Date() },
+    ]);
+
+    await handler(
+      event(
+        snap({ status: 'confirmed', classId: 'class-1' }),
+        snap({ status: 'cancelled', classId: 'class-1' })
+      )
+    );
+
+    expect(mocks.batchSet).not.toHaveBeenCalled();
+    expect(mocks.waitlistMarkNotified).not.toHaveBeenCalled();
+    expect(mocks.waitlistClear).not.toHaveBeenCalled();
+  });
+
+  it('clears the waitlist without emailing when the class is gone', async () => {
     mocks.classFindById.mockResolvedValue(undefined);
     mocks.waitlistFind.mockResolvedValue([
       {
@@ -330,11 +356,11 @@ describe('notifyWaitlistOnSpotOpen for a private-hours class', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.batchCommit.mockResolvedValue(undefined);
-    mocks.waitlistDeleteEntries.mockResolvedValue(undefined);
+    mocks.waitlistMarkNotified.mockResolvedValue(undefined);
     mocks.classFindById.mockResolvedValue(privateHoursClass);
   });
 
-  it('emails the hour and any-hour lists, naming the hour, and deletes only them', async () => {
+  it('emails the hour and any-hour lists, naming the hour, and marks only them', async () => {
     mocks.waitlistFind.mockResolvedValue([robinForA, samForB, averyAny]);
 
     await cancelHour(timestamp(HOUR_A));
@@ -352,10 +378,10 @@ describe('notifyWaitlistOnSpotOpen for a private-hours class', () => {
       );
     }
     expect(mocks.batchCommit).toHaveBeenCalledOnce();
-    expect(mocks.waitlistDeleteEntries).toHaveBeenCalledWith('class-1', [
+    expect(mocks.waitlistMarkNotified).toHaveBeenCalledWith('class-1', [
       robinForA.id,
       averyAny.id,
-    ]);
+    ], expect.any(Date));
     expect(mocks.waitlistClear).not.toHaveBeenCalled();
   });
 
@@ -365,12 +391,12 @@ describe('notifyWaitlistOnSpotOpen for a private-hours class', () => {
     await cancelHour(HOUR_A);
 
     expect(mails().map((m) => m.to)).toEqual(['robin@example.com']);
-    expect(mocks.waitlistDeleteEntries).toHaveBeenCalledWith('class-1', [
+    expect(mocks.waitlistMarkNotified).toHaveBeenCalledWith('class-1', [
       robinForA.id,
-    ]);
+    ], expect.any(Date));
   });
 
-  it('emails an address on both the hour and any-hour list once, and deletes both entries', async () => {
+  it('emails an address on both the hour and any-hour list once, and marks both entries', async () => {
     const robinAny = entry('robin@example.com', 'Robin@Example.com');
     mocks.waitlistFind.mockResolvedValue([robinForA, robinAny]);
 
@@ -378,23 +404,23 @@ describe('notifyWaitlistOnSpotOpen for a private-hours class', () => {
 
     expect(mails()).toHaveLength(1);
     expect(mails()[0]?.to).toBe('robin@example.com');
-    expect(mocks.waitlistDeleteEntries).toHaveBeenCalledWith('class-1', [
+    expect(mocks.waitlistMarkNotified).toHaveBeenCalledWith('class-1', [
       robinForA.id,
       robinAny.id,
-    ]);
+    ], expect.any(Date));
   });
 
-  it('neither emails nor deletes an entry for a different hour', async () => {
+  it('neither emails nor marks an entry for a different hour', async () => {
     mocks.waitlistFind.mockResolvedValue([samForB]);
 
     await cancelHour(timestamp(HOUR_A));
 
     expect(mocks.batchSet).not.toHaveBeenCalled();
-    expect(mocks.waitlistDeleteEntries).not.toHaveBeenCalled();
+    expect(mocks.waitlistMarkNotified).not.toHaveBeenCalled();
     expect(mocks.waitlistClear).not.toHaveBeenCalled();
   });
 
-  it('emails nobody and deletes nothing when the hour has passed', async () => {
+  it('emails nobody and marks nobody when the hour has passed', async () => {
     const robinForPast = entry('robin-past', 'robin@example.com', PAST_HOUR);
     mocks.waitlistFind.mockResolvedValue([robinForPast, averyAny]);
 
@@ -402,32 +428,49 @@ describe('notifyWaitlistOnSpotOpen for a private-hours class', () => {
 
     expect(mocks.batchSet).not.toHaveBeenCalled();
     expect(mocks.batchCommit).not.toHaveBeenCalled();
-    expect(mocks.waitlistDeleteEntries).not.toHaveBeenCalled();
+    expect(mocks.waitlistMarkNotified).not.toHaveBeenCalled();
     expect(mocks.waitlistClear).not.toHaveBeenCalled();
   });
 
-  it('emails nobody and deletes nothing when the registration held no hour', async () => {
+  it('emails nobody and marks nobody when the registration held no hour', async () => {
     mocks.waitlistFind.mockResolvedValue([robinForA, averyAny]);
 
     await cancelHour(undefined);
 
     expect(mocks.batchSet).not.toHaveBeenCalled();
-    expect(mocks.waitlistDeleteEntries).not.toHaveBeenCalled();
+    expect(mocks.waitlistMarkNotified).not.toHaveBeenCalled();
     expect(mocks.waitlistClear).not.toHaveBeenCalled();
   });
 
-  it('leaves a seat class on the email-everyone, clear-all path', async () => {
+  it('emails everyone on a seat class and marks them all notified', async () => {
     mocks.classFindById.mockResolvedValue({
       ...privateHoursClass,
       format: 'seats',
+      sessions: [{ dateTime: HOUR_A }],
     });
     mocks.waitlistFind.mockResolvedValue([robinForA, samForB, averyAny]);
-    mocks.waitlistClear.mockResolvedValue(undefined);
 
     await cancelHour(timestamp(HOUR_A));
 
     expect(mails()).toHaveLength(3);
-    expect(mocks.waitlistClear).toHaveBeenCalledWith('class-1');
-    expect(mocks.waitlistDeleteEntries).not.toHaveBeenCalled();
+    expect(mocks.waitlistMarkNotified).toHaveBeenCalledWith(
+      'class-1',
+      [robinForA.id, samForB.id, averyAny.id],
+      expect.any(Date)
+    );
+  });
+
+  it('emails nobody about a seat on a class that has started, as when a missed class is made up', async () => {
+    mocks.classFindById.mockResolvedValue({
+      ...privateHoursClass,
+      format: 'seats',
+      sessions: [{ dateTime: PAST_HOUR }],
+    });
+    mocks.waitlistFind.mockResolvedValue([averyAny]);
+
+    await cancelHour(undefined);
+
+    expect(mocks.batchSet).not.toHaveBeenCalled();
+    expect(mocks.waitlistMarkNotified).not.toHaveBeenCalled();
   });
 });

@@ -87,6 +87,10 @@ export {
   type NextLessonsPanelProps,
 } from './lib/NextLessonsPanel';
 export {
+  FailedChargePanel,
+  type FailedChargePanelProps,
+} from './lib/FailedChargePanel';
+export {
   UpcomingLessonsCard,
   UPCOMING_LESSONS_SHOWN,
   type UpcomingLessonsCardProps,
@@ -97,11 +101,6 @@ export {
   type PushLessonsBackMove,
 } from './lib/PushLessonsBackDialog';
 export {
-  LessonActivity,
-  type LessonActivityLabel,
-  type LessonActivityProps,
-} from './lib/LessonActivity';
-export {
   lessonActions,
   type LessonAction,
   type LessonActionContext,
@@ -111,6 +110,10 @@ export {
   LessonActionsMenu,
   type LessonActionsMenuProps,
 } from './lib/LessonActionsMenu';
+export {
+  RowActionsMenu,
+  type RowActionsMenuProps,
+} from './lib/RowActionsMenu';
 export {
   buildNextLessons,
   isLessonPaid,

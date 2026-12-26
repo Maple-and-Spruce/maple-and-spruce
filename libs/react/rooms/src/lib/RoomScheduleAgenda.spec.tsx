@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import type { RoomBusyWindow, RoomScheduleDay } from '@maple/ts/domain';
 
 // Stub the data hook so the full RoomScheduleAgenda renders without Firebase.
+vi.mock('./useRoomName', () => ({ useRoomName: () => 'Spruce Room' }));
 vi.mock('./useRoomScheduleRange', () => ({
   useRoomScheduleRange: vi.fn(() => ({
     roomScheduleState: { status: 'success', data: [] },

@@ -19,8 +19,7 @@
  * checking lessons would miss the rentals entirely.
  */
 import type { CalendarEvent } from './calendar-event';
-import type { Room } from './room';
-import { getRoomLabel } from './room';
+import type { RoomId } from './room';
 
 /** Something already in the room during the window asked for. */
 export interface RoomConflict {
@@ -28,11 +27,11 @@ export interface RoomConflict {
     CalendarEvent,
     'id' | 'title' | 'startDateTime' | 'endDateTime' | 'sourceRef'
   >;
-  room: Room;
+  room: RoomId;
 }
 
 export interface RoomBookingWindow {
-  room: Room;
+  room: RoomId;
   startsAt: Date;
   durationMinutes: number;
   /**
@@ -85,6 +84,7 @@ export function findRoomConflicts(
 /** How a clash reads to the person who caused it. */
 export function describeRoomConflict(
   conflict: RoomConflict,
+  roomName: string,
   timeZone = 'America/New_York'
 ): string {
   const time = new Intl.DateTimeFormat('en-US', {
@@ -94,5 +94,5 @@ export function describeRoomConflict(
   });
   const from = time.format(conflict.event.startDateTime);
   const to = time.format(conflict.event.endDateTime);
-  return `${getRoomLabel(conflict.room)} is already taken ${from}–${to} by ${conflict.event.title}`;
+  return `${roomName} is already taken ${from}–${to} by ${conflict.event.title}`;
 }

@@ -15,6 +15,7 @@ import {
   setFirestoreDoc,
   getFirestoreDoc,
   callFunction,
+  TRIGGER_WAIT_TIMEOUT_MS,
 } from '@maple/firebase/integration-test-utils';
 import type { TestUser } from '@maple/firebase/integration-test-utils';
 import { ADMIN_USER } from '@maple/firebase/integration-test-utils';
@@ -196,8 +197,9 @@ describe('Reschedule a lesson with credit (#209)', () => {
     await setFirestoreDoc('invoices', invoiceId, {
       studentId,
       status: 'paid',
-      // Already in Square, so the sync trigger has nothing to send.
+      // Paid on its Square invoice, so the sync trigger has nothing to do.
       squareInvoiceId: 'sq-inv-credit-1',
+      paymentRecord: { source: 'square-webhook', recordedAt: new Date() },
       lineItems: [
         {
           id: 'line-1',
@@ -287,6 +289,14 @@ describe('Reschedule a lesson with credit (#209)', () => {
       expect(first.status).toBe(200);
       const onlineId = first.data!.lesson.id;
 
+      // A trigger puts the lesson in the room; the check reads what it wrote.
+      await vi.waitFor(
+        async () =>
+          expect(
+            (await readDoc('calendarEvents', `lesson-${onlineId}`))?.room
+          ).toBe('spruce'),
+        { timeout: TRIGGER_WAIT_TIMEOUT_MS, interval: 300 }
+      );
       // The room is taken, so a second lesson at that time is refused.
       expect((await book()).status).not.toBe(200);
 

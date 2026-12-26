@@ -38,6 +38,7 @@ function sources(overrides: Partial<InboxSources> = {}): InboxSources {
     classes: [],
     needsAttention: [],
     syncConflicts: [],
+    openWorkShifts: [],
     refundedRegistrations: [],
     refundReviews: [],
     cancellationRequests: [],
@@ -47,6 +48,8 @@ function sources(overrides: Partial<InboxSources> = {}): InboxSources {
     notedRegistrations: [],
     notedMusicTogetherRegistrations: [],
     sectionNames: new Map(),
+    waitlistFollowUps: [],
+    instructorPayoutsDue: [],
     timeZone: 'America/New_York',
     ...overrides,
   };
@@ -769,6 +772,22 @@ describe('sorting', () => {
   });
 });
 
+describe('staff hours', () => {
+  it('is one row for every shift waiting, and a new key when one is added', () => {
+    const shift = { updatedAt: ago(HOUR), startTime: '12:00', endTime: '14:30' };
+    const [one] = buildInboxItems(sources({ openWorkShifts: [shift] }));
+    expect(one).toMatchObject({
+      kind: 'staff-hours',
+      title: '1 shift to approve',
+      detail: '2 h 30 min not yet in Square',
+      href: '/staff-hours',
+    });
+    const [two] = buildInboxItems(sources({ openWorkShifts: [shift, shift] }));
+    expect(two.title).toBe('2 shifts to approve');
+    expect(two.key).not.toBe(one.key);
+  });
+});
+
 describe('dismissals', () => {
   it('filters dismissed keys and leaves the rest in order', () => {
     const items = buildInboxItems(
@@ -1087,5 +1106,70 @@ describe('noteExcerpt', () => {
 
   it('leaves a short note alone', () => {
     expect(noteExcerpt('Left-handed')).toBe('Left-handed');
+  });
+});
+
+describe('waitlist follow-up', () => {
+  const followUp = {
+    categoryId: 'cat-1',
+    categoryName: 'Stained Glass Studio Series',
+    people: [
+      { email: 'robin@example.com', waitedFor: 'Studio', joinedAt: '', offers: [], signups: [] },
+    ],
+    openClasses: [
+      { classId: 'a', name: 'A', when: '', price: '', url: '' },
+      { classId: 'b', name: 'B', when: '', price: '', url: '' },
+    ],
+    latestSignupAt: '2026-10-01T12:00:00.000Z',
+    latestClassAt: '2026-10-10T12:00:00.000Z',
+  };
+  const item = (f = followUp) => buildInboxItems(sources({ waitlistFollowUps: [f] }))[0];
+
+  it('is one row per category, with a key the dismissal accepts', () => {
+    expect(item()).toMatchObject({
+      kind: 'waitlist-follow-up',
+      title: 'Stained Glass Studio Series',
+      detail: '1 from the waitlist to tell about 2 open classes',
+      href: '/classes/waitlist-follow-up',
+      occurredAt: '2026-10-10T12:00:00.000Z',
+      urgent: false,
+    });
+    expect(isWellFormedInboxKey(item().key)).toBe(true);
+  });
+
+  it('stays dismissed as people book and classes fill, and comes back for a new class', () => {
+    expect(item({ ...followUp, openClasses: followUp.openClasses.slice(1) }).key).toBe(item().key);
+    expect(item({ ...followUp, latestClassAt: '2026-10-12T12:00:00.000Z' }).key).not.toBe(item().key);
+  });
+});
+
+describe('instructors ready to pay', () => {
+  const due = {
+    instructorId: 'inst-1',
+    instructorName: 'Fern Alder',
+    owedCents: 39000,
+    classNames: ['Evergreen Wreaths', 'Felted Ornaments'],
+    firstSessionAt: new Date('2026-10-10T18:00:00Z'),
+    lastSessionAt: new Date('2026-10-12T18:00:00Z'),
+  };
+  const item = (d = due) => buildInboxItems(sources({ instructorPayoutsDue: [d] }))[0];
+
+  it('says who, how much and for what, and links to the class payouts tab', () => {
+    expect(item()).toMatchObject({
+      kind: 'instructor-payout',
+      title: 'Fern Alder · $390.00',
+      detail: 'Evergreen Wreaths, Felted Ornaments',
+      href: '/payouts?tab=classes',
+      occurredAt: '2026-10-10T18:00:00.000Z',
+      urgent: false,
+    });
+    expect(isWellFormedInboxKey(item().key)).toBe(true);
+  });
+
+  it('comes back after Mark done when another class finishes or the amount changes', () => {
+    expect(item({ ...due, owedCents: 40000 }).key).not.toBe(item().key);
+    expect(
+      item({ ...due, lastSessionAt: new Date('2026-10-14T18:00:00Z') }).key
+    ).not.toBe(item().key);
   });
 });

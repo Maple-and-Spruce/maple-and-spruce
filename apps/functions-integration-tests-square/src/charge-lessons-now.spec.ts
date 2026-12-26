@@ -25,6 +25,7 @@ import type {
   ChargeLessonsNowRequest,
   ChargeLessonsNowResponse,
 } from '@maple/ts/firebase/api-types';
+import { createClient, lessonPaymentsApi } from '@maple/ts/firebase/api-contract';
 
 // From the shared config, which applies EMULATOR_PORT_OFFSET. Reading
 // SQUARE_MOCK_SERVER_PORT directly fell back to 9997 in a worktree, where the
@@ -176,6 +177,46 @@ describe('Charging a block of lessons now (legacy #864)', () => {
     expect(payments).toHaveLength(1);
   }, 90000);
 
+  // Every other test here calls the way a page without the contract does. This
+  // is the way the portal does (ADR-041).
+  it('with the typed contract: one payment for the block, even when asked twice', async () => {
+    await seedStudent('stu-contract');
+    await seedLessons('stu-contract', 4);
+    const statuses: number[] = [];
+    const api = createClient(lessonPaymentsApi, async (router, name, data) => {
+      const result = await callFunction<unknown, unknown>({
+        functionName: `${router}/${name}`,
+        data,
+        idToken: adminUser.idToken,
+      });
+      statuses.push(result.status);
+      return result.data;
+    });
+
+    const { charge } = await api.chargeLessonsNow({
+      studentId: 'stu-contract',
+      lessonCount: 2,
+      expectedAmountCents: 2 * RATE_CENTS,
+    });
+    expect(charge).toMatchObject({ status: 'paid', amountCents: 2 * RATE_CENTS });
+    expect(charge.createdAt).toBeInstanceOf(Date);
+    expect(
+      await getFirestoreDoc('lessonScheduledCharges', charge.id)
+    ).not.toHaveProperty('__meta');
+
+    await api.chargeLessonsNow({
+      studentId: 'stu-contract',
+      lessonIds: charge.lessonIds,
+    }).catch(() => undefined);
+    expect(statuses[0]).toBe(200);
+    const { requests } = await (await fetch(`${SQUARE_MOCK}/_mock/requests`)).json();
+    expect(
+      (requests as Array<{ path: string; method: string }>).filter(
+        (r) => r.method === 'POST' && r.path === '/v2/payments'
+      )
+    ).toHaveLength(1);
+  }, 90000);
+
   it("prices from the primary teacher's rate for the student's instrument", async () => {
     // The teacher has priced fiddle; the studio default is RATE_CENTS. The
     // teacher's rate is what the screen showed and what must be taken.
@@ -301,12 +342,17 @@ describe('Charging a block of lessons now (legacy #864)', () => {
       const charges = await listFirestoreDocs('lessonScheduledCharges');
       const failed = charges.find(
         (c) => c.data['studentId'] === 'stu-declined'
-      ) as { id: string; status: string; lastError?: string } | undefined;
+      ) as { id: string; data: Record<string, unknown> } | undefined;
 
       // The money did not move, but the attempt is on the record — which is
       // what lets Katie tell a family their card was declined.
       expect(failed?.data['status']).toBe('failed');
       expect(failed?.data['lastError']).toBeTruthy();
+      expect(failed?.data['failure']).toBe('declined');
+
+      // The family gives a different card, the usual next step. Square refuses
+      // a changed request under a used key, so this only works as a new payment.
+      await seedStudent('stu-declined', { squareCardId: 'ccof:replacement' });
 
       const retried = await chargeNow({
         studentId: 'stu-declined',

@@ -11,6 +11,7 @@ import {
   THROTTLE_LIMITS,
   paymentThrottles,
   emailLinkThrottles,
+  signupThrottles,
   codeLookupThrottles,
   GiftCardWrongCodeLockout,
   GIFT_CARD_LOCKED_OUT_MESSAGE,
@@ -177,6 +178,16 @@ describe('rule presets', () => {
     });
   });
 
+  it('signup: per IP and per email', () => {
+    const [ip, email] = signupThrottles();
+    expect(ip).toMatchObject({ name: 'ip', ...THROTTLE_LIMITS.signup.perIp });
+    expect(email).toMatchObject({
+      name: 'email',
+      ...THROTTLE_LIMITS.signup.perAccount,
+    });
+    expect(email.key({ email: 'a@example.com' }, {})).toBe('a@example.com');
+  });
+
   it('code lookup: per-IP only', () => {
     const rules = codeLookupThrottles();
     expect(rules).toHaveLength(1);
@@ -189,6 +200,27 @@ describe('rule presets', () => {
   it('limits leave room for a family retrying a declined card', () => {
     expect(THROTTLE_LIMITS.payment.perAccount.limit).toBeGreaterThanOrEqual(10);
     expect(THROTTLE_LIMITS.emailLink.perAccount.limit).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('codeLookupThrottles with a field', () => {
+  const { limit } = THROTTLE_LIMITS.codeLookup.perIp;
+  const visitor = { clientIp: '192.0.2.10' };
+
+  it('counts only requests that carry the field', async () => {
+    const hit = memoryHit();
+    const rules = codeLookupThrottles('discountCode');
+    for (const data of [{}, { discountCode: '' }, { discountCode: '  ' }, null]) {
+      await checkThrottles('fn', rules, data, visitor, hit);
+    }
+    expect(hit.buckets.size).toBe(0);
+
+    const data = { discountCode: 'SAVE10' };
+    for (let i = 0; i < limit; i++) {
+      expect((await checkThrottles('fn', rules, data, visitor, hit)).allowed).toBe(true);
+    }
+    expect((await checkThrottles('fn', rules, data, visitor, hit)).allowed).toBe(false);
+    expect((await checkThrottles('fn', rules, {}, visitor, hit)).allowed).toBe(true);
   });
 });
 

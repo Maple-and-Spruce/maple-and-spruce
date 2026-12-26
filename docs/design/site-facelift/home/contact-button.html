@@ -1,0 +1,11 @@
+<style>
+.hm-name{font-family:Georgia,Times,"Times New Roman",serif}
+.hmx-mail{display:grid;place-items:center;width:46px;height:46px;padding:0;margin-right:8px;border:0;border-radius:50%;background:#e6e8d9;color:#4a3728;font:600 16px/1 Archivo,sans-serif;cursor:pointer}
+.hmx-mail b{display:none;font-weight:600}
+.hmx-mail:focus-visible{outline:3px solid #4f6143;outline-offset:2px}
+@media(min-width:768px){.hmx-mail{margin:0 0 0 13px}}
+@media(min-width:768px) and (max-width:991px){.hm-nav a[href="/contact"]{display:none}}
+@media(min-width:992px) and (max-width:1139px){.hm-nav{column-gap:14px!important}.hm-navlink{font-size:15px!important}.hm-nav+div .hmx-mail,.hmx-mail{margin-left:14px!important}}
+@media(min-width:992px){.hmx-mail{display:flex;align-items:center;justify-content:center;gap:7px;width:auto;height:44px;margin-left:24px;padding:0 17px;border-radius:999px}.hmx-mail b{display:inline}.hmx-mail svg{width:20px;height:20px}}
+</style>
+<button type="button" class="hmx-mail" data-hmb="mail" aria-label="Contact"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 8.7h8M8 12.3h5"/></svg><b>Contact</b></button>

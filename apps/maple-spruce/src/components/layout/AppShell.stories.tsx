@@ -190,7 +190,7 @@ export const AdminInMoney: Story = {
     );
     await expect(
       money.getAllByRole('link').map((a) => a.textContent),
-    ).toEqual(['Hope Billing', 'POS Lessons', 'Teacher Payouts', 'Artist Payouts', 'Gift Cards']);
+    ).toEqual(['Hope Billing', 'POS Lessons', 'Teacher Payouts', 'Artist Payouts', 'Gift Cards', 'Staff Hours']);
     await expect(
       money.getByRole('link', { name: 'POS Lessons' }),
     ).toHaveAttribute('aria-current', 'page');
@@ -231,7 +231,7 @@ export const AdminCreateMenu: Story = {
       'New class',
       'New event',
       'Add student',
-      'Book the Spruce Room',
+      'Book a Room',
     ]);
     await expect(
       within(menu).getByRole('menuitem', { name: 'Add student' }),
@@ -258,13 +258,13 @@ export const MtTeacherNav: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('Sections')).toBeInTheDocument();
-    await expect(canvas.getByText('Spruce Room Schedule')).toBeInTheDocument();
+    await expect(canvas.getByText('Room Schedule')).toBeInTheDocument();
     await expect(canvas.queryByText('Inventory')).not.toBeInTheDocument();
     await expect(canvas.queryByText('Users')).not.toBeInTheDocument();
     await expect(canvas.queryByText('Students')).not.toBeInTheDocument();
 
     const menu = await openCreateMenu(canvasElement);
-    await expect(menuLabels(menu)).toEqual(['New event', 'Book the Spruce Room']);
+    await expect(menuLabels(menu)).toEqual(['New event', 'Book a Room']);
   },
 };
 
@@ -292,7 +292,7 @@ export const LessonTeacherNav: Story = {
     await expect(canvas.queryByText('Events')).not.toBeInTheDocument();
 
     const menu = await openCreateMenu(canvasElement);
-    await expect(menuLabels(menu)).toEqual(['Add student', 'Book the Spruce Room']);
+    await expect(menuLabels(menu)).toEqual(['Add student', 'Book a Room']);
   },
 };
 

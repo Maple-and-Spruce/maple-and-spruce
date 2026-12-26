@@ -777,6 +777,35 @@ describe('RegistrationRepository', () => {
     });
   });
 
+  describe('moves between classes', () => {
+    it('reads the links back, on either side', () => {
+      const movedAt = new Date('2026-12-20T15:00:00Z');
+      const read = (overrides: Record<string, unknown>) =>
+        RegistrationRepository.fromSnapshot(
+          mockDocSnapshot('reg-1', firestoreRegData(overrides)) as never
+        );
+      expect(
+        read({ movedToRegistrationId: 'reg-2', movedToClassId: 'class-2', movedAt })
+      ).toMatchObject({ movedToRegistrationId: 'reg-2', movedToClassId: 'class-2', movedAt });
+      expect(
+        read({ movedFromRegistrationId: 'reg-0', movedFromClassId: 'class-0' })
+      ).toMatchObject({ movedFromRegistrationId: 'reg-0', movedFromClassId: 'class-0' });
+      expect(read({})?.movedToRegistrationId).toBeUndefined();
+    });
+
+    it('finds the ones moved away with a single-field query', async () => {
+      const where = vi.fn().mockReturnValue({
+        get: vi.fn().mockResolvedValue({
+          docs: [mockDocSnapshot('reg-1', firestoreRegData({ movedToRegistrationId: 'reg-2' }))],
+        }),
+      });
+      vi.mocked(db.collection).mockReturnValue({ where } as never);
+      const found = await RegistrationRepository.findMovedAway();
+      expect(where).toHaveBeenCalledWith('movedToRegistrationId', '>', '');
+      expect(found.map((r) => r.id)).toEqual(['reg-1']);
+    });
+  });
+
   describe('note alert claim (#327)', () => {
     const at = new Date('2026-11-08T15:00:00Z');
 
@@ -1032,6 +1061,149 @@ describe('RegistrationRepository', () => {
         ).resolves.toBe(false);
         expect(txUpdate).not.toHaveBeenCalled();
       }
+    });
+  });
+
+  describe('customer cancellation (#130)', () => {
+    const now = new Date('2026-12-01T15:00:00Z');
+
+    function setup(
+      registration: Record<string, unknown> | null,
+      heldUntil?: Date
+    ) {
+      const lockRef = { id: 'cancellation', delete: vi.fn() };
+      const docRef = {
+        id: 'reg-1',
+        collection: vi.fn(() => ({ doc: vi.fn(() => lockRef) })),
+      };
+      const tx = {
+        get: vi.fn(async (ref: unknown) =>
+          ref === lockRef
+            ? { data: () => (heldUntil ? { heldUntil } : undefined) }
+            : mockDocSnapshot('reg-1', registration)
+        ),
+        set: vi.fn(),
+        update: vi.fn(),
+      };
+      vi.mocked(db.collection).mockReturnValue({
+        doc: vi.fn().mockReturnValue(docRef),
+      } as unknown as ReturnType<typeof db.collection>);
+      vi.mocked(db.runTransaction).mockImplementation((async (
+        fn: (t: unknown) => Promise<unknown>
+      ) => fn(tx)) as unknown as typeof db.runTransaction);
+      return { docRef, lockRef, tx };
+    }
+
+    it('claims a free registration for two minutes', async () => {
+      const { tx, lockRef } = setup(firestoreRegData());
+      const claimed = await RegistrationRepository.claimCancellation('reg-1', now);
+      expect(claimed).toMatchObject({ id: 'reg-1', status: 'confirmed' });
+      expect(tx.set).toHaveBeenCalledWith(lockRef, {
+        heldUntil: new Date('2026-12-01T15:02:00Z'),
+      });
+    });
+
+    it('is refused while held, and claims again once the hold ran out', async () => {
+      const held = setup(firestoreRegData(), new Date('2026-12-01T15:00:01Z'));
+      expect(
+        await RegistrationRepository.claimCancellation('reg-1', now)
+      ).toBeUndefined();
+      expect(held.tx.set).not.toHaveBeenCalled();
+
+      setup(firestoreRegData(), now);
+      expect(
+        await RegistrationRepository.claimCancellation('reg-1', now)
+      ).toBeDefined();
+    });
+
+    it('cannot claim one that is gone', async () => {
+      setup(null);
+      expect(
+        await RegistrationRepository.claimCancellation('reg-1', now)
+      ).toBeUndefined();
+    });
+
+    it('a hold that cannot be released is only logged', async () => {
+      const { lockRef } = setup(firestoreRegData());
+      lockRef.delete.mockRejectedValue(new Error('down'));
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await expect(
+        RegistrationRepository.releaseCancellation('reg-1')
+      ).resolves.toBeUndefined();
+      expect(log).toHaveBeenCalled();
+      log.mockRestore();
+    });
+
+    const card = { refundId: 'rf-card', amountCents: 3300, at: now };
+    const gift = { refundId: 'rf-gc', amountCents: 2000, at: now };
+
+    it('marks it refunded with every refund counted', async () => {
+      const { tx, docRef } = setup(firestoreRegData({ pricePaidCents: 5300 }));
+      const result = await RegistrationRepository.completeCustomerCancellation(
+        'reg-1',
+        [card, gift],
+        now
+      );
+      expect(tx.update).toHaveBeenCalledWith(docRef, {
+        status: 'refunded',
+        refundedAt: now,
+        refundedAmountCents: 5300,
+        squareRefundId: 'rf-gc',
+        squareRefundIds: ['rf-card', 'rf-gc'],
+        lastRefundAt: now,
+        updatedAt: now,
+      });
+      expect(result.status).toBe('refunded');
+    });
+
+    it('counts only what the webhook has not', async () => {
+      const { tx } = setup(
+        firestoreRegData({
+          pricePaidCents: 5300,
+          refundedAmountCents: 3300,
+          squareRefundIds: ['rf-card'],
+        })
+      );
+      await RegistrationRepository.completeCustomerCancellation('reg-1', [card, gift], now);
+      expect(tx.update.mock.calls[0][1]).toMatchObject({
+        status: 'refunded',
+        refundedAmountCents: 5300,
+        squareRefundIds: ['rf-card', 'rf-gc'],
+      });
+    });
+
+    it('writes nothing when the webhook already finished it', async () => {
+      const { tx } = setup(
+        firestoreRegData({
+          status: 'refunded',
+          pricePaidCents: 3300,
+          refundedAmountCents: 3300,
+          squareRefundIds: ['rf-card'],
+        })
+      );
+      const result = await RegistrationRepository.completeCustomerCancellation(
+        'reg-1',
+        [card],
+        now
+      );
+      expect(result.status).toBe('refunded');
+      expect(tx.update).not.toHaveBeenCalled();
+    });
+
+    it('just cancels a free one', async () => {
+      const { tx, docRef } = setup(firestoreRegData({ pricePaidCents: 0 }));
+      await RegistrationRepository.completeCustomerCancellation('reg-1', [], now);
+      expect(tx.update).toHaveBeenCalledWith(docRef, {
+        status: 'cancelled',
+        updatedAt: now,
+      });
+    });
+
+    it('throws when it is gone', async () => {
+      setup(null);
+      await expect(
+        RegistrationRepository.completeCustomerCancellation('reg-1', [], now)
+      ).rejects.toThrow('not found');
     });
   });
 

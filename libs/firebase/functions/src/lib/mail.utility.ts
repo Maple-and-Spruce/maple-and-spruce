@@ -2,7 +2,7 @@
  * Transactional mail queue helper
  *
  * Single choke point for queuing transactional email. Today every send lands in
- * the `mail` collection watched by the `firestore-send-email` extension, which
+ * the `mail` collection, which the `sendQueuedMail` function watches and
  * delivers over Gmail SMTP as katie@mapleandsprucefolkarts.com.
  *
  * WHY A HELPER RATHER THAN `db.collection('mail').add(...)` AT EACH CALL SITE:
@@ -18,9 +18,6 @@
  *     arbitrary validated senders, ONLY the `SENDER_FROM` map below changes.
  *     No re-audit of every send site, no risk of missing one and having a
  *     Music Together family get a reply-to pointing at the wrong inbox.
- *
- * See also #76 — the Trigger Email extension is decommissioned 2027-03-31, so
- * this indirection is the migration seam for that too.
  */
 import { getDb } from '@maple/firebase/database';
 import { isE2ETestEmail } from './email.utility';
@@ -31,7 +28,7 @@ export type MailSender = 'maple-spruce' | 'music-together';
 /**
  * Per-brand `from` address.
  *
- * `null` means "use the extension's configured DEFAULT_FROM". Both brands sit
+ * `null` means "use the sender's own default" (`send-queued-mail.ts`). Both brands sit
  * on `null` today because Gmail SMTP rejects (or silently rewrites) a `from`
  * the authenticated account isn't authorized to send as — setting a Music
  * Together `from` here now would break delivery, not fix branding.

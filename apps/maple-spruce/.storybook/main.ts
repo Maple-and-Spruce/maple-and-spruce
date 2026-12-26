@@ -45,6 +45,7 @@ const config: StorybookConfig = {
       optimizeDeps: {
         include: [
           '@mui/icons-material/Download',
+          '@mui/icons-material/Schedule',
           '@mui/icons-material/ContentCopy',
           '@mui/icons-material/EventAvailable',
           '@mui/icons-material/OpenInNew',
@@ -67,8 +68,11 @@ const config: StorybookConfig = {
           '@mui/icons-material/ChevronRight',
           '@mui/icons-material/Today',
           'qrcode.react',
+          '@tanstack/react-query',
           // Student page tables (#84) + pay-ahead card (legacy #864). Keep in step with
-          // vitest.storybook.config.ts.
+          // vitest.storybook.config.mts.
+          // Sort icon in the shared DataTable.
+          '@mui/icons-material/UnfoldMore',
           '@mui/icons-material/Search',
           '@mui/icons-material/ExpandMore',
           '@mui/icons-material/Palette',

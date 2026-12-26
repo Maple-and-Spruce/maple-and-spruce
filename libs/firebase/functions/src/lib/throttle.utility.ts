@@ -105,6 +105,17 @@ export const Throttle = {
     };
   },
 
+  /** Count per client IP, only requests that carry a value in `field`. */
+  perClientIpWith(field: string, limit: number, windowSeconds: number): ThrottleRule {
+    return {
+      name: 'ip',
+      limit,
+      windowSeconds,
+      key: (data, context) =>
+        fieldValue(data, field)?.trim() ? context.clientIp : undefined,
+    };
+  },
+
   /** Count per value of a request field, e.g. `email` or `sessionToken`. */
   perField(field: string, limit: number, windowSeconds: number): ThrottleRule {
     return {
@@ -135,7 +146,15 @@ export const THROTTLE_LIMITS = {
     perIp: { limit: 10, windowSeconds: HOUR },
     perAccount: { limit: 3, windowSeconds: HOUR },
   },
-  /** Discount code lookups. */
+  /**
+   * Interest, waitlist and RSVP forms. One family may join several waitlists in
+   * a sitting, and several families may sign up over the shop's own wifi.
+   */
+  signup: {
+    perIp: { limit: 30, windowSeconds: HOUR },
+    perAccount: { limit: 12, windowSeconds: HOUR },
+  },
+  /** Discount code and Craft Club membership lookups. */
   codeLookup: {
     perIp: { limit: 30, windowSeconds: 10 * 60 },
   },
@@ -171,9 +190,24 @@ export function emailLinkThrottles(emailField = 'email'): ThrottleRule[] {
   ];
 }
 
-/** Per-IP rule for code lookups. */
-export function codeLookupThrottles(): ThrottleRule[] {
+/** Per-IP + per-address rules for an interest, waitlist or RSVP form. */
+export function signupThrottles(emailField = 'email'): ThrottleRule[] {
+  const { perIp, perAccount } = THROTTLE_LIMITS.signup;
+  return [
+    Throttle.perClientIp(perIp.limit, perIp.windowSeconds),
+    Throttle.perField(emailField, perAccount.limit, perAccount.windowSeconds),
+  ];
+}
+
+/**
+ * Per-IP rule for lookups by code or email. With `field`, a request without a
+ * value there is not a lookup and is not counted.
+ */
+export function codeLookupThrottles(field?: string): ThrottleRule[] {
   const { perIp } = THROTTLE_LIMITS.codeLookup;
+  if (field) {
+    return [Throttle.perClientIpWith(field, perIp.limit, perIp.windowSeconds)];
+  }
   return [Throttle.perClientIp(perIp.limit, perIp.windowSeconds)];
 }
 

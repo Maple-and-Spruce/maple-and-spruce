@@ -38,13 +38,13 @@ jobs:
     outputs:
       cache_key: ${{ steps.set_cache_key.outputs.key }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
@@ -55,7 +55,7 @@ jobs:
 
       - name: Restore node_modules cache
         id: restore-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ steps.set_cache_key.outputs.key }}
@@ -66,7 +66,7 @@ jobs:
 
       - name: Save node_modules cache
         if: steps.restore-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: node_modules
           key: ${{ steps.set_cache_key.outputs.key }}
@@ -77,21 +77,21 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
@@ -112,19 +112,19 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
@@ -145,19 +145,26 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
-      # One Cloud Run service per function library. The gen-2 deploy write
-      # quota is 60/60s and CANNOT be raised, so the function count sets a
+      # The guard parses the entry points with typescript.
+      - name: Restore node_modules cache
+        uses: actions/cache/restore@v6
+        with:
+          path: node_modules
+          key: ${{ needs.install.outputs.cache_key }}
+
+      # One Cloud Run service per function an entry point exports. The gen-2
+      # deploy write quota is 60/60s and CANNOT be raised, so the function count sets a
       # hard floor on how long a full deploy takes. ADR-029 consolidates
       # endpoints into domain routers (#61); this ratchet stops the count
       # drifting back up while that work is in flight. Resolve either
@@ -171,19 +178,19 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
@@ -208,11 +215,23 @@ jobs:
 
       # An idle warm instance bills ~$8/month per function, and five of them
       # were nearly the whole Cloud Run bill. Only the publicSite router keeps
-      # one warm; a first-paint public read goes there as a route. Lives here
-      # rather than in function-count because it parses with typescript, which
-      # needs the restored node_modules.
+      # one warm; a first-paint public read goes there as a route.
       - name: Check only publicSite keeps an instance warm
         run: npx tsx tools/check-warm-instances.ts
+
+      # A library missing from a codebase's tsconfig includes is outside that
+      # app's typecheck, yet still builds: esbuild bundles from source and never
+      # reads the include list. #126 shipped that way. If this fails, run it
+      # locally with --fix rather than editing the JSON by hand (#135).
+      - name: Validate function tsconfigs and codebase mappings
+        run: ./tools/validate-function-tsconfigs.sh
+
+      # The merge workflow checks that every declared secret has a value before
+      # it deploys to prod (#44). It reads the names from source, so a name it
+      # can't read has to fail here. No credentials: this never asks Google
+      # Cloud whether a secret is set.
+      - name: Check declared secrets can be listed
+        run: npx tsx tools/check-firebase-secrets.ts --list
 
   repository-mappers:
     name: Repository Mappers
@@ -220,19 +239,19 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
@@ -252,19 +271,19 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
@@ -293,12 +312,12 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Derive nx affected SHAs
-        uses: nrwl/nx-set-shas@v4
+        uses: nrwl/nx-set-shas@v5
 
       # `projectsAffectedByDependencyUpdates: auto` (nx.json) makes nx diff the
       # lock file and mark only the projects whose resolved dependencies changed.
@@ -327,16 +346,16 @@ jobs:
           fi
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
@@ -345,33 +364,32 @@ jobs:
         run: pnpm exec nx affected -t typecheck
 
   lint:
-    name: ESLint
+    name: Lint
     needs: [install]
     runs-on: ubuntu-latest
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
 
-      - name: Run ESLint
-        # --max-warnings=-1 = unlimited warnings allowed; errors still fail.
-        # SonarJS recommended set was just added with many rules in warn mode
-        # for gradual adoption. Drop the flag once warnings are driven to zero.
-        run: pnpm exec eslint . --max-warnings=-1
+      - name: Lint
+        # Also builds the Nx project graph, which the import boundary rule needs.
+        # Errors fail the job; warnings are for gradual cleanup.
+        run: pnpm lint --quiet
 
   build:
     name: Build
@@ -379,12 +397,12 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Derive nx affected SHAs
-        uses: nrwl/nx-set-shas@v4
+        uses: nrwl/nx-set-shas@v5
 
       # `projectsAffectedByDependencyUpdates: auto` (nx.json) makes nx diff the
       # lock file and mark only the projects whose resolved dependencies changed.
@@ -413,22 +431,22 @@ jobs:
           fi
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
 
       - name: Cache Next.js build
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.next/cache
           key: ${{ runner.os }}-nextjs-${{ hashFiles('**/pnpm-lock.yaml') }}-${{ hashFiles('**/*.js', '**/*.jsx', '**/*.ts', '**/*.tsx') }}
@@ -444,19 +462,19 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
@@ -481,19 +499,19 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
@@ -518,7 +536,7 @@ jobs:
           TZ: America/New_York
 
       - name: Upload unit coverage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-unit
           path: coverage/unit/coverage-final.json
@@ -532,12 +550,12 @@ jobs:
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Derive nx affected SHAs
-        uses: nrwl/nx-set-shas@v4
+        uses: nrwl/nx-set-shas@v5
 
       # `projectsAffectedByDependencyUpdates: auto` (nx.json) makes nx diff the
       # lock file and mark only the projects whose resolved dependencies changed.
@@ -566,16 +584,16 @@ jobs:
           fi
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
@@ -595,25 +613,25 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.integration-test-matrix.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
@@ -682,7 +700,7 @@ jobs:
           echo "WEBFLOW_BASE_URL=http://localhost:9996" >> dist/apps/functions-sync/.env
           echo "ETSY_API_BASE=http://localhost:9998/v3/application" >> dist/apps/functions-sync/.env
           echo "ETSY_TOKEN_URL=http://localhost:9998/v3/public/oauth/token" >> dist/apps/functions-sync/.env
-          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-sync/.secret.local
+          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\nSMTP_PASSWORD=fake\n" > dist/apps/functions-sync/.secret.local
 
       - name: Start mock servers and run integration tests
         run: |
@@ -795,26 +813,26 @@ jobs:
     timeout-minutes: 20
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Setup Java
         # Required by Firestore emulator (same as integration-tests job).
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
@@ -874,7 +892,7 @@ jobs:
           echo "WEBFLOW_BASE_URL=http://localhost:9996" >> dist/apps/functions-sync/.env
           echo "ETSY_API_BASE=http://localhost:9998/v3/application" >> dist/apps/functions-sync/.env
           echo "ETSY_TOKEN_URL=http://localhost:9998/v3/public/oauth/token" >> dist/apps/functions-sync/.env
-          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-sync/.secret.local
+          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\nSMTP_PASSWORD=fake\n" > dist/apps/functions-sync/.secret.local
 
           for dir in dist/apps/functions dist/apps/functions-square dist/apps/functions-sync dist/apps/functions-calendar dist/apps/functions-webhooks dist/apps/functions-square-webhook; do
             EXISTING=$(grep '^ALLOWED_ORIGINS=' "$dir/.env" | head -1 | cut -d= -f2-)
@@ -900,7 +918,7 @@ jobs:
         # webServer config (in playwright.config.ts) boots the Vite
         # harness on 127.0.0.1:4173 with VITE_SQUARE_APPLICATION_ID /
         # VITE_SQUARE_LOCATION_ID picked up from process.env via
-        # vite.config.ts. The IDs are extracted from .env.dev (public —
+        # vite.config.mts. The IDs are extracted from .env.dev (public —
         # they ship to browsers) so the workflow doesn't fork that
         # source of truth.
         run: |
@@ -931,7 +949,7 @@ jobs:
         # Always: the report carries the screenshots the specs attach, so a
         # green run is also a visual record of the widget.
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-registration-e2e
           # Tar everything under either dir name anywhere in the tree so
@@ -965,26 +983,26 @@ jobs:
     timeout-minutes: 20
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Setup Java
         # Required by Firestore emulator (same as integration-tests job).
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
@@ -1037,7 +1055,7 @@ jobs:
           echo "WEBFLOW_BASE_URL=http://localhost:9996" >> dist/apps/functions-sync/.env
           echo "ETSY_API_BASE=http://localhost:9998/v3/application" >> dist/apps/functions-sync/.env
           echo "ETSY_TOKEN_URL=http://localhost:9998/v3/public/oauth/token" >> dist/apps/functions-sync/.env
-          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-sync/.secret.local
+          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\nSMTP_PASSWORD=fake\n" > dist/apps/functions-sync/.secret.local
 
       - name: Start mock servers (Webflow + Etsy)
         # Square is intentionally NOT mocked — the suite exercises the real
@@ -1071,7 +1089,7 @@ jobs:
           export SALES_TAX_RATE=$(grep '^SALES_TAX_RATE=' .env.dev | cut -d= -f2-)
 
           npx firebase emulators:exec --project=dev --only auth,firestore,functions \
-            "pnpm exec vitest run --config apps/pos-sandbox-e2e/vitest.config.ts --reporter=verbose"
+            "pnpm exec vitest run --config apps/pos-sandbox-e2e/vitest.config.mts --reporter=verbose"
 
       - name: Stop mock servers
         if: always()
@@ -1115,30 +1133,30 @@ jobs:
             echo "::notice title=Music Together E2E skipped::Set the repo secret MT_SQUARE_SANDBOX_ACCESS_TOKEN (MT's sandbox access token) to activate this gate. The post-merge mt_e2e_dev job still exercises the real flow."
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.gate.outputs.enabled == 'true'
 
       - name: Setup pnpm
         if: steps.gate.outputs.enabled == 'true'
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
         if: steps.gate.outputs.enabled == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Setup Java
         if: steps.gate.outputs.enabled == 'true'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
 
       - name: Restore node_modules cache
         if: steps.gate.outputs.enabled == 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
@@ -1183,7 +1201,7 @@ jobs:
           echo "WEBFLOW_BASE_URL=http://localhost:9996" >> dist/apps/functions-sync/.env
           echo "ETSY_API_BASE=http://localhost:9998/v3/application" >> dist/apps/functions-sync/.env
           echo "ETSY_TOKEN_URL=http://localhost:9998/v3/public/oauth/token" >> dist/apps/functions-sync/.env
-          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-sync/.secret.local
+          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\nSMTP_PASSWORD=fake\n" > dist/apps/functions-sync/.secret.local
 
           for dir in dist/apps/functions dist/apps/functions-square dist/apps/functions-sync dist/apps/functions-calendar dist/apps/functions-webhooks dist/apps/functions-square-webhook; do
             EXISTING=$(grep '^ALLOWED_ORIGINS=' "$dir/.env" | head -1 | cut -d= -f2-)
@@ -1233,7 +1251,7 @@ jobs:
 
       - name: Upload Playwright artifacts on failure
         if: failure() && steps.gate.outputs.enabled == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-music-together-e2e
           path: |
@@ -1255,25 +1273,25 @@ jobs:
     timeout-minutes: 20
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
@@ -1306,7 +1324,7 @@ jobs:
           # maple-square-webhook: squareWebhook declares this defineSecret param.
           printf "SQUARE_WEBHOOK_SIGNATURE_KEY=mock-key\n" > dist/apps/functions-square-webhook/.secret.local
           printf "SQUARE_ACCESS_TOKEN=mock-token\nMT_SQUARE_ACCESS_TOKEN=mock-token\nSQUARE_WEBHOOK_SIGNATURE_KEY=mock-key\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-square/.secret.local
-          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\n" > dist/apps/functions-sync/.secret.local
+          printf "WEBFLOW_API_TOKEN=mock-token\nETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\nSMTP_PASSWORD=fake\n" > dist/apps/functions-sync/.secret.local
 
           # External integrations → closed port (portal login/nav flow needs none).
           echo "SQUARE_BASE_URL=http://127.0.0.1:1" >> dist/apps/functions-square/.env
@@ -1332,7 +1350,7 @@ jobs:
 
       - name: Upload Playwright artifacts on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-portal-e2e
           path: |
@@ -1347,12 +1365,12 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Derive nx affected SHAs
-        uses: nrwl/nx-set-shas@v4
+        uses: nrwl/nx-set-shas@v5
 
       # `projectsAffectedByDependencyUpdates: auto` (nx.json) makes nx diff the
       # lock file and mark only the projects whose resolved dependencies changed.
@@ -1381,16 +1399,16 @@ jobs:
           fi
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
@@ -1402,10 +1420,10 @@ jobs:
         run: pnpm exec nx affected -t build-storybook
 
       - name: Run Storybook interaction tests with coverage
-        run: pnpm exec vitest run --config vitest.storybook.config.ts --coverage --coverage.reportsDirectory=${{ github.workspace }}/coverage/storybook
+        run: pnpm exec vitest run --config vitest.storybook.config.mts --coverage --coverage.reportsDirectory=${{ github.workspace }}/coverage/storybook
 
       - name: Upload Storybook coverage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-storybook
           path: coverage/storybook/coverage-final.json
@@ -1417,31 +1435,31 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.install.outputs.cache_key }}
 
       - name: Download unit coverage
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: coverage-unit
           path: coverage/unit
 
       - name: Download Storybook coverage
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: coverage-storybook
           path: coverage/storybook

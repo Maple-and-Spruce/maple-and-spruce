@@ -160,7 +160,7 @@ export function findViolations(
 // ---------------------------------------------------------------------------
 
 /** The entry points, derived from `function-codebases.json` — not a second list to keep in sync. */
-function entryPointFiles(): string[] {
+export function entryPointFiles(): string[] {
   const { codebaseProjects } = JSON.parse(
     fs.readFileSync(path.join(REPO_ROOT, 'function-codebases.json'), 'utf8')
   ) as { codebaseProjects: Record<string, string> };

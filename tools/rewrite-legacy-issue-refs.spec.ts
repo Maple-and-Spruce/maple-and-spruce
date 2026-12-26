@@ -116,7 +116,7 @@ describe('the lookup table', () => {
 });
 
 describe('which lines count as old, against a real repo', () => {
-  // eslint-disable-next-line sonarjs/no-os-command-from-path
+  // oxlint-disable-next-line sonarjs/no-os-command-from-path
   const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd }).toString().trim();
 
   it('treats a line edited on disk but not committed as new, so a rerun cannot rewrite it twice', () => {

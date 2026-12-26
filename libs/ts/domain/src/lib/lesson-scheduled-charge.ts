@@ -1,3 +1,8 @@
+import {
+  MAX_SQUARE_IDEMPOTENCY_KEY_LENGTH,
+  fnv1a64Hex,
+} from './square-idempotency-key';
+
 /**
  * A future card-on-file charge for a block of lessons (#81).
  *
@@ -53,6 +58,18 @@ export type LessonChargeSource = 'manual';
  */
 export const MANUAL_CHARGE_RULE_ID = 'manual';
 
+/**
+ * Why a charge failed, which decides what may safely happen next.
+ *
+ * - `declined` — the card was refused, so nothing was taken. A retry is a new
+ *   payment, and may be on a different card.
+ * - `rejected` — Square refused the request itself. Nothing was taken.
+ * - `unknown` — no answer came back. **The money may have moved**, so a retry
+ *   must repeat the same request, and collecting another way could charge the
+ *   family twice.
+ */
+export type LessonChargeFailure = 'declined' | 'rejected' | 'unknown';
+
 export interface LessonScheduledCharge {
   /** `chg-{studentId}-{firstLessonId}` — see `plannedChargeId`. */
   id: string;
@@ -67,7 +84,8 @@ export interface LessonScheduledCharge {
   /**
    * Stable Square idempotency key derived from the document id — never
    * time-based. A retry with the same key returns the original payment instead
-   * of taking a second one.
+   * of taking a second one. Only a definite decline moves it on, see
+   * `retryIdempotencyKey`.
    */
   idempotencyKey: string;
   squarePaymentId?: string;
@@ -87,6 +105,10 @@ export interface LessonScheduledCharge {
   note?: string;
   /** Why it failed, surfaced to an admin rather than retried silently. */
   lastError?: string;
+  /** Absent on charges that failed before it was recorded: treat as `unknown`. */
+  failure?: LessonChargeFailure;
+  /** How many times a declined charge has been tried again as a new payment. */
+  retries?: number;
   /** Why it was waived, and by whom, so a comped block stays legible. */
   waivedReason?: string;
   waivedByUid?: string;
@@ -99,33 +121,6 @@ export type CreateLessonScheduledChargeInput = Omit<
   LessonScheduledCharge,
   'createdAt' | 'updatedAt' | 'status' | 'idempotencyKey'
 > & { status?: LessonChargeStatus };
-
-/**
- * Square rejects an `idempotency_key` longer than this, and says so in a way
- * that reads like a decline: `Field must not be greater than 45 length`.
- */
-export const MAX_SQUARE_IDEMPOTENCY_KEY_LENGTH = 45;
-
-/**
- * FNV-1a, 64-bit, as 16 lowercase hex characters.
- *
- * Hand-rolled because this lib is isomorphic — the admin app imports it — so
- * `node:crypto` is not available, and a hashing dependency for one 16-character
- * digest is not worth the install. Collision resistance is not the job here:
- * two different charge ids colliding would mean Square returning the wrong
- * original payment, and at 64 bits that needs billions of charges before it is
- * worth thinking about.
- */
-function fnv1a64Hex(input: string): string {
-  const PRIME = 0x100000001b3n;
-  const MASK = 0xffffffffffffffffn;
-  let hash = 0xcbf29ce484222325n;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= BigInt(input.charCodeAt(i));
-    hash = (hash * PRIME) & MASK;
-  }
-  return hash.toString(16).padStart(16, '0');
-}
 
 /**
  * Derive the Square idempotency key. Never include a timestamp.
@@ -160,6 +155,41 @@ export function squareIdempotencyKeyFor(
     return stored;
   }
   return lessonChargeIdempotencyKey(charge.id);
+}
+
+/**
+ * The key for trying a failed charge again, and the retry count that goes
+ * with it.
+ *
+ * After a **decline** nothing was taken, so the retry is a new payment and
+ * needs a new key: Square refuses a changed request under a used one, and the
+ * usual change is the family's new card. After **anything else** the money may
+ * have moved, so the key must not change — Square then hands back the first
+ * payment instead of taking a second.
+ */
+export function retryIdempotencyKey(
+  charge: Pick<LessonScheduledCharge, 'id' | 'idempotencyKey' | 'failure' | 'retries'>
+): { idempotencyKey: string; retries: number } {
+  const retries = charge.retries ?? 0;
+  return charge.failure === 'declined'
+    ? {
+        idempotencyKey: lessonChargeIdempotencyKey(`${charge.id}#${retries + 1}`),
+        retries: retries + 1,
+      }
+    : { idempotencyKey: squareIdempotencyKeyFor(charge), retries };
+}
+
+/** Whether collecting some other way could charge the family twice. */
+export function chargeMayHaveGoneThrough(
+  charge: Pick<LessonScheduledCharge, 'status' | 'failure'>
+): boolean {
+  return (
+    charge.status === 'charging' ||
+    charge.status === 'paid' ||
+    (charge.status === 'failed' &&
+      charge.failure !== 'declined' &&
+      charge.failure !== 'rejected')
+  );
 }
 
 /**
@@ -255,4 +285,26 @@ export function coveredLessonIds(
     for (const id of charge.lessonIds) covered.add(id);
   }
   return covered;
+}
+
+/** A payment normally settles in seconds. Past this, `charging` means it got stuck. */
+const STILL_PROCESSING_MS = 10 * 60 * 1000;
+
+/**
+ * The charge to deal with before offering a student's next lessons: one that
+ * failed, or one still being taken. Both hold their lessons, so whatever is
+ * offered next would be on top of them.
+ */
+export function chargeToSettle(
+  charges: LessonScheduledCharge[],
+  now: Date
+): LessonScheduledCharge | undefined {
+  return (
+    charges.find((c) => c.status === 'failed') ??
+    charges.find(
+      (c) =>
+        c.status === 'charging' &&
+        now.getTime() - c.updatedAt.getTime() < STILL_PROCESSING_MS
+    )
+  );
 }

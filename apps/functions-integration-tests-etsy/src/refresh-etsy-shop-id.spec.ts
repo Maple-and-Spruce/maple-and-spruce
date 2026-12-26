@@ -65,7 +65,7 @@ describe('refreshEtsyShopId', () => {
 
   it('rejects non-admin users', async () => {
     const result = await callFunction<RefreshEtsyShopIdRequest>({
-      functionName: 'refreshEtsyShopId',
+      functionName: 'etsy/refreshEtsyShopId',
       data: {},
       idToken: nonAdminUser.idToken,
     });
@@ -77,7 +77,7 @@ describe('refreshEtsyShopId', () => {
       RefreshEtsyShopIdRequest,
       RefreshEtsyShopIdResponse
     >({
-      functionName: 'refreshEtsyShopId',
+      functionName: 'etsy/refreshEtsyShopId',
       data: {},
       idToken: adminUser.idToken,
     });
@@ -94,7 +94,7 @@ describe('refreshEtsyShopId', () => {
       RefreshEtsyShopIdRequest,
       RefreshEtsyShopIdResponse
     >({
-      functionName: 'refreshEtsyShopId',
+      functionName: 'etsy/refreshEtsyShopId',
       data: {},
       idToken: adminUser.idToken,
     });
@@ -115,7 +115,7 @@ describe('refreshEtsyShopId', () => {
       RefreshEtsyShopIdRequest,
       RefreshEtsyShopIdResponse
     >({
-      functionName: 'refreshEtsyShopId',
+      functionName: 'etsy/refreshEtsyShopId',
       data: {},
       idToken: adminUser.idToken,
     });
@@ -136,7 +136,7 @@ describe('refreshEtsyShopId', () => {
       RefreshEtsyShopIdRequest,
       RefreshEtsyShopIdResponse
     >({
-      functionName: 'refreshEtsyShopId',
+      functionName: 'etsy/refreshEtsyShopId',
       data: {},
       idToken: adminUser.idToken,
     });

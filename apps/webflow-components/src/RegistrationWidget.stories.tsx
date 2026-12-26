@@ -59,7 +59,6 @@ const SOON_CLASS = {
   ...CLASS,
   id: 'class-soon',
   sessions: [
-    // eslint-disable-next-line no-restricted-syntax -- a duration, not a calendar day
     { dateTime: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString() },
   ],
 };
@@ -187,6 +186,9 @@ export const Confirmed: Story = {
     // A buyer who has paid must not be offered the form again.
     await expect(canvas.queryByText(/Your Information/)).toBeNull();
 
+    // Spots left, so they can invite a friend.
+    await expect(canvas.getByText('Bring a friend')).toBeInTheDocument();
+
     // Calendar choices work in any browser, not just ones that open an .ics.
     await userEvent.click(canvas.getByRole('button', { name: /add to calendar/i }));
     const google = await canvas.findByRole('link', { name: 'Google Calendar' });
@@ -199,11 +201,25 @@ export const Confirmed: Story = {
       canvas.getByText(/Free cancellation until Tue, Apr 30 at 6:00 PM/)
     ).toBeInTheDocument();
     await expect(
-      canvas.getByRole('link', { name: 'request a cancellation' })
+      canvas.getByRole('link', { name: 'cancel online' })
     ).toHaveAttribute(
       'href',
       'https://mapleandsprucefolkarts.com/cancel?confirmation=MS-HOSTED1'
     );
+  },
+};
+
+/** The buyer took the last spot: no point inviting anyone. */
+export const ConfirmedLastSpot: Story = {
+  parameters: {
+    reg: 'reg-hosted-last',
+    statusReplies: [CONFIRMED],
+    publicClass: { ...CLASS, spotsRemaining: 0 },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText("You're Registered!");
+    await expect(canvas.queryByTestId('share-class')).toBeNull();
   },
 };
 

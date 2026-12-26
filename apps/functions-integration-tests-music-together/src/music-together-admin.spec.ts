@@ -75,7 +75,7 @@ describe('MT section admin CRUD', () => {
       CreateMusicTogetherSectionRequest,
       CreateMusicTogetherSectionResponse
     >({
-      functionName: 'createMusicTogetherSection',
+      functionName: 'musicTogether/createMusicTogetherSection',
       data: createInput(),
       idToken: admin.idToken,
     });
@@ -89,7 +89,7 @@ describe('MT section admin CRUD', () => {
       Record<string, never>,
       GetMusicTogetherSectionsResponse
     >({
-      functionName: 'getMusicTogetherSections',
+      functionName: 'musicTogether/getMusicTogetherSections',
       data: {},
       idToken: admin.idToken,
     });
@@ -102,7 +102,7 @@ describe('MT section admin CRUD', () => {
       { id: string; name: string },
       UpdateMusicTogetherSectionResponse
     >({
-      functionName: 'updateMusicTogetherSection',
+      functionName: 'musicTogether/updateMusicTogetherSection',
       data: { id: createdId, name: 'Renamed Section' },
       idToken: admin.idToken,
     });
@@ -115,7 +115,7 @@ describe('MT section admin CRUD', () => {
       DuplicateMusicTogetherSectionRequest,
       DuplicateMusicTogetherSectionResponse
     >({
-      functionName: 'duplicateMusicTogetherSection',
+      functionName: 'musicTogether/duplicateMusicTogetherSection',
       data: { sourceSectionId: createdId },
       idToken: admin.idToken,
     });
@@ -135,7 +135,7 @@ describe('MT section admin CRUD', () => {
       Record<string, never>,
       GetMusicTogetherSectionsResponse
     >({
-      functionName: 'getMusicTogetherSections',
+      functionName: 'musicTogether/getMusicTogetherSections',
       data: {},
       idToken: admin.idToken,
     });
@@ -144,7 +144,7 @@ describe('MT section admin CRUD', () => {
 
   it('rejects duplicate for a non-admin', async () => {
     const result = await callFunction<DuplicateMusicTogetherSectionRequest>({
-      functionName: 'duplicateMusicTogetherSection',
+      functionName: 'musicTogether/duplicateMusicTogetherSection',
       data: { sourceSectionId: createdId },
       idToken: nonAdmin.idToken,
     });
@@ -153,7 +153,7 @@ describe('MT section admin CRUD', () => {
 
   it('rejects create for a non-admin', async () => {
     const result = await callFunction<CreateMusicTogetherSectionRequest>({
-      functionName: 'createMusicTogetherSection',
+      functionName: 'musicTogether/createMusicTogetherSection',
       data: createInput(),
       idToken: nonAdmin.idToken,
     });
@@ -162,7 +162,7 @@ describe('MT section admin CRUD', () => {
 
   it('rejects create for an unauthenticated caller', async () => {
     const result = await callFunction<CreateMusicTogetherSectionRequest>({
-      functionName: 'createMusicTogetherSection',
+      functionName: 'musicTogether/createMusicTogetherSection',
       data: createInput(),
     });
     expect(result.status).not.toBe(200);
@@ -170,7 +170,7 @@ describe('MT section admin CRUD', () => {
 
   it('rejects an invalid section (blank name)', async () => {
     const result = await callFunction<CreateMusicTogetherSectionRequest>({
-      functionName: 'createMusicTogetherSection',
+      functionName: 'musicTogether/createMusicTogetherSection',
       data: createInput({ name: '' }),
       idToken: admin.idToken,
     });
@@ -179,7 +179,7 @@ describe('MT section admin CRUD', () => {
 
   it('404s an update to an unknown section', async () => {
     const result = await callFunction<{ id: string; name: string }>({
-      functionName: 'updateMusicTogetherSection',
+      functionName: 'musicTogether/updateMusicTogetherSection',
       data: { id: 'does-not-exist', name: 'X' },
       idToken: admin.idToken,
     });
@@ -258,7 +258,7 @@ describe('getMusicTogetherRoster', () => {
       GetMusicTogetherRosterRequest,
       GetMusicTogetherRosterResponse
     >({
-      functionName: 'getMusicTogetherRoster',
+      functionName: 'musicTogether/getMusicTogetherRoster',
       data: { sectionId: 'sec-roster' },
       idToken: admin.idToken,
     });
@@ -278,7 +278,7 @@ describe('getMusicTogetherRoster', () => {
 
   it('rejects a non-admin caller', async () => {
     const result = await callFunction<GetMusicTogetherRosterRequest>({
-      functionName: 'getMusicTogetherRoster',
+      functionName: 'musicTogether/getMusicTogetherRoster',
       data: { sectionId: 'sec-roster' },
       idToken: nonAdmin.idToken,
     });
@@ -287,7 +287,7 @@ describe('getMusicTogetherRoster', () => {
 
   it('404s an unknown section', async () => {
     const result = await callFunction<GetMusicTogetherRosterRequest>({
-      functionName: 'getMusicTogetherRoster',
+      functionName: 'musicTogether/getMusicTogetherRoster',
       data: { sectionId: 'nope' },
       idToken: admin.idToken,
     });

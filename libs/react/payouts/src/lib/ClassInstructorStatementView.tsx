@@ -15,8 +15,11 @@ export interface ClassInstructorStatementViewProps {
 }
 
 function staleMessage(reason: StatementStaleReason): string {
-  return reason.kind === 'sessions-changed'
-    ? `A class's sessions changed from ${reason.was} to ${reason.now} after this was generated.`
+  if (reason.kind === 'sessions-changed') {
+    return `A class's sessions changed from ${reason.was} to ${reason.now} after this was generated.`;
+  }
+  return reason.moved
+    ? 'A registration on this statement was moved to another class.'
     : `A registration on this statement is now ${reason.status}.`;
 }
 

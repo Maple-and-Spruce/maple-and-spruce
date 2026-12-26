@@ -31,6 +31,7 @@ export * from './lib/class-category';
 export * from './lib/registration';
 export * from './lib/apple-pay-handoff';
 export * from './lib/registration-activity';
+export * from './lib/registration-move';
 export * from './lib/free-cancellation';
 export * from './lib/pos-sale-request';
 export * from './lib/pos-lesson-attribution';
@@ -41,6 +42,7 @@ export * from './lib/customer-facing-message';
 export * from './lib/repeat-registration';
 export * from './lib/music-together-repeat-signup';
 export * from './lib/class-waitlist';
+export * from './lib/waitlist-follow-up';
 
 // Phase 4: Music Lessons
 export * from './lib/student';
@@ -55,6 +57,7 @@ export * from './lib/inbox';
 export * from './lib/student-lesson-schedule';
 export * from './lib/lesson-billing-rule';
 export * from './lib/lesson-billing-state';
+export * from './lib/square-idempotency-key';
 export * from './lib/lesson-scheduled-charge';
 export * from './lib/openings';
 export * from './lib/day-column';
@@ -74,6 +77,7 @@ export * from './lib/lesson-rates-config';
 export * from './lib/business-payment-config';
 export * from './lib/teacher-payout';
 export * from './lib/class-instructor-payout';
+export * from './lib/class-instructor-payment';
 
 // Phase 4.5: Calendar
 export * from './lib/calendar-event';
@@ -118,3 +122,5 @@ export * from './lib/app-user';
 export * from './lib/request-state';
 export * from './lib/class-calendar';
 export * from './lib/product-pipeline';
+export * from './lib/work-shift';
+export * from './lib/sales-summary';
