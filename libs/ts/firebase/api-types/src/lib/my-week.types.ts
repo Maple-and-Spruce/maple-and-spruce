@@ -9,7 +9,7 @@
  * parses them) — unlike Date fields, ISO survives JSON serialization
  * unambiguously.
  */
-import type { CalendarEventType, LessonBlock, Room } from '@maple/ts/domain';
+import type { CalendarEventType, LessonBlock, RoomId } from '@maple/ts/domain';
 
 /**
  * A lesson block serialized for the wire — the fit-relevant fields only.
@@ -55,7 +55,7 @@ export interface MyWeekCommitment {
   /** ISO 8601. */
   endDateTime: string;
   /** The room it occupies, if any. */
-  room: Room | null;
+  room: RoomId | null;
   ownership: MyWeekOwnership;
   cadence: MyWeekCadence;
   /**

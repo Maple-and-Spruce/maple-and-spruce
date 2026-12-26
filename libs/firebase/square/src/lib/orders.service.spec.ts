@@ -8,6 +8,7 @@ function createMockClient() {
       get: vi.fn(),
       pay: vi.fn(),
       search: vi.fn(),
+      batchGet: vi.fn(),
     },
   };
 }
@@ -280,6 +281,192 @@ describe('OrdersService', () => {
       await expect(
         service.searchOrderIdsForCustomers({ locationId: 'L', customerIds: ['c'], since, until })
       ).rejects.toThrow(/bad sort/);
+    });
+  });
+
+  describe('searchSales', () => {
+    const since = new Date('2026-09-01T04:00:00Z');
+    const until = new Date('2026-10-14T19:10:00Z');
+    const search = () => service.searchSales({ locationId: 'LOC-1', since, until });
+    const usd = (amount: number) => ({ amount: BigInt(amount), currency: 'USD' as const });
+
+    /** Answers each of the two searches with its own orders. */
+    const answer = (byState: { COMPLETED?: object[]; OPEN?: object[] }) =>
+      mockClient.orders.search.mockImplementation(async ({ query }) => ({
+        orders: byState[query.filter.stateFilter.states[0] as 'OPEN' | 'COMPLETED'] ?? [],
+      }));
+
+    it('asks for closed orders by when they closed, and open ones by when they were made', async () => {
+      answer({});
+      await search();
+      const range = { startAt: since.toISOString(), endAt: until.toISOString() };
+      const queries = mockClient.orders.search.mock.calls.map(([request]) => request);
+      expect(queries).toEqual([
+        expect.objectContaining({
+          locationIds: ['LOC-1'],
+          limit: 500,
+          query: {
+            filter: {
+              stateFilter: { states: ['COMPLETED'] },
+              dateTimeFilter: { closedAt: range },
+            },
+            sort: { sortField: 'CLOSED_AT', sortOrder: 'ASC' },
+          },
+        }),
+        expect.objectContaining({
+          query: {
+            filter: { stateFilter: { states: ['OPEN'] }, dateTimeFilter: { createdAt: range } },
+            sort: { sortField: 'CREATED_AT', sortOrder: 'ASC' },
+          },
+        }),
+      ]);
+    });
+
+    it('reads a sale before tax, with its discount and payment', async () => {
+      answer({
+        COMPLETED: [
+          {
+            id: 'o1',
+            closedAt: '2026-10-02T16:00:00Z',
+            referenceId: 'reg-1',
+            tenders: [{ id: 'pay-1', paymentId: 'pay-1' }],
+            totalServiceChargeMoney: usd(150),
+            lineItems: [
+              {
+                itemType: 'ITEM',
+                name: 'Mug',
+                catalogObjectId: 'var-1',
+                quantity: '1',
+                grossSalesMoney: usd(2000),
+                totalDiscountMoney: usd(500),
+                totalTaxMoney: usd(90),
+                totalMoney: usd(1590),
+              },
+            ],
+          },
+        ],
+      });
+      expect(await search()).toEqual([
+        {
+          id: 'o1',
+          recognizedAt: new Date('2026-10-02T16:00:00Z'),
+          referenceId: 'reg-1',
+          paymentIds: ['pay-1'],
+          serviceChargeCents: 150,
+          returns: [],
+          lines: [
+            {
+              itemType: 'ITEM',
+              name: 'Mug',
+              catalogObjectId: 'var-1',
+              grossCents: 2000,
+              discountCents: 500,
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('counts a hosted checkout order left open once it is paid, and no other open order', async () => {
+      const createdAt = '2026-10-10T18:45:00Z';
+      const paid = { id: 't1', createdAt: '2026-10-10T18:46:00Z', cardDetails: { status: 'CAPTURED' } };
+      const declined = { ...paid, id: 't0', createdAt, cardDetails: { status: 'FAILED' } };
+      answer({
+        OPEN: [
+          { id: 'paid', createdAt, netAmountDueMoney: usd(0), tenders: [declined, paid] },
+          { id: 'declined', createdAt, netAmountDueMoney: usd(5194), tenders: [declined] },
+          { id: 'deposit', createdAt, netAmountDueMoney: usd(1000), tenders: [paid] },
+          { id: 'unpaid', createdAt, netAmountDueMoney: usd(4240) },
+          { id: 'free', createdAt, netAmountDueMoney: usd(0) },
+        ],
+      });
+      const sales = await search();
+      expect(sales.map((s) => s.id)).toEqual(['paid']);
+      expect(sales[0].recognizedAt).toEqual(new Date('2026-10-10T18:46:00Z'));
+    });
+
+    it('keeps the closed copy of an order both searches return', async () => {
+      const paid = {
+        id: 'both',
+        netAmountDueMoney: usd(0),
+        tenders: [{ id: 't', createdAt: '2026-10-10T18:46:00Z' }],
+      };
+      answer({ OPEN: [paid], COMPLETED: [{ ...paid, closedAt: '2026-10-10T18:47:00Z' }] });
+      const sales = await search();
+      expect(sales).toHaveLength(1);
+      expect(sales[0].recognizedAt).toEqual(new Date('2026-10-10T18:47:00Z'));
+    });
+
+    it('tells a refund of an item from a refund by amount', async () => {
+      answer({
+        COMPLETED: [
+          {
+            id: 'r1',
+            closedAt: '2026-10-02T16:00:00Z',
+            returns: [
+              {
+                sourceOrderId: 'o1',
+                returnAmounts: { serviceChargeMoney: usd(25) },
+                returnLineItems: [
+                  // A figure typed at the register, handed back as that line.
+                  {
+                    itemType: 'CUSTOM_AMOUNT',
+                    sourceLineItemUid: 'line-1',
+                    grossReturnMoney: usd(1000),
+                    totalDiscountMoney: usd(100),
+                    totalMoney: usd(954),
+                  },
+                  { itemType: 'CUSTOM_AMOUNT', grossReturnMoney: usd(318), totalMoney: usd(318) },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+      const [sale] = await search();
+      expect(sale.returns).toEqual([
+        {
+          sourceOrderId: 'o1',
+          serviceChargeCents: 25,
+          refundByAmountCents: 318,
+          lines: [expect.objectContaining({ grossCents: 1000, discountCents: 100 })],
+        },
+      ]);
+    });
+
+    it('reads every page', async () => {
+      mockClient.orders.search.mockImplementation(async ({ cursor, query }) => {
+        if (query.filter.stateFilter.states[0] === 'OPEN') return { orders: [] };
+        const page = Number(cursor ?? 0);
+        return {
+          orders: [{ id: `o${page}`, closedAt: '2026-10-02T16:00:00Z' }],
+          cursor: page < 11 ? String(page + 1) : undefined,
+        };
+      });
+      expect(await search()).toHaveLength(12);
+    });
+
+    it('fails rather than report part of the sales', async () => {
+      mockClient.orders.search.mockResolvedValue({ orders: [], cursor: 'again' });
+      await expect(search()).rejects.toThrow('too many pages');
+      mockClient.orders.search.mockResolvedValue({ errors: [{ detail: 'bad sort' }] });
+      await expect(search()).rejects.toThrow('Square search orders error: bad sort');
+    });
+  });
+
+  describe('getSales', () => {
+    it('asks in batches of 100', async () => {
+      mockClient.orders.batchGet.mockImplementation(async ({ orderIds }) => ({
+        orders: orderIds.map((id: string) => ({ id, closedAt: '2026-08-01T16:00:00Z' })),
+      }));
+      const ids = Array.from({ length: 101 }, (_, i) => `o${i}`);
+      expect((await service.getSales('LOC-1', ids)).map((s) => s.id)).toEqual(ids);
+      expect(mockClient.orders.batchGet).toHaveBeenCalledTimes(2);
+    });
+
+    it('throws on Square errors', async () => {
+      mockClient.orders.batchGet.mockResolvedValue({ errors: [{ code: 'NOT_AUTHORIZED' }] });
+      await expect(service.getSales('LOC-1', ['o1'])).rejects.toThrow('NOT_AUTHORIZED');
     });
   });
 });

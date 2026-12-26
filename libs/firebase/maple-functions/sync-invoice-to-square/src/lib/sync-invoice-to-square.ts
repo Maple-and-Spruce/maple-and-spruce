@@ -7,9 +7,10 @@
  *   invoice; publish it so Square emails the parent a hosted payment
  *   page. Stamp squareOrderId + squareInvoiceId back on the Firestore
  *   doc.
- * - sent → void (before payment): cancel the Square invoice.
- * - Anything else: no-op. Paid transitions flow back in via the
- *   square-webhook handler; we don't re-sync on paid.
+ * - paid any way other than on the Square invoice itself, or void: cancel the
+ *   Square invoice, so the family cannot pay twice (#104). If Square says it
+ *   was already paid, that is recorded as a sync error for Katie to look at.
+ * - paid on the Square invoice (square-webhook), and anything else: no-op.
  *
  * Errors are logged and persisted on the invoice (`squareSyncError`) so
  * Katie can retry from the admin UI without digging through function logs.
@@ -20,7 +21,12 @@ import {
   type DocumentSnapshot,
 } from 'firebase-functions/v2/firestore';
 import { defineSecret, defineString } from 'firebase-functions/params';
-import type { Invoice } from '@maple/ts/domain';
+import {
+  shouldCloseSquareInvoice,
+  squareAlsoPaidMessage,
+  type Invoice,
+  type InvoicePaymentRecord,
+} from '@maple/ts/domain';
 import {
   Square,
   SQUARE_SECRET_NAMES,
@@ -35,15 +41,15 @@ import { reportSyncFailure } from '@maple/firebase/sync-alerts';
 const squareSecretParams = SQUARE_SECRET_NAMES.map((name) => defineSecret(name));
 const squareStringParams = SQUARE_STRING_NAMES.map((name) => defineString(name));
 
-/** gRPC NOT_FOUND — Firestore throws this from `update()` when the doc is gone. */
-const GRPC_NOT_FOUND = 5;
+/** Firestore throws this from `update()` when the doc is gone: 5 over gRPC, 404 over REST. */
+const NOT_FOUND_CODES: unknown[] = [5, 404];
 
 function isFirestoreNotFound(err: unknown): boolean {
   return (
     typeof err === 'object' &&
     err !== null &&
     'code' in err &&
-    (err as { code: unknown }).code === GRPC_NOT_FOUND
+    NOT_FOUND_CODES.includes((err as { code: unknown }).code)
   );
 }
 
@@ -104,7 +110,7 @@ function extractInvoice(snapshot?: DocumentSnapshot): Invoice | undefined {
 
   const paymentRecord = data['paymentRecord'] as
     | {
-        source: 'admin-manual' | 'square-webhook';
+        source: InvoicePaymentRecord['source'];
         squarePaymentId?: string;
         recordedAt: unknown;
       }
@@ -155,12 +161,12 @@ export const syncInvoiceToSquare = onDocumentWritten(
     const needsSend =
       after.status === 'sent' && !after.squareInvoiceId && !after.squareSyncError;
 
+    // On entering paid or void, or when the Square id arrives after that: the
+    // payment was recorded while the invoice was still being published. Later
+    // writes, ours included, change neither, so they never cancel again.
     const needsCancel =
-      after.status === 'void' &&
-      before?.status !== 'void' &&
-      !!after.squareInvoiceId &&
-      // Don't try to cancel an already-paid Square invoice — Square rejects it.
-      before?.status !== 'paid';
+      shouldCloseSquareInvoice(after) &&
+      (before?.status !== after.status || !before.squareInvoiceId);
 
     if (!needsSend && !needsCancel) {
       console.log(
@@ -182,6 +188,20 @@ export const syncInvoiceToSquare = onDocumentWritten(
 
     if (needsSend) {
       try {
+        // This event may be seconds old. Do not email a bill that has since
+        // been paid or voided, or send one twice when the event is redelivered.
+        const current = await InvoiceRepository.findById(invoiceId);
+        if (
+          current?.status !== 'sent' ||
+          current.squareInvoiceId ||
+          current.squareSyncError
+        ) {
+          console.log(
+            `[sync-invoice] ${invoiceId} changed since it was sent, not publishing`
+          );
+          return;
+        }
+
         const student = await StudentRepository.findById(after.studentId);
         if (!student) {
           throw new Error(`Student not found: ${after.studentId}`);
@@ -243,16 +263,46 @@ export const syncInvoiceToSquare = onDocumentWritten(
 
     if (needsCancel && after.squareInvoiceId) {
       try {
-        await square.invoicesService.cancelInvoice(after.squareInvoiceId);
-        await tolerateMidSyncDelete(invoiceId, 'cancel-success writeback', () =>
-          InvoiceRepository.recordSquareSyncError({
-            id: invoiceId,
-            error: '',
-          })
+        const outcome = await square.invoicesService.cancelInvoice(
+          after.squareInvoiceId
         );
         console.log(
-          `[sync-invoice] ${invoiceId} cancelled on Square (invoice=${after.squareInvoiceId})`
+          `[sync-invoice] ${invoiceId} closed on Square: ${outcome} (invoice=${after.squareInvoiceId})`
         );
+
+        // Paid here with no record of how (old data): Square being paid is the
+        // likely explanation, not a second payment.
+        const squareIsHowItWasPaid =
+          !after.paymentRecord &&
+          (after.status === 'paid' || before?.status === 'paid');
+
+        if (outcome !== 'closed' && !squareIsHowItWasPaid) {
+          const message = squareAlsoPaidMessage(
+            after,
+            outcome === 'part-paid' ? 'part' : 'all'
+          );
+          if (after.squareSyncError === message) return;
+          await reportSyncFailure({
+            source: 'syncInvoiceToSquare',
+            destination: 'Square',
+            entityType: 'lesson invoice (paid in Square too)',
+            entityId: invoiceId,
+            error: message,
+          });
+          await tolerateMidSyncDelete(invoiceId, 'also-paid writeback', () =>
+            InvoiceRepository.recordSquareSyncError({
+              id: invoiceId,
+              error: message,
+            })
+          );
+          return;
+        }
+
+        if (after.squareSyncError) {
+          await tolerateMidSyncDelete(invoiceId, 'cancel-success writeback', () =>
+            InvoiceRepository.recordSquareSyncError({ id: invoiceId, error: '' })
+          );
+        }
       } catch (error) {
         const message =
           error instanceof Error ? error.message : 'Unknown Square sync error';

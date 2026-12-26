@@ -6,6 +6,18 @@
 
 ## Current Status
 
+### Managed rooms (2026-12-25, #39)
+
+- Admins add, rename and retire rooms on `/rooms`. Events, lessons, weekly lesson slots, classes and
+  Music Together sections all pick from that list with `RoomSelect`. Nothing to migrate: `spruce` is
+  built in (`BUILT_IN_ROOM`) until someone renames it.
+- The server refuses unknown and retired rooms (`assertRoomCanBeBooked`). Validation suites can't,
+  since the list is in Firestore.
+- "Book a Room" and "Room Schedule" cover every room; the booking form now warns about overlaps.
+- **Next:** weekly repeats only block their first date; demo classes can't hold a room; demo notes
+  appear publicly as the event description; My Openings treats every other teacher's block as taken,
+  even in another room.
+
 ### Staff hours with a PIN (2026-12-25)
 
 - **Why:** Square's iPad app only clocks in and out, and signing in to Square on the shop laptop needs

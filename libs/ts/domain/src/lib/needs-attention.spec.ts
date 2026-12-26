@@ -64,6 +64,17 @@ describe('hasInvoiceSyncFailed', () => {
     ).toBe(false);
   });
 
+  it('keeps a voided invoice that is still in Square', () => {
+    // The cancel failed, so the family can still pay it (#104).
+    expect(
+      hasInvoiceSyncFailed({
+        squareSyncError: 'Square was down',
+        status: 'void',
+        squareInvoiceId: 'SQ-INV-1',
+      })
+    ).toBe(true);
+  });
+
   it('is false when the sync succeeded', () => {
     expect(
       hasInvoiceSyncFailed({ squareSyncError: undefined, status: 'sent' })

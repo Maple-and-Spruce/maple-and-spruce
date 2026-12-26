@@ -102,20 +102,20 @@ describe('filterItemsByRoles', () => {
   const ACTIONS = [
     { label: 'New class' }, // admin only
     { label: 'New event', roles: ['mt-teacher', 'clerk'] as const },
-    { label: 'Book the Spruce Room', roles: ['mt-teacher', 'clerk', 'lesson-teacher'] as const },
+    { label: 'Book a Room', roles: ['mt-teacher', 'clerk', 'lesson-teacher'] as const },
   ];
 
   it('admin gets every entry', () => {
     expect(filterItemsByRoles(ACTIONS, ['admin']).map((a) => a.label)).toEqual([
       'New class',
       'New event',
-      'Book the Spruce Room',
+      'Book a Room',
     ]);
   });
 
   it('a scoped role gets only entries listing it, roles stripped', () => {
     expect(filterItemsByRoles(ACTIONS, ['lesson-teacher'])).toEqual([
-      { label: 'Book the Spruce Room' },
+      { label: 'Book a Room' },
     ]);
   });
 

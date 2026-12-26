@@ -12,6 +12,7 @@
  */
 import {
   assertCanManageLesson,
+  assertRoomCanBeBooked,
   type FunctionContext,
   resolveLessonBlock,
   throwInvalidArgument,
@@ -21,6 +22,7 @@ import { StudentLessonScheduleRepository } from '@maple/firebase/database';
 import {
   MAX_SCHEDULE_INTERVAL_WEEKS,
   isValidScheduleInterval,
+  lessonRoom,
   scheduleHorizonEnd,
   scheduleOccurrences,
 } from '@maple/ts/domain';
@@ -56,6 +58,8 @@ export async function updateStudentLessonSchedule(
       : existing.startsOn,
     endsOn: changes.endsOn ? coerceDate(changes.endsOn) : existing.endsOn,
   };
+
+  await assertRoomCanBeBooked(changes.room, lessonRoom(existing.room));
 
   if (merged.endsOn && merged.endsOn < merged.startsOn) {
     throwInvalidArgument('The end date is before the start date');

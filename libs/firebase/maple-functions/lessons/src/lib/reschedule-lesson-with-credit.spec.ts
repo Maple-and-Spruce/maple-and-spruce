@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@maple/firebase/functions', () => ({
+  assertRoomCanBeBooked: vi.fn(),
   assertCanManageLesson: mocks.assertCanManageLesson,
   assertRoomIsFree: mocks.assertRoomIsFree,
   resolveLessonBlock: mocks.resolveLessonBlock,

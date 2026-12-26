@@ -34,6 +34,12 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
   getMapleFunctions: vi.fn(),
 }));
 
+// The room picker fetches rooms; its own specs cover it.
+vi.mock('@maple/react/rooms', () => ({
+  RoomAvailability: () => null,
+  RoomSelect: () => null,
+}));
+
 vi.mock('@maple/react/ui', () => ({
   ImageUpload: (props: Record<string, unknown>) => (
     <div data-testid="image-upload">{String(props['label'] ?? '')}</div>

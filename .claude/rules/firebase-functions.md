@@ -38,6 +38,9 @@ npx tsx tools/check-function-count.ts        # fails if the count moved either w
 npx tsx tools/check-function-count.ts --fix  # commit the new baseline
 ```
 
+It counts what the codebase entry points export, because each export is one deployed function
+(#89). It prints the number of libraries too, for information.
+
 Going **down** fails too — that's deliberate. Consolidation only sticks if the win is committed
 to `function-count-baseline.json`, otherwise a later PR silently reclaims the headroom.
 
@@ -600,6 +603,22 @@ transport-specific failure on a machine that has credentials.
 is the shared answer to "did this write lose to a document that is already there?" — use it rather
 than matching a code inline, and its spec is the pattern for any other error the two transports
 disagree about.
+
+### A new secret needs a value in both projects before it merges
+
+`defineSecret('X')` / `.usingSecrets('X')` passes every check here whether or not X is set, and then
+`firebase deploy` refuses the whole codebase. So set it in dev **and** prod first:
+
+```bash
+firebase functions:secrets:set X --project maple-and-spruce-dev
+firebase functions:secrets:set X --project maple-and-spruce
+npx tsx tools/check-firebase-secrets.ts --list   # every declared secret, per codebase; no credentials
+```
+
+PRs only check that the names can be read from the source (a string literal, or an
+`X_SECRET_NAMES = [...] as const`), since PR runs get no Google Cloud credentials. After merge, the
+`check_secrets` job looks for each one and stops the promotion to prod if a prod secret is missing.
+Set the secret, then "Re-run failed jobs" on that run.
 
 ### Firestore trigger feedback loops
 

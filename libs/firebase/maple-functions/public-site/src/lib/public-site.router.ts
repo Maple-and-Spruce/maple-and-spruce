@@ -78,8 +78,12 @@ export const publicSite = Functions.router(
       GetRequiredAgreementsForClassResponse
     >(getRequiredAgreementsForClass),
 
-    /** The price for a quantity, with any discount applied. */
+    /**
+     * The price for a quantity, with any discount applied. Counted per visitor
+     * when it carries a code, like `lookupDiscount`.
+     */
     calculateRegistrationCost: Functions.endpoint
+      .throttling('calculateRegistrationCost', codeLookupThrottles('discountCode'))
       .usingStrings(...SQUARE_STRING_NAMES)
       .asRoute<
         CalculateRegistrationCostRequest,

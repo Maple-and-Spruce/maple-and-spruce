@@ -105,6 +105,17 @@ export const Throttle = {
     };
   },
 
+  /** Count per client IP, only requests that carry a value in `field`. */
+  perClientIpWith(field: string, limit: number, windowSeconds: number): ThrottleRule {
+    return {
+      name: 'ip',
+      limit,
+      windowSeconds,
+      key: (data, context) =>
+        fieldValue(data, field)?.trim() ? context.clientIp : undefined,
+    };
+  },
+
   /** Count per value of a request field, e.g. `email` or `sessionToken`. */
   perField(field: string, limit: number, windowSeconds: number): ThrottleRule {
     return {
@@ -188,9 +199,15 @@ export function signupThrottles(emailField = 'email'): ThrottleRule[] {
   ];
 }
 
-/** Per-IP rule for lookups by code or email. */
-export function codeLookupThrottles(): ThrottleRule[] {
+/**
+ * Per-IP rule for lookups by code or email. With `field`, a request without a
+ * value there is not a lookup and is not counted.
+ */
+export function codeLookupThrottles(field?: string): ThrottleRule[] {
   const { perIp } = THROTTLE_LIMITS.codeLookup;
+  if (field) {
+    return [Throttle.perClientIpWith(field, perIp.limit, perIp.windowSeconds)];
+  }
   return [Throttle.perClientIp(perIp.limit, perIp.windowSeconds)];
 }
 

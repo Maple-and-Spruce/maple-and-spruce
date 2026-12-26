@@ -79,7 +79,7 @@ describe('finding what is in the way', () => {
   });
 
   it('ignores an event in a different room', () => {
-    const elsewhere = event(10, 11, { room: 'maple' as never });
+    const elsewhere = event(10, 11, { room: 'maple' });
     expect(findRoomConflicts(window(10, 60), [elsewhere])).toEqual([]);
   });
 
@@ -134,7 +134,7 @@ describe('how a clash reads', () => {
       event(10, 11, { title: 'Music Together' }),
     ]);
 
-    expect(describeRoomConflict(conflict)).toBe(
+    expect(describeRoomConflict(conflict, 'Spruce Room')).toBe(
       'Spruce Room is already taken 10:00 AM–11:00 AM by Music Together'
     );
   });

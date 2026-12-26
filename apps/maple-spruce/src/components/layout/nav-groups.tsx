@@ -14,6 +14,7 @@ import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import EventIcon from '@mui/icons-material/Event';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import MeetingRoomIcon from '@mui/icons-material/MeetingRoom';
+import DoorFrontIcon from '@mui/icons-material/DoorFront';
 import EventNoteIcon from '@mui/icons-material/EventNote';
 import ViewWeekIcon from '@mui/icons-material/ViewWeek';
 import ForwardToInboxIcon from '@mui/icons-material/ForwardToInbox';
@@ -212,16 +213,21 @@ function roleNavGroups(
           roles: ['mt-teacher', 'clerk'],
         },
         {
-          label: 'Spruce Room Schedule',
+          label: 'Room Schedule',
           href: '/room-schedule',
           icon: <EventNoteIcon />,
           roles: ALL_ROLES,
         },
         {
-          label: 'Book the Spruce Room',
+          label: 'Book a Room',
           href: '/book-room',
           icon: <MeetingRoomIcon />,
           roles: ALL_ROLES,
+        },
+        {
+          label: 'Rooms',
+          href: '/rooms',
+          icon: <DoorFrontIcon />,
         },
       ],
     },
@@ -320,7 +326,7 @@ const CREATE_ACTIONS: RoleNavAction[] = [
     roles: ['lesson-teacher'],
   },
   {
-    label: 'Book the Spruce Room',
+    label: 'Book a Room',
     href: '/book-room',
     icon: <MeetingRoomIcon fontSize="small" />,
     roles: ALL_ROLES,

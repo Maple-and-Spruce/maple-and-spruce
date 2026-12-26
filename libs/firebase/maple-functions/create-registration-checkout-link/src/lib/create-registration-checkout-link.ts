@@ -32,6 +32,7 @@ import type {
   CreateRegistrationCheckoutLinkRequest,
   CreateRegistrationCheckoutLinkResponse,
 } from '@maple/ts/firebase/api-types';
+import { withinOpenCheckoutLimit } from './open-checkout-limit';
 
 /**
  * Build the buyer's post-payment return URL. Honors the client's `returnUrl`
@@ -93,7 +94,7 @@ export const createRegistrationCheckoutLink = Functions.endpoint
   .handle<
     CreateRegistrationCheckoutLinkRequest,
     CreateRegistrationCheckoutLinkResponse
-  >(async (data, context, secrets, strings) => {
+  >((data, context, secrets, strings) => withinOpenCheckoutLimit(context, async () => {
     const square = new Square(
       secrets as typeof secrets &
         Record<(typeof SQUARE_SECRET_NAMES)[number], string>,
@@ -221,4 +222,4 @@ export const createRegistrationCheckoutLink = Functions.endpoint
       );
       throw linkError;
     }
-  });
+  }));

@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   getRoomStatus,
-  getRoomLabel,
+  roomName,
+  sameRoomName,
+  sortRooms,
+  BUILT_IN_ROOM,
   getRoomConflicts,
   getDayStrip,
   groupRoomScheduleByDay,
@@ -26,9 +29,27 @@ function win(
   };
 }
 
-describe('getRoomLabel', () => {
-  it('labels the spruce room', () => {
-    expect(getRoomLabel('spruce')).toBe('Spruce Room');
+describe('the list of rooms', () => {
+  const room = (id: string, name: string) => ({ ...BUILT_IN_ROOM, id, name });
+
+  it('names a room from the list', () => {
+    expect(roomName('r-1', [room('r-1', 'Barn')])).toBe('Barn');
+    expect(roomName('spruce', [room('spruce', 'Big Room')])).toBe('Big Room');
+  });
+
+  it('knows only the Spruce Room before the list loads', () => {
+    expect(roomName('spruce')).toBe('Spruce Room');
+    expect(roomName('r-1')).toBe('This room');
+  });
+
+  it('puts the lesson default first, then goes by name', () => {
+    const rooms = [room('r-2', 'Loft'), room('spruce', 'Spruce Room'), room('r-1', 'Barn')];
+    expect(sortRooms(rooms).map((r) => r.id)).toEqual(['spruce', 'r-1', 'r-2']);
+  });
+
+  it('compares names without case or outer spaces', () => {
+    expect(sameRoomName(' barn', 'Barn')).toBe(true);
+    expect(sameRoomName('Barn', 'Loft')).toBe(false);
   });
 });
 

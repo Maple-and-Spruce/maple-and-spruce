@@ -4,6 +4,7 @@
  * Updates an existing calendar event.
  * Deployed to us-east4 via CI/CD pipeline.
  */
+import { assertRoomCanBeBooked } from '@maple/firebase/functions';
 import { CalendarEventRepository } from '@maple/firebase/database';
 import { calendarEventValidation } from '@maple/ts/validation';
 import type {
@@ -30,6 +31,8 @@ export async function updateCalendarEvent(
       .join('; ');
     throw new Error(`Validation failed: ${errorMessages}`);
   }
+
+  await assertRoomCanBeBooked(data.room, existing.room);
 
   const calendarEvent = await CalendarEventRepository.update(data);
 

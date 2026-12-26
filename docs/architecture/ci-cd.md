@@ -22,6 +22,8 @@ All CI workflows use `pnpm/action-setup@v6.1.0` (the first release that can inst
 - Build — `nx affected -t build`
 - Unit tests with coverage
 - Storybook build (`nx affected -t build-storybook`) and interaction tests
+- Function wiring (`callable-roles` job): roles, one function per library, warm instances, tsconfig includes and codebase mappings, readable secret names
+- Function count ratchet: the functions the entry points export, against `function-count-baseline.json`
 - Integration tests (always builds the 4 functions codebases — affected conversion deferred until module boundary tags land)
 
 **Security audit is not a bare `pnpm audit`**: `pnpm audit` POSTs the whole dependency tree to npm's `/-/npm/v1/security/advisories/bulk` endpoint, which times out often enough to fail unrelated PRs — and it exits 1 for that exactly as it does for a real CVE. `tools/run-security-audit.sh` passes pnpm's own `--ignore-registry-errors` (which wraps only the *fetch*, so genuine advisories still fail), retries, and downgrades a sustained outage to a warning annotation rather than a red X. Accepted advisories and version pins live in `pnpm-workspace.yaml` (`audit.ignore` and `overrides`).
@@ -44,6 +46,7 @@ All CI workflows use `pnpm/action-setup@v6.1.0` (the first release that can inst
 merge to main
   ├── deploy_scope       (which merges to deploy: all since the last green run)
   ├── prepare_and_build  (build affected codebases, upload artifacts)
+  ├── check_secrets      (each declared secret has a value; a missing prod one stops prod_gate)
   ├── deploy_functions_dev   → maple-and-spruce-dev
   ├── deploy_harness_dev     → maple-spruce-registration-test.web.app
   ├── deploy_vercel_dev      → admin app on dev Vercel project (business-dev.*)
@@ -76,6 +79,10 @@ merge to main
 - Prod: `github-deployer@maple-and-spruce.iam.gserviceaccount.com`
 
 **Region**: All functions deploy to `us-east4` (Northern Virginia)
+
+**Missing secrets**: `check_secrets` runs `tools/check-firebase-secrets.ts` for the codebases being deployed, and asks Secret Manager whether each declared secret exists and its latest version is enabled. These are the requests `firebase deploy` makes itself, as the same service account, and they never return a value. A missing prod secret fails the job and keeps `prod_gate` closed, so functions, the admin app and the Webflow components all stay on the previous version. No token, no permission or a network error only warns. To recover, set the secret and re-run the failed jobs.
+
+**Vercel retries**: both Vercel deploys go through `tools/vercel-deploy.sh`, which tries up to 3 times, and only when every `Error:` line the CLI printed is a network failure (`fetch failed`, `ECONNRESET`, ...). Anything else fails on the first attempt.
 
 ### No GitHub Environment
 
@@ -165,7 +172,7 @@ Each codebase app uses esbuild via `@nx/esbuild:esbuild`:
 
 ### Validation
 
-Run `./tools/validate-function-tsconfigs.sh` to check that:
+`./tools/validate-function-tsconfigs.sh` runs on every PR (`--fix` adds missing includes). It checks that:
 - Every function exported from an entry point has its library in the codebase's `tsconfig.app.json`
 - Every non-core function has a mapping in `function-codebases.json`
 

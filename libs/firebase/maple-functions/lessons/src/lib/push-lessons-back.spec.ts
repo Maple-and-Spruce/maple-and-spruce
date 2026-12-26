@@ -2,7 +2,12 @@
  * Push a lesson and every later one back a week, together.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { CalendarEvent, Lesson } from '@maple/ts/domain';
+import {
+  describeRoomConflict,
+  type CalendarEvent,
+  type Lesson,
+  type RoomConflict,
+} from '@maple/ts/domain';
 
 const mocks = vi.hoisted(() => ({
   assertCanManageLesson: vi.fn(),
@@ -14,6 +19,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@maple/firebase/functions', () => ({
+  roomConflictMessage: async (c: RoomConflict) =>
+    describeRoomConflict(c, 'Spruce Room'),
   assertCanManageLesson: mocks.assertCanManageLesson,
   resolveLessonBlock: mocks.resolveLessonBlock,
   findConflictsForWindow: mocks.findConflictsForWindow,

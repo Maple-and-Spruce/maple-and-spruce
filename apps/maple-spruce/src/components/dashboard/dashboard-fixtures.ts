@@ -3,7 +3,15 @@
  * Every person here is made up. Dates are built from local wall-clock parts so
  * the fixtures read the same in any timezone.
  */
-import type { Class, InboxItem, Registration } from '@maple/ts/domain';
+import { buildSalesSummary } from '@maple/ts/domain';
+import type {
+  Class,
+  InboxItem,
+  Registration,
+  SalesCategory,
+  SalesSummary,
+  SquareSaleOrder,
+} from '@maple/ts/domain';
 import type {
   StudioDayLesson,
   StudioDayPayment,
@@ -219,3 +227,63 @@ export const fixtureInboxItems: InboxItem[] = [
     urgent: false,
   },
 ];
+
+// ---------------------------------------------------------------------------
+// Sales (#235)
+// ---------------------------------------------------------------------------
+
+/** Wednesday, October 14, 2026, 3:10 PM in the studio, in any test timezone. */
+export const FIXTURE_SALES_AS_OF = new Date('2026-10-14T19:10:00.000Z');
+
+function sale(at: string, category: SalesCategory, dollars: number): SquareSaleOrder {
+  return {
+    id: `order-${at}-${category}`,
+    recognizedAt: new Date(at),
+    // The fixture's classifier reads the category straight back off the line.
+    lines: [{ itemType: 'ITEM', name: category, grossCents: dollars * 100, discountCents: 0 }],
+    paymentIds: [],
+    serviceChargeCents: 0,
+    returns: [],
+  };
+}
+
+const fixtureSaleOrders: SquareSaleOrder[] = [
+  sale('2026-09-02T16:00:00Z', 'shop', 85),
+  sale('2026-09-04T17:00:00Z', 'classes', 280),
+  sale('2026-09-07T18:00:00Z', 'lessons', 230),
+  sale('2026-09-11T15:00:00Z', 'shop', 220),
+  sale('2026-09-14T14:00:00Z', 'classes', 120),
+  // After 3:10 PM on the 14th, so October to date is not compared with it.
+  sale('2026-09-14T21:00:00Z', 'classes', 500),
+  sale('2026-10-01T16:00:00Z', 'shop', 60),
+  sale('2026-10-03T16:00:00Z', 'shop', 65),
+  sale('2026-10-05T18:00:00Z', 'classes', 540),
+  sale('2026-10-07T15:00:00Z', 'shop', 45),
+  sale('2026-10-07T18:00:00Z', 'shop', 40),
+  sale('2026-10-08T17:00:00Z', 'lessons', 165),
+  sale('2026-10-10T17:00:00Z', 'shop', 90),
+  sale('2026-10-12T17:00:00Z', 'other', 35),
+  sale('2026-10-13T17:00:00Z', 'classes', 300),
+  sale('2026-10-14T14:20:00Z', 'shop', 24),
+  sale('2026-10-14T17:45:00Z', 'classes', 95),
+  {
+    ...sale('2026-10-13T20:00:00Z', 'other', 0),
+    id: 'order-refund',
+    lines: [],
+    returns: [{ lines: [], serviceChargeCents: 0, refundByAmountCents: 6890 }],
+  },
+];
+
+const salesSummaryOf = (orders: SquareSaleOrder[]): SalesSummary =>
+  buildSalesSummary({
+    orders,
+    classify: (line) => line.name as SalesCategory,
+    now: FIXTURE_SALES_AS_OF,
+  });
+
+export const fixtureSales = {
+  summary: salesSummaryOf(fixtureSaleOrders),
+  asOf: FIXTURE_SALES_AS_OF,
+};
+
+export const fixtureNoSales = { summary: salesSummaryOf([]), asOf: FIXTURE_SALES_AS_OF };

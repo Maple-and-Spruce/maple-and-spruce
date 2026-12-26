@@ -126,6 +126,44 @@ describe('Sync conflicts', () => {
     expect(await getFirestoreDoc('syncConflicts', 'conflict-ours')).not.toHaveProperty('__meta');
   }, 60000);
 
+  it('lists conflicts newest first, and narrows them by each filter', async () => {
+    const seed = (
+      id: string,
+      day: string,
+      type: string,
+      status: string,
+      system: string
+    ) =>
+      setFirestoreDoc('syncConflicts', id, {
+        productId: `product-${id}`,
+        type,
+        status,
+        detectedAt: new Date(`${day}T12:00:00.000Z`),
+        localState: { quantity: 2, price: 1500, name: 'Test Scarf' },
+        externalState: { system, quantity: 1, price: 1500, name: 'Test Scarf' },
+      });
+    await seed('list-old', '2027-02-01', 'price_mismatch', 'pending', 'etsy');
+    await seed('list-new', '2027-02-03', 'missing_external', 'pending', 'square');
+    await seed('list-done', '2027-02-02', 'price_mismatch', 'resolved', 'square');
+
+    // Other tests leave their own conflicts behind; look only at these.
+    const ids = async (
+      filter: Parameters<typeof conflicts.getSyncConflicts>[0]
+    ) =>
+      (await conflicts.getSyncConflicts(filter)).conflicts
+        .map((c) => c.id)
+        .filter((id) => id.startsWith('list-'));
+
+    expect(await ids({})).toEqual(['list-new', 'list-done', 'list-old']);
+    expect(await ids({ status: 'pending' })).toEqual(['list-new', 'list-old']);
+    expect(await ids({ type: 'price_mismatch' })).toEqual(['list-done', 'list-old']);
+    expect(await ids({ system: 'etsy' })).toEqual(['list-old']);
+    expect(await ids({ productId: 'product-list-done' })).toEqual(['list-done']);
+    expect(
+      await ids({ status: 'pending', type: 'price_mismatch', system: 'square' })
+    ).toEqual([]);
+  }, 60000);
+
   it('sends a product\'s quantities to Square by hand', async () => {
     const { product } = await catalog.createProduct({
       artistId: 'artist-test',

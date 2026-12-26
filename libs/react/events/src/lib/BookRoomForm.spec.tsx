@@ -2,19 +2,29 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import type { CreateCalendarEventInput } from '@maple/ts/domain';
-import { BookSpruceRoomForm } from './BookSpruceRoomForm';
+
+// These fetch rooms and bookings; stand-ins keep the form offline.
+vi.mock('@maple/react/rooms', () => ({
+  RoomAvailability: ({ room }: { room: string }) => <p>checking {room}</p>,
+  RoomSelect: ({ onChange }: { onChange: (room: string) => void }) => (
+    <button onClick={() => onChange('r-1')}>pick the barn</button>
+  ),
+  useRoomName: (room: string) => (room === 'r-1' ? 'Barn' : 'Spruce Room'),
+}));
+
+import { BookRoomForm } from './BookRoomForm';
 
 afterEach(cleanup);
 
 function setup(isSubmitting = false) {
   const onSubmit = vi.fn().mockResolvedValue(undefined);
-  render(<BookSpruceRoomForm onSubmit={onSubmit} isSubmitting={isSubmitting} />);
+  render(<BookRoomForm onSubmit={onSubmit} isSubmitting={isSubmitting} />);
   return { onSubmit };
 }
 
 const bookButton = () => screen.getByRole('button', { name: /book the room/i });
 
-describe('BookSpruceRoomForm', () => {
+describe('BookRoomForm', () => {
   it('submits a private, one-time Spruce booking with the defaults', async () => {
     const { onSubmit } = setup();
     fireEvent.change(screen.getByLabelText(/what's the booking/i), {
@@ -30,6 +40,20 @@ describe('BookSpruceRoomForm', () => {
     expect(input.type).toBe('event');
     expect(input.recurrenceRule).toBeNull();
     expect(input.location).toBe('Spruce Room');
+  });
+
+  it('books the room picked, and checks that one', async () => {
+    const { onSubmit } = setup();
+    fireEvent.change(screen.getByLabelText(/what's the booking/i), {
+      target: { value: 'Barn dance' },
+    });
+    expect(screen.getByText('checking spruce')).toBeTruthy();
+    fireEvent.click(screen.getByText('pick the barn'));
+    expect(screen.getByText('checking r-1')).toBeTruthy();
+    fireEvent.click(bookButton());
+
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ room: 'r-1', location: 'Barn' });
   });
 
   it('submits with valid defaults late at night (block must not cross midnight)', async () => {
