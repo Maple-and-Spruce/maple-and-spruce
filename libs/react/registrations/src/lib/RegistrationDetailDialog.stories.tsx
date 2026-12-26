@@ -418,3 +418,20 @@ export const StaffNotesSaveFails: Story = {
     await expect(box).toHaveValue('Paid at the desk, receipt emailed');
   },
 };
+
+/** A gift that may still be a surprise: staff are told not to spoil it. */
+export const Gift: Story = {
+  args: {
+    registration: {
+      ...mockRegistrationConfirmed,
+      gift: { recipientName: 'Olive Thompson', sendTo: 'buyer' },
+    },
+  },
+  play: async () => {
+    const dialog = within(await within(document.body).findByRole('dialog'));
+    const gift = within(dialog.getByRole('region', { name: 'Gift' }));
+    await expect(gift.getByText('Olive Thompson')).toBeInTheDocument();
+    await expect(gift.getByText(/It may be a surprise/)).toBeInTheDocument();
+    await expect(dialog.getByText('Bought by')).toBeInTheDocument();
+  },
+};

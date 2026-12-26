@@ -66,6 +66,7 @@ vi.mock('./calculate-registration-cost', () => ({
 }));
 vi.mock('./get-public-class', () => ({ getPublicClass: vi.fn() }));
 vi.mock('./get-gift-card-options', () => ({ getGiftCardOptions: vi.fn() }));
+vi.mock('./get-gift-seat', () => ({ getGiftSeat: vi.fn() }));
 vi.mock('./get-public-music-together-demos', () => ({
   getPublicMusicTogetherDemos: vi.fn(),
 }));
@@ -89,6 +90,7 @@ vi.mock('@maple/firebase/maple-functions/request-registration-cancellation', () 
 import { publicSite } from './public-site.router';
 import { calculateRegistrationCost } from './calculate-registration-cost';
 import { getGiftCardOptions } from './get-gift-card-options';
+import { getGiftSeat } from './get-gift-seat';
 import { getPublicClass } from './get-public-class';
 import { getPublicMusicTogetherDemos } from './get-public-music-together-demos';
 import { getPublicMusicTogetherSection } from './get-public-music-together-section';
@@ -116,6 +118,7 @@ const router = publicSite as unknown as Router;
 const handlers: Record<string, unknown> = {
   calculateRegistrationCost,
   getGiftCardOptions,
+  getGiftSeat,
   getPublicClass,
   getPublicMusicTogetherDemos,
   getPublicMusicTogetherSection,
@@ -153,7 +156,7 @@ describe('publicSite router', () => {
     }
   });
 
-  it('verifies App Check and throttles per IP on the two guessable lookups only', () => {
+  it('verifies App Check and throttles per IP on the guessable lookups only', () => {
     const guarded = ['lookupDiscount', 'lookupRegistrationForCancellation'];
     for (const [name, route] of Object.entries(router.routes)) {
       if (guarded.includes(name)) {
@@ -162,6 +165,10 @@ describe('publicSite router', () => {
           scope: name,
           rules: ['per-ip'],
         });
+      } else if (name === 'getGiftSeat') {
+        // Opened on the admin app, which has no App Check to enforce.
+        expect(route.appCheck, name).toBe('monitor');
+        expect(route.throttle, name).toEqual({ scope: name, rules: ['per-ip'] });
       } else {
         expect(route.appCheck, name).toBeUndefined();
         if (name === 'calculateRegistrationCost') continue;

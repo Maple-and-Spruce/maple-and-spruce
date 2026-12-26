@@ -262,3 +262,51 @@ describe('queueRegistrationConfirmation', () => {
     errors.mockRestore();
   });
 });
+
+describe('queueRegistrationConfirmation: a gift', () => {
+  const gift = {
+    recipientName: 'Olive',
+    message: 'Have fun!',
+    sendTo: 'buyer' as const,
+    printUrl: 'https://admin.example.com/gift-seat#reg-1.secret',
+  };
+
+  it('tells only the buyer, with the card to print, when they will share it', async () => {
+    const result = await queueRegistrationConfirmation(input({ gift }));
+    expect(result).toEqual({ queued: 1 });
+    const { to, template } = mail('registration-confirmation-reg-1');
+    expect(to).toBe('robin@example.com');
+    expect(template.data).toMatchObject({
+      customerName: 'Robin Ashfield',
+      giftFor: 'Olive',
+      giftPrintUrl: gift.printUrl,
+      giftEmailedTo: undefined,
+      // Olive is coming, not Robin.
+      attendees: [{ name: 'Olive' }],
+    });
+  });
+
+  it('emails them the class, the note and any waiver, but no payment, when asked to', async () => {
+    const result = await queueRegistrationConfirmation(
+      input({
+        gift: { ...gift, sendTo: 'recipient', recipientEmail: 'olive@example.com' },
+        waiverUrl: 'https://admin.example.com/sign/abc',
+      })
+    );
+    expect(result).toEqual({ queued: 2 });
+    const { to, template } = mail('registration-confirmation-reg-1-gift');
+    expect(to).toBe('olive@example.com');
+    expect(template.name).toBe('registration-confirmation-attendee');
+    expect(template.data).toMatchObject({
+      attendeeName: 'Olive',
+      registrantName: 'Robin Ashfield',
+      isGift: true,
+      giftMessage: 'Have fun!',
+      waiverUrl: 'https://admin.example.com/sign/abc',
+    });
+    expect(JSON.stringify(template.data)).not.toMatch(/47\.70|receipt/);
+    expect(mail('registration-confirmation-reg-1').template.data).toMatchObject({
+      giftEmailedTo: 'olive@example.com',
+    });
+  });
+});

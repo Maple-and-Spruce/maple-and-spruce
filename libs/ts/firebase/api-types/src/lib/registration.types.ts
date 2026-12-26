@@ -10,6 +10,7 @@ import type {
   RegistrationStatus,
   RegistrationSource,
   Attendee,
+  RegistrationGift,
   RegistrationActivity,
   CheckoutPaymentMethod,
 } from '@maple/ts/domain';
@@ -189,6 +190,8 @@ export interface CreateRegistrationRequest {
   quantity: number;
   /** Extra people on the registration. Per-attendee name and email are both optional. */
   additionalAttendees?: Attendee[];
+  /** The first seat is a gift for someone else. */
+  gift?: RegistrationGiftInput;
   /**
    * Private-hours classes only: ISO start of the hour being booked. Must be
    * one of the class's sessions. Required for a private-hours class.
@@ -268,6 +271,8 @@ export interface CreateRegistrationCheckoutLinkRequest {
   marketingOptIn?: boolean;
   quantity: number;
   additionalAttendees?: Attendee[];
+  /** The first seat is a gift for someone else. */
+  gift?: RegistrationGiftInput;
   /** Private-hours classes only: ISO start of the hour being booked. */
   slotStart?: string;
   /** Private-hours classes only: roughly how many people are coming. */
@@ -333,7 +338,31 @@ export interface GetRegistrationStatusResponse {
     pricePaidCents: number;
     /** Private hours: ISO start of the hour booked. */
     slotStart?: string;
+    /** Set when the first seat is a gift. */
+    gift?: { recipientName: string; sendTo: RegistrationGift['sendTo'] };
   };
+}
+
+/** What the buyer fills in to give a seat. The print link is the server's. */
+export type RegistrationGiftInput = Omit<RegistrationGift, 'printToken'>;
+
+/** The printable card for a seat given as a gift (the admin app's /gift-seat page). */
+export interface GetGiftSeatRequest {
+  /** The part of the emailed link after `#`. */
+  token: string;
+}
+
+export interface GetGiftSeatResponse {
+  recipientName: string;
+  fromName: string;
+  message?: string;
+  className: string;
+  /** "Saturday, January 23, 2027", or a range for a series. */
+  classDate: string;
+  classTime?: string;
+  location: string;
+  whatToBring?: string;
+  imageUrl?: string;
 }
 
 /**

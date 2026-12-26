@@ -44,13 +44,14 @@ import {
 } from '@maple/ts/domain';
 import { registrationValidation } from '@maple/ts/validation';
 import type { CreateRegistrationRequest } from '@maple/ts/firebase/api-types';
-import type { AgreementTemplate, Class } from '@maple/ts/domain';
+import type { AgreementTemplate, Class, RegistrationGift } from '@maple/ts/domain';
 import {
   ALREADY_REGISTERED_MESSAGE,
   REGISTRATION_IN_PROGRESS_MESSAGE,
   sameEmail,
 } from '@maple/ts/domain';
 import { randomBytes } from 'crypto';
+import { makeGiftSeatPrintToken } from './registration-gift.utility';
 
 /**
  * The subset of a registration request needed to validate, price, and reserve
@@ -137,6 +138,28 @@ export function validateRequiredAgreements(
       }
     }
   }
+}
+
+/** Who a gift is for, for telling two bookings apart. Empty when not a gift. */
+function giftRecipientKey(gift: { recipientName?: string } | null | undefined): string {
+  return gift?.recipientName?.trim().toLowerCase() ?? '';
+}
+
+/** The gift as stored: trimmed, no empty fields, with a new print secret. */
+function giftToStore(
+  gift: RegistrationReservationInput['gift']
+): RegistrationGift | undefined {
+  if (!gift) return undefined;
+  const message = gift.message?.trim();
+  const recipientEmail =
+    gift.sendTo === 'recipient' ? gift.recipientEmail?.trim() : undefined;
+  return {
+    recipientName: gift.recipientName.trim(),
+    ...(recipientEmail ? { recipientEmail } : {}),
+    ...(message ? { message } : {}),
+    sendTo: gift.sendTo,
+    printToken: makeGiftSeatPrintToken(),
+  };
 }
 
 /** What a class order costs, before any gift card. */
@@ -254,6 +277,8 @@ export interface ReserveRegistrationResult {
    * to `releaseDiscountUsage` when the payment then fails.
    */
   redeemedDiscountId?: string;
+  /** The gift as stored, with its print secret, when the seat is a gift. */
+  gift?: RegistrationGift;
 }
 
 /**
@@ -353,6 +378,9 @@ export async function reserveClassRegistration(
     if (data.quantity !== 1 || additionalAttendees.length > 0) {
       throw new Error('A private hour is booked once for the whole group');
     }
+    if (data.gift) {
+      throw new Error('A private hour cannot be booked as a gift online');
+    }
     groupSize = data.groupSize;
     if (!groupSize || groupSize < 1 || groupSize > classEntity.capacity) {
       throw new Error(
@@ -370,7 +398,14 @@ export async function reserveClassRegistration(
       )
     : [];
   if (requiredTemplates.length > 0) {
-    validateRequiredAgreements(requiredTemplates, data.agreements);
+    // A buyer cannot sign for the person coming, so the form does not offer a
+    // gift for these classes.
+    if (data.gift) {
+      throw new Error(
+        'This class needs a signature from the person coming, so it cannot be given as a gift online. Please contact us and we will help.'
+      );
+    }
+      validateRequiredAgreements(requiredTemplates, data.agreements);
   }
 
   // 4. Price the order (optional discount, then tax)
@@ -389,6 +424,8 @@ export async function reserveClassRegistration(
   const db = getDb();
   const registrationDocRef = RegistrationRepository.getDocRef();
   const confirmationNumber = generateConfirmationNumber();
+
+  const gift = giftToStore(data.gift);
 
   await db.runTransaction(async (transaction) => {
     // === Reads before writes ===
@@ -425,7 +462,12 @@ export async function reserveClassRegistration(
       if (sameBuyer.some((held) => held.status === 'pending')) {
         throw new Error(REGISTRATION_IN_PROGRESS_MESSAGE);
       }
-      if (sameBuyer.length > 0 && !data.registerAgain) {
+      // A seat for oneself and a gift, or gifts for two people, are different
+      // purchases. The same person twice is the repeat worth stopping.
+      const samePerson = sameBuyer.filter(
+        (held) => giftRecipientKey(held.gift) === giftRecipientKey(data.gift)
+      );
+      if (samePerson.length > 0 && !data.registerAgain) {
         throw new Error(ALREADY_REGISTERED_MESSAGE);
       }
     }
@@ -495,6 +537,7 @@ export async function reserveClassRegistration(
       quantity: data.quantity,
       additionalAttendees:
         persistedAttendees.length > 0 ? persistedAttendees : null,
+      gift: gift ?? null,
       // Private hours: the hour held, and the host's rough headcount.
       slotStart: slotStart ?? null,
       groupSize: groupSize ?? null,
@@ -547,5 +590,6 @@ export async function reserveClassRegistration(
     discountCode,
     discountAmountCents,
     redeemedDiscountId: discountIdToRedeem,
+    ...(gift ? { gift } : {}),
   };
 }

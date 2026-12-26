@@ -136,6 +136,13 @@ describe('runClassFollowUps', () => {
     expect((await run([cls([YESTERDAY])])).emailsSent).toBe(0);
   });
 
+  it('skips a gift: the buyer was not there', async () => {
+    mocks.findByClassId.mockResolvedValue([
+      reg('a', { gift: { recipientName: 'Olive', sendTo: 'buyer' } }),
+    ]);
+    expect((await run([cls([YESTERDAY])])).emailsSent).toBe(0);
+  });
+
   it('skips anyone who opted out', async () => {
     mocks.findOptedOut.mockResolvedValue(new Set(['a@example.com']));
     const result = await run([cls([YESTERDAY])]);

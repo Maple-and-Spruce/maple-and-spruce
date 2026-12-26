@@ -243,6 +243,29 @@ describe('runSendClassReminders: private hours', () => {
     expect(sentTo('reg-a@example.com')).toHaveLength(0);
   });
 
+  it('reminds whoever we know how to reach about a gift', async () => {
+    mocks.findAll.mockResolvedValue([
+      { ...baseClass, id: 'class-seats', sessions: [{ dateTime: HOUR_12 }] },
+    ]);
+    mocks.findByClassId.mockResolvedValue([
+      reg('told', {
+        gift: { recipientName: 'Olive', recipientEmail: 'olive@example.com', sendTo: 'recipient' },
+      }),
+      reg('surprise', { gift: { recipientName: 'Wren', sendTo: 'buyer' } }),
+    ]);
+
+    await runSendClassReminders(RUN_AT);
+
+    // We were asked to email Olive, so Olive is reminded and the buyer is not.
+    expect(sentTo('told@example.com')).toHaveLength(0);
+    const [olive] = sentTo('olive@example.com');
+    expect(olive.template.data.customerName).toBe('Olive');
+    expect(olive.template.data).not.toHaveProperty('giftFor');
+    // Wren may not know yet: only the buyer hears, about Wren's class.
+    const [buyer] = sentTo('surprise@example.com');
+    expect(buyer.template.data).toMatchObject({ customerName: 'Host surprise', giftFor: 'Wren' });
+  });
+
   it("leaves seat classes reminding everyone about today's session", async () => {
     const seatClass = {
       ...baseClass,

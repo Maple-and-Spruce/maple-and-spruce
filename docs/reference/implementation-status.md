@@ -246,7 +246,9 @@ the admin, pre-loaded (#314).
 | Admin Gift Cards page (totals, cards, history, copy code, how it works) | Done | #297 |
 | Register gift card sales skipped by POS capture | Done | #298 |
 | Webflow `/gift-cards` page | Draft page made; widget drop + publish in the Designer | #299 |
-| Pay for classes with a gift card, 10% class-certificate cushion | Done (dark launch: off until `giftCardsEnabled` is turned on in Webflow) | #301 |
+| Class gifts sold as class vouchers; an unspent one covers one class of its type in full | Done | #498 |
+| Give a class seat as a gift: "Who is this seat for?" at class checkout, printable card at `/gift-seat` | Done | `docs/guides/giving-a-seat.md` |
+| Pay for classes with a gift card | Done (dark launch: off until `giftCardsEnabled` is turned on in Webflow) | #301 |
 | Own buy page with class certificates (`giftCards/purchaseGiftCard`, Webflow Gift Card component, admin "Bought online") | Done | #300 |
 | Admin: give a free card (`giftCards/issueGiftCard`), make a register card a class certificate (`giftCards/markClassCertificate`) | Done | #310 |
 | Amounts in Admin > Settings, gift certificates per class type, class-type picker on the buy page | Done | #309 |

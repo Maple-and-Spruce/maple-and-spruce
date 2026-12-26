@@ -155,3 +155,10 @@ export {
   familyCalendarFeedUrl,
   familyCalendarSubscribeUrl,
 } from './family-calendar.utility';
+
+export {
+  giftSeatPrintUrl,
+  giftSeatTokenMatches,
+  makeGiftSeatPrintToken,
+  parseGiftSeatToken,
+} from './registration-gift.utility';
