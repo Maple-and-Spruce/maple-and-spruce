@@ -78,8 +78,9 @@ export const EnterAShift: Story = {
     await expect(await canvas.findByText('That PIN is not right.')).toBeVisible();
     await waitFor(() => expect(canvas.getByLabelText('PIN')).toHaveValue(''));
 
-    // The sixth digit submits; there is no button to press.
-    await userEvent.type(canvas.getByLabelText('PIN'), '482913');
+    // The sixth digit submits, and focus stays for the next try.
+    await expect(canvas.getByLabelText('PIN')).toHaveFocus();
+    await userEvent.keyboard('482913');
     await canvas.findByText('No shifts this pay period or last.');
     await expect(args.onUnlock).toHaveBeenLastCalledWith('482913');
 
@@ -110,6 +111,28 @@ export const EnterAShift: Story = {
 
     await userEvent.click(canvas.getByRole('button', { name: 'Done' }));
     await expect(canvas.getByLabelText('PIN')).toBeVisible();
+  },
+};
+
+/** Lessons are hours like any other: no student is asked for. */
+export const EnterLessons: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Lessons' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Different day' }));
+    fireEvent.change(canvas.getByLabelText('Date'), { target: { value: yesterday } });
+    await userEvent.type(canvas.getByLabelText('Start'), '5');
+    await userEvent.tab();
+    await userEvent.keyboard('7{Enter}');
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledWith({
+        date: yesterday,
+        startTime: '17:00',
+        endTime: '19:00',
+        kind: 'lessons',
+        note: undefined,
+      })
+    );
   },
 };
 
@@ -185,9 +208,10 @@ export const Mistakes: Story = {
     await expect(args.onSave).not.toHaveBeenCalled();
 
     await userEvent.clear(canvas.getByLabelText('End'));
-    await userEvent.type(canvas.getByLabelText('End'), '5');
-    await userEvent.click(canvas.getByRole('button', { name: 'Save shift' }));
+    await userEvent.type(canvas.getByLabelText('End'), '5{Enter}');
     await expect(await canvas.findByText(/overlap a shift/)).toBeVisible();
+    // The time list would cover the message.
+    await expect(screen.queryByRole('listbox')).toBeNull();
     // What was typed is still there to fix.
     await expect(canvas.getByLabelText('Start')).toHaveValue('1:00 PM');
   },

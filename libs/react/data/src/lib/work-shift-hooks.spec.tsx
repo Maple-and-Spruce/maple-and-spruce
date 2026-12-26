@@ -49,6 +49,24 @@ describe('useMyWorkShifts', () => {
     expect(save.mock.calls[1][0]).toMatchObject({ pin: '' });
   });
 
+  it('reloads the list when a change is refused, and still says why', async () => {
+    const approved = { ...shift, status: 'approved' as const };
+    route('getMyWorkShifts', { shifts: [shift] }).mockResolvedValueOnce({
+      data: { shifts: [shift] },
+    });
+    mocks.routes['workShifts/deleteMyWorkShift'] = vi
+      .fn()
+      .mockRejectedValue(new Error('already approved'));
+    const { result } = renderHook(() => useMyWorkShifts());
+    await act(() => result.current.unlock('482913'));
+    mocks.routes['workShifts/getMyWorkShifts'].mockResolvedValue({ data: { shifts: [approved] } });
+
+    await act(async () => {
+      await expect(result.current.deleteShift('s1')).rejects.toThrow('already approved');
+    });
+    expect(result.current.shiftsState).toEqual({ status: 'success', data: [approved] });
+  });
+
   it('says why a PIN was refused', async () => {
     mocks.routes['workShifts/getMyWorkShifts'] = vi
       .fn()
@@ -87,7 +105,7 @@ describe('useWorkShifts', () => {
 
 describe('useWorkShiftSettings', () => {
   it('shows what was saved without losing the team list', async () => {
-    const settings = { teamMemberId: 'TM1', rateCents: { shop: 1100, handyman: 1700 } };
+    const settings = { teamMemberId: 'TM1', rateCents: { shop: 1100, handyman: 1700, lessons: 2300 } };
     route('getWorkShiftSettings', { hasPin: false, teamMembers: [{ id: 'TM1', name: 'Alder' }] });
     route('saveWorkShiftSettings', { hasPin: true, settings });
     const { result } = renderHook(() => useWorkShiftSettings(), {
