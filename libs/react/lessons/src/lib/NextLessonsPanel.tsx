@@ -269,7 +269,14 @@ export function NextLessonsPanel({
               <ListItemText
                 sx={{ flex: '1 1 12rem', minWidth: 0 }}
                 primary={formatWhen(item.scheduledAt)}
-                secondary={item.lessonId ? 'Already on the calendar' : undefined}
+                secondary={
+                  [
+                    item.lessonId && 'Already on the calendar',
+                    item.virtual && 'Online',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || undefined
+                }
               />
               <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
                 {booked && lessonActions ? (

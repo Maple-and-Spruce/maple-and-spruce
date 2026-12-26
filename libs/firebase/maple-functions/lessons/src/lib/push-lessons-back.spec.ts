@@ -152,6 +152,15 @@ describe('pushLessonsBack', () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
+  it('does not hold an online lesson to a block', async () => {
+    mocks.findAll.mockResolvedValue([{ ...oct27, virtual: true }]);
+    mocks.resolveLessonBlock.mockRejectedValue(new Error('outside the block'));
+
+    await pushLessonsBack({ lessonId: oct27.id }, ctx);
+
+    expect(mocks.update).toHaveBeenCalledTimes(1);
+  });
+
   it('checks the teacher may manage the lessons before moving them', async () => {
     mocks.assertCanManageLesson.mockRejectedValueOnce(new Error('not yours'));
 

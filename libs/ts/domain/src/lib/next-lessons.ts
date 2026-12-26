@@ -23,6 +23,8 @@ export interface NextLessonItem {
   durationMinutes: number;
   /** Set when the lesson is already on the calendar. */
   lessonId?: string;
+  /** A booked lesson that is held online. */
+  virtual?: boolean;
 }
 
 export interface NextLessonsView {
@@ -72,6 +74,7 @@ export function buildNextLessons({
     scheduledAt: lesson.scheduledAt,
     durationMinutes: lesson.durationMinutes,
     lessonId: lesson.id,
+    ...(lesson.virtual ? { virtual: true } : {}),
   }));
   const toBook: NextLessonItem[] = plan.toBook.map((at) => {
     const key = newLessonKey(at);

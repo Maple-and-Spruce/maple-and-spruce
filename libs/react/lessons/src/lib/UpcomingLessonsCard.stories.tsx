@@ -21,6 +21,7 @@ const actions = {
   onPushBack: fn(),
   onCancel: fn(),
   onWeather: fn(),
+  onOnline: fn(),
   onInPerson: fn(),
   onDelete: fn(),
 };
@@ -84,6 +85,7 @@ export const Menu: Story = {
     await expect(await openMenu(items[0])).toEqual([
       'Move…',
       'Push back a week…',
+      'Make online',
       'Cancel…',
       'Weather…',
       'Delete',
@@ -129,7 +131,7 @@ export const CreditedLesson: Story = {
   },
 };
 
-/** Weather (#210) on an in-person lesson; In person on one held online. */
+/** Weather (#210) on an in-person lesson; Make in person on one held online. */
 export const WeatherAndOnline: Story = {
   args: {
     lessonsState: {
@@ -144,13 +146,23 @@ export const WeatherAndOnline: Story = {
       within(items[0]).queryByText('Online'),
     ).not.toBeInTheDocument();
     const online = await openMenu(items[1]);
-    await expect(online).toContain('In person');
+    await expect(online).toContain('Make in person');
     await expect(online).not.toContain('Weather…');
-    await userEvent.click(screen.getByRole('menuitem', { name: 'In person' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Make in person' }));
     await expect(actions.onInPerson).toHaveBeenCalledWith({
       ...eight[1],
       virtual: true,
     });
+  },
+};
+
+/** Going online for any reason is one click, not the weather dialog. */
+export const MakeOnline: Story = {
+  play: async ({ canvasElement }) => {
+    const [first] = within(canvasElement).getAllByRole('listitem');
+    await openMenu(first);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Make online' }));
+    await expect(actions.onOnline).toHaveBeenCalledWith(eight[0]);
   },
 };
 

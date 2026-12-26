@@ -16,11 +16,17 @@ import {
   throwNotFound,
 } from '@maple/firebase/functions';
 import {
+  LessonBlockRepository,
   LessonRepository,
   LessonScheduledChargeRepository,
 } from '@maple/firebase/database';
 import { lessonValidation } from '@maple/ts/validation';
-import { lessonOccupiedRoom, lessonRoom, releaseLessonFromCharge } from '@maple/ts/domain';
+import {
+  lessonOccupiedRoom,
+  lessonRoom,
+  planBlockAttribution,
+  releaseLessonFromCharge,
+} from '@maple/ts/domain';
 import type {
   UpdateLessonRequest,
   UpdateLessonResponse,
@@ -115,7 +121,9 @@ export async function updateLesson(
   const reattributes = data.blockId !== undefined;
   // A `blockStrategy` is itself a reattribution — Katie moving a lesson to a
   // time no block covers and asking for one to be derived or widened (legacy #835).
+  // An online lesson needs no block, whatever time it moves to.
   if (
+    !merged.virtual &&
     (reschedules || reattributes || data.blockStrategy) &&
     (merged.blockId || data.blockStrategy)
   ) {
@@ -129,6 +137,20 @@ export async function updateLesson(
       context,
     });
     coercedUpdates.blockId = resolvedBlockId;
+  } else if (existing.virtual && !merged.virtual) {
+    // Back in person with no block named. While online it may have been booked
+    // without one, or moved off it, so look for one that covers the time now.
+    // With none, it shows as needing a block, like any lesson without one.
+    const blocks = await LessonBlockRepository.findAll({
+      teacherId: merged.teacherId,
+    });
+    coercedUpdates.blockId =
+      planBlockAttribution(blocks, {
+        teacherId: merged.teacherId,
+        scheduledAt: merged.scheduledAt,
+        durationMinutes: merged.durationMinutes,
+        recurring: false,
+      }).fits?.id ?? null;
   }
 
   // Only when the booking actually moves. A status or notes edit must not

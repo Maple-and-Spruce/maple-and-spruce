@@ -69,6 +69,7 @@ import { RoomAvailability, RoomSelect } from '@maple/react/rooms';
 import { generateWeeklyDates, type SeriesCadence } from './series-dates';
 import { formatBlockOption } from './block-format';
 import { BlockAttributionChoice } from './BlockAttributionChoice';
+import { OnlineLessonSwitch } from './OnlineLessonSwitch';
 
 type Mode = 'single' | 'series';
 type EndType = 'count' | 'date';
@@ -277,6 +278,11 @@ export function ScheduleLessonDialog({
   const blockId = useSignal(initial.blockId);
   const durationMinutes = useSignal<30 | 45 | 60>(defaultDurationMinutes);
   const room = useSignal<RoomId>(DEFAULT_LESSON_ROOM);
+  const onlineSwitch = useSignal(false);
+  /** Held online: no room, no block. Lessons go online one at a time. */
+  const online = useComputed(
+    () => mode.value === 'single' && onlineSwitch.value,
+  );
   const notes = useSignal('');
   /** How to attribute the lesson when no block covers it (legacy #835). */
   const blockStrategy = useSignal<BlockStrategy | undefined>(undefined);
@@ -316,6 +322,7 @@ export function ScheduleLessonDialog({
       blockStrategy.value = undefined;
       durationMinutes.value = defaultDurationMinutes;
       room.value = DEFAULT_LESSON_ROOM;
+      onlineSwitch.value = false;
       notes.value = '';
       scheduledAt.value = start.at;
       seriesStart.value = start.at;
@@ -400,7 +407,7 @@ export function ScheduleLessonDialog({
       blockId.value = start.blockId;
       blockStrategy.value = undefined;
       const b = blocks.find((x) => x.id === start.blockId);
-      if (b && !fitsNow(b)) {
+      if (!online.value && b && !fitsNow(b)) {
         const target = snapTargetFor(b);
         if (target) setCurrentStart(target);
       }
@@ -500,7 +507,7 @@ export function ScheduleLessonDialog({
     offerChoice.value ? blockStrategy.value : undefined,
   );
   const blockError = useComputed<string | null>(() =>
-    effectiveBlockId.value || activeStrategy.value
+    online.value || effectiveBlockId.value || activeStrategy.value
       ? null
       : 'Move the lesson into the block, or choose how to fit it in.',
   );
@@ -542,10 +549,12 @@ export function ScheduleLessonDialog({
         const input: ScheduleSingleInput = {
           studentId,
           teacherId: teacherId.value,
-          ...attribution,
+          // An online lesson has neither a block nor a room.
+          ...(online.value
+            ? { virtual: true, blockId: null }
+            : { ...attribution, room: room.value }),
           scheduledAt: scheduledAt.value,
           durationMinutes: durationMinutes.value,
-          room: room.value,
           status: 'scheduled',
           notes: notes.value || undefined,
         };
@@ -582,7 +591,10 @@ export function ScheduleLessonDialog({
   const firstDate = datesToCheck.value[0];
   const dayPicker = {
     day: (props: PickerDayProps) => (
-      <BlockDay {...props} block={selectedBlock.value} />
+      <BlockDay
+        {...props}
+        block={online.value ? undefined : selectedBlock.value}
+      />
     ),
   };
 
@@ -617,6 +629,13 @@ export function ScheduleLessonDialog({
             </ToggleButton>
           </ToggleButtonGroup>
 
+          {mode.value === 'single' && (
+            <OnlineLessonSwitch
+              checked={onlineSwitch.value}
+              onChange={(next) => (onlineSwitch.value = next)}
+            />
+          )}
+
           <LocalizationProvider dateAdapter={AdapterDateFns}>
             {mode.value === 'single' ? (
               <>
@@ -639,17 +658,19 @@ export function ScheduleLessonDialog({
                 {/* Lessons occupy a room: surface that day's
                     availability, and say an overlap won't save (the
                     server refuses it). */}
-                <RoomAvailability
-                  overlapRefused
-                  room={room.value}
-                  start={scheduledAt.value}
-                  end={
-                    new Date(
-                      scheduledAt.value.getTime() +
-                        durationMinutes.value * 60_000,
-                    )
-                  }
-                />
+                {!online.value && (
+                  <RoomAvailability
+                    overlapRefused
+                    room={room.value}
+                    start={scheduledAt.value}
+                    end={
+                      new Date(
+                        scheduledAt.value.getTime() +
+                          durationMinutes.value * 60_000,
+                      )
+                    }
+                  />
+                )}
               </>
             ) : (
               <>
@@ -750,7 +771,7 @@ export function ScheduleLessonDialog({
           {/* Block attribution (legacy #689, legacy #835). The lesson must sit inside
               one of the teacher's blocks. A time outside is offered a one-click
               move back in, or a way to make room for it, instead of a refusal. */}
-          {blocksForTeacher(teacherId.value).length > 0 && (
+          {!online.value && blocksForTeacher(teacherId.value).length > 0 && (
             <FormControl
               fullWidth
               error={showValidationErrors.value && !!blockError.value}
@@ -776,7 +797,7 @@ export function ScheduleLessonDialog({
             </FormControl>
           )}
 
-          {selectedBlock.value && outsideSelected.value.length > 0 && (
+          {!online.value && selectedBlock.value && outsideSelected.value.length > 0 && (
             <Alert
               severity="info"
               action={
@@ -798,13 +819,13 @@ export function ScheduleLessonDialog({
             </Alert>
           )}
 
-          {blocksForTeacher(teacherId.value).length === 0 && !offerChoice.value && (
+          {!online.value && blocksForTeacher(teacherId.value).length === 0 && !offerChoice.value && (
             <Alert severity="info">
               This teacher has no lesson blocks yet.
             </Alert>
           )}
 
-          {offerChoice.value && plan.value && firstDate && (
+          {!online.value && offerChoice.value && plan.value && firstDate && (
             <BlockAttributionChoice
               plan={plan.value}
               weekday={weekdayIndexInZone(firstDate, DEFAULT_LESSON_TIME_ZONE)}
@@ -842,10 +863,12 @@ export function ScheduleLessonDialog({
             )}
           </FormControl>
 
-          <RoomSelect
-            value={room.value}
-            onChange={(next) => (room.value = next)}
-          />
+          {!online.value && (
+            <RoomSelect
+              value={room.value}
+              onChange={(next) => (room.value = next)}
+            />
+          )}
 
           <TextField
             label="Notes"

@@ -44,6 +44,7 @@ import {
 } from '@maple/react/signals';
 import { RoomSelect } from '@maple/react/rooms';
 import { formatBlockOption } from './block-format';
+import { OnlineLessonSwitch } from './OnlineLessonSwitch';
 
 interface EditLessonDialogProps {
   open: boolean;
@@ -76,6 +77,8 @@ export function EditLessonDialog({
   const teacherId = useSignal('');
   const blockId = useSignal('');
   const room = useSignal<RoomId>(DEFAULT_LESSON_ROOM);
+  /** Held online: no room, no block. */
+  const online = useSignal(false);
   const notes = useSignal('');
 
   const blocksForTeacher = (tid: string) =>
@@ -91,6 +94,7 @@ export function EditLessonDialog({
       teacherId.value = lesson.teacherId;
       blockId.value = lesson.blockId ?? '';
       room.value = lessonRoom(lesson.room);
+      online.value = lesson.virtual === true;
       notes.value = lesson.notes ?? '';
       showValidationErrors.value = false;
       submitError.value = null;
@@ -114,7 +118,7 @@ export function EditLessonDialog({
   // lesson stays editable. If a block is picked, a non-fitting time is a
   // non-blocking warning (the server enforces fit on reschedule).
   const blockFitWarning = useComputed<string | null>(() => {
-    if (!blockId.value) return null;
+    if (online.value || !blockId.value) return null;
     const b = blocks.find((bl) => bl.id === blockId.value);
     if (!b || b.teacherId !== teacherId.value) return null;
     return lessonFitsBlock(scheduledAt.value, durationMinutes.value, b)
@@ -144,8 +148,11 @@ export function EditLessonDialog({
         scheduledAt: scheduledAt.value,
         durationMinutes: durationMinutes.value,
         teacherId: teacherId.value,
-        blockId: blockId.value || null,
-        room: room.value,
+        virtual: online.value,
+        // An online lesson has neither a block nor a room to change.
+        ...(online.value
+          ? { blockId: null }
+          : { blockId: blockId.value || null, room: room.value }),
         notes: notes.value || undefined,
       };
       await onSubmit(input);
@@ -178,6 +185,11 @@ export function EditLessonDialog({
               {submitError.value}
             </Alert>
           )}
+
+          <OnlineLessonSwitch
+            checked={online.value}
+            onChange={(next) => (online.value = next)}
+          />
 
           <LocalizationProvider dateAdapter={AdapterDateFns}>
             <DateTimePicker
@@ -227,28 +239,30 @@ export function EditLessonDialog({
 
           {/* Block attribution (legacy #689). Includes an explicit "unattributed"
               option so grandfathered lessons can stay as-is or be migrated. */}
-          <FormControl fullWidth>
-            <InputLabel id="edit-block-label">Block</InputLabel>
-            <Select
-              labelId="edit-block-label"
-              label="Block"
-              value={blockId.value}
-              onChange={(e) => (blockId.value = e.target.value)}
-            >
-              <MenuItem value="">
-                <em>Unattributed (needs a block)</em>
-              </MenuItem>
-              {blocksForTeacher(teacherId.value).map((b) => (
-                <MenuItem key={b.id} value={b.id}>
-                  {formatBlockOption(b)}
-                  {b.label ? ` — ${b.label}` : ''}
+          {!online.value && (
+            <FormControl fullWidth>
+              <InputLabel id="edit-block-label">Block</InputLabel>
+              <Select
+                labelId="edit-block-label"
+                label="Block"
+                value={blockId.value}
+                onChange={(e) => (blockId.value = e.target.value)}
+              >
+                <MenuItem value="">
+                  <em>Unattributed (needs a block)</em>
                 </MenuItem>
-              ))}
-            </Select>
-            <FormHelperText>
-              Attribute this lesson to one of the teacher’s weekly blocks.
-            </FormHelperText>
-          </FormControl>
+                {blocksForTeacher(teacherId.value).map((b) => (
+                  <MenuItem key={b.id} value={b.id}>
+                    {formatBlockOption(b)}
+                    {b.label ? ` — ${b.label}` : ''}
+                  </MenuItem>
+                ))}
+              </Select>
+              <FormHelperText>
+                Attribute this lesson to one of the teacher’s weekly blocks.
+              </FormHelperText>
+            </FormControl>
+          )}
           {blockFitWarning.value && (
             <Alert severity="warning">{blockFitWarning.value}</Alert>
           )}
@@ -274,10 +288,12 @@ export function EditLessonDialog({
             )}
           </FormControl>
 
-          <RoomSelect
-            value={room.value}
-            onChange={(next) => (room.value = next)}
-          />
+          {!online.value && (
+            <RoomSelect
+              value={room.value}
+              onChange={(next) => (room.value = next)}
+            />
+          )}
 
           <TextField
             label="Notes"

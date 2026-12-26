@@ -148,6 +148,7 @@ export interface Lesson {
    * lessons created after blocks shipped — a lesson must fall on the block's
    * weekday and inside its window. Optional/null for grandfathered lessons
    * created before blocks; those surface as "unattributed" for an admin to fix.
+   * An online lesson (`virtual`) needs none.
    */
   blockId?: string | null;
   /**
@@ -187,10 +188,10 @@ export interface Lesson {
    */
   cancelledFor?: LessonCancelReason | null;
   /**
-   * Held online instead of in the room (#210) — the policy's alternative to
-   * cancelling for weather. The lesson keeps its time and its payment; its
-   * calendar event stays (so it is still on the teacher's week) but claims no
-   * room, so the room is free for someone else.
+   * Held online instead of in the room: booked that way, or moved online for
+   * weather (#210). It is billed like any other lesson and its calendar event
+   * stays (so it is on the teacher's week), but it claims no room and needs no
+   * block, so it can be at any time.
    */
   virtual?: boolean;
   createdAt: Date;

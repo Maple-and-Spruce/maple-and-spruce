@@ -25,6 +25,7 @@ const all = (): Required<LessonActionHandlers> => ({
   onRestore: vi.fn(),
   onReschedule: vi.fn(),
   onWeather: vi.fn(),
+  onOnline: vi.fn(),
   onInPerson: vi.fn(),
   onDelete: vi.fn(),
 });
@@ -38,6 +39,7 @@ describe('lessonActions', () => {
     expect(texts(lesson(), { ...base, billed: true })).toEqual([
       'Move…',
       'Push back a week…',
+      'Make online',
       'Cancel…',
       'Weather…',
       'Delete',
@@ -65,9 +67,10 @@ describe('lessonActions', () => {
     );
   });
 
-  it('offers In person, not Weather, for a lesson held online', () => {
+  it('offers Make in person, not Make online or Weather, for a lesson held online', () => {
     const online = texts(lesson({ virtual: true }));
-    expect(online).toContain('In person');
+    expect(online).toContain('Make in person');
+    expect(online).not.toContain('Make online');
     expect(online).not.toContain('Weather…');
   });
 

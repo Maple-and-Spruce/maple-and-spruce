@@ -87,7 +87,8 @@ export async function pushLessonsBack(
   // Every check before any write, so a refusal leaves the calendar as it was.
   const blockIds = new Map<string, string | null | undefined>();
   for (const { lesson, to } of plan) {
-    if (lesson.blockId) {
+    // An online lesson needs no block, so its old one cannot refuse the date.
+    if (lesson.blockId && !lesson.virtual) {
       try {
         blockIds.set(
           lesson.id,
