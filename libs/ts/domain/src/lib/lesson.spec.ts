@@ -11,6 +11,7 @@ import {
   replaceCoveredLesson,
   creditLessonId,
   lessonOccupiedRoom,
+  overlappingLessons,
 } from './lesson';
 
 const makeLesson = (overrides: Partial<Lesson> = {}): Lesson => ({
@@ -279,5 +280,62 @@ describe('lessonOccupiedRoom (#210)', () => {
 
   it('is no room for a lesson held online', () => {
     expect(lessonOccupiedRoom({ room: 'spruce', virtual: true })).toBeNull();
+  });
+});
+
+describe('overlappingLessons', () => {
+  const at = (iso: string) => new Date(iso);
+  const busy = {
+    id: 'busy',
+    studentId: 'stu-2',
+    teacherId: 'teacher-1',
+    scheduledAt: at('2026-12-08T21:00:00Z'),
+    durationMinutes: 60,
+    room: 'spruce',
+    status: 'scheduled',
+    createdAt: at('2026-12-01T00:00:00Z'),
+    updatedAt: at('2026-12-01T00:00:00Z'),
+  } as Lesson;
+  const online = {
+    teacherId: 'teacher-1',
+    starts: [at('2026-12-08T21:30:00Z')],
+    durationMinutes: 30,
+    room: null,
+  };
+  const ids = (proposed: object, lessons: Lesson[] = [busy]) =>
+    overlappingLessons({ ...online, ...proposed }, lessons).map((l) => l.id);
+
+  it('finds an online lesson over one in the room', () => {
+    expect(ids({})).toEqual(['busy']);
+  });
+
+  it('finds a lesson in the room over an online one', () => {
+    expect(ids({ room: 'spruce' }, [{ ...busy, virtual: true }])).toEqual(['busy']);
+  });
+
+  it('leaves the same room to the room check, and finds another room', () => {
+    expect(ids({ room: 'spruce' })).toEqual([]);
+    expect(ids({ room: 'loft' })).toEqual(['busy']);
+  });
+
+  it('allows back to back, before and after', () => {
+    expect(ids({ starts: [at('2026-12-08T22:00:00Z')] })).toEqual([]);
+    expect(ids({ starts: [at('2026-12-08T20:30:00Z')] })).toEqual([]);
+  });
+
+  it('ignores cancelled lessons, other teachers and the lesson itself', () => {
+    expect(ids({}, [{ ...busy, status: 'cancelled' }])).toEqual([]);
+    expect(ids({ teacherId: 'teacher-2' })).toEqual([]);
+    expect(ids({ lessonId: 'busy' })).toEqual([]);
+  });
+
+  it('checks every lesson of a series, soonest first, and skips a half-typed date', () => {
+    const next = { ...busy, id: 'next', scheduledAt: at('2026-12-15T21:00:00Z') };
+    expect(
+      ids(
+        { starts: [at('nope'), at('2026-12-15T21:00:00Z'), at('2026-12-08T21:00:00Z')] },
+        [next, busy]
+      )
+    ).toEqual(['busy', 'next']);
   });
 });
