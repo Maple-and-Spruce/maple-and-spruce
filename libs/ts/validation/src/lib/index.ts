@@ -31,6 +31,7 @@ export { syncConflictResolutionValidation } from './sync-conflict.validation';
 // Phase 3: Classes & Workshops
 export { instructorValidation } from './instructor.validation';
 export { classValidation } from './class.validation';
+export { roomValidation } from './room.validation';
 export { classCategoryValidation } from './class-category.validation';
 
 // Phase 3c: Registration & Discounts

@@ -68,6 +68,7 @@ export {
   type UseCalendarEventsFilters,
 } from './lib/useCalendarEvents';
 export { useCalendarEmbedConfig } from './lib/useCalendarEmbedConfig';
+export { useRooms } from './lib/useRooms';
 export { useRoomSchedule } from './lib/useRoomSchedule';
 
 // Phase 5: Etsy Integration

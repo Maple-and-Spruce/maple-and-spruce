@@ -58,7 +58,7 @@ const meta = {
     navGroups: AREAS,
     createActions: [
       { label: 'New class', href: '/classes?new=1' },
-      { label: 'Book the Spruce Room', href: '/book-room' },
+      { label: 'Book a Room', href: '/book-room' },
     ],
     children: <Typography variant="h4">Page content</Typography>,
   },

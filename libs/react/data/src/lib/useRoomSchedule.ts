@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import type { Room, RoomBusyWindow } from '@maple/ts/domain';
+import type { RoomId, RoomBusyWindow } from '@maple/ts/domain';
 import { calendarApi, createClient } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
 import { useRequestState } from './use-request-state';
@@ -15,13 +15,13 @@ export const ROOM_SCHEDULE_KEY = ['roomSchedule'];
 export const localDayKey = (d: Date): string =>
   `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
-async function fetchRoomWindows(room: Room, start: Date, end: Date): Promise<RoomBusyWindow[]> {
+async function fetchRoomWindows(room: RoomId, start: Date, end: Date): Promise<RoomBusyWindow[]> {
   const { windows } = await api.getRoomSchedule({ room, start, end });
   return windows.sort((a, b) => a.start.getTime() - b.start.getTime());
 }
 
 export interface RoomWindowsQuery {
-  room: Room;
+  room: RoomId;
   /** Which stretch of time this is, by day. Changing it starts a new request. */
   span: readonly string[];
   /** The exact times, worked out when the request is made. Null to wait. */
@@ -55,7 +55,7 @@ export function useRoomWindows({ room, span, range, forBooking = false }: RoomWi
  * A room's busy windows for the rest of today, for point-in-time displays (the
  * dashboard "right now" widget).
  */
-export function useRoomSchedule(room: Room) {
+export function useRoomSchedule(room: RoomId) {
   return useRoomWindows({
     room,
     span: ['today', localDayKey(new Date())],

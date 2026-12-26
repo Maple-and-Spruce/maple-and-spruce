@@ -10,8 +10,7 @@
  * exist for private events, so this must not be publicly callable.
  */
 import { throwInvalidArgument } from '@maple/firebase/functions';
-import { CalendarEventRepository } from '@maple/firebase/database';
-import { ROOMS } from '@maple/ts/domain';
+import { CalendarEventRepository, RoomRepository } from '@maple/firebase/database';
 import type {
   GetRoomScheduleRequest,
   GetRoomScheduleResponse,
@@ -20,7 +19,7 @@ import type {
 export async function getRoomSchedule(
   data: GetRoomScheduleRequest,
 ): Promise<GetRoomScheduleResponse> {
-  if (!data.room || !ROOMS.includes(data.room)) {
+  if (!data.room || !(await RoomRepository.findById(data.room))) {
     throwInvalidArgument('A valid room is required');
   }
 

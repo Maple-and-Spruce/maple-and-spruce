@@ -31,10 +31,10 @@ import type {
   Instructor,
   Lesson,
   LessonBlock,
-  Room,
+  RoomId,
   UpdateLessonInput,
 } from '@maple/ts/domain';
-import { ROOMS, getRoomLabel, lessonFitsBlock, lessonRoom, errorMessageFor } from '@maple/ts/domain';
+import { DEFAULT_LESSON_ROOM, lessonFitsBlock, lessonRoom, errorMessageFor } from '@maple/ts/domain';
 import { lessonValidation } from '@maple/ts/validation';
 import {
   batch,
@@ -42,6 +42,7 @@ import {
   useSignal,
   useSignals,
 } from '@maple/react/signals';
+import { RoomSelect } from '@maple/react/rooms';
 import { formatBlockOption } from './block-format';
 
 interface EditLessonDialogProps {
@@ -74,7 +75,7 @@ export function EditLessonDialog({
   const durationMinutes = useSignal<30 | 45 | 60>(30);
   const teacherId = useSignal('');
   const blockId = useSignal('');
-  const room = useSignal<Room>('spruce');
+  const room = useSignal<RoomId>(DEFAULT_LESSON_ROOM);
   const notes = useSignal('');
 
   const blocksForTeacher = (tid: string) =>
@@ -273,21 +274,10 @@ export function EditLessonDialog({
             )}
           </FormControl>
 
-          <FormControl fullWidth>
-            <InputLabel id="edit-room-label">Room</InputLabel>
-            <Select
-              labelId="edit-room-label"
-              label="Room"
-              value={room.value}
-              onChange={(e) => (room.value = e.target.value as Room)}
-            >
-              {ROOMS.map((r) => (
-                <MenuItem key={r} value={r}>
-                  {getRoomLabel(r)}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+          <RoomSelect
+            value={room.value}
+            onChange={(next) => (room.value = next)}
+          />
 
           <TextField
             label="Notes"
