@@ -8,6 +8,7 @@ import {
   formatSessionDate,
   formatStatementPeriod,
   lastMonthKey,
+  recordedPaymentNotice,
   shiftMonth,
   todayKey,
 } from './payout-format';
@@ -69,5 +70,22 @@ describe('payout-format', () => {
       })
     ).toBe('Nov 8 to Nov 21, 2026');
     expect(formatStatementPeriod({ month: '2026-11', classes: [] })).toBe('November 2026');
+  });
+});
+
+describe('recordedPaymentNotice', () => {
+  it('always says the payment was recorded, and warns only when an email was missed', () => {
+    const notices = (
+      ['queued', 'already-queued', 'not-requested', 'no-address', 'failed', undefined] as const
+    ).map(recordedPaymentNotice);
+    expect(notices.every((n) => n.text.startsWith('Payment recorded'))).toBe(true);
+    expect(notices.map((n) => n.severity)).toEqual([
+      'success',
+      'success',
+      'success',
+      'warning',
+      'warning',
+      'success',
+    ]);
   });
 });

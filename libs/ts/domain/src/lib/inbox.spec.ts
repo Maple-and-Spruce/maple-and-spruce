@@ -49,6 +49,7 @@ function sources(overrides: Partial<InboxSources> = {}): InboxSources {
     notedMusicTogetherRegistrations: [],
     sectionNames: new Map(),
     waitlistFollowUps: [],
+    instructorPayoutsDue: [],
     timeZone: 'America/New_York',
     ...overrides,
   };
@@ -1139,5 +1140,36 @@ describe('waitlist follow-up', () => {
   it('stays dismissed as people book and classes fill, and comes back for a new class', () => {
     expect(item({ ...followUp, openClasses: followUp.openClasses.slice(1) }).key).toBe(item().key);
     expect(item({ ...followUp, latestClassAt: '2026-10-12T12:00:00.000Z' }).key).not.toBe(item().key);
+  });
+});
+
+describe('instructors ready to pay', () => {
+  const due = {
+    instructorId: 'inst-1',
+    instructorName: 'Fern Alder',
+    owedCents: 39000,
+    classNames: ['Evergreen Wreaths', 'Felted Ornaments'],
+    firstSessionAt: new Date('2026-10-10T18:00:00Z'),
+    lastSessionAt: new Date('2026-10-12T18:00:00Z'),
+  };
+  const item = (d = due) => buildInboxItems(sources({ instructorPayoutsDue: [d] }))[0];
+
+  it('says who, how much and for what, and links to the class payouts tab', () => {
+    expect(item()).toMatchObject({
+      kind: 'instructor-payout',
+      title: 'Fern Alder · $390.00',
+      detail: 'Evergreen Wreaths, Felted Ornaments',
+      href: '/payouts?tab=classes',
+      occurredAt: '2026-10-10T18:00:00.000Z',
+      urgent: false,
+    });
+    expect(isWellFormedInboxKey(item().key)).toBe(true);
+  });
+
+  it('comes back after Mark done when another class finishes or the amount changes', () => {
+    expect(item({ ...due, owedCents: 40000 }).key).not.toBe(item().key);
+    expect(
+      item({ ...due, lastSessionAt: new Date('2026-10-14T18:00:00Z') }).key
+    ).not.toBe(item().key);
   });
 });

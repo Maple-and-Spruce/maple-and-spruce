@@ -33,6 +33,8 @@
  *    registration is cancelled
  *  - a class category with past waitlisters to tell about its open classes,
  *    one row each; it leaves once they are emailed or the classes fill
+ *  - a contract instructor owed for classes they have finished teaching, one
+ *    row each with the payouts page's amount; it leaves once they are paid
  *
  * "Mark done" hides an item for everyone. It is keyed on the item's `key`,
  * which starts with the kind and names the record **and** the state that made
@@ -56,6 +58,8 @@ import {
   formatFreeCancellationDeadline,
   hasOpenCancellationRequest,
 } from './free-cancellation';
+import { CLASS_INSTRUCTOR_PAYOUTS_PATH } from './class-instructor-payment';
+import type { InstructorPayoutDue } from './class-instructor-payment';
 import { WAITLIST_FOLLOW_UP_PATH } from './waitlist-follow-up';
 import type { WaitlistFollowUp } from './waitlist-follow-up';
 import { zonedDateKey } from './schedule-format';
@@ -83,6 +87,7 @@ export type InboxItemKind =
   | 'class-under-minimum'
   | 'registration-note'
   | 'waitlist-follow-up'
+  | 'instructor-payout'
   | NeedsAttentionKind;
 
 /**
@@ -107,6 +112,7 @@ export const INBOX_KIND_LABELS: Record<InboxItemKind, string> = {
   'class-under-minimum': 'Under minimum',
   'registration-note': 'Note',
   'waitlist-follow-up': 'Waitlist',
+  'instructor-payout': 'Ready to pay',
   'lesson-unbilled': 'Not billed',
   'invoice-overdue': 'Overdue',
   'invoice-sync-failed': 'Not sent',
@@ -323,6 +329,8 @@ export interface InboxSources {
   sectionNames: ReadonlyMap<string, string>;
   /** Categories with waitlisters to email (`buildWaitlistFollowUps`). */
   waitlistFollowUps: ReadonlyArray<WaitlistFollowUp>;
+  /** Contract instructors owed for finished classes, as the payouts page has it. */
+  instructorPayoutsDue: ReadonlyArray<InstructorPayoutDue>;
   /** Shop timezone for day words and clock times. */
   timeZone?: string;
 }
@@ -902,6 +910,20 @@ function waitlistFollowUpItems(sources: InboxSources): InboxItem[] {
   });
 }
 
+function instructorPayoutItems(sources: InboxSources): InboxItem[] {
+  return sources.instructorPayoutsDue.map((due) => ({
+    // Another class, or a change to the amount, is a new key and comes back.
+    key: `instructor-payout:${due.instructorId}:${ms(due.lastSessionAt)}:${due.owedCents}`,
+    kind: 'instructor-payout' as const,
+    title: `${due.instructorName} · ${dollars(due.owedCents)}`,
+    detail: due.classNames.join(', '),
+    href: CLASS_INSTRUCTOR_PAYOUTS_PATH,
+    actionLabel: 'Review',
+    occurredAt: due.firstSessionAt.toISOString(),
+    urgent: false,
+  }));
+}
+
 /**
  * Sort rank: failed charges, then agreements for a class within 48 hours,
  * uncleared instructors teaching within a week and classes under their
@@ -948,6 +970,7 @@ export function buildInboxItems(sources: InboxSources): InboxItem[] {
     ...registrationNoteItems(sources),
     ...cancellationRequestItems(sources, tz),
     ...waitlistFollowUpItems(sources),
+    ...instructorPayoutItems(sources),
   ]);
 }
 

@@ -15,6 +15,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
 }));
 
 import { payoutsApi } from '@maple/ts/firebase/api-contract';
+import { INBOX_KEY } from './lesson-keys';
 import { queryWrapper } from './testing/query-wrapper';
 import {
   useClassInstructorPayouts,
@@ -73,7 +74,9 @@ describe('useClassInstructorPayouts', () => {
       'payouts/generateClassInstructorStatement': vi
         .fn()
         .mockResolvedValue(sent({ statement })),
-      'payouts/markClassInstructorStatementPaid': vi.fn().mockResolvedValue({ data: {} }),
+      'payouts/markClassInstructorStatementPaid': vi
+        .fn()
+        .mockResolvedValue(sent({ statement, email: 'queued' })),
       'payouts/voidClassInstructorStatement': vi.fn().mockResolvedValue({ data: {} }),
       'payouts/getClassInstructorStatement': vi
         .fn()
@@ -127,12 +130,46 @@ describe('useClassInstructorPayouts', () => {
     expect(generated).toMatchObject({ id: 'stmt-1', createdAt: expect.any(Date) });
 
     await act(async () => {
-      await result.current.markStatementPaid({ id: 'stmt-1', paidOn: '2026-11-05', paymentMethod: 'payroll' });
+      const email = await result.current.markStatementPaid({ id: 'stmt-1', paidOn: '2026-11-05', paymentMethod: 'payroll' });
+      expect(email).toBe('queued');
       await result.current.voidStatement('stmt-2');
     });
     expect(mocks.routes['payouts/voidClassInstructorStatement']).toHaveBeenCalledWith({ id: 'stmt-2' });
     expect(preview).toHaveBeenCalledTimes(4);
     expect(list).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('recordPayment', () => {
+  const input = {
+    requestId: '0f3b1c52-7a51-4c1e-9d7a-2f6f0c1b9e11',
+    instructorId: 'inst-1',
+    expectedTotalCents: 2500,
+    paidOn: '2026-11-05',
+    paymentMethod: 'payroll' as const,
+  };
+
+  it.each([
+    ['recorded', () => Promise.resolve(sent({ outcome: 'recorded', statement, email: 'queued' }))],
+    ['refused', () => Promise.resolve(sent({ outcome: 'amount-changed', totalOwedCents: 100 }))],
+    ['lost', () => Promise.reject(new Error('Network unavailable'))],
+  ])('refreshes the page and the Home inbox when the payment is %s', async (kind, reply) => {
+    mocks.routes['payouts/recordClassInstructorPayment'] = vi.fn(reply);
+    const { wrapper, client } = queryWrapper();
+    client.setQueryData(INBOX_KEY, []);
+    const { result } = renderHook(() => useClassInstructorPayouts(), { wrapper });
+    await waitFor(() => expect(result.current.statementsState.status).toBe('success'));
+    const preview = mocks.routes['payouts/previewClassInstructorPayouts'];
+    const before = preview.mock.calls.length;
+
+    await act(async () => {
+      const sending = result.current.recordPayment(input);
+      if (kind === 'lost') await expect(sending).rejects.toThrow('Network unavailable');
+      else await sending;
+    });
+    expect(mocks.routes['payouts/recordClassInstructorPayment']).toHaveBeenCalledWith(input);
+    await waitFor(() => expect(preview.mock.calls.length).toBe(before + 1));
+    expect(client.getQueryState(INBOX_KEY)?.isInvalidated).toBe(true);
   });
 });
 

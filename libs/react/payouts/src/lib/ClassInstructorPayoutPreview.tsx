@@ -15,17 +15,25 @@ import {
   Typography,
 } from '@mui/material';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
-import { describeMissingReadiness, type RequestState, errorMessageFor } from '@maple/ts/domain';
+import {
+  describeMissingReadiness,
+  payoutMemo,
+  type RequestState,
+  errorMessageFor,
+} from '@maple/ts/domain';
 import type {
   ClassInstructorPayoutPreview as Preview,
   PreviewClassInstructorPayoutsResponse,
 } from '@maple/ts/firebase/api-types';
+import { CopyForPayroll } from './CopyForPayroll';
 import { StatementLinesTable } from './StatementLinesTable';
 import { formatDay, formatDayRange, formatMoney } from './payout-format';
 
 export interface ClassInstructorPayoutPreviewProps {
   previewState: RequestState<PreviewClassInstructorPayoutsResponse>;
   onGenerate: (instructorId: string) => Promise<void>;
+  /** Open the one-step "I paid this" dialog for what is on no statement yet. */
+  onRecordPayment: (preview: Preview) => void;
   /** Open the mark-paid dialog for a statement waiting to be paid. */
   onMarkPaid: (statementId: string) => void;
   /** Link to an existing statement. */
@@ -118,11 +126,13 @@ function PendingStatements({
 function PreviewCard({
   preview,
   onGenerate,
+  onRecordPayment,
   onMarkPaid,
   statementHref,
 }: {
   preview: Preview;
   onGenerate: (instructorId: string) => Promise<void>;
+  onRecordPayment: (preview: Preview) => void;
   onMarkPaid: (statementId: string) => void;
   statementHref: (id: string) => string;
 }) {
@@ -188,10 +198,17 @@ function PreviewCard({
               <Typography variant="subtitle2" component="h4" sx={{ flex: 1 }}>
                 Taught and not on a statement yet
               </Typography>
-              <Button variant="contained" onClick={generate} disabled={Boolean(reason) || generating}>
+              <Button variant="outlined" onClick={generate} disabled={Boolean(reason) || generating}>
                 {generating
                   ? 'Generating…'
                   : `Generate statement (${formatMoney(preview.totalOwedCents)})`}
+              </Button>
+              <Button
+                variant="contained"
+                onClick={() => onRecordPayment(preview)}
+                disabled={Boolean(reason) || generating}
+              >
+                I paid {formatMoney(preview.totalOwedCents)}
               </Button>
             </Stack>
             {reason && (
@@ -206,7 +223,11 @@ function PreviewCard({
               grossCents={preview.grossCents}
               totalOwedCents={preview.totalOwedCents}
               totalLabel="Not yet on a statement"
+              seatsByClass={preview.seatsByClass}
             />
+            {!reason && (
+              <CopyForPayroll amountCents={preview.totalOwedCents} memo={payoutMemo(preview)} />
+            )}
           </>
         ) : (
           <Typography variant="body2" color="textSecondary">
@@ -223,11 +244,13 @@ function PreviewCard({
 /**
  * Where each instructor stands: what they are owed and not yet paid, the
  * statements waiting to be marked paid, and the finished sessions that are
- * not on a statement yet, with a Generate button per instructor.
+ * not on a statement yet. "I paid" records those in one step; Generate makes
+ * the statement now and leaves marking it paid for later.
  */
 export function ClassInstructorPayoutPreview({
   previewState,
   onGenerate,
+  onRecordPayment,
   onMarkPaid,
   statementHref,
 }: ClassInstructorPayoutPreviewProps) {
@@ -263,6 +286,7 @@ export function ClassInstructorPayoutPreview({
           key={preview.instructorId}
           preview={preview}
           onGenerate={onGenerate}
+          onRecordPayment={onRecordPayment}
           onMarkPaid={onMarkPaid}
           statementHref={statementHref}
         />

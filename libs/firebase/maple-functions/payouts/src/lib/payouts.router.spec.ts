@@ -22,6 +22,10 @@ const mocks = vi.hoisted(() => ({
   statementGenerate: vi.fn(),
   statementMarkPaid: vi.fn(),
   statementVoid: vi.fn(),
+  claimSummaryEmail: vi.fn(),
+  releaseSummaryEmail: vi.fn(),
+  templateGet: vi.fn(),
+  queueMail: vi.fn(),
 }));
 
 vi.mock('@maple/firebase/functions', () => {
@@ -42,6 +46,7 @@ vi.mock('@maple/firebase/functions', () => {
   return {
     Functions: { endpoint: chain, router: (_name: string, routes: unknown) => routes },
     Role: { Admin: 'admin' },
+    queueMail: mocks.queueMail,
     throwFailedPrecondition: fail,
     throwInvalidArgument: fail,
     throwNotFound: (entity: string, id: string) => fail(`${entity} ${id} not found`),
@@ -63,9 +68,13 @@ vi.mock('@maple/firebase/database', () => ({
     generate: mocks.statementGenerate,
     markPaid: mocks.statementMarkPaid,
     void: mocks.statementVoid,
+    claimSummaryEmail: mocks.claimSummaryEmail,
+    releaseSummaryEmail: mocks.releaseSummaryEmail,
   },
+  getDb: () => ({ collection: () => ({ doc: () => ({ get: mocks.templateGet }) }) }),
 }));
 
+import { loadInstructorPayoutsDue } from './class-instructor-payout-data';
 import { payouts } from './payouts.router';
 import { generateArtistPayout, getArtistPayouts, markArtistPayoutPaid } from './artist-payouts';
 import { getTeacherPayouts } from './teacher-payouts';
@@ -137,6 +146,11 @@ describe('payouts router', () => {
     mocks.ledgerFindByRegistrationIds.mockResolvedValue([]);
     mocks.statementFindAll.mockResolvedValue([]);
     mocks.statementFindByIds.mockResolvedValue([]);
+    mocks.statementFindById.mockResolvedValue(undefined);
+    mocks.claimSummaryEmail.mockResolvedValue(true);
+    mocks.releaseSummaryEmail.mockResolvedValue(undefined);
+    mocks.templateGet.mockResolvedValue({ exists: true });
+    mocks.queueMail.mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -161,6 +175,10 @@ describe('payouts router', () => {
       expect(result).not.toHaveProperty('throughDate');
       const previews = result['previews'] as Record<string, unknown>[];
       expect(previews).toHaveLength(1);
+      expect(previews[0]).toMatchObject({
+        instructorEmail: 'instructor@example.com',
+        seatsByClass: { 'class-1': { refunded: 0, neverPaid: 0, onAnotherStatement: 0 } },
+      });
       expect(previews[0]).toMatchObject({
         instructorId: 'inst-1',
         // A label: the month of the latest session covered, not the month it was asked in.
@@ -512,6 +530,221 @@ describe('payouts router', () => {
       );
       mocks.statementMarkPaid.mockResolvedValue({ kind: 'not-found' });
       await expect(routes.markClassInstructorStatementPaid(valid)).rejects.toThrow('not found');
+    });
+  });
+
+  describe('the paid summary email', () => {
+    const paid = {
+      ...statement,
+      status: 'paid',
+      adjustments: [],
+      paidOn: '2026-11-05',
+      paymentMethod: 'payroll',
+    };
+    const markPaid = async (extra: object = { emailInstructor: true }) =>
+      (
+        await routes.markClassInstructorStatementPaid({
+          id: 'stmt-1',
+          paidOn: '2026-11-05',
+          paymentMethod: 'payroll',
+          ...extra,
+        })
+      )['email'];
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      mocks.statementMarkPaid.mockResolvedValue({ kind: 'ok', statement: paid });
+    });
+
+    it('goes to the instructor once the payment is recorded', async () => {
+      expect(await markPaid()).toBe('queued');
+      expect(mocks.claimSummaryEmail).toHaveBeenCalledWith('stmt-1', expect.any(Date));
+      expect(mocks.queueMail).toHaveBeenCalledWith({
+        to: 'instructor@example.com',
+        templateName: 'instructor-payout-paid',
+        sender: 'maple-spruce',
+        data: expect.objectContaining({ total: '$40.00', paymentMethod: 'Square Payroll' }),
+      });
+    });
+
+    it('is only sent when asked for', async () => {
+      expect(await markPaid({ emailInstructor: false })).toBe('not-requested');
+      expect(await markPaid({})).toBe('not-requested');
+      expect(mocks.queueMail).not.toHaveBeenCalled();
+    });
+
+    it('is not sent when there is nowhere to send it', async () => {
+      mocks.instructorFindById.mockResolvedValue({ ...instructor, email: undefined });
+      expect(await markPaid()).toBe('no-address');
+      expect(mocks.claimSummaryEmail).not.toHaveBeenCalled();
+    });
+
+    it('is never sent twice', async () => {
+      mocks.claimSummaryEmail.mockResolvedValue(false);
+      expect(await markPaid()).toBe('already-queued');
+      expect(mocks.queueMail).not.toHaveBeenCalled();
+    });
+
+    it('fails without failing the payment, and can be tried again', async () => {
+      mocks.queueMail.mockRejectedValue(new Error('boom'));
+      expect(await markPaid()).toBe('failed');
+      expect(mocks.releaseSummaryEmail).toHaveBeenCalledWith('stmt-1');
+
+      mocks.releaseSummaryEmail.mockRejectedValue(new Error('boom again'));
+      expect(await markPaid()).toBe('failed');
+    });
+
+    it('says so when the template has not been loaded, without claiming the send', async () => {
+      mocks.templateGet.mockResolvedValue({ exists: false });
+      expect(await markPaid()).toBe('failed');
+      expect(mocks.claimSummaryEmail).not.toHaveBeenCalled();
+    });
+
+    it('fails quietly when the instructor cannot be read', async () => {
+      mocks.instructorFindById.mockRejectedValue(new Error('boom'));
+      expect(await markPaid()).toBe('failed');
+      expect(mocks.releaseSummaryEmail).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('recordClassInstructorPayment', () => {
+    const valid = {
+      requestId: '0f3b1c52-7a51-4c1e-9d7a-2f6f0c1b9e11',
+      instructorId: 'inst-1',
+      expectedTotalCents: 4000,
+      paidOn: '2026-11-05',
+      paymentMethod: 'payroll',
+    };
+    const paid = { ...statement, id: valid.requestId, status: 'paid', adjustments: [] };
+    const record = (overrides: object = {}) =>
+      routes.recordClassInstructorPayment({ ...valid, ...overrides });
+
+    it('validates the payment', async () => {
+      await expect(record({ expectedTotalCents: 0 })).rejects.toThrow('invalid');
+      await expect(record({ requestId: 'x' })).rejects.toThrow('invalid');
+    });
+
+    it('writes one paid statement at the request id', async () => {
+      mocks.statementGenerate.mockResolvedValue({ kind: 'created', statement: paid });
+      expect(await record({ paymentReference: ' PR-1 ' })).toEqual({
+        outcome: 'recorded',
+        statement: paid,
+        email: 'not-requested',
+      });
+      expect(mocks.statementGenerate).toHaveBeenCalledWith(
+        expect.objectContaining({ instructorId: 'inst-1', totalOwedCents: 4000, payRate: 0.8 }),
+        {
+          id: valid.requestId,
+          payment: { paidOn: '2026-11-05', paymentMethod: 'payroll', paymentReference: 'PR-1' },
+        }
+      );
+    });
+
+    it('records nothing when the amount is not the one that was shown', async () => {
+      expect(await record({ expectedTotalCents: 3999 })).toEqual({
+        outcome: 'amount-changed',
+        totalOwedCents: 4000,
+      });
+      // Someone else recorded it: nothing is owed any more.
+      mocks.registrationFindByClassId.mockResolvedValue([]);
+      expect(await record()).toEqual({ outcome: 'amount-changed', totalOwedCents: 0 });
+      mocks.classFindAll.mockResolvedValue([]);
+      expect(await record()).toEqual({ outcome: 'amount-changed', totalOwedCents: 0 });
+      expect(mocks.statementGenerate).not.toHaveBeenCalled();
+    });
+
+    it('answers a repeat with the payment already recorded', async () => {
+      mocks.statementFindById.mockResolvedValue(paid);
+      expect(await record({ emailInstructor: true })).toEqual({
+        outcome: 'recorded',
+        statement: paid,
+        email: 'queued',
+      });
+      expect(mocks.statementGenerate).not.toHaveBeenCalled();
+    });
+
+    it('answers a second click that lands just after the first the same way', async () => {
+      mocks.statementFindById.mockResolvedValueOnce(undefined).mockResolvedValueOnce(paid);
+      mocks.registrationFindByClassId.mockResolvedValue([]);
+      expect(await record()).toMatchObject({ outcome: 'recorded', statement: paid });
+    });
+
+    it('refuses a request id that belongs to something else', async () => {
+      mocks.statementFindById.mockResolvedValue({ ...paid, status: 'pending' });
+      await expect(record()).rejects.toThrow('already used');
+      mocks.statementFindById.mockResolvedValue({ ...paid, instructorId: 'someone-else' });
+      await expect(record()).rejects.toThrow('already used');
+    });
+
+    it('explains losing a race to another statement, and an unknown instructor', async () => {
+      mocks.statementGenerate.mockResolvedValue({ kind: 'already-claimed', entryIds: ['x'] });
+      await expect(record()).rejects.toThrow('refresh and try again');
+      mocks.instructorFindById.mockResolvedValue(undefined);
+      await expect(record()).rejects.toThrow('not found');
+    });
+  });
+
+  describe('loadInstructorPayoutsDue (the Home Inbox)', () => {
+    const contractor = { ...instructor, isContractor: true };
+    const due = () => loadInstructorPayoutsDue(new Date('2026-11-05T15:00:00Z'));
+    const owedOnThePage = async () => {
+      const { previews } = (await routes.previewClassInstructorPayouts({})) as {
+        previews: { owedCents: number }[];
+      };
+      return previews[0].owedCents;
+    };
+
+    beforeEach(() => mocks.instructorFindAll.mockResolvedValue([contractor]));
+
+    it('lists a contractor owed for a finished class, with the page\'s amount', async () => {
+      expect(await due()).toEqual([
+        {
+          instructorId: 'inst-1',
+          instructorName: 'Test Instructor',
+          owedCents: await owedOnThePage(),
+          classNames: ['Stained Glass Basics'],
+          firstSessionAt: new Date('2026-10-07T22:00:00Z'),
+          lastSessionAt: new Date('2026-10-07T22:00:00Z'),
+        },
+      ]);
+    });
+
+    it('keeps a statement that is not marked paid, and drops it once it is', async () => {
+      mocks.ledgerFindByRegistrationIds.mockResolvedValue([
+        { id: 'class-session_reg-1_0', kind: 'class-session', registrationId: 'reg-1', statementId: 'stmt-1', shareCents: 4000 },
+      ]);
+      mocks.statementFindByIds.mockResolvedValue([statement]);
+      mocks.statementFindAll.mockResolvedValue([statement]);
+      expect(await due()).toEqual([
+        expect.objectContaining({ owedCents: 4000, classNames: ['Stained Glass Basics'] }),
+      ]);
+      expect(await owedOnThePage()).toBe(4000);
+      expect(mocks.statementFindAll).toHaveBeenCalledWith({ status: 'pending' });
+
+      mocks.statementFindAll.mockResolvedValue([]);
+      expect(await due()).toEqual([]);
+    });
+
+    it('leaves out non-contractors, without reading their registrations', async () => {
+      mocks.instructorFindAll.mockResolvedValue([instructor, { ...instructor, id: 'owner', isContractor: false }]);
+      expect(await due()).toEqual([]);
+      expect(mocks.registrationFindByClassId).not.toHaveBeenCalled();
+    });
+
+    it('lists nobody for a missing rate, or a class nobody paid for', async () => {
+      mocks.instructorFindAll.mockResolvedValue([{ ...contractor, payRate: undefined }]);
+      expect(await due()).toEqual([]);
+      mocks.instructorFindAll.mockResolvedValue([contractor]);
+      mocks.registrationFindByClassId.mockResolvedValue([{ ...registration, subtotalCents: 0 }]);
+      expect(await due()).toEqual([]);
+    });
+
+    it('does not read registrations for a class that has not finished', async () => {
+      mocks.classFindAll.mockResolvedValue([
+        { ...octoberClass, sessions: [{ dateTime: new Date('2026-11-05T14:30:00Z') }] },
+      ]);
+      expect(await due()).toEqual([]);
+      expect(mocks.registrationFindByClassId).not.toHaveBeenCalled();
     });
   });
 

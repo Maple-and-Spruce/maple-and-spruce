@@ -6,12 +6,15 @@ export { ClassInstructorStatementsList } from './lib/ClassInstructorStatementsLi
 export { InstructorYearTotals } from './lib/InstructorYearTotals';
 export { ThroughDatePicker } from './lib/ThroughDatePicker';
 export { MarkStatementPaidDialog } from './lib/MarkStatementPaidDialog';
+export { RecordPaymentDialog, type PaymentToRecord } from './lib/RecordPaymentDialog';
 export { ClassInstructorStatementView } from './lib/ClassInstructorStatementView';
 export {
   formatDay,
   formatDayRange,
   formatMoney,
   formatMonth,
+  recordedPaymentNotice,
+  type PaymentNotice,
   formatStatementPeriod,
   lastMonthKey,
   shiftMonth,

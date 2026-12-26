@@ -1729,6 +1729,73 @@ const giftCardRefundNeededHtml = `<!DOCTYPE html>
 </html>`;
 
 // ---------------------------------------------------------------------------
+// Template: instructor-payout-paid
+//
+// Sent to a class instructor when their statement is marked paid. The data is
+// built by `instructorPayoutEmail` (domain). It never names a student.
+// ---------------------------------------------------------------------------
+
+const instructorPayoutPaidSubject = 'Maple & Spruce paid you {{total}}';
+
+const instructorPayoutPaidHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Your class pay</title>
+<style>${styles}</style>
+</head>
+<body>
+<div class="wrapper">
+  <div class="header">
+    <h1>Maple &amp; Spruce Folk Arts</h1>
+  </div>
+  <div class="content">
+    <h2>We paid you {{total}}</h2>
+    <p>Hi {{instructorName}},</p>
+    <p>Thank you for teaching with us. Here is what this payment covers.</p>
+
+    <table class="detail-table">
+      {{#each classes}}
+      <tr>
+        <td><strong style="color: #4A3728;">{{className}}</strong><br>{{dates}} &middot; {{seats}} {{#if oneSeat}}seat{{else}}seats{{/if}}</td>
+        <td style="text-align: right; white-space: nowrap;">{{share}}</td>
+      </tr>
+      {{/each}}
+      {{#each adjustments}}
+      <tr>
+        <td>Refund after an earlier payment: {{className}}</td>
+        <td style="text-align: right; white-space: nowrap;">{{amount}}</td>
+      </tr>
+      {{/each}}
+      <tr>
+        <td class="label">Total</td>
+        <td style="text-align: right; white-space: nowrap;"><strong>{{total}}</strong></td>
+      </tr>
+    </table>
+
+    <table class="detail-table">
+      <tr>
+        <td class="label">Paid on</td>
+        <td>{{paidOn}}</td>
+      </tr>
+      <tr>
+        <td class="label">Paid with</td>
+        <td>{{paymentMethod}}</td>
+      </tr>
+    </table>
+
+    <p>If anything looks wrong, just reply to this email.</p>
+  </div>
+  <div class="footer">
+    <strong>Maple &amp; Spruce Folk Arts</strong><br>
+    <a href="mailto:katie@mapleandsprucefolkarts.com">katie@mapleandsprucefolkarts.com</a> | <a href="tel:+13043144506">304-314-4506</a>
+  </div>
+</div>
+</body>
+</html>`;
+
+// ---------------------------------------------------------------------------
 
 interface EmailTemplate {
   subject: string;
@@ -1839,6 +1906,10 @@ const templates: Record<string, EmailTemplate> = {
   'gift-card-refund-needed': {
     subject: giftCardRefundNeededSubject,
     html: giftCardRefundNeededHtml,
+  },
+  'instructor-payout-paid': {
+    subject: instructorPayoutPaidSubject,
+    html: instructorPayoutPaidHtml,
   },
 };
 

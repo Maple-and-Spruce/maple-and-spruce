@@ -4,11 +4,13 @@
  * Dates travel as ISO strings and are rehydrated by the client hook.
  */
 import type {
+  ClassSeatBreakdown,
   InstructorReadinessItem,
   ClassInstructorPaymentMethod,
   ClassInstructorStatement,
   ClassInstructorStatementDraft,
   ClassInstructorStatementStatus,
+  PayoutEmailOutcome,
   StatementStaleReason,
 } from '@maple/ts/domain';
 
@@ -42,6 +44,10 @@ export interface ClassInstructorPayoutPreview
    * anything. A warning only: it never stops a statement being generated.
    */
   readinessMissing?: InstructorReadinessItem[];
+  /** How each class's roster becomes its paid seats, by class id. */
+  seatsByClass?: Record<string, ClassSeatBreakdown>;
+  /** Where the paid summary would go; null when the instructor has no email. */
+  instructorEmail?: string | null;
 }
 
 export interface PreviewClassInstructorPayoutsRequest {
@@ -98,6 +104,8 @@ export interface GetClassInstructorStatementResponse {
   statement: ClassInstructorStatement;
   /** Non-empty when a pending statement no longer matches the data. */
   staleReasons: StatementStaleReason[];
+  /** Pending statements only: where the paid summary would go; null when there is no email. */
+  instructorEmail?: string | null;
 }
 
 export interface MarkClassInstructorStatementPaidRequest {
@@ -106,11 +114,47 @@ export interface MarkClassInstructorStatementPaidRequest {
   paidOn: string;
   paymentMethod: ClassInstructorPaymentMethod;
   paymentReference?: string;
+  /** Email the instructor a summary. Left out means no. */
+  emailInstructor?: boolean;
 }
 
 export interface MarkClassInstructorStatementPaidResponse {
   statement: ClassInstructorStatement;
+  /** A failed email never undoes the payment record. */
+  email: PayoutEmailOutcome;
 }
+
+/**
+ * "I paid this": put everything unclaimed on a statement and mark it paid, in
+ * one transaction. It records a payment made in Square; it moves no money.
+ */
+export interface RecordClassInstructorPaymentRequest {
+  /**
+   * Made by the page when the dialog opens, and used as the statement's id:
+   * sending the same request twice records one payment.
+   */
+  requestId: string;
+  instructorId: string;
+  /** As the preview was asked for. */
+  throughDate?: string;
+  /** The amount on the page when it was paid. Anything else is refused. */
+  expectedTotalCents: number;
+  /** `YYYY-MM-DD` */
+  paidOn: string;
+  paymentMethod: ClassInstructorPaymentMethod;
+  paymentReference?: string;
+  /** Email the instructor a summary. Left out means no. */
+  emailInstructor?: boolean;
+}
+
+export type RecordClassInstructorPaymentResponse =
+  | {
+      outcome: 'recorded';
+      statement: ClassInstructorStatement;
+      email: PayoutEmailOutcome;
+    }
+  /** Nothing was recorded: this is what is owed now. */
+  | { outcome: 'amount-changed'; totalOwedCents: number };
 
 export interface VoidClassInstructorStatementRequest {
   id: string;
