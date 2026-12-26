@@ -33,6 +33,7 @@
  */
 import {
   assertCanManageLesson,
+  assertRoomCanBeBooked,
   assertRoomIsFree,
   type FunctionContext,
   resolveLessonBlock,
@@ -126,23 +127,31 @@ async function bookReplacement(
     throwInvalidArgument(`Validation failed: ${errors}`);
   }
 
-  const blockId = await resolveLessonBlock({
-    strategy: data.blockStrategy,
-    blockId: original.blockId,
-    teacherId: original.teacherId,
-    scheduledAts: [scheduledAt],
-    durationMinutes,
-    recurring: false,
-    context,
-  });
+  // The replacement for an online lesson is online too: no block, no room.
+  const virtual = original.virtual === true;
+  const blockId = virtual
+    ? null
+    : await resolveLessonBlock({
+        strategy: data.blockStrategy,
+        blockId: original.blockId,
+        teacherId: original.teacherId,
+        scheduledAts: [scheduledAt],
+        durationMinutes,
+        recurring: false,
+        context,
+      });
 
-  await assertRoomIsFree([{ room, scheduledAt, durationMinutes }]);
+  if (!virtual) {
+    await assertRoomCanBeBooked(room);
+    await assertRoomIsFree([{ room, scheduledAt, durationMinutes }]);
+  }
 
   const created = await LessonRepository.createWithId(
     creditLessonId(original.id),
     {
       ...draft,
       room,
+      virtual,
       blockId,
       primaryTeacherAtCreateId: original.primaryTeacherAtCreateId,
       creditForLessonId: original.id,

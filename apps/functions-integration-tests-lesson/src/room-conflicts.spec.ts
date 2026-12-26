@@ -189,6 +189,56 @@ describe('Room conflicts (legacy #841)', () => {
     expect(JSON.stringify(other.error)).toMatch(/already taken/i);
   }, 60000);
 
+  it('lets two teachers teach at once in different rooms', async () => {
+    await setFirestoreDoc('rooms', 'room-guard-loft', {
+      name: 'Test Loft',
+      active: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const at = tuesdayAt(8);
+    expect((await createLesson('room-stu-a', at)).status).toBe(200);
+    const elsewhere = { teacherId: OTHER_TEACHER, blockId: OTHER_BLOCK_ID, room: 'room-guard-loft' };
+    expect((await createLesson('room-stu-b', at, elsewhere)).status).toBe(200);
+    await waitForTrigger();
+
+    // The second room is guarded like the first, and named in the refusal.
+    const again = await createLesson('room-stu-a', at, elsewhere);
+    expect(again.status).toBe(400);
+    expect(JSON.stringify(again.error)).toMatch(/Test Loft is already taken/);
+  }, 60000);
+
+  it('books an online lesson over a taken room, with no block, and leaves the room alone', async () => {
+    const at = tuesdayAt(10);
+    // 23:00 is outside every block.
+    const late = tuesdayAt(23);
+    const online = { virtual: true, blockId: null, room: undefined };
+
+    expect((await createLesson('room-stu-a', at)).status).toBe(200);
+    await waitForTrigger();
+    const over = await createLesson('room-stu-b', at, online);
+    expect(over.status).toBe(200);
+    expect(over.data?.lesson).toMatchObject({ virtual: true, blockId: null });
+
+    // And an online lesson does not hold the room against an in-person one.
+    const open = tuesdayAt(12);
+    expect((await createLesson('room-stu-b', open, online)).status).toBe(200);
+    await waitForTrigger();
+    expect((await createLesson('room-stu-a', open)).status).toBe(200);
+
+    expect(
+      (
+        await createLesson('room-stu-b', late, { ...online, durationMinutes: 30 })
+      ).status
+    ).toBe(200);
+  }, 60000);
+
+  it('refuses a room that does not exist', async () => {
+    const lost = await createLesson('room-stu-a', tuesdayAt(12), { room: 'nowhere' });
+    expect(lost.status).toBe(400);
+    expect(JSON.stringify(lost.error)).toMatch(/does not exist/);
+  }, 60000);
+
   it('refuses a lesson with no room when Spruce is taken', async () => {
     // A lesson that names no room is mirrored into Spruce by onLessonWrite, so
     // it occupies Spruce on the calendar. It used to skip the check entirely

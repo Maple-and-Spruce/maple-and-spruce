@@ -15,6 +15,7 @@ export default defineConfig({
       '@mui/icons-material/Download',
       // Replace lost card on the gift card dialog (#332).
       '@mui/icons-material/SwapHoriz',
+      '@mui/icons-material/Schedule',
       '@mui/icons-material/ContentCopy',
       '@mui/icons-material/EventAvailable',
       '@mui/icons-material/OpenInNew',

@@ -78,8 +78,12 @@ export const publicSite = Functions.router(
       GetRequiredAgreementsForClassResponse
     >(getRequiredAgreementsForClass),
 
-    /** The price for a quantity, with any discount applied. */
+    /**
+     * The price for a quantity, with any discount applied. Counted per visitor
+     * when it carries a code, like `lookupDiscount`.
+     */
     calculateRegistrationCost: Functions.endpoint
+      .throttling('calculateRegistrationCost', codeLookupThrottles('discountCode'))
       .usingStrings(...SQUARE_STRING_NAMES)
       .asRoute<
         CalculateRegistrationCostRequest,
@@ -104,9 +108,10 @@ export const publicSite = Functions.router(
 
     /**
      * The website's cancel page: a class registration by confirmation number
-     * and booking email, with its free cancellation date while it is ahead.
+     * and booking email: what was paid, where it stands, and its free
+     * cancellation date while that is ahead.
      * Guessable like a code, so App Check and a per-IP throttle (ADR-037).
-     * The request itself is the `requestRegistrationCancellation` function.
+     * Cancelling is `registrationPayments/cancelOwnRegistration`.
      */
     lookupRegistrationForCancellation: Functions.endpoint
       .withAppCheck('enforce')

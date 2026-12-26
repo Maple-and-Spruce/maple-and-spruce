@@ -45,7 +45,8 @@ export interface MusicTogetherRegistrationValidationInput {
 
 /** Parse a Date|string DOB to a Date, or undefined if unparseable. */
 function parseDob(dob: Date | string | undefined): Date | undefined {
-  if (dob === undefined) return undefined;
+  // An empty box arrives as `null`, and `new Date(null)` is 1970.
+  if (dob == null) return undefined;
   const d = dob instanceof Date ? dob : new Date(dob);
   return isNaN(d.getTime()) ? undefined : d;
 }

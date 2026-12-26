@@ -250,6 +250,20 @@ describe('subscribe', () => {
     });
   });
 
+  it('adds to a group, and can leave an earlier unsubscribe alone', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(201, { data: {} }));
+    await subscribe(connection, {
+      email: 'robin@example.com',
+      groupId: '42',
+      resubscribe: false,
+    });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      email: 'robin@example.com',
+      resubscribe: false,
+      groups: ['42'],
+    });
+  });
+
   it('throws with the status when MailerLite refuses', async () => {
     fetchMock.mockResolvedValue(jsonResponse(422, { message: 'no' }));
     await expect(

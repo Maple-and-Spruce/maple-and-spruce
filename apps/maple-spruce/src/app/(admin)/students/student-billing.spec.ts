@@ -58,6 +58,17 @@ describe('blockInvoiceInput', () => {
 });
 
 describe('planFillBlock', () => {
+  it('plans no block for an online lesson', () => {
+    expect(
+      planFillBlock(
+        [],
+        [],
+        { teacherId: 'teacher-1', durationMinutes: 30, virtual: true },
+        [NOW]
+      )
+    ).toEqual({});
+  });
+
   const tuesday: LessonBlock = {
     id: 'block-tue',
     teacherId: 'teacher-1',

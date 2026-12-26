@@ -111,3 +111,35 @@ export const Empty: Story = {
     await expect(within(canvasElement).getByText('No registrations found')).toBeInTheDocument();
   },
 };
+
+/** A move reads as a move on both rows, not as a cancellation. */
+export const MovedToAnotherClass: Story = {
+  args: {
+    classes: [
+      ...classes,
+      { id: 'cls-clay', name: 'Hand-Built Clay' },
+    ] as Class[],
+    registrationsState: {
+      status: 'success',
+      data: [
+        registration('reg-5', {
+          status: 'cancelled',
+          movedToRegistrationId: 'reg-6',
+          movedToClassId: 'cls-clay',
+        }),
+        registration('reg-6', {
+          classId: 'cls-clay',
+          movedFromRegistrationId: 'reg-5',
+          movedFromClassId: 'cls-wreath',
+        }),
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('moved')).toBeInTheDocument();
+    await expect(canvas.getByText('to Hand-Built Clay')).toBeInTheDocument();
+    await expect(canvas.getByText('moved from Wreath Making')).toBeInTheDocument();
+    await expect(canvas.queryByText('cancelled')).toBeNull();
+  },
+};

@@ -6,24 +6,28 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   assertRoomIsFree: vi.fn(),
+  resolveLessonBlock: vi.fn(),
+  findBlocks: vi.fn(),
   findById: vi.fn(),
   update: vi.fn(),
 }));
 
 vi.mock('@maple/firebase/functions', () => ({
+  assertRoomCanBeBooked: vi.fn(),
   Role: { Admin: 'admin', LessonTeacher: 'lesson-teacher' },
   createRoleFunction: <Req, Res>(
     handler: (data: Req, ctx: unknown) => Promise<Res>,
   ) => handler,
   assertCanManageLesson: vi.fn(),
   assertRoomIsFree: mocks.assertRoomIsFree,
-  resolveLessonBlock: vi.fn(),
+  resolveLessonBlock: mocks.resolveLessonBlock,
   throwNotFound: (entity: string, id: string) => {
     throw new Error(`${entity} ${id} not found`);
   },
 }));
 
 vi.mock('@maple/firebase/database', () => ({
+  LessonBlockRepository: { findAll: mocks.findBlocks },
   LessonRepository: { findById: mocks.findById, update: mocks.update },
   LessonScheduledChargeRepository: { findAll: vi.fn().mockResolvedValue([]) },
 }));
@@ -51,6 +55,7 @@ const preRoomLesson = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.assertRoomIsFree.mockResolvedValue(undefined);
+  mocks.findBlocks.mockResolvedValue([]);
   mocks.findById.mockResolvedValue(preRoomLesson);
   mocks.update.mockImplementation(async (u: object) => ({
     ...preRoomLesson,
@@ -105,6 +110,57 @@ describe('updateLesson held online (#210)', () => {
     expect(mocks.assertRoomIsFree).toHaveBeenCalledWith([
       expect.objectContaining({ room: 'spruce', excludeSourceRef: 'lessons/lesson-old' }),
     ]);
+  });
+
+  it('moves an online lesson to any time, whatever its old block covers', async () => {
+    mocks.findById.mockResolvedValue({
+      ...preRoomLesson,
+      virtual: true,
+      blockId: 'blk-tue',
+    });
+    mocks.resolveLessonBlock.mockRejectedValue(new Error('outside the block'));
+
+    await handler({ id: 'lesson-old', scheduledAt: '2026-11-05T02:00:00.000Z' }, {});
+
+    expect(mocks.update).toHaveBeenCalled();
+  });
+
+  it('puts a lesson coming back in person into a block that covers it', async () => {
+    mocks.findById.mockResolvedValue({ ...preRoomLesson, virtual: true });
+    // Nov 3 2026 is a Tuesday; 21:00Z is 4:00 PM at the studio.
+    mocks.findBlocks.mockResolvedValue([
+      {
+        id: 'blk-tue',
+        teacherId: 'teacher-1',
+        dayOfWeek: 2,
+        startMinutes: 15 * 60,
+        endMinutes: 18 * 60,
+      },
+    ]);
+
+    await handler({ id: 'lesson-old', virtual: false }, {});
+
+    expect(mocks.update).toHaveBeenCalledWith({
+      id: 'lesson-old',
+      virtual: false,
+      blockId: 'blk-tue',
+    });
+  });
+
+  it('leaves it needing a block when none covers its time', async () => {
+    mocks.findById.mockResolvedValue({
+      ...preRoomLesson,
+      virtual: true,
+      blockId: 'blk-gone',
+    });
+
+    await handler({ id: 'lesson-old', virtual: false }, {});
+
+    expect(mocks.update).toHaveBeenCalledWith({
+      id: 'lesson-old',
+      virtual: false,
+      blockId: null,
+    });
   });
 
   it('ignores an attempt to set why the studio cancelled', async () => {

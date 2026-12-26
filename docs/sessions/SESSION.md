@@ -6,6 +6,82 @@
 
 ## Current Status
 
+### Online lessons, booked directly (2026-12-26)
+
+- Katie makes lessons virtual one at a time, so this is per lesson: an "Online lesson" switch when
+  adding or editing one, and "Make online" / "Make in person" in the ⋮ menu. Series and weekly
+  times are always in person.
+- An online lesson needs no block and no room, so any time saves. Its calendar event stays, with no
+  room. A replacement booked with a credit for an online lesson is online too.
+- **Known gap:** nothing stops an online lesson overlapping another lesson of the same teacher. The
+  room check used to catch that by accident.
+
+### New-class emails and the day-after email (2026-12-26, #35, #37, #38)
+
+- Registration form box "Email me new classes (every 1–2 weeks)", unticked. Buyers who tick it join
+  MailerLite's Class Attendees group once confirmed. Off in dev (shared MailerLite account).
+- The Google review request moved from the morning-of reminder to an email the day after.
+- See `docs/guides/class-email-opt-in.md`.
+- **After deploy:** load the `class-follow-up` and `class-reminder` templates in prod, then install the
+  Webflow library update and publish.
+- **Next:** a regular list of subscribers who no longer open emails, for approval before removing any.
+
+### Backlog batch (2026-12-26, PRs #402, #477 to #487, #492)
+
+All merged, deployed and tried by hand on dev with made-up people and the Square sandbox.
+
+- **Customers cancel their own class online** (#130, #21): `/cancel`, full refund until two weeks
+  before. Unusual cases still go to Katie. Staff and customer cancels share one hold per registration.
+  See `docs/guides/free-cancellation.md`. `requestRegistrationCancellation` can be deleted once no
+  open page still calls it.
+- **Move a registration to another class** (part of #48): `registrations/moveRegistration`. Two
+  registrations then share one Square payment, so money code must skip `isMovedAway` ones. The four
+  transfers made earlier by script are linked in prod.
+- **Class instructor pay in one step:** Home "Ready to pay" row, seat breakdown, "I paid $X", one
+  summary email. When someone is moved, the share follows them to the new class.
+- **Invoices settled outside Square close there too** (#104). Square emails the family. Not run yet:
+  `tools/close-settled-square-invoices.ts`, for invoices from before this.
+- **Home Sales card** (#235): matched Square's own report to the cent for December 1 to 26.
+- **One lessons and billing table** on the student page (#84), plus the #106 fixes.
+- **CI:** secrets are checked before a prod deploy, Vercel uploads retry on network errors only.
+
+Two things dev testing caught that the suites did not:
+
+- **Memory limits are not enforced by the emulator.** The shared Square bundle takes about 215MB
+  before any request, so a `maple-square` function doing real work needs 512MB (#487).
+- **The admin app sends an empty box as `null`** (#469). An optional check that skips only
+  `undefined` refuses a blank. Test optional fields with `null` (#492, `empty-fields.spec.ts`).
+
+**Next:** #258 (contract instructors only) overlaps the payout loader and needs a rebase.
+
+### Music Together installment refunds (2026-12-25)
+
+- Refunding a paid installment used a Square key about twice the 45 characters allowed, so Square would
+  refuse it, after the registration charge had already been refunded. The key is now hashed.
+- What went back is saved on the registration (`refund`) and shown on the roster. Cancelling again with
+  the same amount sends only the rest. Not tried against real Square.
+
+### Managed rooms (2026-12-25, #39)
+
+- Admins add, rename and retire rooms on `/rooms`. Events, lessons, weekly lesson slots, classes and
+  Music Together sections all pick from that list with `RoomSelect`. Nothing to migrate: `spruce` is
+  built in (`BUILT_IN_ROOM`) until someone renames it.
+- The server refuses unknown and retired rooms (`assertRoomCanBeBooked`). Validation suites can't,
+  since the list is in Firestore.
+- "Book a Room" and "Room Schedule" cover every room; the booking form now warns about overlaps.
+- **Next:** weekly repeats only block their first date; demo classes can't hold a room; demo notes
+  appear publicly as the event description; My Openings treats every other teacher's block as taken,
+  even in another room.
+
+### Staff hours with a PIN (2026-12-25)
+
+- **Why:** Square's iPad app only clocks in and out, and signing in to Square on the shop laptop needs
+  the password manager and a second factor. Nathan needs to enter start and end times after the fact.
+- `/hours` takes a 6-digit PIN, then a shift. It waits in Firestore until an admin approves it on
+  Money > Staff Hours, which makes the Square timecard. Waiting shifts show in the Home inbox.
+- **Before first use:** set the PIN, team member and rates in Settings > Staff hours, then approve one
+  real shift and check it in Square. That is the first use of the live token's timecard permission.
+
 ### Studio photo tool (2026-12-22)
 
 - **Why:** makers want clean product photos without AI-generated images. A visitor outlines a

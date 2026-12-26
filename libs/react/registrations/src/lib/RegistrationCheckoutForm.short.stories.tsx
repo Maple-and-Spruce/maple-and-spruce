@@ -191,7 +191,30 @@ export const Phone: Story = {
         customerEmail: 'robin@example.com',
         quantity: 1,
         paymentMethod: 'card',
+        // Never ticked for them.
+        marketingOptIn: false,
       })
+    );
+  },
+};
+
+/** The buyer ticks the box to hear about new classes. */
+export const AsksForNewClassEmails: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const pay = await canvas.findByRole('button', { name: 'Pay $63.60' });
+    await waitFor(() => expect(pay).toBeEnabled());
+    const box = canvas.getByRole('checkbox', { name: /Email me new classes/ });
+    await expect(box).not.toBeChecked();
+    await userEvent.type(canvas.getByLabelText('Name'), 'Robin Ashfield');
+    await userEvent.type(canvas.getByLabelText('Email'), 'robin@example.com');
+    await userEvent.click(box);
+    await expect(box).toBeChecked();
+    await userEvent.click(pay);
+    await waitFor(() =>
+      expect(args.onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ marketingOptIn: true })
+      )
     );
   },
 };

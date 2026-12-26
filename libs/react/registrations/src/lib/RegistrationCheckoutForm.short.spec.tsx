@@ -168,13 +168,14 @@ const answer: Record<Layout, () => Promise<void>> = {
   full: async () => {
     set(/Full Name/, ' Olive Thompson ');
     set(/Email Address/, 'olive@example.com');
+    await userEvent.click(screen.getByRole('checkbox', { name: /Email me new classes/ }));
     set(/Phone Number/, '3045550123');
     set(/Notes/, 'Left handed');
     await click('Add another person');
     await click('Add another person');
     await userEvent.click(screen.getAllByRole('button', { name: 'Update name' })[0]);
     set('Name', 'Test Friend');
-    await userEvent.click(screen.getAllByRole('checkbox')[0]);
+    await userEvent.click(screen.getAllByRole('checkbox', { name: /confirmation email/ })[0]);
     set(/Their email address/, 'friend@example.com');
     set(/Enter code/, 'save10');
     await click('Apply');
@@ -182,6 +183,7 @@ const answer: Record<Layout, () => Promise<void>> = {
   short: async () => {
     set('Name', ' Olive Thompson ');
     set('Email', 'olive@example.com');
+    await userEvent.click(screen.getByRole('checkbox', { name: /Email me new classes/ }));
     await click('One more person');
     await click('One more person');
     await click(/Add their names/);
@@ -223,6 +225,7 @@ describe('both layouts send the same data', () => {
       customerName: 'Olive Thompson',
       customerEmail: 'olive@example.com',
       customerPhone: '(304) 555-0123',
+      marketingOptIn: true,
       quantity: 3,
       additionalAttendees: [
         { name: 'Test Friend', email: 'friend@example.com' },

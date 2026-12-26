@@ -29,9 +29,11 @@ import {
   MusicTogetherSectionRepository,
   RegistrationRepository,
   SyncConflictRepository,
+  WorkShiftRepository,
 } from '@maple/firebase/database';
 import { loadWaitlistFollowUps } from '@maple/firebase/maple-functions/class-waitlist';
 import { collectNeedsAttention } from '@maple/firebase/maple-functions/get-needs-attention';
+import { loadInstructorPayoutsDue } from '@maple/firebase/maple-functions/payouts';
 import {
   buildInboxItems,
   cancellationAnchor,
@@ -74,6 +76,7 @@ export async function getInbox(): Promise<GetInboxResponse> {
     craftClubMembers,
     pendingAgreements,
     syncConflicts,
+    openWorkShifts,
     activeInstructors,
     upcomingClasses,
     refundedRegistrations,
@@ -82,6 +85,7 @@ export async function getInbox(): Promise<GetInboxResponse> {
     recentMusicTogetherRegistrations,
     requestedCancellations,
     waitlistFollowUps,
+    instructorPayoutsDue,
   ] = await Promise.all([
     // The whole studio: the inbox is admin-only.
     collectNeedsAttention(undefined, now),
@@ -89,6 +93,7 @@ export async function getInbox(): Promise<GetInboxResponse> {
     CraftClubMemberRepository.findAll(),
     AgreementRequestRepository.findAll({ status: 'pending' }),
     SyncConflictRepository.findPending(),
+    WorkShiftRepository.findOpen(),
     // Contractor readiness is admin-only, which the inbox is.
     InstructorRepository.findAll({ status: 'active' }),
     ClassRepository.findAll({ upcoming: true }),
@@ -111,6 +116,9 @@ export async function getInbox(): Promise<GetInboxResponse> {
       new Date(now.getTime() - INBOX_REFUND_LOOKBACK_DAYS * 86_400_000)
     ),
     loadWaitlistFollowUps(now),
+    // Pay is finance, admin-only like the inbox itself. Contractors only, so
+    // the owner's own classes cost no reads.
+    loadInstructorPayoutsDue(now),
   ]);
   const partialRefunds = refundedRegistrations.filter(hasOpenPartialRefund);
   const refundReviews = flaggedRefunds.filter(hasOpenRefundReview);
@@ -181,6 +189,7 @@ export async function getInbox(): Promise<GetInboxResponse> {
     classes,
     needsAttention: scan.groups,
     syncConflicts,
+    openWorkShifts,
     refundedRegistrations: partialRefunds,
     refundReviews,
     cancellationRequests,
@@ -195,6 +204,7 @@ export async function getInbox(): Promise<GetInboxResponse> {
     notedMusicTogetherRegistrations,
     sectionNames,
     waitlistFollowUps,
+    instructorPayoutsDue,
   });
 
   const dismissals = await InboxDismissalRepository.findByKeys(

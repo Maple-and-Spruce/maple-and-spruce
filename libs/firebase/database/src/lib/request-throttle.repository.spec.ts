@@ -110,3 +110,19 @@ describe('RequestThrottleRepository.count', () => {
     expect(await RequestThrottleRepository.count('b', 3600, now + 3_600_000)).toBe(0);
   });
 });
+
+describe('RequestThrottleRepository.release', () => {
+  beforeEach(() => state.docs.clear());
+
+  it('takes back one hit and never goes below zero', async () => {
+    const now = 10 * 3_600_000 + 5;
+    await RequestThrottleRepository.hit('pin:ip', 5, 3600, now);
+    await RequestThrottleRepository.hit('pin:ip', 5, 3600, now);
+    await RequestThrottleRepository.release('pin:ip', 3600, now);
+    expect(await RequestThrottleRepository.count('pin:ip', 3600, now)).toBe(1);
+    await RequestThrottleRepository.release('pin:ip', 3600, now);
+    await RequestThrottleRepository.release('pin:ip', 3600, now);
+    await RequestThrottleRepository.release('other', 3600, now);
+    expect(await RequestThrottleRepository.count('pin:ip', 3600, now)).toBe(0);
+  });
+});

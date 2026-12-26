@@ -20,6 +20,7 @@ import {
   type FunctionContext,
   findConflictsForWindow,
   resolveLessonBlock,
+  roomConflictMessage,
   throwFailedPrecondition,
   throwInvalidArgument,
   throwNotFound,
@@ -27,7 +28,6 @@ import {
 import { LessonRepository } from '@maple/firebase/database';
 import {
   MAX_PUSH_WEEKS,
-  describeRoomConflict,
   isValidPushWeeks,
   lessonOccupiedRoom,
   planPushLessonsBack,
@@ -87,7 +87,8 @@ export async function pushLessonsBack(
   // Every check before any write, so a refusal leaves the calendar as it was.
   const blockIds = new Map<string, string | null | undefined>();
   for (const { lesson, to } of plan) {
-    if (lesson.blockId) {
+    // An online lesson needs no block, so its old one cannot refuse the date.
+    if (lesson.blockId && !lesson.virtual) {
       try {
         blockIds.set(
           lesson.id,
@@ -121,7 +122,7 @@ export async function pushLessonsBack(
     );
     if (conflicts.length > 0) {
       throwFailedPrecondition(
-        `${dayLabel(to)}: ${describeRoomConflict(conflicts[0])}`,
+        `${dayLabel(to)}: ${await roomConflictMessage(conflicts[0])}`,
       );
     }
   }

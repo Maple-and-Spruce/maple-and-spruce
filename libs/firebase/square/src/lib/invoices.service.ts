@@ -53,6 +53,26 @@ export interface SendInvoiceResult {
   publicUrl?: string;
 }
 
+/**
+ * What Square said when asked to cancel an invoice:
+ *  - `closed` : it can no longer be paid and holds no money. Covers cancelling
+ *    it now, and finding it already cancelled, fully refunded or failed.
+ *  - `paid`   : the family already paid it, so it was left alone.
+ *  - `part-paid` : cancelled, but Square keeps the part already paid.
+ */
+export type CancelInvoiceOutcome = 'closed' | 'paid' | 'part-paid';
+
+/** Square refuses to cancel these; the outcome is already decided. */
+const SETTLED_OUTCOMES: Partial<
+  Record<Square.InvoiceStatus, CancelInvoiceOutcome>
+> = {
+  CANCELED: 'closed',
+  REFUNDED: 'closed',
+  FAILED: 'closed',
+  PAID: 'paid',
+  PARTIALLY_REFUNDED: 'paid',
+};
+
 export class InvoicesService {
   constructor(private readonly client: SquareClient) {}
 
@@ -87,28 +107,61 @@ export class InvoicesService {
     };
   }
 
-  /**
-   * Cancel a published Square invoice. Used when our Invoice transitions
-   * to `void` before the customer has paid.
-   */
-  async cancelInvoice(squareInvoiceId: string): Promise<void> {
-    // Fetch current version first — Square requires optimistic concurrency.
-    const current = await this.client.invoices.get({
+  /** The invoice's current status and version in Square. */
+  async getInvoiceState(
+    squareInvoiceId: string
+  ): Promise<{ status?: Square.InvoiceStatus; version: number }> {
+    const { invoice } = await this.client.invoices.get({
       invoiceId: squareInvoiceId,
     });
-    const version = current.invoice?.version;
-    if (version === undefined) {
+    if (invoice?.version === undefined) {
       throw new Error(
         `Square invoice ${squareInvoiceId} has no version; cannot cancel`
       );
     }
+    return { status: invoice.status, version: invoice.version };
+  }
+
+  /**
+   * Cancel a published Square invoice so the family can no longer pay it.
+   * Square emails them that it was cancelled.
+   *
+   * Safe to repeat: an invoice that is already closed is a success. A paid one
+   * is reported rather than thrown, because the caller has to tell someone.
+   *
+   * Square requires the current version, and the invoice can change between
+   * the read and the cancel (the family pays, or a second trigger cancels it),
+   * so a refusal is read again and tried once more before it is an error.
+   */
+  async cancelInvoice(squareInvoiceId: string): Promise<CancelInvoiceOutcome> {
+    const first = await this.getInvoiceState(squareInvoiceId);
+    try {
+      return await this.cancelAtState(squareInvoiceId, first);
+    } catch (error) {
+      const latest = await this.getInvoiceState(squareInvoiceId);
+      if (
+        latest.version === first.version &&
+        latest.status === first.status
+      ) {
+        throw error;
+      }
+      return this.cancelAtState(squareInvoiceId, latest);
+    }
+  }
+
+  private async cancelAtState(
+    invoiceId: string,
+    state: { status?: Square.InvoiceStatus; version: number }
+  ): Promise<CancelInvoiceOutcome> {
+    const settled = state.status && SETTLED_OUTCOMES[state.status];
+    if (settled) return settled;
 
     const response = await this.client.invoices.cancel({
-      invoiceId: squareInvoiceId,
-      version,
+      invoiceId,
+      version: state.version,
     });
-
     throwIfErrors(response.errors, 'cancel invoice');
+    return state.status === 'PARTIALLY_PAID' ? 'part-paid' : 'closed';
   }
 
   /**

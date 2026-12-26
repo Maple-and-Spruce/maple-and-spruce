@@ -12,7 +12,7 @@ vi.mock('@maple/firebase/sync-alerts', () => ({
  * directly, plus mock the Square client / repositories to verify the
  * orchestration logic around status transitions:
  *  - draft → sent: send via Square, stamp ids
- *  - sent  → void: cancel on Square
+ *  - void, or paid any way but on the Square invoice: cancel on Square
  *  - everything else: no-op
  *
  * Also covers error handling: sync failures persist `squareSyncError`
@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => {
     onDocumentWritten: vi.fn(),
     // Repositories
     studentFindById: vi.fn(),
+    invoiceFindById: vi.fn(),
     markSquareSynced: vi.fn(),
     recordSquareSyncError: vi.fn(),
     // Square
@@ -54,6 +55,7 @@ vi.mock('firebase-functions/params', () => ({
 
 vi.mock('@maple/firebase/database', () => ({
   InvoiceRepository: {
+    findById: mocks.invoiceFindById,
     markSquareSynced: mocks.markSquareSynced,
     recordSquareSyncError: mocks.recordSquareSyncError,
   },
@@ -130,6 +132,8 @@ const sampleStudent = {
 describe('syncInvoiceToSquare trigger', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.invoiceFindById.mockResolvedValue({ id: 'inv-1', status: 'sent' });
+    mocks.cancelInvoice.mockResolvedValue('closed');
   });
 
   describe('draft → sent', () => {
@@ -275,7 +279,6 @@ describe('syncInvoiceToSquare trigger', () => {
 
   describe('sent → void', () => {
     it('cancels on Square when the invoice has a squareInvoiceId', async () => {
-      mocks.cancelInvoice.mockResolvedValue(undefined);
 
       await handler({
         params: { invoiceId: 'inv-1' },
@@ -288,6 +291,7 @@ describe('syncInvoiceToSquare trigger', () => {
             ...baseSent,
             status: 'void',
             squareInvoiceId: 'SQ-INV-1',
+            squareSyncError: 'Square was down',
           }),
         },
       });
@@ -298,26 +302,6 @@ describe('syncInvoiceToSquare trigger', () => {
         id: 'inv-1',
         error: '',
       });
-    });
-
-    it('skips cancel when transitioning paid → void (Square rejects it)', async () => {
-      await handler({
-        params: { invoiceId: 'inv-1' },
-        data: {
-          before: makeSnap(true, {
-            ...baseSent,
-            status: 'paid',
-            squareInvoiceId: 'SQ-INV-1',
-          }),
-          after: makeSnap(true, {
-            ...baseSent,
-            status: 'void',
-            squareInvoiceId: 'SQ-INV-1',
-          }),
-        },
-      });
-
-      expect(mocks.cancelInvoice).not.toHaveBeenCalled();
     });
 
     it('skips cancel when no squareInvoiceId on the invoice', async () => {
@@ -485,24 +469,126 @@ describe('syncInvoiceToSquare trigger', () => {
       expect(mocks.cancelInvoice).not.toHaveBeenCalled();
     });
 
-    it('skips when status is paid (webhook already handled it)', async () => {
-      await handler({
+  });
+
+  describe('settled outside the Square invoice (#104)', () => {
+    const open = { ...baseSent, squareInvoiceId: 'SQ-INV-1' };
+    const paidVia = (source?: string) => ({
+      ...open,
+      status: 'paid',
+      ...(source && {
+        paymentRecord: { source, recordedAt: new Date('2026-04-21T10:00:00Z') },
+      }),
+    });
+    const run = (
+      before: Record<string, unknown> | undefined,
+      after: Record<string, unknown>
+    ) =>
+      handler({
         params: { invoiceId: 'inv-1' },
-        data: {
-          before: makeSnap(true, {
-            ...baseSent,
-            squareInvoiceId: 'SQ-INV-1',
-          }),
-          after: makeSnap(true, {
-            ...baseSent,
-            status: 'paid',
-            squareInvoiceId: 'SQ-INV-1',
-          }),
-        },
+        data: { before: makeSnap(!!before, before), after: makeSnap(true, after) },
       });
 
-      expect(mocks.sendInvoice).not.toHaveBeenCalled();
+    it.each([
+      'admin-manual',
+      'venmo-manual',
+      'venmo-import',
+      'square-pos',
+      'square-manual',
+    ])('cancels when paid via %s, and again if voided after', async (source) => {
+      await run(open, paidVia(source));
+      expect(mocks.cancelInvoice).toHaveBeenCalledWith('SQ-INV-1');
+
+      await run(paidVia(source), { ...paidVia(source), status: 'void' });
+      expect(mocks.cancelInvoice).toHaveBeenCalledTimes(2);
+      // Nothing to write back, so nothing fires the trigger again.
+      expect(mocks.recordSquareSyncError).not.toHaveBeenCalled();
+    });
+
+    it('leaves it alone when the family paid the Square invoice', async () => {
+      const paid = paidVia('square-webhook');
+      await run(open, paid);
+      await run(paid, { ...paid, status: 'void' });
       expect(mocks.cancelInvoice).not.toHaveBeenCalled();
+    });
+
+    it('does nothing on later writes to a settled invoice', async () => {
+      const paid = paidVia('venmo-manual');
+      await run(paid, { ...paid, squareSyncError: 'Square was down' });
+      await run(paid, paidVia('venmo-import'));
+      expect(mocks.cancelInvoice).not.toHaveBeenCalled();
+    });
+
+    it.each(['paid', 'void'])(
+      'cancels when the Square id lands after it was already %s',
+      async (status) => {
+        const settled = { ...paidVia('venmo-manual'), status };
+        await run({ ...settled, squareInvoiceId: undefined }, settled);
+        expect(mocks.cancelInvoice).toHaveBeenCalledWith('SQ-INV-1');
+      }
+    );
+
+    it('does nothing for an invoice never sent to Square', async () => {
+      await run(undefined, {
+        ...paidVia('venmo-manual'),
+        squareInvoiceId: undefined,
+      });
+      expect(mocks.cancelInvoice).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [undefined],
+      [{ id: 'inv-1', status: 'paid' }],
+      [{ id: 'inv-1', status: 'sent', squareInvoiceId: 'SQ-INV-1' }],
+    ])('does not publish when the invoice has moved on: %j', async (current) => {
+      mocks.invoiceFindById.mockResolvedValue(current);
+      await run({ ...baseSent, status: 'draft' }, baseSent);
+      expect(mocks.sendInvoice).not.toHaveBeenCalled();
+      expect(mocks.recordSquareSyncError).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['paid', /paid twice/],
+      ['part-paid', /took part of the payment/],
+    ])('tells Katie when Square says %s', async (outcome, message) => {
+      mocks.cancelInvoice.mockResolvedValue(outcome);
+      await run(open, paidVia('venmo-manual'));
+      expect(mocks.recordSquareSyncError).toHaveBeenCalledWith({
+        id: 'inv-1',
+        error: expect.stringMatching(message),
+      });
+      expect(reportSyncFailureMock).toHaveBeenCalledTimes(1);
+
+      // A redelivery, with the error already on the invoice, writes nothing.
+      const { error } = mocks.recordSquareSyncError.mock.calls[0][0];
+      await run(open, { ...paidVia('venmo-manual'), squareSyncError: error });
+      expect(mocks.recordSquareSyncError).toHaveBeenCalledTimes(1);
+      expect(reportSyncFailureMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('tells Katie when the family paid before it was voided', async () => {
+      mocks.cancelInvoice.mockResolvedValue('paid');
+      await run(open, { ...open, status: 'void' });
+      expect(mocks.recordSquareSyncError).toHaveBeenCalledWith({
+        id: 'inv-1',
+        error: expect.stringMatching(/voided here/),
+      });
+    });
+
+    it('takes Square paid as the explanation when there is no payment record', async () => {
+      mocks.cancelInvoice.mockResolvedValue('paid');
+      await run(open, paidVia());
+      await run(paidVia(), { ...open, status: 'void' });
+      expect(mocks.recordSquareSyncError).not.toHaveBeenCalled();
+    });
+
+    it('records the error when Square cannot be reached', async () => {
+      mocks.cancelInvoice.mockRejectedValue(new Error('Square was down'));
+      await run(open, paidVia('admin-manual'));
+      expect(mocks.recordSquareSyncError).toHaveBeenCalledWith({
+        id: 'inv-1',
+        error: 'Square was down',
+      });
     });
   });
 
@@ -537,6 +623,23 @@ describe('syncInvoiceToSquare trigger', () => {
       ).resolves.toBeUndefined();
     });
 
+    it('recognises NOT_FOUND over REST, which dev and prod use', async () => {
+      mocks.markSquareSynced.mockRejectedValueOnce(
+        Object.assign(new Error('No document to update'), { code: 404 })
+      );
+
+      await expect(
+        handler({
+          params: { invoiceId: 'inv-1' },
+          data: {
+            before: makeSnap(true, { ...baseSent, status: 'draft' }),
+            after: makeSnap(true, baseSent),
+          },
+        })
+      ).resolves.toBeUndefined();
+      expect(mocks.recordSquareSyncError).not.toHaveBeenCalled();
+    });
+
     it('returns cleanly when send-error writeback hits NOT_FOUND', async () => {
       mocks.sendInvoice.mockRejectedValueOnce(new Error('Square 500'));
       mocks.recordSquareSyncError.mockRejectedValueOnce(grpcNotFound());
@@ -553,7 +656,6 @@ describe('syncInvoiceToSquare trigger', () => {
     });
 
     it('returns cleanly when cancel-success writeback hits NOT_FOUND', async () => {
-      mocks.cancelInvoice.mockResolvedValueOnce(undefined);
       mocks.recordSquareSyncError.mockRejectedValueOnce(grpcNotFound());
 
       await expect(
@@ -568,6 +670,7 @@ describe('syncInvoiceToSquare trigger', () => {
               ...baseSent,
               status: 'void',
               squareInvoiceId: 'SQ-INV-1',
+              squareSyncError: 'Square was down',
             }),
           },
         })

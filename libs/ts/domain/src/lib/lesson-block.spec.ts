@@ -56,6 +56,10 @@ describe('isLessonUnattributed', () => {
   const at = new Date('2026-07-21T20:00:00Z'); // Tue 16:00 EDT
   const base = { teacherId: 'instr-nathan', scheduledAt: at, durationMinutes: 30 };
 
+  it('never asks an online lesson for a block', () => {
+    expect(isLessonUnattributed({ ...base, blockId: null, virtual: true }, [])).toBe(false);
+  });
+
   it('is unattributed when there is no blockId', () => {
     expect(isLessonUnattributed({ ...base, blockId: null }, [tuesdayAfternoon])).toBe(true);
     expect(isLessonUnattributed({ ...base, blockId: undefined }, [tuesdayAfternoon])).toBe(true);

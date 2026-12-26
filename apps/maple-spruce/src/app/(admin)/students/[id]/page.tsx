@@ -42,6 +42,7 @@ import {
   instrumentLabel,
   SCHEDULE_TIME_ZONE,
   invoicedLessonIds,
+  isAutoChargeEligible,
   lessonBillingState,
   planPushLessonsBack,
   resolvePrivatePayLessonRateCents,
@@ -53,7 +54,6 @@ import type {
   Invoice,
   Lesson,
   LessonScheduledCharge,
-  ManualInvoicePaymentSource,
   RequestState,
   StudentLessonSchedule,
   UpdateInvoiceInput,
@@ -65,7 +65,6 @@ import {
   EditLessonDialog,
   HopeScholarshipBanner,
   HopeStudentBilling,
-  LessonActivity,
   FailedChargePanel,
   NextLessonsPanel,
   PaymentMethodCard,
@@ -82,11 +81,14 @@ import {
   describeSchedule,
   isLessonPaid,
   paidThrough,
-  type LessonActivityLabel,
   type NextLessonItem,
   type NextLessonsView,
 } from '@maple/react/lessons';
-import { BillingTable, InvoiceBuilderDialog } from '@maple/react/invoices';
+import {
+  InvoiceBuilderDialog,
+  LessonBillingTable,
+  type BillingHandlers,
+} from '@maple/react/invoices';
 import { StudentForm } from '@maple/react/students';
 import {
   useHopeProducts,
@@ -281,6 +283,12 @@ export default function StudentDetailPage() {
   const cardLabel = student?.squareCardId
     ? describeCard(student.cardBrand, student.cardLast4)
     : undefined;
+
+  /** The server refuses a card charge for an inactive student; say so first. */
+  const chargeBlocked =
+    student && !isHope && !isAutoChargeEligible(student)
+      ? 'This student is inactive, so the card cannot be charged. Set them to active in Settings first.'
+      : undefined;
 
   const handleMoveNext = async (item: NextLessonItem, to: Date) => {
     if (item.lessonId) {
@@ -567,7 +575,8 @@ export default function StudentDetailPage() {
     } catch (err) {
       const message =
         errorMessageFor(err, 'Could not update the lesson');
-      if (virtual) setCancelError(message);
+      // The weather dialog shows its own error; the ⋮ menu has only the page.
+      if (cancellingLesson) setCancelError(message);
       else setActivityError(message);
     } finally {
       setPendingLessonId(null);
@@ -580,6 +589,8 @@ export default function StudentDetailPage() {
     try {
       await updateLesson({ id: lesson.id, status: 'cancelled' });
       setCancellingLesson(null);
+      // The server takes the lesson off any charge not yet taken, or cancels it.
+      await refetchBilling();
     } catch (err) {
       setCancelError(errorMessageFor(err, 'Could not cancel the lesson'));
     } finally {
@@ -655,20 +666,13 @@ export default function StudentDetailPage() {
     [billingState]
   );
 
-  const activityLabel = (lesson: Lesson): LessonActivityLabel => {
-    if (lesson.status === 'cancelled') return 'cancelled';
-    const state = lessonBillingState(lesson.id, charges, invoices);
-    if (isLessonPaid(lesson.id, charges, invoices)) return 'paid';
-    if (state.kind === 'invoiced' && state.status !== 'void') return 'invoiced';
-    return 'none';
-  };
-
   const handleSettle = async () => {
     if (!settling || !student) return;
     const { lesson, method } = settling;
     const amountCents = priceOf(lesson);
     setIsSubmitting(true);
     setSettleError(null);
+    setActivityError(null);
     try {
       if (method === 'card') {
         const failure = await chargeNow({
@@ -677,9 +681,8 @@ export default function StudentDetailPage() {
           amountCents,
         });
         if (failure) {
-          // The failed charge is now under Billing, with its own Try again.
-          // Pressing Charge here again would only be refused.
-          setActivityError('The charge did not go through. See Billing below.');
+          // The table says why. A declined charge is now on the lesson's row
+          // with its own Try again; pressing Charge here again would be refused.
           setSettling(null);
           return;
         }
@@ -723,7 +726,7 @@ export default function StudentDetailPage() {
     }
   };
 
-  /** The same from the billing table, where a failure shows above the lists. */
+  /** The same from the billing table, where a failure shows above the table. */
   const runInvoiceRowAction = async (
     fallback: string,
     action: () => Promise<unknown>
@@ -737,6 +740,28 @@ export default function StudentDetailPage() {
   };
 
   // ---- Render -------------------------------------------------------------
+
+  const billingHandlers: BillingHandlers = {
+    onEditInvoice: (invoice) => {
+      setEditingInvoice(invoice);
+      setInvoiceDialogOpen(true);
+    },
+    onSendInvoice: (invoice) =>
+      runInvoiceRowAction('Could not send the invoice', () =>
+        updateInvoice({ id: invoice.id, status: 'sent' })
+      ),
+    onRecordPayment: (invoice, source) =>
+      runInvoiceRowAction('Could not record the payment', () =>
+        recordPayment({ id: invoice.id, source })
+      ),
+    onVoidInvoice: setInvoiceToVoid,
+    onDeleteInvoice: setInvoiceToDelete,
+    onCancelCharge: (id) => stopCharge(id, 'cancelled'),
+    onWaiveCharge: (id, reason) => stopCharge(id, 'waived', reason),
+    onRetryCharge: chargeBlocked
+      ? undefined
+      : (id) => chargeNow({ studentId, retryChargeId: id }),
+  };
 
   /** One menu for a lesson, whichever tab shows it. */
   const lessonActionHandlers: LessonActionHandlers = {
@@ -754,6 +779,7 @@ export default function StudentDetailPage() {
     onRestore: (lesson) => setLessonStatus(lesson, 'scheduled'),
     onReschedule: openCancel,
     onWeather: openWeather,
+    onOnline: (lesson) => setVirtual(lesson, true),
     onInPerson: (lesson) => setVirtual(lesson, false),
     onDelete: (lesson) => setDeletingLesson(lesson),
   };
@@ -837,6 +863,7 @@ export default function StudentDetailPage() {
           charge={unsettled}
           lessonDates={unsettledDates}
           cardLabel={cardLabel}
+          chargeBlocked={chargeBlocked}
           invoiceCents={unsettledLessons.reduce((sum, l) => sum + priceOf(l), 0)}
           busy={paying}
           error={payError}
@@ -857,8 +884,9 @@ export default function StudentDetailPage() {
           priceOf={priceOf}
           isHope={isHope}
           cardLabel={cardLabel}
+          chargeBlocked={chargeBlocked}
           busy={paying}
-          error={payError}
+          error={payError ?? activityError}
           notice={payNotice}
           onMove={handleMoveNext}
           onPushBack={handlePushBackNext}
@@ -992,62 +1020,35 @@ export default function StudentDetailPage() {
             </Box>
           )}
           <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
-            Lessons
+            {isHope ? 'Lessons' : 'Lessons and billing'}
           </Typography>
-          <LessonActivity
+          <LessonBillingTable
             lessonsState={lessonsState}
-            labelOf={activityLabel}
+            invoicesState={invoicesState}
+            chargesState={chargesState}
             isHope={isHope}
-            hasCard={Boolean(cardLabel)}
+            hasCard={Boolean(cardLabel) && !chargeBlocked}
             instructors={instructors}
             highlightLessonId={chargeLessonId}
             busy={
               isSubmitting || chargePendingId !== null || pendingLessonId !== null
             }
-            error={activityError}
+            error={activityError ?? chargeError}
             actions={lessonActionHandlers}
+            billing={isHope ? undefined : billingHandlers}
             replacementOf={(lesson) => replacements.get(lesson.id)}
             onAdd={
               instructors.length > 0 ? () => setAddLessonOpen(true) : undefined
             }
+            onNewInvoice={
+              isHope
+                ? undefined
+                : () => {
+                    setEditingInvoice(undefined);
+                    setInvoiceDialogOpen(true);
+                  }
+            }
           />
-          {!isHope && (
-            <>
-              <Typography variant="h6" component="h2" sx={{ mt: 4, mb: 1 }}>
-                Billing
-              </Typography>
-              <BillingTable
-                invoicesState={invoicesState}
-                chargesState={chargesState}
-                lessons={lessons}
-                onNewInvoice={() => {
-                  setEditingInvoice(undefined);
-                  setInvoiceDialogOpen(true);
-                }}
-                onEditInvoice={(invoice) => {
-                  setEditingInvoice(invoice);
-                  setInvoiceDialogOpen(true);
-                }}
-                onSendInvoice={(invoice) =>
-                  runInvoiceRowAction('Could not send the invoice', () =>
-                    updateInvoice({ id: invoice.id, status: 'sent' })
-                  )
-                }
-                onRecordPayment={(invoice, source: ManualInvoicePaymentSource) =>
-                  runInvoiceRowAction('Could not record the payment', () =>
-                    recordPayment({ id: invoice.id, source })
-                  )
-                }
-                onVoidInvoice={(invoice) => setInvoiceToVoid(invoice)}
-                onDeleteInvoice={(invoice) => setInvoiceToDelete(invoice)}
-                chargePendingId={chargePendingId}
-                error={chargeError}
-                onCancelCharge={(id) => stopCharge(id, 'cancelled')}
-                onWaiveCharge={(id, reason) => stopCharge(id, 'waived', reason)}
-                onRetryCharge={(id) => chargeNow({ studentId, retryChargeId: id })}
-              />
-            </>
-          )}
         </>
       )}
 
@@ -1192,6 +1193,7 @@ export default function StudentDetailPage() {
         studentId={student.id}
         invoice={editingInvoice}
         lessons={lessons}
+        lessonPriceCents={priceOf}
         charges={charges}
         invoices={invoices}
         onCreate={(input: CreateInvoiceInput) =>

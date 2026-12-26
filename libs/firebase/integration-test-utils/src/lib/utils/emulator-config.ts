@@ -3,6 +3,7 @@ const OFFSET = parseInt(process.env['EMULATOR_PORT_OFFSET'] ?? '0', 10);
 const FUNCTIONS_PORT = 5001 + OFFSET;
 const FIRESTORE_PORT = 8080 + OFFSET;
 const AUTH_PORT = 9099 + OFFSET;
+const STORAGE_PORT = 9199 + OFFSET;
 const ORIGIN_PORT = 3000 + OFFSET;
 const SQUARE_MOCK_SERVER_PORT = 9997 + OFFSET;
 const WEBFLOW_MOCK_SERVER_PORT = 9996 + OFFSET;
@@ -17,6 +18,7 @@ export const EMULATOR_CONFIG = {
   functionsHost: `http://localhost:${FUNCTIONS_PORT}`,
   firestoreHost: `localhost:${FIRESTORE_PORT}`,
   authHost: `localhost:${AUTH_PORT}`,
+  storageHost: `localhost:${STORAGE_PORT}`,
   region: 'us-east4',
   origin: `http://localhost:${ORIGIN_PORT}`,
   /** Dedicated Square mock server */

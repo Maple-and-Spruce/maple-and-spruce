@@ -5,6 +5,7 @@ import {
   clearAuthEmulator,
   clearFirestoreEmulator,
   createTestUser,
+  listFirestoreDocs,
   setFirestoreDoc,
 } from '@maple/firebase/integration-test-utils';
 import type { TestUser } from '@maple/firebase/integration-test-utils';
@@ -14,8 +15,11 @@ import type {
   GenerateClassInstructorStatementResponse,
   GetClassInstructorStatementResponse,
   GetClassInstructorStatementsResponse,
+  GetInboxResponse,
   MarkClassInstructorStatementPaidResponse,
   PreviewClassInstructorPayoutsResponse,
+  RecordClassInstructorPaymentRequest,
+  RecordClassInstructorPaymentResponse,
   VoidClassInstructorStatementResponse,
 } from '@maple/ts/firebase/api-types';
 
@@ -165,6 +169,7 @@ describe('class-instructor payouts', () => {
       'getClassInstructorStatements',
       'getClassInstructorStatement',
       'markClassInstructorStatementPaid',
+      'recordClassInstructorPayment',
       'voidClassInstructorStatement',
     ]) {
       const result = await call(name, {}, nonAdmin);
@@ -542,3 +547,192 @@ describe('class-instructor payouts: paid per class', () => {
   });
 });
 
+/**
+ * "I paid this" and the Home Inbox: a contract instructor's class finishes,
+ * the Home page says so with the payouts page's own amount, one press records
+ * the payment, and the row is gone. The statement, its ledger entries and the
+ * paid mark are one transaction, so a double submit records one payment.
+ */
+describe('class-instructor payouts: recorded in one step', () => {
+  let admin: TestUser;
+  const PAID_TODAY = zonedDateKey(new Date());
+
+  async function call<Res>(functionName: string, data: unknown) {
+    return callFunction<unknown, Res>({ functionName, data, idToken: admin.idToken });
+  }
+  const readyToPay = async () => {
+    const inbox = await call<GetInboxResponse>('lessons/getInbox', {});
+    expect(inbox.status).toBe(200);
+    return inbox.data!.items.filter((i) => i.kind === 'instructor-payout');
+  };
+  const hazel = async () => {
+    const result = await call<PreviewClassInstructorPayoutsResponse>(
+      route('previewClassInstructorPayouts'),
+      {}
+    );
+    return result.data!.previews.find((p) => p.instructorId === 'inst-hazel')!;
+  };
+  const record = (
+    overrides: Partial<Record<keyof RecordClassInstructorPaymentRequest, unknown>> = {}
+  ) =>
+    call<RecordClassInstructorPaymentResponse>(route('recordClassInstructorPayment'), {
+      requestId: 'request-0000-0000-0001',
+      instructorId: 'inst-hazel',
+      expectedTotalCents: 9750,
+      paidOn: PAID_TODAY,
+      paymentMethod: 'payroll',
+      emailInstructor: true,
+      ...overrides,
+    });
+  const summaries = async () =>
+    (await listFirestoreDocs('mail')).filter((doc) =>
+      JSON.stringify(doc).includes('hazel.marsh@example.com')
+    );
+  const klass = (name: string, instructorId: string, at: Date) => ({
+    name,
+    description: 'A class.',
+    instructorId,
+    sessions: [{ dateTime: at }],
+    firstSessionAt: at,
+    durationMinutes: 120,
+    capacity: 9,
+    priceCents: 6500,
+    skillLevel: 'all-levels',
+    status: 'published',
+    registrationCount: 2,
+    createdAt: created,
+    updatedAt: created,
+  });
+
+  beforeAll(async () => {
+    admin = await createTestUser('one-step-admin@example.com', ADMIN_USER.password);
+    await setFirestoreDoc('admins', admin.uid, { userId: admin.uid, email: admin.email });
+    await setFirestoreDoc('email-templates', 'instructor-payout-paid', { subject: 's', html: 'h' });
+
+    const person = (name: string, extra: object) => ({
+      name,
+      email: `${name.toLowerCase().replace(/ /g, '.')}@example.com`,
+      status: 'active',
+      payRate: 0.75,
+      payRateType: 'percentage',
+      createdAt: created,
+      updatedAt: created,
+      ...extra,
+    });
+    await setFirestoreDoc('instructors', 'inst-hazel', person('Hazel Marsh', { isContractor: true }));
+    await setFirestoreDoc('instructors', 'inst-staff', person('Staff Teacher', { isContractor: false }));
+    await setFirestoreDoc(
+      'instructors',
+      'inst-unrated',
+      person('Rowan Pike', { isContractor: true, payRate: null, payRateType: null })
+    );
+    await setFirestoreDoc('classes', 'class-basket', klass('Willow Baskets', 'inst-hazel', daysAgo(2)));
+    await setFirestoreDoc('classes', 'class-staff', klass('Staff Class', 'inst-staff', daysAgo(2)));
+    await setFirestoreDoc('classes', 'class-unrated', klass('Clay Day', 'inst-unrated', daysAgo(2)));
+    // Not held yet: nothing to pay for.
+    await setFirestoreDoc('classes', 'class-later', klass('Later Class', 'inst-hazel', daysAgo(-5)));
+    for (const [id, classId] of [
+      ['reg-b1', 'class-basket'],
+      ['reg-b2', 'class-basket'],
+      ['reg-s1', 'class-staff'],
+      ['reg-u1', 'class-unrated'],
+      ['reg-l1', 'class-later'],
+    ]) {
+      await setFirestoreDoc('registrations', id, registration(id, classId, 6500));
+    }
+    // A card that was declined left this behind.
+    await setFirestoreDoc('registrations', 'reg-b3', {
+      ...registration('reg-b3', 'class-basket', 6500),
+      status: 'cancelled',
+    });
+  });
+
+  it('lists only the contractor on Home, with the amount the payouts page shows', async () => {
+    const preview = await hazel();
+    expect(preview).toMatchObject({
+      owedCents: 9750,
+      instructorEmail: 'hazel.marsh@example.com',
+      seatsByClass: { 'class-basket': { neverPaid: 1, refunded: 0 } },
+    });
+    expect(await readyToPay()).toEqual([
+      expect.objectContaining({
+        title: 'Hazel Marsh',
+        detail: '$97.50 · Willow Baskets',
+        href: '/payouts?tab=classes',
+      }),
+    ]);
+  });
+
+  it('records nothing when the amount changed after the page loaded', async () => {
+    const result = await record({ expectedTotalCents: 14625 });
+    expect(result.status).toBe(200);
+    expect(result.data).toEqual({ outcome: 'amount-changed', totalOwedCents: 9750 });
+    expect((await hazel()).owedCents).toBe(9750);
+    expect(await summaries()).toHaveLength(0);
+  });
+
+  it('records one payment and one email for a double submit', async () => {
+    // The admin app sends the boxes nobody filled in as null.
+    const empty = { paymentReference: null, throughDate: null };
+    const results = await Promise.all([record(empty), record(empty)]);
+    for (const result of results) {
+      expect(result.status).toBe(200);
+      expect(result.data).toMatchObject({
+        outcome: 'recorded',
+        statement: { status: 'paid', totalOwedCents: 9750, paidOn: PAID_TODAY, paymentMethod: 'payroll' },
+      });
+    }
+    // And once more, as after a lost reply.
+    expect((await record()).data).toMatchObject({ outcome: 'recorded', email: 'already-queued' });
+
+    const list = await call<GetClassInstructorStatementsResponse>(
+      route('getClassInstructorStatements'),
+      { instructorId: 'inst-hazel' }
+    );
+    expect(list.data!.statements).toHaveLength(1);
+    expect(list.data!.statements[0].entryIds.sort()).toEqual([
+      'class-session_reg-b1_0',
+      'class-session_reg-b2_0',
+    ]);
+
+    const mail = await summaries();
+    expect(mail).toHaveLength(1);
+    // The student's name is on the registrations, and must not travel.
+    expect(JSON.stringify(mail[0])).not.toContain('Test Student');
+    expect(JSON.stringify(mail[0])).toContain('Willow Baskets');
+  });
+
+  it('refuses a second payment for the same sessions from another page', async () => {
+    const other = await record({ requestId: 'request-0000-0000-0002' });
+    expect(other.data).toEqual({ outcome: 'amount-changed', totalOwedCents: 0 });
+  });
+
+  it('clears the Home row once paid', async () => {
+    expect(await readyToPay()).toEqual([]);
+    expect((await hazel()).owedCents).toBe(0);
+  });
+
+  it('keeps the row while a generated statement waits to be marked paid', async () => {
+    await setFirestoreDoc('registrations', 'reg-b4', registration('reg-b4', 'class-basket', 6500));
+    const generated = await call<GenerateClassInstructorStatementResponse>(
+      route('generateClassInstructorStatement'),
+      { instructorId: 'inst-hazel' }
+    );
+    expect(generated.status).toBe(200);
+    expect((await readyToPay()).map((i) => i.detail)).toEqual(['$48.75 · Willow Baskets']);
+
+    const paid = await call<MarkClassInstructorStatementPaidResponse>(
+      route('markClassInstructorStatementPaid'),
+      {
+        id: generated.data!.statement.id,
+        paidOn: PAID_TODAY,
+        paymentMethod: 'other',
+        paymentReference: null,
+      }
+    );
+    // Not asked for, so not sent.
+    expect(paid.data).toMatchObject({ statement: { status: 'paid' }, email: 'not-requested' });
+    expect(await summaries()).toHaveLength(1);
+    expect(await readyToPay()).toEqual([]);
+  });
+});

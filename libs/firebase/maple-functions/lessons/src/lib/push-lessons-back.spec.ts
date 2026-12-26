@@ -2,7 +2,12 @@
  * Push a lesson and every later one back a week, together.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { CalendarEvent, Lesson } from '@maple/ts/domain';
+import {
+  describeRoomConflict,
+  type CalendarEvent,
+  type Lesson,
+  type RoomConflict,
+} from '@maple/ts/domain';
 
 const mocks = vi.hoisted(() => ({
   assertCanManageLesson: vi.fn(),
@@ -14,6 +19,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@maple/firebase/functions', () => ({
+  roomConflictMessage: async (c: RoomConflict) =>
+    describeRoomConflict(c, 'Spruce Room'),
   assertCanManageLesson: mocks.assertCanManageLesson,
   resolveLessonBlock: mocks.resolveLessonBlock,
   findConflictsForWindow: mocks.findConflictsForWindow,
@@ -143,6 +150,15 @@ describe('pushLessonsBack', () => {
       'Tue, Nov 3: That time is outside the block',
     );
     expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('does not hold an online lesson to a block', async () => {
+    mocks.findAll.mockResolvedValue([{ ...oct27, virtual: true }]);
+    mocks.resolveLessonBlock.mockRejectedValue(new Error('outside the block'));
+
+    await pushLessonsBack({ lessonId: oct27.id }, ctx);
+
+    expect(mocks.update).toHaveBeenCalledTimes(1);
   });
 
   it('checks the teacher may manage the lessons before moving them', async () => {

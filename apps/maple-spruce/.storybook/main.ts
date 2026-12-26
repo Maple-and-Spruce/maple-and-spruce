@@ -45,6 +45,7 @@ const config: StorybookConfig = {
       optimizeDeps: {
         include: [
           '@mui/icons-material/Download',
+          '@mui/icons-material/Schedule',
           '@mui/icons-material/ContentCopy',
           '@mui/icons-material/EventAvailable',
           '@mui/icons-material/OpenInNew',

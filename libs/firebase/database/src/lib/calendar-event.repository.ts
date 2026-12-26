@@ -9,7 +9,7 @@ import type {
   CalendarEvent,
   CalendarEventType,
   CreateCalendarEventInput,
-  Room,
+  RoomId,
   UpdateCalendarEventInput,
 } from '@maple/ts/domain';
 
@@ -129,7 +129,7 @@ export const CalendarEventRepository = {
    * expected to span longer than a day.
    */
   async findByRoomInRange(
-    room: Room,
+    room: RoomId,
     rangeStart: Date,
     rangeEnd: Date,
   ): Promise<CalendarEvent[]> {

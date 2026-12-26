@@ -106,6 +106,7 @@
 | cancelRegistration (admin, with refund) | Complete | legacy #9 | `libs/firebase/maple-functions/cancel-registration/` |
 | Partial refunds on class registrations: Full / Half / Other amount in the registration dialog; `cancelRegistration({ refund, refundCents })` cancels, refunds that much (card before gift card), leaves the registration `cancelled` without `refundedAt` so the rest can go back later | Complete | - | `cancel-registration.ts`, `RegistrationDetailDialog.tsx`, `refundAmountError` / `halfRefundCents` / `allocateRefundParts` in `libs/ts/domain` |
 | Enhanced getPublicClass | Complete | legacy #9 | Instructor names, categories, spot counts (single-class endpoint; `getPublicClasses` removed in favor of Webflow CMS list) |
+| Move a registration to another class (make-ups, wrong date): button in the registration dialog, picker of upcoming classes with room, confirm screen with the price difference as information only; links and history on both sides; only the new class's instructor is paid. Replaces `tools/transfer-registration.ts`; `tools/link-moved-registrations.ts` links the ones that script moved | In Review | #48 (part) | `registrations/moveRegistration`, `libs/ts/domain/src/lib/registration-move.ts`, `MoveRegistrationDialog.tsx` |
 | Admin UI (Discounts + Registrations pages) | Complete | legacy #9 | `/discounts`, `/registrations` |
 | Public registration flow | Complete | legacy #9 | Webflow embed via `apps/webflow-components/src/RegistrationWidget.tsx` (admin-app POC `/register` pages removed) |
 | Short registration form (option beside the full one) | Complete, off by default | - | `layout="short"` on `RegistrationCheckoutForm` (`ShortRegistrationFields.tsx`, `ShortCostLines.tsx`); Webflow setting "Form Layout" (`formLayout`), or `?design=new` on the page. Display only: same handlers and same data sent as the full form |
@@ -204,7 +205,8 @@ class, shown only while it is ahead. See `docs/guides/free-cancellation.md`.
 | Checkout + confirmation screen line | **In Review** | `FreeCancellationNote` in `libs/react/registrations` |
 | Confirmation email line | **In Review** | `registration-confirmation` template |
 | Cancel page widget | **In Review** | `apps/webflow-components/src/CancelRegistrationWidget.tsx` |
-| Request → Katie (email + Inbox) | **In Review** | `requestRegistrationCancellation`, Inbox `cancellation-request` |
+| Customer cancels and is refunded online (#130, #21) | **Complete** | `registrationPayments/cancelOwnRegistration` |
+| Handed to Katie when unusual (email + Inbox) | **In Review** | `recordCancellationRequest`, Inbox `cancellation-request` |
 
 ### Studio Photo Widget
 
@@ -226,28 +228,12 @@ class, shown only while it is ahead. See `docs/guides/free-cancellation.md`.
 | Published to workspace | **Complete** | `webflow library share` published to Katie's Workspace |
 | Embedded on a Webflow page | **Complete** | New "Pattern Scaling Tool" page (`/untitled` slug, draft) with maple-nav + Image to Pages + Footer |
 
-### Customer Self-Service (unmerged — see #130)
+### Customer Self-Service (Complete, #130)
 
-**Most of this is not in the repo.** It was written on
-`feature/190-registration-lookup` (2026-04-03), deployed to **dev**, and never merged, so it
-has never existed in production. The dev functions were the only working trace, and they were
-pruned on 2026-09-29 once the reconciliation found them — so nothing of the endpoint half
-survives outside that branch.
-
-This table said **Complete** against library paths that do not exist for about six months. The
-row that made it plausible is the last one: a "Not Started" frontend made the backend rows look
-like the finished part of a half-done feature, rather than the thing to check.
-
-| Feature | Status | Location |
-|---------|--------|----------|
-| `lookupRegistration` Cloud Function | On an unmerged branch | `feature/190-registration-lookup` |
-| `cancelRegistrationPublic` Cloud Function | On an unmerged branch | `feature/190-registration-lookup` |
-| `confirmationNumber` on Registration type | **Complete** | `libs/ts/domain/src/lib/registration.ts` |
-| `findByConfirmationNumber` repository method | On an unmerged branch | not in `registration.repository.ts` |
-| Frontend lookup/cancel page | Not Started | #21 |
-
-So a customer cannot look up or cancel their own registration, and the confirmation number
-they are given has nothing to look it up with. #130 decides whether to finish or drop it.
+A customer finds their registration at `/cancel` with the confirmation number and email, and can
+cancel it for a full refund until two weeks before the class. Rewritten on `main` in #485; the April
+branch (`feature/190-registration-lookup`) was never merged and is not needed. How it works, and what
+still goes to Katie: `docs/guides/free-cancellation.md`.
 
 ## Gift cards for the holidays — Epic #295 (In Progress)
 
@@ -267,6 +253,18 @@ the admin, pre-loaded (#314).
 | Printed pre-loaded certificates (`giftCards/printGiftCertificates`, `getCertificateBatch`, print view after Katie's stained glass design), totals split (given free, printed not yet used), "Gift certificate" register item kept out of products and POS sales | Done | #314 |
 | Certificates printed with no money and sold at the register (MAPLE codes), "Printed, not sold yet" count, buyer from the register sale (`getGiftCardBuyer`), search by customer (`searchGiftCardsByCustomer`), replace a lost card (`replaceGiftCard`) | Done | #332 |
 | Follow-ups from the live test: class certificate covers sales tax (within its 10% cover), no status codes in customer messages, refund and turn off a card (`closeGiftCard`), shorter admin explainer, first Apply click shows the card | Done (PR open) | #295 |
+
+## Staff Hours
+
+| Piece | Status |
+|---|---|
+| `/hours`: staff type in shifts with a PIN, no sign-in | Done |
+| Money > Staff Hours: check, change and approve shifts into Square timecards | Done |
+| Settings > Staff hours: PIN, Square team member, pay rates | Done |
+| Home inbox row while shifts wait for approval | Done |
+
+Lessons are not entered here; payroll prep adds them from the Hope records. One staff member is
+supported.
 
 ## Phase 4: Music Lessons - legacy Epic #10
 
@@ -304,6 +302,7 @@ Contract instructors get `payRate` (0.75 or 0.8) of what the student paid for th
 | `useClassInstructorPayouts` / `useClassInstructorStatement` hooks (router routes, date hydration) | **Complete** (PR 3) | `libs/react/data/src/lib/useClassInstructorPayouts.ts` |
 | `MonthStepper`, `ClassInstructorPayoutPreview`, `ClassInstructorStatementsList`, `MarkStatementPaidDialog`, `ClassInstructorStatementView` (4 loading states each, 41 play tests) | **Complete** (PR 3) | `libs/react/payouts/` |
 | Statements on demand (#344): generate any time for every finished, unclaimed session, optionally "classes held through" a day; several statements per instructor per month; per-instructor owed (unclaimed + pending statements) and paid this year; paid-by-calendar-year table for the 1099-NEC / workers' comp; `MonthStepper` removed, `ThroughDatePicker` + `InstructorYearTotals` added; integration test of two per-class payments in one month | **Complete** (#344) | `buildOnDemandStatementDraft` in `class-instructor-payout.ts`, `payouts.router.ts`, `class-instructor-payout-data.ts`, `libs/react/payouts/`, `apps/functions-integration-tests-payouts/` |
+| Paying after class: "Ready to pay" Home Inbox row for a contract instructor owed for finished classes (same amount as the page, admin-only, clears once paid); seats counted and left out per class; copy amount and memo for Square Payroll; "I paid" records a paid statement in one step and refuses if the amount changed; summary email to the instructor, on by default, never sent twice | **Complete** | `class-instructor-payment.ts`, `payouts/recordClassInstructorPayment`, `payout-summary-email.ts`, `RecordPaymentDialog.tsx` |
 | `/payouts` tabs (Lesson teachers / Class instructors, `?tab=classes`) | **Complete** (PR 3) | `apps/maple-spruce/src/app/(admin)/payouts/page.tsx` |
 | Printable statement (Print / Save PDF, admin chrome hidden in print) | **Complete** (PR 3) | `apps/maple-spruce/src/app/(admin)/payouts/instructor-statements/[id]/page.tsx` |
 
@@ -315,7 +314,7 @@ Uses Square Invoices API rather than a custom Webflow payment page — Square se
 |---------|--------|----------|
 | Invoice extended with `paymentRecord` / `squareOrderId` / `squareInvoiceId` / `squareSyncError` | **Complete** | `libs/ts/domain/src/lib/invoice.ts` |
 | `InvoicesService` wrapper (Square Customers + Orders + Invoices APIs) | **Complete** | `libs/firebase/square/src/lib/invoices.service.ts` |
-| `syncInvoiceToSquare` Firestore trigger (draft → sent → Square; sent → void → cancel) | **Complete** | `libs/firebase/maple-functions/sync-invoice-to-square/` |
+| `syncInvoiceToSquare` Firestore trigger (draft → sent → Square; void, or paid any way but on the Square invoice → cancel, #104) | **Complete** | `libs/firebase/maple-functions/sync-invoice-to-square/` |
 | `square-webhook` extended to handle `invoice.payment_made` | **Complete** | `libs/firebase/maple-functions/square-webhook/src/lib/square-webhook.ts` |
 | `InvoiceRepository.markPaidBySquareWebhook` + `findBySquareInvoiceId` | **Complete** | `libs/firebase/database/src/lib/invoice.repository.ts` |
 | Payment attribution — manual mark-paid stamps `source: 'admin-manual'` | **Complete** | `InvoiceRepository.update` stamp on paid transition |
@@ -407,10 +406,11 @@ lesson's payment (the charge or invoice line that named it) onto the new lesson.
 | `lessons/rescheduleLessonWithCredit` route (book replacement → move payment → cancel original; retry-safe) | **Complete** | `libs/firebase/maple-functions/lessons/src/lib/reschedule-lesson-with-credit.ts` |
 | `moveCoveredLesson` (charge) / `moveLineLesson` (invoice) | **Complete** | `libs/firebase/database/src/lib/{lesson-scheduled-charge,invoice}.repository.ts` |
 | `CancelLessonDialog` (Cancel / Cancel and reschedule with a credit) | **Complete** | `libs/react/lessons/src/lib/CancelLessonDialog.tsx` |
-| Cancel on Upcoming lessons, "Credit" chip; Activity links cancelled ↔ replacement | **Complete** | `UpcomingLessonsCard.tsx`, `LessonActivity.tsx`, `/students/[id]/page.tsx` |
+| Cancel on Upcoming lessons, "Credit" chip; Activity links cancelled ↔ replacement | **Complete** | `UpcomingLessonsCard.tsx`, `LessonBillingTable.tsx`, `/students/[id]/page.tsx` |
 | Unit + integration + Storybook play tests | **Complete** | `reschedule-lesson-with-credit.spec.ts`, `apps/functions-integration-tests-lesson/src/lesson-credit.spec.ts`, `CancelLessonDialog.stories.tsx` |
 | Weather (#210): reschedule with a credit (`cancelledFor: 'weather'`) or hold online (`Lesson.virtual`) | **Complete** | `CancelLessonDialog` weather variant, Weather / In person on Upcoming + Activity |
 | Online lessons keep their calendar event (teacher's week) with no room (`lessonOccupiedRoom`) | **Complete** | `libs/ts/domain/src/lib/lesson.ts`, `on-lesson-write.ts`, `update-lesson.ts` |
+| Book, edit or switch a single lesson to online ("Online lesson" in the dialogs, "Make online" in the ⋮ menu). It needs no block and no room; back in person it takes a block that covers its time, if there is one | **Complete** | `OnlineLessonSwitch.tsx`, `lesson-actions.ts`, `create-lesson.ts`, `update-lesson.ts` |
 | Push back a week: `lessons/pushLessonsBack` moves a lesson and every later one together (wall-clock across DST, room checked excluding the lessons moving, nothing written on refusal); Change on Next lessons + Push back on Upcoming | **Complete** | `libs/ts/domain/src/lib/push-lessons-back.ts`, `push-lessons-back.ts` (route), `PushLessonsBackDialog.tsx`, `apps/functions-integration-tests-lesson/src/push-lessons-back.spec.ts` |
 | "Online" label on My Week (own lessons, `MyWeekCommitment.online`) and the Today card | **Complete** | `get-my-week.ts`, `MyWeek.tsx`, `MyDayLessonCard.tsx` |
 
@@ -474,6 +474,8 @@ survives, and a shared `event_id` keeps the pair from double-counting.
 | MailerLite e-commerce client (product upsert, idempotent order, never subscribes) | Complete | `libs/firebase/mailerlite/` |
 | Mock MailerLite server, built from live responses | Complete | `libs/firebase/mailerlite-test-mock-server/` |
 | Craft-class order on confirmation (same trigger as Meta + GA4) | Complete (prod shop `189210`) | `send-registration-conversion/` |
+| Opt-in box at registration, added to Class Attendees (#35, #37, #38) | Complete | `docs/guides/class-email-opt-in.md` |
+| Day-after email with the Google review link | Complete | `send-class-reminders/src/lib/class-follow-up.ts` |
 | MailerLite universal script on the Webflow site | Not Started | `docs/guides/mailerlite-revenue-attribution.md` |
 | Refund updates the order; Music Together and Craft Club | Not Started | #262 Phase 3 |
 
@@ -483,22 +485,25 @@ train a bidder. Full rationale (inline vs trigger, why the top-funnel
 `event_id` is a hash, match-key rules) in
 `docs/guides/music-together-ad-tracking.md`.
 
-## Spruce Room Availability — Epic #39 (In Progress)
+## Rooms: Availability and Booking — Epic #39 (In Progress)
 
-The Spruce Room is multi-tenant (music lessons, Music Together, ad hoc uses). Room occupancy is tracked via `CalendarEvent.room`; the portal is the source of truth. See #39 for product decisions and architecture.
+Rooms are shared by music lessons, classes, Music Together and ad hoc uses. Admins manage the list on `/rooms`. Room occupancy is tracked via `CalendarEvent.room`; the portal is the source of truth. See #39 for product decisions and architecture.
 
 | Feature | Status | Location |
 |---------|--------|----------|
 | `Room` domain type + `getRoomStatus` logic | **Complete** (PR 1, legacy #468) | `libs/ts/domain/src/lib/room.ts` |
 | `room` field on CalendarEvent + Class | **Complete** (PR 1, legacy #468) | flows through `onClassWrite` |
 | `onLessonWrite` trigger (lessons → private room events) | **Complete** (PR 1, legacy #468) | `libs/firebase/maple-functions/on-lesson-write/` |
+| Managed rooms: add, rename, retire | **Complete** | `rooms` collection, `RoomRepository`, `calendar/getRooms` + `createRoom` + `updateRoom`, `useRooms`, `/rooms` page. `RoomSelect` (`libs/react/rooms`) is the picker in every form. The Spruce Room (`spruce`) is built in, is the lesson default, and can't be retired |
+| Weekly repeats block every week | Not built | `CalendarEventRepository.findByRoomInRange` reads an event's first date only |
 | `getRoomSchedule` Cloud Function | **Complete** (PR 1, legacy #468) | `libs/firebase/maple-functions/get-room-schedule/` |
 | Dashboard "Spruce Room right now" widget | **Complete** (PR 1, legacy #468) | `libs/react/events/src/lib/RoomStatusCard.tsx` — now shown only to roles without admin/clerk (teachers); the admin/clerk Home is the #235 card grid |
-| Home dashboard redesign, PR 1: date header + card grid (Today timeline, Recent registrations, Classes this week) | **Complete** (PR 1 of #235) | `apps/maple-spruce/src/components/dashboard/`, `lessons/getStudioDay` route, `lessonPaymentState` (`libs/ts/domain`), `useStudioDay`. Low Stock widget removed. PR 3 (Sales card) remaining |
+| Home dashboard redesign, PR 1: date header + card grid (Today timeline, Recent registrations, Classes this week) | **Complete** (PR 1 of #235) | `apps/maple-spruce/src/components/dashboard/`, `lessons/getStudioDay` route, `lessonPaymentState` (`libs/ts/domain`), `useStudioDay`. Low Stock widget removed |
 | Home dashboard redesign, PR 2: Inbox card | **Complete** (PR 2 of #235) | `InboxCard` in `apps/maple-spruce/src/components/dashboard/`; `lessons/getInbox` + `lessons/dismissInboxItem` routes; `buildInboxItems` freshness rules (`libs/ts/domain/src/lib/inbox.ts`); `InboxDismissalRepository` (`inboxDismissals`); `useInbox` with optimistic Mark done. Pending sync conflicts moved from their own card into the Inbox. Nav badge and a full inbox page not built |
+| Home dashboard redesign, PR 3: Sales card (net and gross sales, transactions, average sale; Today / 7 days / This month against the same stretch before; Shop / Classes / Lessons / Other). M&S Square account only | **In Review** (PR 3 of #235) | `SalesCard` + `sales-view.ts` in `apps/maple-spruce/src/components/dashboard/`; `productCatalog/getSalesSummary`; definitions and totals in `libs/ts/domain/src/lib/sales-summary.ts`; `OrdersService.searchSales`; `useSalesSummary` (5 minute cache) |
 | Customer notes surfaced | **Complete** | Home Inbox `registration-note` row for a class registration's customer note, or a Music Together family's accommodations, made in the last 30 days (paid, not cancelled); Mark done clears it, keyed per registration so a staff edit does not bring it back. Links to `/classes/<id>/roster?registration=<id>`, which opens that registration. Roster rows show the note under the customer's name (`RegistrationNoteLine`), the roster header counts notes, and Recent registrations marks noted rows. Reads: `RegistrationRepository.findCreatedSince` / `MusicTogetherRegistrationRepository.findCreatedSince` (single-field range). Staff are emailed (`ADMIN_ALERT_EMAIL`) when a class registration with a note, or a Music Together registration with accommodations, is confirmed; sent from the existing `sendRegistrationConversion` / `sendMusicTogetherConversion` triggers, once per registration via `noteAlertSentAt` (#327). Staff keep their own `Registration.staffNotes` (editable in the registration dialog, admin/clerk); `updateRegistration` refuses to change the customer's `notes` (#326). Class instructors (no portal login) get an email the day before a class's first session listing the customer notes on seated registrations, only when there is one and only if the instructor has an email; replies go to `ADMIN_ALERT_EMAIL`; once per class via `Class.instructorNotesSentAt` (`send-class-reminders/src/lib/instructor-class-notes.ts`, #325). |
-| Ad hoc room booking form | Planned (PR 2, legacy #469) | — |
-| Day strip + conflict warnings in scheduling flows | Planned (PR 2, legacy #469) | — |
+| Ad hoc room booking form | **Complete** | `libs/react/events/src/lib/BookRoomForm.tsx`, `/book-room` |
+| Day strip + conflict warnings in scheduling flows | **Complete** | `libs/react/rooms/src/lib/RoomAvailability.tsx` |
 
 ## Admin User Management — Complete
 
@@ -666,7 +671,7 @@ one card at the end of a lesson that carries the whole conversation.
 |---------|--------|-------|
 | `LessonScheduledCharge` ledger + rules + daily `runLessonBilling` | **Complete** | Status lease, deterministic id keyed on the first lesson, `coveredLessonIds`; `triggerLessonBilling` is the admin-callable twin |
 | Booked lessons, not generated (#157, epic #156; ADR-034) | **Complete** | The weekly time books nothing; `planNextLessons` proposes "the next 4"; a past lesson nobody removed happened (`lessonHappened`) for past-lesson charging, the Hope queue and payouts — but needs-attention still flags only explicitly marked lessons, because unpaid past lessons are not problems to chase; daily auto-charge and auto-booking paused; `getMyRoles` returns `instructorId`; `tools/remove-unbooked-generated-lessons.ts` one-time cleanup. |
-| Student page in three tabs (#158, epic #156) | **Complete** | **Next lessons** (default): one orienting line, the next 4 (`buildNextLessons`, skip/move), one button that books the missing dates then charges the card or, with no card, sends one invoice (`book-and-pay.ts`); Hope students book only. **Settings**: weekly time, at most 5 upcoming lessons to move or delete (a paid one warns), card on file. **Activity**: every lesson newest first, Paid/Invoiced labels, no label on an unpaid past lesson, charge or invoice from its row menu; billing table; Hope EMA billing. No Mark taught / No-show / Cancel anywhere on the page |
+| Student page in three tabs (#158, epic #156) | **Complete** | **Next lessons** (default): one orienting line, the next 4 (`buildNextLessons`, skip/move), one button that books the missing dates then charges the card or, with no card, sends one invoice (`book-and-pay.ts`); Hope students book only. **Settings**: weekly time, at most 5 upcoming lessons to move or delete (a paid one warns), card on file. **Activity**: every lesson newest first, Paid/Invoiced labels, no label on an unpaid past lesson, charge or invoice from its row menu; one table with billing on each lesson (#84); Hope EMA billing. No Mark taught / No-show / Cancel anywhere on the page |
 | Students list by day (#159, epic #156) | **Complete** | `StudentsByDay`: one section per weekday from each student's **weekly time** (not booked lessons), earliest first, then "No regular time" and "Inactive"; today marked. Defaults to the signed-in teacher's students (`useRoles().instructorId`), with My students / Everyone's for an admin who teaches. A row opens Next lessons; the row menu is Edit / Delete only. Retired: the MRT `StudentList`, the row-action launchers, `CommitLessonsCard` and `LessonList` (all superseded by the student page tabs) |
 | My Week by name (#160, epic #156) | **Complete** | `getMyWeek` attaches `studentId`/`studentName` to the caller's **own** lesson commitments only; the Typical week's own lesson slots come from active weekly times (`withWeeklyTimes`), not inferred recurrence. A lesson block reads by name and links to `/students/{id}?tab=next`. Today tab: no Mark taught / No-show / status chip / "No invoice yet"; the student's name links to Next lessons; recording a payment on a sent invoice and the Venmo QR stay |
 | Instruments as a setting (#161, epic #156) | **Complete** | `appConfig/instruments` (default violin, fiddle, guitar, harp) edited on Settings (`InstrumentsConfigCard`), served by the new **`settings` router** (`getInstruments` for Admin + LessonTeacher, `saveInstruments` for Admin). `Instrument` is now a key string. Student create/update and instructor create/update refuse an instrument not offered, except one the record already has. Student form, instructor rate editor and every label read the setting; retired keys still display |
@@ -679,8 +684,9 @@ one card at the end of a lesson that carries the whole conversation.
 | Invoicing is explicit (#101) | **Complete** | Auto-invoice trigger and the per-student toggle removed; a taught lesson raises one notice offering **Send invoice**, and an invoice counts as billed on both charge paths |
 | Commit and charge, one card (#113) | **Complete** | Commit to the next N lessons, move or skip a date in place, then charge the card or send an invoice for the block; `lessonInvoiceLines` is the one description of a lesson line |
 | Admin UI for rules, rule assignment, running the job | **Complete** | #107 — rules CRUD on `/lesson-billing`, a `billingRuleId` picker on the student form, and Preview / Run with the counters |
-| Manual / voided invoices stay payable in Square | **Not Started** | #104 |
-| Billing UI correctness batch | **Partly done** | #106 — the empty-picker charge, honest dialog verbs, a confirmation before stopping a charge, and biweekly reading as biweekly are fixed; the $0 lesson line, stale-data refreshes and the lost paid caption remain |
+| Manual / voided invoices close in Square | **Complete** | #104: `syncInvoiceToSquare` cancels the Square invoice (Square emails the family). If Square already took money, the invoice is flagged on the Home Inbox. Older invoices: `tools/close-settled-square-invoices.ts` |
+| Billing UI correctness batch | **Complete** | #106: the empty-picker charge, honest dialog verbs, a confirmation before stopping a charge, biweekly reading as biweekly, lessons invoiced at the student's price (a missing price has to be typed), progress while a card is linked, no card charge offered for an inactive student, and "paid" kept on a voided invoice |
+| Lessons and billing in one table (#84) | **Complete** | `LessonBillingTable` on the Activity tab replaces `LessonActivity` and `BillingTable`. `buildStudentRecordRows` puts each invoice and charge on its lessons: the amount once, on the latest lesson, and the others say "Same charge as Sep 15". Bills with no lesson get a row. The next step is a button on the row, the rest is in its ⋮ menu |
 | Every lesson picker knows what is already billed | **Complete** | #110 — the commit card excludes invoiced lessons, and the invoice builder's "Add from lesson" disables a billed row and says what bills it |
 | Needs attention answers through `lessonBillingState` | **Complete** | #111 — charges count, and a voided invoice releases its lesson again |
 

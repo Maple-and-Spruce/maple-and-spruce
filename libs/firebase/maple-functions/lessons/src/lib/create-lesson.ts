@@ -8,6 +8,7 @@
  */
 import {
   assertCanManageLesson,
+  assertRoomCanBeBooked,
   assertRoomIsFree,
   type FunctionContext,
   resolveLessonBlock,
@@ -37,6 +38,7 @@ export async function createLesson(
     creditForLessonId: null,
     cancelledFor: null,
     room: lessonRoom(data.room),
+    virtual: data.virtual === true,
     scheduledAt:
       data.scheduledAt instanceof Date
         ? data.scheduledAt
@@ -57,26 +59,32 @@ export async function createLesson(
   // or for a nearby one to be widened, instead of dead-ending when none fits.
   // `recurring: false` — a single lesson is not standing availability, so any
   // block derived here covers only its own date.
-  const blockId = await resolveLessonBlock({
-    strategy: data.blockStrategy,
-    blockId: coerced.blockId,
-    teacherId: coerced.teacherId,
-    scheduledAts: [coerced.scheduledAt],
-    durationMinutes: coerced.durationMinutes,
-    recurring: false,
-    context,
-  });
+  // An online lesson uses no room, so it needs no block either.
+  const blockId = coerced.virtual
+    ? null
+    : await resolveLessonBlock({
+        strategy: data.blockStrategy,
+        blockId: coerced.blockId,
+        teacherId: coerced.teacherId,
+        scheduledAts: [coerced.scheduledAt],
+        durationMinutes: coerced.durationMinutes,
+        recurring: false,
+        context,
+      });
 
   // Two things cannot be in the room at once (legacy #841). Checked against
   // calendar events, so a rental or a Music Together class blocks the slot
   // just as another lesson would.
-  await assertRoomIsFree([
-    {
-      room: coerced.room,
-      scheduledAt: coerced.scheduledAt,
-      durationMinutes: coerced.durationMinutes,
-    },
-  ]);
+  if (!coerced.virtual) {
+    await assertRoomCanBeBooked(coerced.room);
+    await assertRoomIsFree([
+      {
+        room: coerced.room,
+        scheduledAt: coerced.scheduledAt,
+        durationMinutes: coerced.durationMinutes,
+      },
+    ]);
+  }
 
   const student = await StudentRepository.findById(coerced.studentId);
   if (!student) {

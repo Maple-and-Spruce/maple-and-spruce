@@ -287,7 +287,7 @@ body.msg-has-bar{padding-bottom:92px}
       if (txt(g.lead, '.cls-card-desc')) panel.appendChild(el('p', null, txt(g.lead, '.cls-card-desc')));
       panel.appendChild(el('p', 'msg-small', [txt(g.lead, '.cls-card-badge'), txt(g.lead, '.cls-card-duration')].filter(Boolean).join(' · ')));
       var multi = g.lead.series || g.lead.workshop;
-      if (multi) panel.appendChild(el('p', 'msg-small', g.rows.length > 1 ? 'Dates shown are the first session.' : 'Sessions: ' + txt(g.lead, '.cls-card-date')));
+      if (multi) panel.appendChild(el('p', 'msg-small', g.rows.length > 1 ? 'Dates shown are the first session.' : 'Sessions: ' + txt(g.lead, '.cls-card-date').replace(/^Sessions: /, '')));
       var dates = el('div', 'msg-dates');
       g.rows.forEach(function (r) {
         var b = el('button', 'msg-date' + (r.full ? ' is-full' : ''));

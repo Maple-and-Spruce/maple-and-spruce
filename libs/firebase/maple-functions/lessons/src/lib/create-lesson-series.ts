@@ -7,6 +7,7 @@
  */
 import {
   assertCanManageLesson,
+  assertRoomCanBeBooked,
   assertRoomIsFree,
   type FunctionContext,
   resolveLessonBlock,
@@ -73,6 +74,7 @@ export async function createLessonSeries(
   }
 
   // Every date in the series, not just the first (legacy #841).
+  await assertRoomCanBeBooked(coerced.room);
   await assertRoomIsFree(
     coerced.scheduledAts.map((scheduledAt) => ({
       room: coerced.room,

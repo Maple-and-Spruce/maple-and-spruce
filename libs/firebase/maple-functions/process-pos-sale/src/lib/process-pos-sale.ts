@@ -47,6 +47,7 @@ import {
   SQUARE_STRING_NAMES,
 } from '@maple/firebase/square';
 import {
+  FirebaseProject,
   generateConfirmationNumber,
   queueRegistrationConfirmation,
 } from '@maple/firebase/functions';
@@ -107,7 +108,12 @@ async function confirmHostedRegistration(
   const data = fresh.data();
   if (!data) return 'gone';
   // Idempotent: a prior worker run already resolved it.
-  if (data.status === 'confirmed' || data.status === 'refunded') {
+  // Or staff have since moved it to another class, which has the payment now.
+  if (
+    data.status === 'confirmed' ||
+    data.status === 'refunded' ||
+    data.movedToRegistrationId
+  ) {
     return 'already';
   }
 
@@ -519,7 +525,7 @@ export const processPosSale = onDocumentWritten(
           await db.collection('mail').add({
             to: adminAlertEmail.value(),
             message: {
-              subject: `POS class sale needs an attendee email — ${classEntity.name}`,
+              subject: `${FirebaseProject.isDev ? '[dev] ' : ''}POS class sale needs an attendee email — ${classEntity.name}`,
               text: [
                 'An in-person POS class sale was registered without a customer email.',
                 '',

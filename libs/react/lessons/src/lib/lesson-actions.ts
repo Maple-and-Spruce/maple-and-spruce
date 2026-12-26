@@ -27,6 +27,8 @@ export interface LessonActionHandlers {
   onReschedule?: (lesson: Lesson) => void;
   /** Opens the weather dialog: reschedule with a credit, or hold it online. */
   onWeather?: (lesson: Lesson) => void;
+  /** Holds this lesson online, freeing the room. */
+  onOnline?: (lesson: Lesson) => void;
   /** Brings a lesson held online back into the room. */
   onInPerson?: (lesson: Lesson) => void;
   onDelete?: (lesson: Lesson) => void;
@@ -75,6 +77,8 @@ export function lessonActions(
     add('Move…', handlers.onMove);
     // Pushing back slides every later lesson too, which is about the future.
     if (!past) add('Push back a week…', handlers.onPushBack);
+    if (lesson.virtual) add('Make in person', handlers.onInPerson);
+    else if (!past) add('Make online', handlers.onOnline);
   }
 
   // Past payments were settled outside the portal, so this is the only place
@@ -86,8 +90,7 @@ export function lessonActions(
 
   if (!cancelled) {
     add('Cancel…', handlers.onCancel);
-    if (lesson.virtual) add('In person', handlers.onInPerson);
-    else add('Weather…', handlers.onWeather);
+    if (!lesson.virtual) add('Weather…', handlers.onWeather);
   } else if (!context.replaced) {
     add('Reschedule with a credit…', handlers.onReschedule);
     add('Undo cancel', handlers.onRestore);

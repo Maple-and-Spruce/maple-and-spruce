@@ -16,6 +16,7 @@ import {
   type OutlinedInputProps,
 } from '@mui/material';
 import { fonts } from '@maple/react/theme';
+import { MarketingOptIn } from './MarketingOptIn';
 import { shortFormTokens as t } from './short-form-theme';
 import { EmailTypoHint } from './EmailTypoHint';
 
@@ -66,6 +67,8 @@ interface ShortRegistrationFieldsProps {
   /** Leaving the box prices the code too, in case Apply is never pressed. */
   onDiscountBlur: () => void;
   discountMessage: { kind: 'applied' | 'notApplied'; text: string } | null;
+  marketingOptIn: boolean;
+  onMarketingOptInChange: (value: boolean) => void;
   phone: string;
   phoneError: string | null;
   onPhoneChange: (value: string) => void;
@@ -106,6 +109,10 @@ export function ShortRegistrationFields(
         />
         <EmailTypoHint email={props.email} onAccept={props.onEmailChange} />
       </Box>
+      <MarketingOptIn
+        checked={props.marketingOptIn}
+        onChange={props.onMarketingOptInChange}
+      />
 
       {group ? (
         <Field

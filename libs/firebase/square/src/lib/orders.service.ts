@@ -9,6 +9,11 @@
  * @see https://developer.squareup.com/docs/orders-api/pay-for-orders
  */
 import { SquareClient, Square } from 'square';
+import type {
+  SquareSaleLine,
+  SquareSaleOrder,
+  SquareSaleReturn,
+} from '@maple/ts/domain';
 
 /**
  * Line item for a Square order
@@ -153,6 +158,83 @@ export interface PayOrderResult {
   orderId: string;
   /** Square order state, `COMPLETED` once paid. */
   state: string;
+}
+
+/** SearchOrders' and BatchRetrieveOrders' own limits. */
+const SEARCH_PAGE_SIZE = 500;
+const BATCH_GET_SIZE = 100;
+
+/** A page count no real period reaches: a cursor that never ends is a fault. */
+const MAX_SALES_PAGES = 200;
+
+function centsOf(money: Square.Money | undefined): number {
+  return Number(money?.amount ?? 0);
+}
+
+function throwOnErrors(errors: Square.Error_[] | undefined, action: string): void {
+  if (!errors || errors.length === 0) return;
+  const detail = errors.map((e) => e.detail || e.code || 'Unknown error').join(', ');
+  throw new Error(`Square ${action} error: ${detail}`);
+}
+
+/** When the money was taken, for an order that is paid in full but still open. */
+function paidAt(order: Square.Order): string | undefined {
+  if (centsOf(order.netAmountDueMoney) !== 0) return undefined;
+  const taken = (order.tenders ?? []).filter(
+    (t) => t.cardDetails?.status !== 'FAILED' && t.cardDetails?.status !== 'VOIDED'
+  );
+  return taken
+    .map((t) => t.createdAt)
+    .filter((at): at is string => !!at)
+    .sort()
+    .at(-1);
+}
+
+function toSaleReturn(returned: Square.OrderReturn): SquareSaleReturn {
+  const lines = returned.returnLineItems ?? [];
+  // Square writes a refund of a dollar figure as a custom amount that points at
+  // no line of the sale.
+  const byAmount = lines.filter(
+    (l) => l.itemType === 'CUSTOM_AMOUNT' && !l.sourceLineItemUid
+  );
+  return {
+    sourceOrderId: returned.sourceOrderId ?? undefined,
+    lines: lines
+      .filter((l) => !byAmount.includes(l))
+      .map((l) => ({
+        itemType: l.itemType,
+        name: l.name ?? undefined,
+        catalogObjectId: l.catalogObjectId ?? undefined,
+        grossCents: centsOf(l.grossReturnMoney),
+        discountCents: centsOf(l.totalDiscountMoney),
+      })),
+    serviceChargeCents: centsOf(returned.returnAmounts?.serviceChargeMoney),
+    refundByAmountCents: byAmount.reduce((t, l) => t + centsOf(l.totalMoney), 0),
+  };
+}
+
+function toSaleOrder(order: Square.Order): SquareSaleOrder | undefined {
+  const recognizedAt = order.closedAt ?? paidAt(order);
+  if (!order.id || !recognizedAt) return undefined;
+  return {
+    id: order.id,
+    recognizedAt: new Date(recognizedAt),
+    referenceId: order.referenceId ?? undefined,
+    paymentIds: (order.tenders ?? [])
+      .map((t) => t.paymentId ?? t.id)
+      .filter((id): id is string => !!id),
+    lines: (order.lineItems ?? []).map(
+      (line): SquareSaleLine => ({
+        itemType: line.itemType,
+        name: line.name ?? undefined,
+        catalogObjectId: line.catalogObjectId ?? undefined,
+        grossCents: centsOf(line.grossSalesMoney),
+        discountCents: centsOf(line.totalDiscountMoney),
+      })
+    ),
+    serviceChargeCents: centsOf(order.totalServiceChargeMoney),
+    returns: (order.returns ?? []).map(toSaleReturn),
+  };
 }
 
 /**
@@ -349,5 +431,87 @@ export class OrdersService {
       if (!cursor) break;
     }
     return ids;
+  }
+
+  /**
+   * Every sale and return at one location that Square counts in
+   * `[since, until]`, across all pages.
+   *
+   * Two searches, because "completed" is not the same as "sold". An order made
+   * by a hosted checkout link keeps the state OPEN after it is paid, and Square
+   * counts it when it was paid. An unpaid order, or one whose card was
+   * declined, still owes money and is left out.
+   */
+  async searchSales(input: {
+    locationId: string;
+    since: Date;
+    until: Date;
+  }): Promise<SquareSaleOrder[]> {
+    const range = {
+      startAt: input.since.toISOString(),
+      endAt: input.until.toISOString(),
+    };
+    const [closed, open] = await Promise.all([
+      this.searchAll(input.locationId, {
+        filter: {
+          stateFilter: { states: ['COMPLETED'] },
+          dateTimeFilter: { closedAt: range },
+        },
+        // Square requires the sort to match a date filter's field.
+        sort: { sortField: 'CLOSED_AT', sortOrder: 'ASC' },
+      }),
+      this.searchAll(input.locationId, {
+        filter: {
+          stateFilter: { states: ['OPEN'] },
+          dateTimeFilter: { createdAt: range },
+        },
+        sort: { sortField: 'CREATED_AT', sortOrder: 'ASC' },
+      }),
+    ]);
+    // An order that closed between the two searches is in both.
+    const byId = new Map<string, SquareSaleOrder>();
+    for (const order of [...open, ...closed]) {
+      const sale = toSaleOrder(order);
+      if (sale) byId.set(sale.id, sale);
+    }
+    return [...byId.values()];
+  }
+
+  /** Particular orders, in the same form. Unknown ids are left out. */
+  async getSales(locationId: string, orderIds: string[]): Promise<SquareSaleOrder[]> {
+    const sales: SquareSaleOrder[] = [];
+    for (let i = 0; i < orderIds.length; i += BATCH_GET_SIZE) {
+      const response = await this.client.orders.batchGet({
+        locationId,
+        orderIds: orderIds.slice(i, i + BATCH_GET_SIZE),
+      });
+      throwOnErrors(response.errors, 'get orders');
+      for (const order of response.orders ?? []) {
+        const sale = toSaleOrder(order);
+        if (sale) sales.push(sale);
+      }
+    }
+    return sales;
+  }
+
+  private async searchAll(
+    locationId: string,
+    query: Square.SearchOrdersQuery
+  ): Promise<Square.Order[]> {
+    const orders: Square.Order[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < MAX_SALES_PAGES; page++) {
+      const response = await this.client.orders.search({
+        locationIds: [locationId],
+        cursor,
+        limit: SEARCH_PAGE_SIZE,
+        query,
+      });
+      throwOnErrors(response.errors, 'search orders');
+      orders.push(...(response.orders ?? []));
+      cursor = response.cursor ?? undefined;
+      if (!cursor) return orders;
+    }
+    throw new Error('Square search orders error: too many pages');
   }
 }

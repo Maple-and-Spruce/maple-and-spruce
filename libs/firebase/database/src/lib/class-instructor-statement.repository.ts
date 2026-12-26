@@ -72,11 +72,12 @@ function toClassLine(raw: Record<string, unknown>): StatementClassLine {
 
 function toAdjustment(raw: Record<string, unknown>): StatementAdjustment {
   return {
-    kind: 'refund',
+    kind: raw['kind'] === 'moved' ? 'moved' : 'refund',
     registrationId: raw['registrationId'] as string,
     classId: raw['classId'] as string,
     className: raw['className'] as string,
     refundedAt: raw['refundedAt'] ? toDate(raw['refundedAt']) : undefined,
+    movedAt: raw['movedAt'] ? toDate(raw['movedAt']) : undefined,
     shareCents: raw['shareCents'] as number,
   };
 }
@@ -101,6 +102,7 @@ function docToStatement(doc: FirebaseFirestore.DocumentSnapshot): ClassInstructo
     paidOn: data.paidOn ?? undefined,
     paymentMethod: (data.paymentMethod as ClassInstructorPaymentMethod | null) ?? undefined,
     paymentReference: data.paymentReference ?? undefined,
+    summaryEmailedAt: data.summaryEmailedAt ? toDate(data.summaryEmailedAt) : undefined,
     voidedAt: data.voidedAt ? toDate(data.voidedAt) : undefined,
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
@@ -126,9 +128,19 @@ export interface ClassInstructorStatementFilters {
   status?: ClassInstructorStatementStatus;
 }
 
+/** How a statement was paid, as recorded on it. */
+export interface StatementPayment {
+  /** `YYYY-MM-DD` */
+  paidOn: string;
+  paymentMethod: ClassInstructorPaymentMethod;
+  paymentReference?: string;
+}
+
 /** Why generate refused, when it did. */
 export type GenerateStatementOutcome =
   | { kind: 'created'; statement: ClassInstructorStatement }
+  /** Only with `alreadyPaid`: this id was written by an earlier try. */
+  | { kind: 'exists'; statement: ClassInstructorStatement }
   | { kind: 'already-claimed'; entryIds: string[] };
 
 export type StatementTransitionOutcome =
@@ -192,16 +204,23 @@ export const ClassInstructorStatementRepository = {
    * Refuses when any entry has been claimed since the draft was built. That
    * is the whole guard: two generates racing for the same sessions read the
    * same entry ids, and only one transaction can create them.
+   *
+   * With `alreadyPaid` the statement is written as `paid` in the same
+   * transaction, at the id given. A repeat with that id writes nothing and
+   * gets the first one back.
    */
   async generate(
-    draft: ClassInstructorStatementDraft & { payRate: number }
+    draft: ClassInstructorStatementDraft & { payRate: number },
+    alreadyPaid?: { id: string; payment: StatementPayment }
   ): Promise<GenerateStatementOutcome> {
     const database = getDb();
-    const statementRef = database.collection(STATEMENTS).doc();
+    const statements = database.collection(STATEMENTS);
+    const statementRef = alreadyPaid ? statements.doc(alreadyPaid.id) : statements.doc();
     const entryRefs = draft.entries.map((e) => database.collection(LEDGER).doc(e.id));
     const outcome = await database.runTransaction<
-      Exclude<GenerateStatementOutcome, { kind: 'created' }> | { kind: 'created' }
+      { kind: 'already-claimed'; entryIds: string[] } | { kind: 'created' | 'exists' }
     >(async (tx) => {
+      if (alreadyPaid && (await tx.get(statementRef)).exists) return { kind: 'exists' };
       const claimed = entryRefs.length > 0 ? await tx.getAll(...entryRefs) : [];
       const taken = claimed.filter((d) => d.exists).map((d) => d.id);
       if (taken.length > 0) return { kind: 'already-claimed', entryIds: taken };
@@ -212,7 +231,7 @@ export const ClassInstructorStatementRepository = {
         instructorName: draft.instructorName,
         payRate: draft.payRate,
         month: draft.month,
-        status: 'pending',
+        status: alreadyPaid ? 'paid' : 'pending',
         classes: draft.classes.map(withoutUndefined),
         adjustments: draft.adjustments.map(withoutUndefined),
         grossCents: draft.grossCents,
@@ -220,9 +239,10 @@ export const ClassInstructorStatementRepository = {
         adjustmentsCents: draft.adjustmentsCents,
         totalOwedCents: draft.totalOwedCents,
         entryIds: draft.entries.map((e) => e.id),
-        paidOn: null,
-        paymentMethod: null,
-        paymentReference: null,
+        paidOn: alreadyPaid?.payment.paidOn ?? null,
+        paymentMethod: alreadyPaid?.payment.paymentMethod ?? null,
+        paymentReference: alreadyPaid?.payment.paymentReference ?? null,
+        summaryEmailedAt: null,
         voidedAt: null,
         createdAt: now,
         updatedAt: now,
@@ -238,16 +258,16 @@ export const ClassInstructorStatementRepository = {
       return { kind: 'created' };
     });
 
-    if (outcome.kind !== 'created') return outcome;
+    if (outcome.kind === 'already-claimed') return outcome;
     const statement = await this.findById(statementRef.id);
     if (!statement) throw new Error(`Statement ${statementRef.id} not found after generate`);
-    return { kind: 'created', statement };
+    return { kind: outcome.kind, statement };
   },
 
   /** `pending → paid`. David paid the instructor outside the app. */
   async markPaid(
     id: string,
-    payment: { paidOn: string; paymentMethod: ClassInstructorPaymentMethod; paymentReference?: string }
+    payment: StatementPayment
   ): Promise<StatementTransitionOutcome> {
     return transition(id, (tx, ref) =>
       tx.update(ref, {
@@ -258,6 +278,25 @@ export const ClassInstructorStatementRepository = {
         updatedAt: new Date(),
       })
     );
+  },
+
+  /**
+   * Claim the one paid-summary email of a paid statement. True for exactly one
+   * caller; anyone after that must not send.
+   */
+  async claimSummaryEmail(id: string, at: Date): Promise<boolean> {
+    const ref = db.collection(STATEMENTS).doc(id);
+    return getDb().runTransaction(async (tx) => {
+      const data = (await tx.get(ref)).data();
+      if (data?.['status'] !== 'paid' || data['summaryEmailedAt']) return false;
+      tx.update(ref, { summaryEmailedAt: at });
+      return true;
+    });
+  },
+
+  /** Give the claim back when the email could not be queued. */
+  async releaseSummaryEmail(id: string): Promise<void> {
+    await db.collection(STATEMENTS).doc(id).update({ summaryEmailedAt: null });
   },
 
   /** `pending → void`, releasing its ledger entries so they can be claimed again. */

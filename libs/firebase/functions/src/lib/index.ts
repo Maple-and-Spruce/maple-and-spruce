@@ -44,6 +44,7 @@ export {
 export {
   Throttle,
   THROTTLE_LIMITS,
+  hashThrottleKey,
   paymentThrottles,
   emailLinkThrottles,
   signupThrottles,
@@ -97,8 +98,10 @@ export {
 
 // Lesson ↔ block enforcement (legacy #686)
 export {
+  assertRoomCanBeBooked,
   assertRoomIsFree,
   findConflictsForWindow,
+  roomConflictMessage,
 } from './room-conflict.utility';
 export {
   assertLessonsFitBlock,

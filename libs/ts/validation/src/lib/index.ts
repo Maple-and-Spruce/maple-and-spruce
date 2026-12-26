@@ -22,8 +22,10 @@ export { payoutValidation } from './payout.validation';
 export {
   generateClassInstructorStatementValidation,
   markClassInstructorStatementPaidValidation,
+  recordClassInstructorPaymentValidation,
   type GenerateClassInstructorStatementInput,
   type MarkClassInstructorStatementPaidInput,
+  type RecordClassInstructorPaymentInput,
 } from './class-instructor-statement.validation';
 export { inventoryMovementValidation } from './inventory-movement.validation';
 export { syncConflictResolutionValidation } from './sync-conflict.validation';
@@ -31,6 +33,7 @@ export { syncConflictResolutionValidation } from './sync-conflict.validation';
 // Phase 3: Classes & Workshops
 export { instructorValidation } from './instructor.validation';
 export { classValidation } from './class.validation';
+export { roomValidation } from './room.validation';
 export { classCategoryValidation } from './class-category.validation';
 
 // Phase 3c: Registration & Discounts
@@ -148,3 +151,9 @@ export {
   newsletterSignupValidation,
   type NewsletterSignupValidationInput,
 } from './newsletter-signup.validation';
+export {
+  workShiftValidation,
+  workShiftSettingsValidation,
+  type WorkShiftValidationInput,
+  type WorkShiftSettingsValidationInput,
+} from './work-shift.validation';

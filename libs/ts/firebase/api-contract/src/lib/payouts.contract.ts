@@ -17,6 +17,8 @@ import type {
   MarkPayoutPaidResponse,
   PreviewClassInstructorPayoutsRequest,
   PreviewClassInstructorPayoutsResponse,
+  RecordClassInstructorPaymentRequest,
+  RecordClassInstructorPaymentResponse,
   VoidClassInstructorStatementRequest,
   VoidClassInstructorStatementResponse,
 } from '@maple/ts/firebase/api-types';
@@ -43,6 +45,10 @@ export const payoutsApi = defineApi('payouts', {
   markClassInstructorStatementPaid: route<
     MarkClassInstructorStatementPaidRequest,
     MarkClassInstructorStatementPaidResponse
+  >(),
+  recordClassInstructorPayment: route<
+    RecordClassInstructorPaymentRequest,
+    RecordClassInstructorPaymentResponse
   >(),
   voidClassInstructorStatement: route<
     VoidClassInstructorStatementRequest,

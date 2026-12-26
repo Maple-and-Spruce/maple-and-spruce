@@ -213,7 +213,7 @@ const registrationConfirmationHtml = `<!DOCTYPE html>
     {{#if freeCancellationUntil}}
     <p style="font-size: 14px; color: #7A7A6E;">
       <strong style="color: #4A3728;">Free cancellation until {{freeCancellationUntil}}.</strong>
-      If your plans change before then, <a href="{{cancelUrl}}" style="color: #6B7B5E;">request a cancellation</a>
+      If your plans change before then, <a href="{{cancelUrl}}" style="color: #6B7B5E;">cancel online</a>
       or email Katie with your confirmation number, and we will refund you in full.
     </p>
     {{/if}}
@@ -230,6 +230,9 @@ const registrationConfirmationHtml = `<!DOCTYPE html>
 
 // ---------------------------------------------------------------------------
 // Template: registration-cancelled
+//
+// Sent when a customer cancels on the website's cancel page and it is done:
+// refunded in full, or nothing was paid (then there is no refundAmount).
 // ---------------------------------------------------------------------------
 
 const registrationCancelledSubject =
@@ -268,10 +271,13 @@ const registrationCancelledHtml = `<!DOCTYPE html>
       </tr>
     </table>
 
+    {{#if refundAmount}}
     <div class="highlight-box">
       <strong style="color: #4A3728;">Refund: {{refundAmount}}</strong><br>
-      Your refund has been initiated and will appear on your original payment method within 5–10 business days.
+      {{#if cardRefund}}{{cardRefund}} is on its way back to the card you paid with. It usually takes 5 to 10 business days to show.{{/if}}
+      {{#if giftCardRefund}}{{giftCardRefund}} is going back on your gift card.{{/if}}
     </div>
+    {{/if}}
 
     {{#if receiptUrl}}
     <p><a href="{{receiptUrl}}" style="color: #6B7B5E;">View Original Payment Receipt</a></p>
@@ -296,9 +302,9 @@ const registrationCancelledHtml = `<!DOCTYPE html>
 // ---------------------------------------------------------------------------
 // Template: registration-cancellation-requested
 //
-// Sent to the customer when they ask to cancel on the website's cancel page,
-// before the free cancellation date. Nothing has been cancelled yet: Katie
-// cancels and refunds by hand, and the registration-cancelled email follows.
+// Sent to the customer when they cancel on the website's cancel page, before
+// the free cancellation date, but it has to be finished by hand. Nothing has
+// been cancelled yet: Katie cancels and refunds it on the roster.
 // ---------------------------------------------------------------------------
 
 const registrationCancellationRequestedSubject =
@@ -379,6 +385,12 @@ const registrationCancellationRequestStaffHtml = `<!DOCTYPE html>
     <h2>Someone asked to cancel</h2>
     <p>{{customerName}} asked to cancel on the website before the free cancellation
       date ({{freeCancellationUntil}}), so they are owed a full refund.</p>
+    {{#if reason}}
+    <p><strong>Why it needs you:</strong> {{reason}}</p>
+    {{/if}}
+    {{#if refundedSoFar}}
+    <p>{{refundedSoFar}} already went back. Only the rest is left to refund.</p>
+    {{/if}}
 
     <table class="detail-table">
       <tr>
@@ -414,6 +426,65 @@ const registrationCancellationRequestStaffHtml = `<!DOCTYPE html>
     {{/if}}
     <p style="font-size: 14px; color: #7A7A6E;">Cancel the registration on the roster to refund it.
       They have already been told the request reached us.</p>
+  </div>
+</div>
+</body>
+</html>`;
+
+// ---------------------------------------------------------------------------
+// Template: registration-cancelled-online-staff
+//
+// To ADMIN_ALERT_EMAIL (Katie) after a customer cancelled online and it is
+// done. For information only.
+// ---------------------------------------------------------------------------
+
+const registrationCancelledOnlineStaffSubject =
+  'Cancelled online: {{className}} ({{confirmationNumber}})';
+
+const registrationCancelledOnlineStaffHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Registration cancelled online</title>
+<style>${styles}</style>
+</head>
+<body>
+<div class="wrapper">
+  <div class="content">
+    <h2>A customer cancelled online</h2>
+    <p>{{customerName}} cancelled on the website before the free cancellation date.
+      {{#if refundAmount}}{{refundAmount}} was refunded automatically.{{else}}Nothing was paid, so there was nothing to refund.{{/if}}</p>
+    <p><strong>Nothing for you to do.</strong> The seat is open again.</p>
+
+    <table class="detail-table">
+      <tr>
+        <td class="label">Class</td>
+        <td>{{className}}</td>
+      </tr>
+      {{#if classDate}}
+      <tr>
+        <td class="label">Date</td>
+        <td>{{classDate}}</td>
+      </tr>
+      {{/if}}
+      <tr>
+        <td class="label">Confirmation #</td>
+        <td>{{confirmationNumber}}</td>
+      </tr>
+      <tr>
+        <td class="label">Email</td>
+        <td>{{customerEmail}}</td>
+      </tr>
+      <tr>
+        <td class="label">Spots</td>
+        <td>{{quantity}}</td>
+      </tr>
+    </table>
+
+    {{#if rosterUrl}}
+    <p><a href="{{rosterUrl}}" style="display: inline-block; background-color: #6B7B5E; color: #ffffff; padding: 12px 32px; text-decoration: none; border-radius: 4px; font-weight: bold;">Open the class roster</a></p>
+    {{/if}}
   </div>
 </div>
 </body>
@@ -518,9 +589,9 @@ const registrationConfirmationAttendeeHtml = `<!DOCTYPE html>
 //
 // Day-of reminder email sent by `sendClassReminders` (scheduled, 8am ET) to
 // every paid registrant whose class meets that day. Transactional under
-// CAN-SPAM (relationship message), so no unsubscribe link. Includes a
-// small Google review CTA at the bottom; physical address is shown in the
-// footer for legitimacy.
+// CAN-SPAM (relationship message), so no unsubscribe link and nothing
+// promotional; the Google review link is in class-follow-up. Physical address
+// is shown in the footer for legitimacy.
 // ---------------------------------------------------------------------------
 
 const classReminderSubject =
@@ -565,20 +636,59 @@ const classReminderHtml = `<!DOCTYPE html>
       <a href="tel:+13043144506" style="color: #6B7B5E;">304-314-4506</a>.</p>
 
     <p>See you soon!<br>The Maple &amp; Spruce team</p>
-
-    <div class="highlight-box">
-      <strong style="color: #4A3728;">Enjoying your class?</strong><br>
-      <p>A quick Google review helps other Morgantown crafters find us.</p>
-      <p style="text-align: center; margin: 12px 0 4px;">
-        <a href="{{googleReviewUrl}}" style="display: inline-block; background-color: #6B7B5E; color: #ffffff; padding: 10px 28px; text-decoration: none; border-radius: 4px; font-weight: bold;">Leave a review</a>
-      </p>
-    </div>
   </div>
   <div class="footer">
     <strong style="color: #4A3728;">Maple &amp; Spruce Folk Arts Collective</strong><br>
     688 Beulah Rd, Morgantown, WV 26508<br>
     <a href="mailto:katie@mapleandsprucefolkarts.com">katie@mapleandsprucefolkarts.com</a> | <a href="tel:+13043144506">304-314-4506</a><br>
     <a href="https://mapleandsprucefolkarts.com">mapleandsprucefolkarts.com</a>
+  </div>
+</div>
+</body>
+</html>`;
+
+// ---------------------------------------------------------------------------
+// Template: class-follow-up
+//
+// Sent by `sendClassReminders` the morning after a registration's last
+// session. Everyone gets the same review request: Google forbids asking only
+// happy customers. It is promotional, so it carries an opt-out link.
+// ---------------------------------------------------------------------------
+
+const classFollowUpSubject = 'How was {{{className}}}?';
+
+const classFollowUpHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thanks for coming</title>
+<style>${styles}</style>
+</head>
+<body>
+<div class="wrapper">
+  <div class="header">
+    <h1>Maple &amp; Spruce Folk Arts</h1>
+  </div>
+  <div class="content">
+    <h2>Thanks for coming!</h2>
+    <p>Hi {{customerName}},</p>
+    <p>We hope you enjoyed <strong>{{className}}</strong>. A quick Google review helps other people in Morgantown find us.</p>
+    <p style="text-align: center; margin: 20px 0;">
+      <a href="{{googleReviewUrl}}" style="display: inline-block; background-color: #56664A; color: #ffffff; padding: 12px 32px; text-decoration: none; border-radius: 4px; font-weight: bold;">Leave a review</a>
+    </p>
+    <p>Have a question or a suggestion? Just reply to this email.</p>
+    {{#if newsletterUrl}}
+    <p><a href="{{newsletterUrl}}" style="color: #56664A;">Get new classes by email</a>, every 1 to 2 weeks.</p>
+    {{/if}}
+    <p>The Maple &amp; Spruce team</p>
+  </div>
+  <div class="footer">
+    <strong style="color: #4A3728;">Maple &amp; Spruce Folk Arts Collective</strong><br>
+    688 Beulah Rd, Morgantown, WV 26508<br>
+    <a href="https://mapleandsprucefolkarts.com">mapleandsprucefolkarts.com</a>
+    <p style="margin: 16px 0 0;">You got this because you took a class with us.<br>
+      <a href="{{optOutUrl}}">Stop these emails</a></p>
   </div>
 </div>
 </body>
@@ -1729,6 +1839,73 @@ const giftCardRefundNeededHtml = `<!DOCTYPE html>
 </html>`;
 
 // ---------------------------------------------------------------------------
+// Template: instructor-payout-paid
+//
+// Sent to a class instructor when their statement is marked paid. The data is
+// built by `instructorPayoutEmail` (domain). It never names a student.
+// ---------------------------------------------------------------------------
+
+const instructorPayoutPaidSubject = 'Maple & Spruce paid you {{total}}';
+
+const instructorPayoutPaidHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Your class pay</title>
+<style>${styles}</style>
+</head>
+<body>
+<div class="wrapper">
+  <div class="header">
+    <h1>Maple &amp; Spruce Folk Arts</h1>
+  </div>
+  <div class="content">
+    <h2>We paid you {{total}}</h2>
+    <p>Hi {{instructorName}},</p>
+    <p>Thank you for teaching with us. Here is what this payment covers.</p>
+
+    <table class="detail-table">
+      {{#each classes}}
+      <tr>
+        <td><strong style="color: #4A3728;">{{className}}</strong><br>{{dates}} &middot; {{seats}} {{#if oneSeat}}seat{{else}}seats{{/if}}</td>
+        <td style="text-align: right; white-space: nowrap;">{{share}}</td>
+      </tr>
+      {{/each}}
+      {{#each adjustments}}
+      <tr>
+        <td>{{#if moved}}Student moved to another class{{else}}Refund{{/if}} after an earlier payment: {{className}}</td>
+        <td style="text-align: right; white-space: nowrap;">{{amount}}</td>
+      </tr>
+      {{/each}}
+      <tr>
+        <td class="label">Total</td>
+        <td style="text-align: right; white-space: nowrap;"><strong>{{total}}</strong></td>
+      </tr>
+    </table>
+
+    <table class="detail-table">
+      <tr>
+        <td class="label">Paid on</td>
+        <td>{{paidOn}}</td>
+      </tr>
+      <tr>
+        <td class="label">Paid with</td>
+        <td>{{paymentMethod}}</td>
+      </tr>
+    </table>
+
+    <p>If anything looks wrong, just reply to this email.</p>
+  </div>
+  <div class="footer">
+    <strong>Maple &amp; Spruce Folk Arts</strong><br>
+    <a href="mailto:katie@mapleandsprucefolkarts.com">katie@mapleandsprucefolkarts.com</a> | <a href="tel:+13043144506">304-314-4506</a>
+  </div>
+</div>
+</body>
+</html>`;
+
+// ---------------------------------------------------------------------------
 
 interface EmailTemplate {
   subject: string;
@@ -1752,6 +1929,10 @@ const templates: Record<string, EmailTemplate> = {
     subject: registrationCancellationRequestStaffSubject,
     html: registrationCancellationRequestStaffHtml,
   },
+  'registration-cancelled-online-staff': {
+    subject: registrationCancelledOnlineStaffSubject,
+    html: registrationCancelledOnlineStaffHtml,
+  },
   'registration-cancelled': {
     subject: registrationCancelledSubject,
     html: registrationCancelledHtml,
@@ -1759,6 +1940,10 @@ const templates: Record<string, EmailTemplate> = {
   'class-reminder': {
     subject: classReminderSubject,
     html: classReminderHtml,
+  },
+  'class-follow-up': {
+    subject: classFollowUpSubject,
+    html: classFollowUpHtml,
   },
   'class-spot-available': {
     subject: classSpotAvailableSubject,
@@ -1839,6 +2024,10 @@ const templates: Record<string, EmailTemplate> = {
   'gift-card-refund-needed': {
     subject: giftCardRefundNeededSubject,
     html: giftCardRefundNeededHtml,
+  },
+  'instructor-payout-paid': {
+    subject: instructorPayoutPaidSubject,
+    html: instructorPayoutPaidHtml,
   },
 };
 

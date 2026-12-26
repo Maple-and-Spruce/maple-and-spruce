@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@maple/firebase/functions', () => ({
+  assertRoomCanBeBooked: vi.fn(),
   assertCanManageLesson: mocks.assertCanManageLesson,
   assertRoomIsFree: mocks.assertRoomIsFree,
   resolveLessonBlock: mocks.resolveLessonBlock,
@@ -120,6 +121,7 @@ describe('rescheduleLessonWithCredit', () => {
       durationMinutes: 30,
       status: 'scheduled',
       room: 'spruce',
+      virtual: false,
       blockId: 'block-thu',
       primaryTeacherAtCreateId: 'teacher-1',
       creditForLessonId: 'les-1',
@@ -131,6 +133,21 @@ describe('rescheduleLessonWithCredit', () => {
       cancelledFor: null,
     });
     expect(result.cancelled.status).toBe('cancelled');
+  });
+
+  it('replaces an online lesson with an online one, with no block or room', async () => {
+    mocks.lessons.set('les-1', lesson({ virtual: true, blockId: null }));
+    await rescheduleLessonWithCredit(
+      { lessonId: 'les-1', scheduledAt: newTime },
+      ctx,
+    );
+
+    expect(mocks.createWithId).toHaveBeenCalledWith(
+      'les-1-credit',
+      expect.objectContaining({ virtual: true, blockId: null }),
+    );
+    expect(mocks.resolveLessonBlock).not.toHaveBeenCalled();
+    expect(mocks.assertRoomIsFree).not.toHaveBeenCalled();
   });
 
   it('accepts the date as an ISO string, the way it arrives over the wire', async () => {

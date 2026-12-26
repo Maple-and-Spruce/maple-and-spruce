@@ -79,6 +79,17 @@ export interface Registration {
   /** Customer phone (optional) */
   customerPhone?: string;
   /**
+   * The customer ticked "Email me new classes" at checkout. Only `true` is
+   * consent to marketing email; absent means they were never asked (#35).
+   */
+  marketingOptIn?: boolean;
+  /**
+   * What MailerLite answered to that opt-in: `added`, or `refused` for someone
+   * who had unsubscribed (or a bad address). Absent means it has not got
+   * through yet, and the daily job tries again.
+   */
+  marketingOptInResult?: 'added' | 'refused';
+  /**
    * Number of spots. Server derives this from `1 + additionalAttendees.length`
    * so capacity rollups, pricing, and admin views keep working unchanged.
    */
@@ -182,12 +193,27 @@ export interface Registration {
   /** The Square id of that refund. */
   refundReviewId?: string;
   /**
-   * When the customer asked to cancel from the website's cancel page, before
-   * the free cancellation deadline. Nothing is cancelled or refunded: it shows
-   * on the Home Inbox as `cancellation-request` until Katie cancels the
-   * registration (which refunds it) or marks the item done.
+   * When a customer's cancellation from the website's cancel page was handed
+   * to Katie, because it could not be refunded online. It shows on the Home
+   * Inbox as `cancellation-request` until Katie cancels the registration
+   * (which refunds it) or marks the item done.
    */
   cancellationRequestedAt?: Date;
+  /**
+   * Staff moved this registration to another class (`moveRegistration`): it is
+   * `cancelled`, and the registration named here now holds the seat AND the
+   * payment. Both share one `squarePaymentId`, so anything counting money must
+   * skip this one (`isMovedAway`).
+   */
+  movedToRegistrationId?: string;
+  /** The class it was moved to. */
+  movedToClassId?: string;
+  /** When it was moved away. */
+  movedAt?: Date;
+  /** The registration this one was moved from, which it took the payment over from. */
+  movedFromRegistrationId?: string;
+  /** The class it was moved from. */
+  movedFromClassId?: string;
   /** Human-readable confirmation number (e.g. MS-XXXXXX) shown to the buyer. */
   confirmationNumber?: string;
   /**
@@ -227,6 +253,12 @@ export interface Registration {
    * today's session.
    */
   reminderSentForSessions?: Record<string, Date>;
+  /**
+   * When the day-after email (thank you, review link) was queued. Only
+   * `sendClassReminders` writes it. It also stops a repeat customer being
+   * asked for a review after every class.
+   */
+  followUpSentAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -243,6 +275,8 @@ export type CreateRegistrationInput = Omit<
   | 'noteAlertSentAt'
   | 'reminderSentAt'
   | 'reminderSentForSessions'
+  | 'followUpSentAt'
+  | 'marketingOptInResult'
   | 'refundedAt'
   | 'refundedAmountCents'
   | 'squareRefundId'
@@ -252,13 +286,25 @@ export type CreateRegistrationInput = Omit<
   | 'refundReviewAmountCents'
   | 'refundReviewId'
   | 'cancellationRequestedAt'
+  | RegistrationMoveField
 >;
+
+/** Written only by a move, never by a create or an edit. */
+type RegistrationMoveField =
+  | 'movedToRegistrationId'
+  | 'movedToClassId'
+  | 'movedAt'
+  | 'movedFromRegistrationId'
+  | 'movedFromClassId';
 
 /**
  * Input for updating a registration (e.g., status change, refund)
  */
 export type UpdateRegistrationInput = Partial<
-  Omit<Registration, 'id' | 'createdAt' | 'updatedAt' | 'classId'>
+  Omit<
+    Registration,
+    'id' | 'createdAt' | 'updatedAt' | 'classId' | RegistrationMoveField
+  >
 > & {
   id: string;
 };

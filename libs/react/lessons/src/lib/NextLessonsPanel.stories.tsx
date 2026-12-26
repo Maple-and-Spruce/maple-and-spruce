@@ -77,6 +77,21 @@ export const ChargeTheCard: Story = {
   },
 };
 
+/** The server refuses to charge an inactive student, so the button says why (#106). */
+export const InactiveStudentCannotBeCharged: Story = {
+  args: {
+    chargeBlocked:
+      'This student is inactive, so the card cannot be charged. Set them to active in Settings first.',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/This student is inactive/)).toBeInTheDocument();
+    await expect(
+      canvas.getByRole('button', { name: 'Charge $180.00 to Visa ••4242' })
+    ).toBeDisabled();
+  },
+};
+
 /** Backing out of the confirmation charges nothing. */
 export const ChangeOfMind: Story = {
   play: async ({ args, canvasElement }) => {

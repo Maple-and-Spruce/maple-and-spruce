@@ -19,14 +19,14 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import TodayIcon from '@mui/icons-material/Today';
 import {
-  getRoomLabel,
   groupRoomScheduleByDay,
   type CalendarEventType,
-  type Room,
+  type RoomId,
   type RoomBusyWindow,
   type RoomScheduleDay,
   addWeeksOnWallClock,
 } from '@maple/ts/domain';
+import { useRoomName } from './useRoomName';
 import { useRoomScheduleRange } from './useRoomScheduleRange';
 
 // 2–12 weeks: a single 12-week view spans ~3 months, and Prev/Next page by the
@@ -193,7 +193,7 @@ export function RoomScheduleAgendaList({
 }
 
 export interface RoomScheduleAgendaProps {
-  room: Room;
+  room: RoomId;
   /** When set, renders a "Book the room" action linking here. */
   bookHref?: string;
 }
@@ -222,6 +222,7 @@ export function RoomScheduleAgenda({ room, bookHref }: RoomScheduleAgendaProps) 
   }, [todayAnchor, offsetWeeks, horizonWeeks]);
 
   const { roomScheduleState } = useRoomScheduleRange(room, start, end);
+  const name = useRoomName(room);
 
   const days = useMemo(() => {
     if (roomScheduleState.status !== 'success') return [];
@@ -330,7 +331,7 @@ export function RoomScheduleAgenda({ room, bookHref }: RoomScheduleAgendaProps) 
         </Stack>
       ) : roomScheduleState.status === 'error' ? (
         <Alert severity="error">
-          Couldn&apos;t load the {getRoomLabel(room)} schedule:{' '}
+          Couldn&apos;t load the {name} schedule:{' '}
           {roomScheduleState.error}
         </Alert>
       ) : days.every((d) => d.windows.length === 0) ? (
@@ -345,7 +346,7 @@ export function RoomScheduleAgenda({ room, bookHref }: RoomScheduleAgendaProps) 
         >
           <EventBusyIcon fontSize="small" />
           <Typography variant="body2">
-            No {getRoomLabel(room)} bookings for {rangeLabel} — it&apos;s open the
+            No {name} bookings for {rangeLabel} — it&apos;s open the
             whole time.
           </Typography>
         </Box>

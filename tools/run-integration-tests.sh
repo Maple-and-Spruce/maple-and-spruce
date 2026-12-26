@@ -96,6 +96,7 @@ echo "TALLY_LESSON_INQUIRY_FORM_IDS=testform,otherform" >> dist/apps/functions/.
 # sendRegistrationConversion -> MailerLite mock server, with a test shop id.
 echo "MAILERLITE_BASE_URL=http://localhost:$MAILERLITE_MOCK_SERVER_PORT" >> dist/apps/functions/.env
 echo "MAILERLITE_SHOP_ID=test-shop" >> dist/apps/functions/.env
+echo "MAILERLITE_ATTENDEES_GROUP_ID=test-group" >> dist/apps/functions/.env
 printf "ETSY_API_KEY=fake\nETSY_SHARED_SECRET=fake\nGA4_API_SECRET=test-ga4-secret\nMETA_CAPI_TOKEN=test-meta-token\nTALLY_API_KEY=test-tally-api-key\nMAILERLITE_API_KEY=test-mailerlite-key\n" > dist/apps/functions/.secret.local
 
 # maple-webhooks: tallyLeadWebhook declares these defineSecret params;

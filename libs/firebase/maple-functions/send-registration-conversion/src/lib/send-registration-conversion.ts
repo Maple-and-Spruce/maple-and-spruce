@@ -28,6 +28,9 @@
  * through a tracked link; the order itself carries only the email. It is off
  * until `MAILERLITE_SHOP_ID` is set.
  *
+ * Mailing list: a buyer who ticked "Email me new classes" is added to the
+ * Class Attendees group (`marketing-opt-in.ts`, #38).
+ *
  * Staff note alert: the same transition also emails staff when the buyer left
  * a note at checkout (`registration-note-alert.ts`, #327). It rides on this
  * trigger rather than adding a function (ADR-029).
@@ -54,6 +57,7 @@ import {
   type MailerLiteProduct,
 } from '@maple/firebase/mailerlite';
 import { ClassRepository } from '@maple/firebase/database';
+import { subscribeIfOptedIn } from './marketing-opt-in';
 import { alertStaffOfNoteIfConfirmed } from './registration-note-alert';
 
 // Reuses the same secret + string params as `tallyLeadWebhook`, so no new
@@ -83,6 +87,13 @@ const mailerLiteBaseUrl = defineString('MAILERLITE_BASE_URL', {
   default: 'https://connect.mailerlite.com',
 });
 
+// Empty turns the sign-up off. It is empty in dev: both projects share one
+// MailerLite account, so a dev test would join the real mailing list.
+const mailerLiteAttendeesGroupId = defineString(
+  'MAILERLITE_ATTENDEES_GROUP_ID',
+  { default: '' },
+);
+
 /** The subset of registration fields this trigger reads. */
 export interface RegistrationConversionData {
   classId?: string;
@@ -109,6 +120,10 @@ export interface RegistrationConversionData {
   /** GA4 `_ga` client id and current session id, captured by the widget. */
   gaClientId?: string | null;
   gaSessionId?: string | null;
+  /** The buyer ticked "Email me new classes" at checkout. */
+  marketingOptIn?: boolean;
+  /** Set when staff moved the registration here from another class. */
+  movedFromRegistrationId?: string | null;
 }
 
 // `splitName` now lives in @maple/firebase/meta-capi; re-exported so existing
@@ -131,6 +146,8 @@ export function shouldEmitPurchase(
   // (refund, reminder timestamp, etc.) must not re-fire.
   if (after.status !== 'confirmed') return false;
   if (before?.status === 'confirmed') return false;
+  // Moved from another class: the original already reported this sale.
+  if (after.movedFromRegistrationId) return false;
   // In-person POS registrations aren't web-ad conversions.
   if (after.source && after.source !== 'web') return false;
   if (!after.pricePaidCents || after.pricePaidCents <= 0) return false;
@@ -371,8 +388,7 @@ export interface MailerLiteSale {
  * The product URL is the class's own page, not `eventSourceUrl`. The product is
  * keyed by class id, so its URL must describe that class. `eventSourceUrl` is
  * only the page the buyer happened to be on, and it is copied unchanged when
- * staff transfer a registration to another run of the class
- * (`tools/transfer-registration.ts`), so it can name a different run.
+ * staff move a registration to another run of the class, so it can name a different run.
  *
  * Quantity is the seats on the registration when it is confirmed, the seats
  * this payment bought. A seat staff add afterwards is billed separately (a
@@ -486,6 +502,13 @@ export const sendRegistrationConversion = onDocumentWritten(
         sendGa4Payload(ga4Config, payload),
       ),
       alertStaffOfNoteIfConfirmed(event.params.registrationId, before, after),
+      subscribeIfOptedIn(
+        event.params.registrationId,
+        before,
+        after,
+        mailerLiteAttendeesGroupId.value(),
+        mailerLiteConfig,
+      ),
       emitMailerLiteOrderIfConfirmed(
         before,
         after,

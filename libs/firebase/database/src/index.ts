@@ -15,6 +15,7 @@ export {
 // Phase 3: Classes & Workshops
 export { InstructorRepository } from './lib/instructor.repository';
 export { ClassRepository, type ClassFilters } from './lib/class.repository';
+export { RoomRepository } from './lib/room.repository';
 export { ClassCategoryRepository } from './lib/class-category.repository';
 
 // Phase 3c: Registration & Discounts
@@ -180,3 +181,12 @@ export {
   type CreateEtsyImportInput,
 } from './lib/etsy-import.repository';
 export { isAlreadyExists } from './lib/utilities/already-exists';
+export {
+  WorkShiftRepository,
+  type WorkShiftChange,
+  type WorkShiftRefusal,
+} from './lib/work-shift.repository';
+export {
+  WorkShiftSettingsRepository,
+  type StoredWorkShiftSettings,
+} from './lib/work-shift-settings.repository';

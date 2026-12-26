@@ -446,6 +446,7 @@ describe('notifyWaitlistOnSpotOpen for a private-hours class', () => {
     mocks.classFindById.mockResolvedValue({
       ...privateHoursClass,
       format: 'seats',
+      sessions: [{ dateTime: HOUR_A }],
     });
     mocks.waitlistFind.mockResolvedValue([robinForA, samForB, averyAny]);
 
@@ -457,5 +458,19 @@ describe('notifyWaitlistOnSpotOpen for a private-hours class', () => {
       [robinForA.id, samForB.id, averyAny.id],
       expect.any(Date)
     );
+  });
+
+  it('emails nobody about a seat on a class that has started, as when a missed class is made up', async () => {
+    mocks.classFindById.mockResolvedValue({
+      ...privateHoursClass,
+      format: 'seats',
+      sessions: [{ dateTime: PAST_HOUR }],
+    });
+    mocks.waitlistFind.mockResolvedValue([averyAny]);
+
+    await cancelHour(undefined);
+
+    expect(mocks.batchSet).not.toHaveBeenCalled();
+    expect(mocks.waitlistMarkNotified).not.toHaveBeenCalled();
   });
 });

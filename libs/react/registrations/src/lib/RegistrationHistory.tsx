@@ -66,7 +66,7 @@ export function RegistrationHistory({
             color="textSecondary"
             sx={{ overflowWrap: 'anywhere' }}
           >
-            {activity.type === 'refunded-in-square'
+            {activity.type === 'refunded-in-square' || activity.byCustomer
               ? ''
               : `${activity.actorEmail ?? activity.actorUid ?? 'Unknown'}, `}
             {formatDate(activity.at)}

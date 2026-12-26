@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@maple/firebase/functions', () => ({
+  assertRoomCanBeBooked: vi.fn(),
   Role: { Admin: 'admin', LessonTeacher: 'lesson-teacher' },
   createRoleFunction: <Req, Res>(
     handler: (data: Req, ctx: unknown) => Promise<Res>,
@@ -84,5 +85,28 @@ describe('createLesson room', () => {
 
     await expect(handler(request(), {})).rejects.toThrow(/already taken/);
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('createLesson held online', () => {
+  it('needs no block and no room', async () => {
+    mocks.assertRoomIsFree.mockRejectedValue(
+      new Error('Spruce Room is already taken'),
+    );
+    mocks.resolveLessonBlock.mockRejectedValue(new Error('needs a block'));
+
+    await handler(request({ virtual: true, blockId: null }), {});
+
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({ virtual: true, blockId: null }),
+    );
+  });
+
+  it('stores an ordinary lesson as in person', async () => {
+    await handler(request(), {});
+
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({ virtual: false, blockId: 'blk-1' }),
+    );
   });
 });

@@ -38,6 +38,9 @@ npx tsx tools/check-function-count.ts        # fails if the count moved either w
 npx tsx tools/check-function-count.ts --fix  # commit the new baseline
 ```
 
+It counts what the codebase entry points export, because each export is one deployed function
+(#89). It prints the number of libraries too, for information.
+
 Going **down** fails too — that's deliberate. Consolidation only sticks if the win is committed
 to `function-count-baseline.json`, otherwise a later PR silently reclaims the headroom.
 
@@ -601,6 +604,22 @@ is the shared answer to "did this write lose to a document that is already there
 than matching a code inline, and its spec is the pattern for any other error the two transports
 disagree about.
 
+### A new secret needs a value in both projects before it merges
+
+`defineSecret('X')` / `.usingSecrets('X')` passes every check here whether or not X is set, and then
+`firebase deploy` refuses the whole codebase. So set it in dev **and** prod first:
+
+```bash
+firebase functions:secrets:set X --project maple-and-spruce-dev
+firebase functions:secrets:set X --project maple-and-spruce
+npx tsx tools/check-firebase-secrets.ts --list   # every declared secret, per codebase; no credentials
+```
+
+PRs only check that the names can be read from the source (a string literal, or an
+`X_SECRET_NAMES = [...] as const`), since PR runs get no Google Cloud credentials. After merge, the
+`check_secrets` job looks for each one and stops the promotion to prod if a prod secret is missing.
+Set the secret, then "Re-run failed jobs" on that run.
+
 ### Firestore trigger feedback loops
 
 Sync functions that write back to the document they're triggered on (e.g., storing `webflowItemId` after syncing to Webflow) must guard against re-triggering themselves:
@@ -613,6 +632,23 @@ if (result.webflowItemId && doc.webflowItemId !== result.webflowItemId) {
 ```
 
 This guard is required on `syncClassToWebflow`, `syncArtistToWebflow`, and `syncInstructorToWebflow`.
+
+### Square idempotency key limits
+
+Square refuses a key that is too long, and the limit differs by endpoint (checked against its API
+reference on 2026-12-25):
+
+| Endpoint | Max characters |
+|---|---|
+| payments, refunds, cards on file, cancel payment by key | **45** |
+| catalog, inventory, gift cards, gift card activities, invoices, timecards | 128 |
+| orders, pay order, payment links | 192 |
+| customers, subscriptions | none documented |
+
+A Firestore id is 20 characters and a Square payment id is about 28, so a key spelling out both never
+fits in 45. Hash the parts (`fnv1a64Hex` in `@maple/ts/domain`, as `lessonChargeIdempotencyKey` does).
+The mock enforces 45 on payments, refunds and cards, but only a test with **real-length ids** trips it:
+`reg-1` and `pay-2` hid this twice.
 
 ### Mock server routes
 

@@ -20,6 +20,11 @@
  * registration charge and a paid installment. Not-yet-charged scheduled charges
  * are never "refunded" — they are cancelled so they never run.
  *
+ * If Square accepts one refund and not the next, what went back is recorded on
+ * the registration (`refund`), the scheduled charges are still cancelled, and
+ * the registration stays open so cancelling again finishes the rest. A refund
+ * already recorded is never sent again.
+ *
  * Refund routes to MT's separate Square account (MT_SQUARE_KEYS).
  * Deployed to us-east4 via CI/CD (maple-square codebase).
  */
@@ -45,7 +50,12 @@ import {
   mtSectionFirstSessionAt,
   mtTotalCapturedCents,
   mtAllocateRefund,
+  mtInstallmentRefundIdempotencyKey,
+  mtRefundedCents,
+  formatCentsAsDollars,
+  type MtAcceptedRefund,
   type MtCapturedPayment,
+  type MusicTogetherScheduledCharge,
 } from '@maple/ts/domain';
 import type {
   CancelMusicTogetherRegistrationRequest,
@@ -109,7 +119,10 @@ export async function cancelMusicTogetherRegistration(
   // Resolve the refund amount. Validate BEFORE any Square write so an invalid
   // amount never reaches the payments API.
   let requestedRefundCents: number;
-  if (data.refundCents === undefined) {
+  if (data.refundCents === undefined && registration.refund) {
+    // An earlier cancel started a refund: finish that one.
+    requestedRefundCents = registration.refund.requestedCents;
+  } else if (data.refundCents === undefined) {
     // Policy default (also the customer self-service amount).
     const section = await MusicTogetherSectionRepository.findById(
       registration.sectionId
@@ -142,56 +155,164 @@ export async function cancelMusicTogetherRegistration(
     capturedPayments,
     requestedRefundCents
   );
-  const refundIds: string[] = [];
-  let refundedCents = 0;
-  if (allocations.length > 0) {
+  const accepted: MtAcceptedRefund[] = [...(registration.refund?.accepted ?? [])];
+
+  // Money an earlier try sent back cannot be taken back or split differently.
+  const fitsEarlierRefunds = accepted.every((done) =>
+    allocations.some(
+      (a) =>
+        a.squarePaymentId === done.squarePaymentId &&
+        a.amountCents === done.amountCents
+    )
+  );
+  if (!fitsEarlierRefunds) {
+    const done = formatCentsAsDollars(mtRefundedCents(registration.refund));
+    throwFailedPrecondition(
+      `${done} has already been refunded. Enter ${done} to cancel without refunding more.`
+    );
+  }
+
+  const remaining = allocations.filter(
+    (a) => !accepted.some((done) => done.squarePaymentId === a.squarePaymentId)
+  );
+  if (remaining.length > 0) {
     const square = new Square(secrets, strings, MT_SQUARE_KEYS);
-    for (const allocation of allocations) {
-      // Stable idempotency key so a retried cancel returns the original
-      // refund instead of refunding again. Keyed by payment: the
-      // registration charge keeps the historical `mtrefund-<regId>` key;
-      // installment payments get a per-payment key.
-      const idempotencyKey =
-        allocation.squarePaymentId === registration.squarePaymentId
-          ? `mtrefund-${data.registrationId}`
-          : `mtrefund-${data.registrationId}-${allocation.squarePaymentId}`;
-      const refund = await square.paymentsService.refundPayment({
-        paymentId: allocation.squarePaymentId,
-        amountCents: allocation.amountCents,
-        idempotencyKey,
-        reason: 'Music Together registration cancelled',
+    for (const allocation of remaining) {
+      try {
+        const refund = await square.paymentsService.refundPayment({
+          paymentId: allocation.squarePaymentId,
+          amountCents: allocation.amountCents,
+          // Stable, so a retried cancel gets the original refund back instead
+          // of a second one. The registration charge keeps its original key;
+          // each installment has its own.
+          idempotencyKey:
+            allocation.squarePaymentId === registration.squarePaymentId
+              ? `mtrefund-${data.registrationId}`
+              : mtInstallmentRefundIdempotencyKey(
+                  data.registrationId,
+                  allocation.squarePaymentId
+                ),
+          reason: 'Music Together registration cancelled',
+        });
+        if (refund.status === 'REJECTED' || refund.status === 'FAILED') {
+          throw new RefundRefusedError(
+            `Square answered ${refund.status} to the refund`
+          );
+        }
+        accepted.push({
+          squarePaymentId: allocation.squarePaymentId,
+          squareRefundId: refund.refundId,
+          amountCents: allocation.amountCents,
+        });
+      } catch (error) {
+        const detail = refundErrorText(error);
+        // Nothing moved at all: leave the registration exactly as it was.
+        // Otherwise the family has, or may have, money back, so they must not
+        // be charged again and staff must be able to see it.
+        const refused = isRefundRefused(error);
+        if (accepted.length > 0 || registration.refund || !refused) {
+          await cancelScheduledCharges(charges);
+          await MusicTogetherRegistrationRepository.update({
+            id: data.registrationId,
+            refund: {
+              requestedCents: requestedRefundCents,
+              accepted,
+              error: detail,
+            },
+          });
+        }
+        const refunded = mtRefundedCents({ accepted });
+        const soFar =
+          refunded > 0
+            ? `${formatCentsAsDollars(refunded)} has been refunded so far. `
+            : '';
+        const amount = formatCentsAsDollars(allocation.amountCents);
+        throwFailedPrecondition(
+          refused
+            ? `${soFar}The ${amount} refund failed (${detail}). Try again with the same total, ` +
+                `or refund it in Square and then cancel here with ${formatCentsAsDollars(refunded)}.`
+            : `${soFar}The ${amount} refund may or may not have gone through (${detail}). ` +
+                'Try again with the same total. It will not be refunded twice.'
+        );
+      }
+      // Recorded one by one, so a crash before the next one loses nothing.
+      await MusicTogetherRegistrationRepository.update({
+        id: data.registrationId,
+        refund: { requestedCents: requestedRefundCents, accepted: [...accepted] },
       });
-      refundIds.push(refund.refundId);
-      refundedCents += allocation.amountCents;
     }
   }
 
   // Cancel any still-scheduled future charges so the auto-charge job skips
   // them. Already-paid/failed charges are left as-is for the record.
-  let cancelledChargeCount = 0;
-  for (const charge of charges) {
-    if (charge.status === 'scheduled') {
-      await MusicTogetherScheduledChargeRepository.update({
-        id: charge.id,
-        status: 'cancelled',
-        resolvedAt: new Date(),
-      });
-      cancelledChargeCount++;
-    }
-  }
+  const cancelledChargeCount = await cancelScheduledCharges(charges);
 
-  const status = refundIds.length > 0 ? 'refunded' : 'cancelled';
+  const status = accepted.length > 0 ? 'refunded' : 'cancelled';
   await MusicTogetherRegistrationRepository.update({
     id: data.registrationId,
     status,
+    ...(accepted.length > 0 && {
+      refund: { requestedCents: requestedRefundCents, accepted },
+    }),
   });
 
+  const refundIds = accepted.map((r) => r.squareRefundId);
   return {
     registrationId: data.registrationId,
     status,
-    refundCents: refundedCents,
+    refundCents: mtRefundedCents({ accepted }),
     refundId: refundIds[0],
     refundIds: refundIds.length > 0 ? refundIds : undefined,
     cancelledChargeCount,
   };
+}
+
+/** Cancels every charge still to come and returns how many there were. */
+async function cancelScheduledCharges(
+  charges: readonly MusicTogetherScheduledCharge[]
+): Promise<number> {
+  const scheduled = charges.filter((c) => c.status === 'scheduled');
+  for (const charge of scheduled) {
+    await MusicTogetherScheduledChargeRepository.update({
+      id: charge.id,
+      status: 'cancelled',
+      resolvedAt: new Date(),
+    });
+  }
+  return scheduled.length;
+}
+
+class RefundRefusedError extends Error {}
+
+/** The parts of the Square SDK's error read here. */
+interface SquareErrorShape {
+  statusCode?: unknown;
+  errors?: { code?: string; detail?: string }[];
+}
+
+/**
+ * Whether Square plainly refused, so no money moved. A timeout or a server
+ * error is not that, and neither is a reused key: it means an earlier refund
+ * was already asked for under it.
+ */
+function isRefundRefused(error: unknown): boolean {
+  if (error instanceof RefundRefusedError) return true;
+  const { statusCode, errors } = (error ?? {}) as SquareErrorShape;
+  return (
+    typeof statusCode === 'number' &&
+    statusCode >= 400 &&
+    statusCode < 500 &&
+    ![408, 409, 429].includes(statusCode) &&
+    !errors?.some((e) => e.code === 'IDEMPOTENCY_KEY_REUSED')
+  );
+}
+
+/** Square's own words, without the raw response the SDK's message carries. */
+function refundErrorText(error: unknown): string {
+  const square = ((error ?? {}) as SquareErrorShape).errors?.[0];
+  const text =
+    square?.detail ??
+    square?.code ??
+    (error instanceof Error ? error.message : String(error));
+  return text.replace(/\.$/, '').slice(0, 300);
 }

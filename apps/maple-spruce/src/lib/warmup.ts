@@ -39,8 +39,13 @@ export const DASHBOARD_WARMUP_FUNCTIONS: readonly CallableTarget[] = [
  * optimization, never a correctness dependency.
  */
 export function warmupDashboard(): void {
+  warmCallables(DASHBOARD_WARMUP_FUNCTIONS);
+}
+
+/** Fire-and-forget: boots each target's instance ahead of a real call. */
+export function warmCallables(targets: readonly CallableTarget[]): void {
   const functions = getMapleFunctions();
-  for (const target of DASHBOARD_WARMUP_FUNCTIONS) {
+  for (const target of targets) {
     const callable =
       typeof target === 'string'
         ? httpsCallable(functions, target)

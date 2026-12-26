@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   findMembers: vi.fn(),
   findAgreements: vi.fn(),
   findPendingConflicts: vi.fn(),
+  findOpenWorkShifts: vi.fn(),
   findClass: vi.fn(),
   findDismissals: vi.fn(),
   findWithRefunds: vi.fn(),
@@ -24,10 +25,15 @@ const mocks = vi.hoisted(() => ({
   findMtCreatedSince: vi.fn(),
   findSection: vi.fn(),
   loadWaitlistFollowUps: vi.fn(),
+  loadInstructorPayoutsDue: vi.fn(),
 }));
 
 vi.mock('@maple/firebase/maple-functions/class-waitlist', () => ({
   loadWaitlistFollowUps: mocks.loadWaitlistFollowUps,
+}));
+
+vi.mock('@maple/firebase/maple-functions/payouts', () => ({
+  loadInstructorPayoutsDue: mocks.loadInstructorPayoutsDue,
 }));
 
 vi.mock('@maple/firebase/database', () => ({
@@ -35,6 +41,7 @@ vi.mock('@maple/firebase/database', () => ({
   CraftClubMemberRepository: { findAll: mocks.findMembers },
   AgreementRequestRepository: { findAll: mocks.findAgreements },
   SyncConflictRepository: { findPending: mocks.findPendingConflicts },
+  WorkShiftRepository: { findOpen: mocks.findOpenWorkShifts },
   ClassRepository: { findById: mocks.findClass, findAll: mocks.findUpcomingClasses },
   InstructorRepository: { findAll: mocks.findInstructors },
   InboxDismissalRepository: { findByKeys: mocks.findDismissals },
@@ -101,6 +108,7 @@ beforeEach(() => {
       },
     ],
   });
+  mocks.findOpenWorkShifts.mockResolvedValue([]);
   mocks.findInquiries.mockResolvedValue([
     {
       id: 'inq-1',
@@ -148,6 +156,7 @@ beforeEach(() => {
   mocks.findMtCreatedSince.mockResolvedValue([]);
   mocks.findSection.mockResolvedValue(undefined);
   mocks.loadWaitlistFollowUps.mockResolvedValue([]);
+  mocks.loadInstructorPayoutsDue.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -489,6 +498,24 @@ describe('getInbox', () => {
         href: '/classes/cls-pottery/roster',
         actionLabel: 'Cancel & refund',
       }),
+    ]);
+  });
+
+  it('lists an instructor who is ready to be paid', async () => {
+    mocks.loadInstructorPayoutsDue.mockResolvedValue([
+      {
+        instructorId: 'inst-1',
+        instructorName: 'Fern Alder',
+        owedCents: 39000,
+        classNames: ['Evergreen Wreaths'],
+        firstSessionAt: NOW,
+        lastSessionAt: NOW,
+      },
+    ]);
+    const { items } = await getInbox();
+    expect(mocks.loadInstructorPayoutsDue).toHaveBeenCalledWith(NOW);
+    expect(items.filter((i) => i.kind === 'instructor-payout')).toEqual([
+      expect.objectContaining({ title: 'Fern Alder', href: '/payouts?tab=classes' }),
     ]);
   });
 

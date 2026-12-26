@@ -141,6 +141,65 @@ export interface Invoice {
   updatedAt: Date;
 }
 
+/**
+ * Whether a payment from this source is what closed the Square invoice we sent
+ * (#104). Only a payment made on that invoice closes it. Every other source,
+ * including card payments taken in Square on a different order, leaves the
+ * Square invoice open, so the family could pay a second time and keeps getting
+ * reminders until we cancel it.
+ *
+ * A `Record`, so adding a payment source does not compile until someone
+ * decides this for it.
+ */
+const PAID_ON_THE_SQUARE_INVOICE: Record<InvoicePaymentSource, boolean> = {
+  // The hosted invoice page itself.
+  'square-webhook': true,
+  // Cash, check or other.
+  'admin-manual': false,
+  'venmo-manual': false,
+  'venmo-import': false,
+  // A register sale is its own Square order; the invoice's order is untouched.
+  'square-pos': false,
+  // Usually a separate card sale. If it was taken on the invoice, Square
+  // already has the invoice as paid and there is nothing to cancel.
+  'square-manual': false,
+};
+
+export function wasPaidOnSquareInvoice(
+  record: Pick<InvoicePaymentRecord, 'source'> | undefined
+): boolean {
+  return record !== undefined && PAID_ON_THE_SQUARE_INVOICE[record.source];
+}
+
+/**
+ * The family should no longer be able to pay this invoice in Square: it is
+ * settled some other way, or it was voided.
+ */
+export function shouldCloseSquareInvoice(
+  invoice: Pick<Invoice, 'status' | 'squareInvoiceId' | 'paymentRecord'>
+): boolean {
+  if (!invoice.squareInvoiceId) return false;
+  if (invoice.status !== 'paid' && invoice.status !== 'void') return false;
+  return !wasPaidOnSquareInvoice(invoice.paymentRecord);
+}
+
+/** What Katie reads when Square took money for an invoice settled elsewhere. */
+export function squareAlsoPaidMessage(
+  invoice: Pick<Invoice, 'paymentRecord'>,
+  amount: 'all' | 'part' = 'all'
+): string {
+  if (amount === 'part') {
+    return 'Square took part of the payment for this invoice before it was closed. Check whether to refund it.';
+  }
+  if (!invoice.paymentRecord) {
+    return 'Square took a payment for this invoice, but it was voided here. Check whether to refund it.';
+  }
+  if (invoice.paymentRecord.source === 'square-manual') {
+    return 'Square shows this invoice as paid too. If that is the card payment recorded here, all is well. If not, the family paid twice.';
+  }
+  return 'Square also took a payment for this invoice. The family may have paid twice.';
+}
+
 /** Input for creating a new invoice. Server stamps totalCents + timestamps. */
 export type CreateInvoiceInput = {
   studentId: string;

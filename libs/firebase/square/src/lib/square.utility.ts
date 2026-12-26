@@ -25,6 +25,7 @@ import { CardsService } from './cards.service';
 import { SubscriptionsService } from './subscriptions.service';
 import { CustomersService } from './customers.service';
 import { GiftCardsService } from './gift-cards.service';
+import { LaborService } from './labor.service';
 
 // Re-export the credential symbols so existing importers of './square.utility'
 // (and the lib barrel) keep working. The definitions live in the barrel-free
@@ -81,6 +82,7 @@ export class Square {
   private readonly _subscriptionsService: SubscriptionsService;
   private readonly _customersService: CustomersService;
   private readonly _giftCardsService: GiftCardsService;
+  private readonly _laborService: LaborService;
   public readonly locationId: string;
   public readonly taxRatePercent: number;
 
@@ -125,6 +127,7 @@ export class Square {
     this._subscriptionsService = new SubscriptionsService(this.client);
     this._customersService = new CustomersService(this.client);
     this._giftCardsService = new GiftCardsService(this.client);
+    this._laborService = new LaborService(this.client);
   }
 
   /**
@@ -139,6 +142,11 @@ export class Square {
    */
   isProduction(): boolean {
     return this._isProd;
+  }
+
+  /** Timecards and team members. */
+  get laborService(): LaborService {
+    return this._laborService;
   }
 
   /**

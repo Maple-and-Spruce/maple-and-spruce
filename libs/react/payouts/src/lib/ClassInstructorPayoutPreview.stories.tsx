@@ -21,6 +21,7 @@ const meta = {
   parameters: { layout: 'padded' },
   args: {
     onGenerate: fn(async () => undefined),
+    onRecordPayment: fn(),
     onMarkPaid: fn(),
     statementHref: (id: string) => `/payouts/instructor-statements/${id}`,
   },
@@ -139,6 +140,7 @@ export const PaidUp: Story = {
     expect(canvas.getByText('Paid this year $780.00')).toBeInTheDocument();
     expect(canvas.getByText('Nothing owed. Every finished class has been paid.')).toBeInTheDocument();
     expect(canvas.queryByRole('button', { name: /Generate statement/ })).toBeNull();
+    expect(canvas.queryByRole('button', { name: /^I paid/ })).toBeNull();
   },
 };
 
@@ -149,6 +151,54 @@ export const ThroughAnEarlierDay: Story = {
     const canvas = within(canvasElement);
     expect(canvas.getByText(/Showing classes held through Oct 10, 2026/)).toBeInTheDocument();
     expect(canvas.getByRole('button', { name: /Generate statement/ })).toBeEnabled();
+  },
+};
+
+/** How the roster becomes the amount, so it needn't be recounted by hand. */
+export const ShowsHowTheAmountIsMadeUp: Story = {
+  args: { previewState: success([mockPreviewSecondClassOwed]) },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(
+      canvas.getByText(
+        '8 seats counted (includes 1 cancelled without a refund): $520.00 × 75% = $390.00'
+      )
+    ).toBeInTheDocument();
+    expect(canvas.getByText('Left out: 1 refunded, 3 never paid')).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole('button', { name: 'I paid $390.00' }));
+    expect(args.onRecordPayment).toHaveBeenCalledWith(mockPreviewSecondClassOwed);
+  },
+};
+
+function stubClipboard(writeText: (text: string) => Promise<void>) {
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+}
+
+export const CopiesAmountAndMemo: Story = {
+  args: { previewState: success([mockPreviewSecondClassOwed]) },
+  play: async ({ canvasElement }) => {
+    const writeText = fn(async (_text: string) => undefined);
+    stubClipboard(writeText);
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Copy amount' }));
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('390.00'));
+    expect(await canvas.findByRole('button', { name: 'Copied!' })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole('button', { name: 'Copy memo' }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenLastCalledWith('Felted Ornaments (Nov 21)')
+    );
+  },
+};
+
+export const CopyFailureIsShown: Story = {
+  args: { previewState: success([mockPreviewSecondClassOwed]) },
+  play: async ({ canvasElement }) => {
+    stubClipboard(async () => {
+      throw new Error('denied');
+    });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Copy amount' }));
+    expect(await canvas.findByRole('alert')).toHaveTextContent('Could not copy');
   },
 };
 
@@ -174,6 +224,8 @@ export const MissingRate: Story = {
     const canvas = within(canvasElement);
     expect(canvas.getByText('Rate not set')).toBeInTheDocument();
     expect(canvas.getByText(/Set a percentage pay rate/)).toBeInTheDocument();
+    expect(canvas.getByRole('button', { name: /^I paid/ })).toBeDisabled();
+    expect(canvas.queryByRole('button', { name: 'Copy amount' })).toBeNull();
     expect(canvas.getByRole('button', { name: /Generate statement/ })).toBeDisabled();
   },
 };
@@ -205,6 +257,7 @@ export const WaitingToBeMarkedPaid: Story = {
     // Generated but not yet marked paid still counts as owed.
     expect(canvas.getByText('Owed $288.00')).toBeInTheDocument();
     expect(canvas.queryByRole('button', { name: /Generate statement/ })).toBeNull();
+    expect(canvas.queryByRole('button', { name: /^I paid/ })).toBeNull();
     expect(
       canvas.getByRole('link', { name: 'Classes held Oct 10, 2026: $288.00' })
     ).toHaveAttribute('href', '/payouts/instructor-statements/stmt-juniper-oct');

@@ -1,19 +1,33 @@
 /**
  * Room domain types
  *
- * Rooms are bookable spaces at the shop whose occupancy is tracked through
- * CalendarEvents (`CalendarEvent.room`). Modeled as a string union rather
- * than a managed entity — there is one contested room today (Spruce) and
- * adding another is a one-line change.
+ * A room is a bookable space at the studio. Admins manage the list on the
+ * Rooms page; everything that uses a room (events, lessons, classes, Music
+ * Together sections) stores its id, and occupancy is read from CalendarEvents
+ * (`CalendarEvent.room`).
  */
 import type { CalendarEventType } from './calendar-event';
 
-export type Room = 'spruce';
+/** The id of a room. `spruce` for the Spruce Room, a generated id for others. */
+export type RoomId = Room['id'];
 
-/**
- * All valid rooms for validation
- */
-export const ROOMS: Room[] = ['spruce'];
+export interface Room {
+  id: string;
+  name: string;
+  /**
+   * False once the room is retired: it can't be picked for anything new, and
+   * what was booked in it keeps its name and its place on the schedule.
+   */
+  active: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type CreateRoomInput = Pick<Room, 'name'>;
+
+export type UpdateRoomInput = Partial<Pick<Room, 'name' | 'active'>> & {
+  id: RoomId;
+};
 
 /**
  * The room a lesson occupies when it names none.
@@ -23,7 +37,19 @@ export const ROOMS: Room[] = ['spruce'];
  * conflict check has to read it the same way, or a lesson that never had its
  * slot checked still shows up holding the room.
  */
-export const DEFAULT_LESSON_ROOM: Room = 'spruce';
+export const DEFAULT_LESSON_ROOM: RoomId = 'spruce';
+
+/**
+ * The Spruce Room as it is before anyone edits it. It was in use before rooms
+ * were stored, so it exists whether or not it has a document.
+ */
+export const BUILT_IN_ROOM: Room = {
+  id: DEFAULT_LESSON_ROOM,
+  name: 'Spruce Room',
+  active: true,
+  createdAt: new Date(0),
+  updatedAt: new Date(0),
+};
 
 /**
  * The room a lesson (or a standing lesson arrangement) actually occupies.
@@ -31,18 +57,32 @@ export const DEFAULT_LESSON_ROOM: Room = 'spruce';
  * The one place that decides it: the write paths stamp it, the conflict check
  * tests it, and `onLessonWrite` mirrors it into the room's calendar.
  */
-export function lessonRoom(room: Room | null | undefined): Room {
+export function lessonRoom(room: RoomId | null | undefined): RoomId {
   return room ?? DEFAULT_LESSON_ROOM;
 }
 
 /**
- * Human-readable label for a room
+ * A room's name, from the list of rooms. Before the list loads, only the
+ * Spruce Room's is known.
  */
-export function getRoomLabel(room: Room): string {
-  const labels: Record<Room, string> = {
-    spruce: 'Spruce Room',
-  };
-  return labels[room];
+export function roomName(id: RoomId, rooms: readonly Room[] = []): string {
+  const room = rooms.find((r) => r.id === id);
+  if (room) return room.name;
+  return id === BUILT_IN_ROOM.id ? BUILT_IN_ROOM.name : 'This room';
+}
+
+/** The lesson default first, then by name. */
+export function sortRooms(rooms: readonly Room[]): Room[] {
+  return [...rooms].sort((a, b) => {
+    if (a.id === DEFAULT_LESSON_ROOM) return -1;
+    if (b.id === DEFAULT_LESSON_ROOM) return 1;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+/** Names are compared this way, so "barn " and "Barn" are the same room. */
+export function sameRoomName(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
 /**

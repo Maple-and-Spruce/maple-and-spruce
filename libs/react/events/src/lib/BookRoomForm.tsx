@@ -18,12 +18,11 @@ import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { TimePicker } from '@mui/x-date-pickers/TimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import type { CreateCalendarEventInput, Room } from '@maple/ts/domain';
-import { getRoomLabel, errorMessageFor } from '@maple/ts/domain';
+import type { CreateCalendarEventInput, RoomId } from '@maple/ts/domain';
+import { DEFAULT_LESSON_ROOM, errorMessageFor } from '@maple/ts/domain';
+import { RoomAvailability, RoomSelect, useRoomName } from '@maple/react/rooms';
 import { calendarEventValidation } from '@maple/ts/validation';
 import { useSignal, useComputed, batch, useSignals } from '@maple/react/signals';
-
-const ROOM: Room = 'spruce';
 
 /** Combine the Y/M/D of `date` with the H/M of `time` into one Date. */
 function combineDateTime(date: Date, time: Date): Date {
@@ -32,25 +31,25 @@ function combineDateTime(date: Date, time: Date): Date {
   return combined;
 }
 
-interface BookSpruceRoomFormProps {
+interface BookRoomFormProps {
   onSubmit: (input: CreateCalendarEventInput) => Promise<void>;
   isSubmitting?: boolean;
+  /** The room to start on. */
+  initialRoom?: RoomId;
 }
 
 /**
- * Quick form for reserving the Spruce Room for ad-hoc use (Music Together,
- * a private rental, a one-off event). Creates a CalendarEvent with
- * `room: 'spruce'` and `public: false` by default — so it blocks the room
- * across the portal without showing up on the public site calendar (it can
- * be flipped public, e.g. for Music Together).
- *
- * Conflict warnings against existing bookings are deliberately out of scope
- * here — they ship with the day-strip work and cover all scheduling flows.
+ * Quick form for reserving a room for ad-hoc use (Music Together, a private
+ * rental, a one-off event). Creates a CalendarEvent that claims the room and is
+ * `public: false` by default, so it blocks the room across the portal without
+ * showing up on the public site calendar (it can be flipped public, e.g. for
+ * Music Together). An overlap warns but still saves, as it does for events.
  */
-export function BookSpruceRoomForm({
+export function BookRoomForm({
   onSubmit,
   isSubmitting = false,
-}: BookSpruceRoomFormProps) {
+  initialRoom = DEFAULT_LESSON_ROOM,
+}: BookRoomFormProps) {
   useSignals();
 
   // Defaults: next top of the hour today, a one-hour block. The form models a
@@ -66,6 +65,8 @@ export function BookSpruceRoomForm({
   const defaultEnd = new Date(defaultStart);
   defaultEnd.setHours(defaultStart.getHours() + 1);
 
+  const room = useSignal<RoomId>(initialRoom);
+  const roomLabel = useRoomName(room.value);
   const title = useSignal('');
   const date = useSignal<Date>(defaultStart);
   const startTime = useSignal<Date>(defaultStart);
@@ -84,16 +85,16 @@ export function BookSpruceRoomForm({
   );
 
   const buildInput = useCallback(
-    (): CreateCalendarEventInput => ({
+    (location: string): CreateCalendarEventInput => ({
       title: title.value.trim(),
       description: '',
       startDateTime: startDateTime.value,
       endDateTime: endDateTime.value,
       recurrenceRule: repeatWeekly.value ? 'FREQ=WEEKLY' : null,
-      location: getRoomLabel(ROOM),
+      location,
       type: 'event',
       public: isPublic.value,
-      room: ROOM,
+      room: room.value,
       sourceRef: null,
       createdBy: '',
     }),
@@ -102,7 +103,7 @@ export function BookSpruceRoomForm({
     []
   );
 
-  const validation = useComputed(() => calendarEventValidation(buildInput()));
+  const validation = useComputed(() => calendarEventValidation(buildInput('')));
 
   const errors = useComputed<Record<string, string[]>>(() =>
     showValidationErrors.value ? validation.value.getErrors() : {}
@@ -117,7 +118,7 @@ export function BookSpruceRoomForm({
 
     submitError.value = null;
     try {
-      await onSubmit(buildInput());
+      await onSubmit(buildInput(roomLabel));
       // Reset the obvious fields on success; keep date/times so a user can
       // book several adjacent slots quickly.
       batch(() => {
@@ -131,7 +132,7 @@ export function BookSpruceRoomForm({
         errorMessageFor(error, 'Failed to book the room');
     }
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [onSubmit]);
+  }, [onSubmit, roomLabel]);
 
   return (
     <Card variant="outlined">
@@ -151,6 +152,11 @@ export function BookSpruceRoomForm({
               helperText={getFieldError('title')}
               required
               fullWidth
+            />
+
+            <RoomSelect
+              value={room.value}
+              onChange={(next) => (room.value = next)}
             />
 
             <DatePicker
@@ -192,6 +198,12 @@ export function BookSpruceRoomForm({
                 }}
               />
             </Box>
+
+            <RoomAvailability
+              room={room.value}
+              start={startDateTime.value}
+              end={endDateTime.value}
+            />
 
             <FormControlLabel
               control={

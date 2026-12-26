@@ -27,7 +27,10 @@ vi.mock('@maple/firebase/functions', () => {
   }
   return {
     // Hand back the handler so it can be called directly.
-      throwInvalidArgument: (message: string) => {
+    throwFailedPrecondition: (message: string) => {
+      throw new HttpsError('failed-precondition', message);
+    },
+    throwInvalidArgument: (message: string) => {
       throw new HttpsError('invalid-argument', message);
     },
     throwNotFound: (entity: string, id: string) => {
@@ -79,6 +82,21 @@ describe('updateRegistration', () => {
       actorUid: 'uid-1',
       actorEmail: 'staff@example.com',
     });
+  });
+
+  it('will not bring back a registration that was moved to another class', async () => {
+    mocks.findById.mockResolvedValue({
+      ...existing,
+      status: 'cancelled',
+      movedToRegistrationId: 'reg-2',
+    });
+    await expect(call({ id: 'reg-1', status: 'confirmed' })).rejects.toMatchObject({
+      code: 'failed-precondition',
+    });
+    expect(mocks.update).not.toHaveBeenCalled();
+    // Its staff notes can still be edited.
+    await call({ id: 'reg-1', staffNotes: 'Paid the difference in cash' });
+    expect(mocks.update).toHaveBeenCalledTimes(1);
   });
 
   it('adds nothing to the history when the status stays the same', async () => {

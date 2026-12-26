@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   generateClassInstructorStatementValidation,
   markClassInstructorStatementPaidValidation,
+  recordClassInstructorPaymentValidation,
 } from './class-instructor-statement.validation';
 
 describe('generateClassInstructorStatementValidation', () => {
@@ -72,5 +73,51 @@ describe('markClassInstructorStatementPaidValidation', () => {
   it('validates a single field', () => {
     const result = markClassInstructorStatementPaidValidation({ paymentMethod: 'venmo' }, 'paidOn');
     expect(result.getErrors('paymentMethod')).toEqual([]);
+  });
+});
+
+describe('recordClassInstructorPaymentValidation', () => {
+  const valid = {
+    requestId: '0f3b1c52-7a51-4c1e-9d7a-2f6f0c1b9e11',
+    instructorId: 'i1',
+    expectedTotalCents: 39000,
+    paidOn: '2026-11-22',
+    paymentMethod: 'payroll',
+  };
+  const errors = (overrides: object) =>
+    Object.keys(recordClassInstructorPaymentValidation({ ...valid, ...overrides }).getErrors());
+
+  it('passes with the least it needs, and with everything', () => {
+    expect(errors({})).toEqual([]);
+    expect(errors({ throughDate: '2026-11-21', paymentReference: 'PR-1' })).toEqual([]);
+  });
+
+  it('accepts boxes left empty, which the admin app sends as null', () => {
+    const empty = { throughDate: null, paymentReference: null };
+    expect(errors(empty)).toEqual([]);
+    expect(
+      markClassInstructorStatementPaidValidation({
+        id: 's1',
+        paidOn: '2026-11-22',
+        paymentMethod: 'payroll',
+        paymentReference: null as unknown as string,
+      }).hasErrors()
+    ).toBe(false);
+  });
+
+  it.each([
+    ['requestId', { requestId: undefined }],
+    // It becomes a document id, so nothing that could be a path.
+    ['requestId', { requestId: 'aaaaaaaaaaaaaaaa/b' }],
+    ['requestId', { requestId: 'short' }],
+    ['instructorId', { instructorId: '' }],
+    ['expectedTotalCents', { expectedTotalCents: 0 }],
+    ['expectedTotalCents', { expectedTotalCents: 390.5 }],
+    ['expectedTotalCents', { expectedTotalCents: undefined }],
+    ['throughDate', { throughDate: '2026-02-30' }],
+    ['paidOn', { paidOn: '' }],
+    ['paymentMethod', { paymentMethod: 'venmo' }],
+  ])('rejects a bad %s', (field, overrides) => {
+    expect(errors(overrides)).toEqual([field]);
   });
 });

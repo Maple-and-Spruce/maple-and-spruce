@@ -26,6 +26,7 @@ import {
   buildMusicTogetherInternalRosterCsv,
   mtFormatDob,
   mtRefundCents,
+  mtRefundedCents,
   mtSectionFirstSessionAt,
   type RequestState,
   type MusicTogetherSection,
@@ -201,8 +202,9 @@ export function RosterDialog({
   const openCancel = (entry: MusicTogetherRosterEntry) => {
     setCancelTarget(entry);
     setCancelError(null);
-    // Prefill with the policy default; admin can override to any amount.
-    const policy = Math.min(
+    // Prefill with the policy default; admin can override to any amount. A
+    // refund already started has to be finished with the amount it began with.
+    const policy = entry.registration.refund?.requestedCents ?? Math.min(
       mtRefundCents(
         entry.registration.pricePaidCents,
         section ? mtSectionFirstSessionAt(section) : undefined,
@@ -431,6 +433,17 @@ export function RosterDialog({
                         label={entry.pastDue ? 'Past due' : status}
                         color={statusChipColor(status, entry.pastDue)}
                       />
+                      {entry.registration.refund && (
+                        <Typography
+                          variant="caption"
+                          color={entry.registration.refund.error ? 'error' : 'textSecondary'}
+                          sx={{ display: 'block' }}
+                        >
+                          {entry.registration.refund.error
+                            ? `Refund unfinished: ${fmtCents(mtRefundedCents(entry.registration.refund))} of ${fmtCents(entry.registration.refund.requestedCents)} sent`
+                            : `${fmtCents(mtRefundedCents(entry.registration.refund))} refunded`}
+                        </Typography>
+                      )}
                     </TableCell>
                     {(onCancelRegistration || onWaiveInstallment) && (
                       <TableCell align="right">
@@ -568,6 +581,19 @@ export function RosterDialog({
               {cancelError && (
                 <Alert severity="error" onClose={() => setCancelError(null)}>
                   {cancelError}
+                </Alert>
+              )}
+              {cancelTarget.registration.refund && !cancelError && (
+                <Alert severity="info">
+                  An earlier refund did not finish
+                  {cancelTarget.registration.refund.error &&
+                    ` (${cancelTarget.registration.refund.error})`}
+                  .{' '}
+                  {fmtCents(mtRefundedCents(cancelTarget.registration.refund))} of{' '}
+                  {fmtCents(cancelTarget.registration.refund.requestedCents)} is
+                  confirmed. Confirm the same amount to finish it, or enter{' '}
+                  {fmtCents(mtRefundedCents(cancelTarget.registration.refund))} if
+                  you refunded the rest in Square.
                 </Alert>
               )}
               <Typography variant="body2">

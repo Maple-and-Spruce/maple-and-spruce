@@ -11,6 +11,7 @@ import {
   Typography,
   Chip,
   Divider,
+  Link,
   Alert,
   FormControlLabel,
   InputAdornment,
@@ -23,6 +24,8 @@ import {
   halfRefundCents,
   parseDollarsToCents,
   hasOpenRefundReview,
+  isMovedAway,
+  moveSourceProblem,
   refundAmountError,
   refundableAmountCents,
   refundedInSquareAmountCents,
@@ -31,7 +34,10 @@ import {
   type RequestState,
   errorMessageFor,
 } from '@maple/ts/domain';
+import type { RegistrationMoveTarget } from '@maple/ts/firebase/api-types';
+import { MoveRegistrationDialog, type MoveChoice } from './MoveRegistrationDialog';
 import { RegistrationHistory } from './RegistrationHistory';
+import { registrationHref, registrationStatusChip } from './registration-status';
 
 interface RegistrationDetailDialogProps {
   open: boolean;
@@ -56,6 +62,16 @@ interface RegistrationDetailDialogProps {
    * they wrote it (#326).
    */
   onUpdateStaffNotes: (id: string, staffNotes: string) => Promise<void>;
+  /** A class's name and date, for "Moved to". Undefined when not known (yet). */
+  classLabel: (classId: string) => string | undefined;
+  /** Where this registration could move; loaded while the picker is open. */
+  moveTargetsState: RequestState<RegistrationMoveTarget[]>;
+  onMovePickerOpen: (open: boolean) => void;
+  /** Move it to another class. `original` is this registration as it now is. */
+  onMove: (
+    id: string,
+    choice: MoveChoice
+  ) => Promise<{ original: Registration; emailed: boolean }>;
 }
 
 /** Longest staff note; matches the server's validation. */
@@ -124,25 +140,6 @@ function formatDate(date: Date | string): string {
   });
 }
 
-function getStatusColor(
-  status: string
-): 'success' | 'warning' | 'error' | 'default' | 'info' {
-  switch (status) {
-    case 'confirmed':
-      return 'success';
-    case 'pending':
-      return 'warning';
-    case 'cancelled':
-      return 'error';
-    case 'refunded':
-      return 'info';
-    case 'no-show':
-      return 'default';
-    default:
-      return 'default';
-  }
-}
-
 export function RegistrationDetailDialog({
   open,
   onClose,
@@ -151,6 +148,10 @@ export function RegistrationDetailDialog({
   historyState,
   onCancel,
   onUpdateStaffNotes,
+  classLabel,
+  moveTargetsState,
+  onMovePickerOpen,
+  onMove,
 }: RegistrationDetailDialogProps) {
   const [isCancelling, setIsCancelling] = useState(false);
   const [refundChoice, setRefundChoice] = useState<RefundChoice>(
@@ -161,6 +162,8 @@ export function RegistrationDetailDialog({
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancelSuccess, setCancelSuccess] = useState<string | null>(null);
+  const [isPickingMove, setIsPickingMove] = useState(false);
+  const [moveSuccess, setMoveSuccess] = useState<string | null>(null);
   const [staffNotesDraft, setStaffNotesDraft] = useState(
     registration?.staffNotes ?? ''
   );
@@ -182,16 +185,22 @@ export function RegistrationDetailDialog({
     setShowCancelConfirm(false);
     setCancelError(null);
     setCancelSuccess(null);
+    setIsPickingMove(false);
+    setMoveSuccess(null);
   }, [registration?.id]); // oxlint-disable-line react/exhaustive-deps
 
   if (!registration) return null;
 
+  const movedAway = isMovedAway(registration);
+  const canMove = moveSourceProblem(registration) === undefined;
   const canCancel =
     registration.status === 'confirmed' || registration.status === 'pending';
   const hasPayment = !!registration.squarePaymentId;
   // Cancelled without a refund, and the money is still here to send back.
   const canRefundCancelled =
     registration.status === 'cancelled' &&
+    // Moved to another class: the payment is that registration's now.
+    !movedAway &&
     hasPayment &&
     refundableAmountCents(registration) > 0;
   const confirmLabels = canRefundCancelled
@@ -225,6 +234,26 @@ export function RegistrationDetailDialog({
         error: errorMessageFor(error, 'Failed to save'),
       });
     }
+  };
+
+  const setMovePicker = (picking: boolean): void => {
+    setIsPickingMove(picking);
+    onMovePickerOpen(picking);
+  };
+
+  const handleMove = async (
+    choice: MoveChoice,
+    target: RegistrationMoveTarget
+  ): Promise<void> => {
+    const { original, emailed } = await onMove(registration.id, choice);
+    // The move added a line to the staff notes. Add it to the box too, or
+    // saving the box would wipe it. Unsaved typing is kept.
+    const added = (original.staffNotes ?? '').slice(savedStaffNotes.length);
+    setStaffNotesDraft((draft) => `${draft}${added}`.trim());
+    setMoveSuccess(
+      `Moved to ${target.name}.${emailed ? ' The customer was emailed.' : ''}`
+    );
+    setMovePicker(false);
   };
 
   const handleCancel = async () => {
@@ -309,12 +338,37 @@ export function RegistrationDetailDialog({
                 variant="outlined"
                 color={registration.source === 'pos' ? 'primary' : 'default'}
               />
-              <Chip
-                label={registration.status}
-                color={getStatusColor(registration.status)}
-              />
+              <Chip {...registrationStatusChip(registration)} />
             </Box>
           </Box>
+          {registration.movedToRegistrationId && registration.movedToClassId && (
+            <Typography variant="body2">
+              Moved to{' '}
+              <Link
+                href={registrationHref(
+                  registration.movedToClassId,
+                  registration.movedToRegistrationId
+                )}
+              >
+                {classLabel(registration.movedToClassId) ?? 'another class'}
+              </Link>
+              . The seat and payment are there now.
+            </Typography>
+          )}
+          {registration.movedFromRegistrationId &&
+            registration.movedFromClassId && (
+              <Typography variant="body2">
+                Moved from{' '}
+                <Link
+                  href={registrationHref(
+                    registration.movedFromClassId,
+                    registration.movedFromRegistrationId
+                  )}
+                >
+                  {classLabel(registration.movedFromClassId) ?? 'another class'}
+                </Link>
+              </Typography>
+            )}
 
           <Divider />
 
@@ -334,6 +388,11 @@ export function RegistrationDetailDialog({
             {registration.customerPhone && (
               <Typography variant="body2" color="textSecondary">
                 {registration.customerPhone}
+              </Typography>
+            )}
+            {registration.marketingOptIn && (
+              <Typography variant="body2" color="textSecondary">
+                Asked for new class emails
               </Typography>
             )}
           </Box>
@@ -502,6 +561,17 @@ export function RegistrationDetailDialog({
             status={registration.status}
           />
 
+          {/* Move to another class. The result shows where the button was. */}
+          {moveSuccess && <Alert severity="success">{moveSuccess}</Alert>}
+          {canMove && !cancelSuccess && !showCancelConfirm && (
+            <>
+              <Divider />
+              <Button variant="outlined" onClick={() => setMovePicker(true)}>
+                Move to another class
+              </Button>
+            </>
+          )}
+
           {/* Cancel Section, or refund one already cancelled */}
           {(canCancel || canRefundCancelled) && !cancelSuccess && (
             <>
@@ -633,6 +703,17 @@ export function RegistrationDetailDialog({
       <DialogActions>
         <Button onClick={onClose}>Close</Button>
       </DialogActions>
+      {isPickingMove && (
+        <MoveRegistrationDialog
+          registration={registration}
+          fromLabel={
+            classLabel(registration.classId) ?? className ?? 'its class'
+          }
+          targetsState={moveTargetsState}
+          onMove={handleMove}
+          onClose={() => setMovePicker(false)}
+        />
+      )}
     </Dialog>
   );
 }

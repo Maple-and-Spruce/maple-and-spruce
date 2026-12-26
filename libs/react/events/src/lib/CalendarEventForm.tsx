@@ -25,18 +25,16 @@ import type {
   CalendarEvent,
   CalendarEventType,
   CreateCalendarEventInput,
-  Room,
+  RoomId,
 } from '@maple/ts/domain';
 import {
   CALENDAR_EVENT_TYPES,
   DEFAULT_EVENT_LOCATION,
   getCalendarEventTypeLabel,
-  getRoomLabel,
-  ROOMS,
   errorMessageFor,
 } from '@maple/ts/domain';
 import { calendarEventValidation } from '@maple/ts/validation';
-import { RoomAvailability } from '@maple/react/rooms';
+import { RoomAvailability, RoomSelect } from '@maple/react/rooms';
 import {
   useSignal,
   useComputed,
@@ -82,7 +80,7 @@ export function CalendarEventForm({
   const location = useSignal(DEFAULT_EVENT_LOCATION);
   const type = useSignal<CalendarEventType>('event');
   const isPublic = useSignal(true);
-  const room = useSignal<Room | null>(null);
+  const room = useSignal<RoomId | null>(null);
 
   // UI state signals
   const showValidationErrors = useSignal(false);
@@ -363,29 +361,12 @@ export function CalendarEventForm({
           />
 
           {/* Room */}
-          <FormControl fullWidth>
-            <InputLabel id="event-room-label">Room</InputLabel>
-            <Select<Room | ''>
-              labelId="event-room-label"
-              value={room.value ?? ''}
-              label="Room"
-              onChange={(e) =>
-                (room.value =
-                  e.target.value === '' ? null : (e.target.value as Room))
-              }
-            >
-              <MenuItem value="">No specific room</MenuItem>
-              {ROOMS.map((r) => (
-                <MenuItem key={r} value={r}>
-                  {getRoomLabel(r)}
-                </MenuItem>
-              ))}
-            </Select>
-            <FormHelperText>
-              Set this if the event occupies a bookable room — it blocks the
-              room and flags conflicts.
-            </FormHelperText>
-          </FormControl>
+          <RoomSelect
+            value={room.value}
+            onChange={(next) => (room.value = next)}
+            noneLabel="No specific room"
+            helperText="Set this if the event occupies a bookable room. It blocks the room and flags conflicts."
+          />
 
           {/* Room availability for the picked slot */}
           {room.value && (

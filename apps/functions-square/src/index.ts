@@ -19,6 +19,8 @@ if (getApps().length === 0) {
 // (ADR-029, #68). Reads, deletes and categories are on `products` in maple-core.
 export { productCatalog } from '@maple/firebase/maple-functions/product-catalog';
 export { giftCards } from '@maple/firebase/maple-functions/gift-cards';
+// Staff hours: entered with a PIN, approved into Square timecards.
+export { workShifts } from '@maple/firebase/maple-functions/work-shifts';
 
 // Square webhook: moved to the maple-square-webhook codebase
 // (apps/functions-square-webhook). Square's delivery deadline is 10s and this

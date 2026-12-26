@@ -278,6 +278,12 @@ export type {
   DeleteCalendarEventResponse,
   GetRoomScheduleRequest,
   GetRoomScheduleResponse,
+  GetRoomsRequest,
+  GetRoomsResponse,
+  CreateRoomRequest,
+  CreateRoomResponse,
+  UpdateRoomRequest,
+  UpdateRoomResponse,
 } from './calendar-event.types';
 
 // Meta ad-attribution payload (shared by class + Music Together checkout)
@@ -303,6 +309,11 @@ export type {
   UpdateRegistrationResponse,
   CancelRegistrationRequest,
   CancelRegistrationResponse,
+  GetRegistrationMoveTargetsRequest,
+  GetRegistrationMoveTargetsResponse,
+  RegistrationMoveTarget,
+  MoveRegistrationRequest,
+  MoveRegistrationResponse,
   CalculateRegistrationCostRequest,
   CalculateRegistrationCostResponse,
   CreateRegistrationRequest,
@@ -313,6 +324,8 @@ export type {
   GetRegistrationStatusResponse,
   LookupRegistrationForCancellationRequest,
   LookupRegistrationForCancellationResponse,
+  CancelOwnRegistrationRequest,
+  CancelOwnRegistrationResponse,
   RequestRegistrationCancellationRequest,
   RequestRegistrationCancellationResponse,
 } from './registration.types';
@@ -400,6 +413,12 @@ export type {
   GetStudioDayResponse,
 } from './studio-day.types';
 
+// Admin Home dashboard: Square sales by period (#235)
+export type {
+  GetSalesSummaryRequest,
+  GetSalesSummaryResponse,
+} from './sales-summary.types';
+
 // Admin Home dashboard: the studio-wide inbox and "Mark done" (#235)
 export type {
   GetInboxRequest,
@@ -445,6 +464,8 @@ export type {
   GetClassInstructorStatementResponse,
   MarkClassInstructorStatementPaidRequest,
   MarkClassInstructorStatementPaidResponse,
+  RecordClassInstructorPaymentRequest,
+  RecordClassInstructorPaymentResponse,
   VoidClassInstructorStatementRequest,
   VoidClassInstructorStatementResponse,
 } from './class-instructor-payout.types';
@@ -753,3 +774,24 @@ export type {
   PurchaseGiftCardResponse,
   GiftCardPurchaseDetails,
 } from './gift-card-purchase.types';
+// Staff hours: entered with a PIN, approved into Square timecards
+export type {
+  GetMyWorkShiftsRequest,
+  GetMyWorkShiftsResponse,
+  SaveMyWorkShiftRequest,
+  SaveMyWorkShiftResponse,
+  DeleteMyWorkShiftRequest,
+  DeleteMyWorkShiftResponse,
+  GetWorkShiftsRequest,
+  GetWorkShiftsResponse,
+  SaveWorkShiftRequest,
+  SaveWorkShiftResponse,
+  DeleteWorkShiftRequest,
+  DeleteWorkShiftResponse,
+  ApproveWorkShiftRequest,
+  ApproveWorkShiftResponse,
+  GetWorkShiftSettingsRequest,
+  GetWorkShiftSettingsResponse,
+  SaveWorkShiftSettingsRequest,
+  SaveWorkShiftSettingsResponse,
+} from './work-shift.types';

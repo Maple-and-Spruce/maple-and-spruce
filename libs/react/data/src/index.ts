@@ -68,6 +68,7 @@ export {
   type UseCalendarEventsFilters,
 } from './lib/useCalendarEvents';
 export { useCalendarEmbedConfig } from './lib/useCalendarEmbedConfig';
+export { useRooms } from './lib/useRooms';
 export { useRoomSchedule } from './lib/useRoomSchedule';
 
 // Phase 5: Etsy Integration
@@ -82,6 +83,7 @@ export { useEtsyTemplateIndex } from './lib/useEtsyTemplateIndex';
 
 // Phase 5: Sales
 export { useSales, type UseSalesOptions } from './lib/useSales';
+export { useSalesSummary } from './lib/useSalesSummary';
 
 // Phase 5: Artist Payouts
 export {
@@ -116,6 +118,7 @@ export { useFeatureFlags } from './lib/useFeatureFlags';
 export { useDiscounts, type UseDiscountsFilters } from './lib/useDiscounts';
 export {
   useRegistrations,
+  useRegistrationMoveTargets,
   type UseRegistrationsFilters,
 } from './lib/useRegistrations';
 export { useRegistrationHistory } from './lib/useRegistrationHistory';
@@ -136,3 +139,5 @@ export {
   useLessonBilling,
   type LessonBillingData,
 } from './lib/useLessonBilling';
+export { useMyWorkShifts } from './lib/useMyWorkShifts';
+export { useWorkShifts, useWorkShiftSettings } from './lib/useWorkShifts';

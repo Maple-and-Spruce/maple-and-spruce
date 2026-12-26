@@ -23,6 +23,8 @@ describe('registrations router', () => {
       getRegistrations: { handler: 'getRegistrations', role },
       getRegistration: { handler: 'getRegistration', role },
       updateRegistration: { handler: 'updateRegistration', role },
+      getRegistrationMoveTargets: { handler: 'getRegistrationMoveTargets', role },
+      moveRegistration: { handler: 'moveRegistration', role },
     });
     expect(Object.keys(registrations).sort()).toEqual(
       Object.keys(registrationsApi.routes).sort()

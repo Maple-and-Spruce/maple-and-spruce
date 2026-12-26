@@ -1,5 +1,6 @@
 export { RegistrationList } from './lib/RegistrationList';
 export { RegistrationDetailDialog } from './lib/RegistrationDetailDialog';
+export type { MoveChoice } from './lib/MoveRegistrationDialog';
 export { PublicClassCard } from './lib/PublicClassCard';
 export { PrivateHourRoster } from './lib/PrivateHourRoster';
 export { RegistrationCheckoutForm } from './lib/RegistrationCheckoutForm';

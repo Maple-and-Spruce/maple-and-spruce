@@ -64,6 +64,7 @@ export {
 // Invoices service
 export {
   InvoicesService,
+  type CancelInvoiceOutcome,
   type SendInvoiceInput,
   type SendInvoiceResult,
   type InvoiceCustomerInput,
@@ -109,3 +110,10 @@ export {
   isGiftCardCodeTakenError,
   type ListGiftCardActivitiesInput,
 } from './lib/gift-cards.service';
+
+// Labor service (timecards for approved staff hours)
+export {
+  LaborService,
+  TimecardRefusedError,
+  type CreateTimecardInput,
+} from './lib/labor.service';
