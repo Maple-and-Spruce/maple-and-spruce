@@ -340,7 +340,14 @@ Codes are **globally unique across programs** — a customer types a code withou
 - `registrations` — **domain router** in `maple-core` (ADR-029, #74), admin + clerk on every route:
   `registrations/getRegistrations`, `registrations/getRegistration`,
   `registrations/updateRegistration` (the public price preview, `calculateRegistrationCost`, is on
-  `publicSite`)
+  `publicSite`), `registrations/getRegistrationMoveTargets` (upcoming seat classes with room for a
+  registration) and `registrations/moveRegistration`
+  - `moveRegistration` _(moves a registration and its payment to another class in one transaction: the
+    original becomes `cancelled` with `movedToRegistrationId`, a `confirmed` one with
+    `movedFromRegistrationId` takes over the `squarePaymentId`, both get a staff note and a history
+    entry, and the customer's email is queued. No money moves. Asking twice returns the first result.
+    Anything that adds up money by registration must skip `isMovedAway` ones: two registrations share
+    one payment.)_
 - `sendClassReminders` _(scheduled, prod only — daily at 8:00 AM ET; queues a day-of reminder email per paid registration whose class has a session today; idempotent via `reminderSentForSessions[sessionIso]`. Also emails staff about classes a week out below their minimum, and emails each class's instructor the customer notes the day before its first session (#325))_
 
 ### Calendar Events

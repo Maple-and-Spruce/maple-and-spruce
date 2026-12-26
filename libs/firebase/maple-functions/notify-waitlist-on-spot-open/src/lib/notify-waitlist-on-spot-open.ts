@@ -30,6 +30,7 @@ import {
   getFirstSession,
   isPrivateHourBookable,
   isPrivateHoursClass,
+  isRegistrationWindowOpen,
   waitlistEntriesForHour,
 } from '@maple/ts/domain';
 import type { RegistrationStatus } from '@maple/ts/domain';
@@ -172,6 +173,9 @@ export const notifyWaitlistOnSpotOpen = onDocumentWritten(
         .filter((e) => !e.slotStart || new Date(e.slotStart).getTime() === t)
         .map((e) => e.id);
     } else {
+      // The class has started, or its sign-up closed: a spot nobody can take.
+      // Common when staff move someone to a make-up after a missed class.
+      if (!isRegistrationWindowOpen(publishable)) return;
       classDate = formatSessionDate(getFirstSession(publishable).dateTime);
     }
 

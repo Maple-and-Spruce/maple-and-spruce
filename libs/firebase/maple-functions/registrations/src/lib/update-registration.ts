@@ -6,6 +6,7 @@
  */
 import {
   type FunctionContext,
+  throwFailedPrecondition,
   throwInvalidArgument,
   throwNotFound,
   throwValidationError,
@@ -14,6 +15,7 @@ import {
   RegistrationActivityRepository,
   RegistrationRepository,
 } from '@maple/firebase/database';
+import { isMovedAway } from '@maple/ts/domain';
 import { registrationValidation } from '@maple/ts/validation';
 import type {
   UpdateRegistrationRequest,
@@ -39,6 +41,13 @@ export async function updateRegistration(
   const existing = await RegistrationRepository.findById(data.id);
   if (!existing) {
     throwNotFound('Registration', data.id);
+  }
+
+  // Its seat and payment are on the class it was moved to.
+  if (data.status && data.status !== existing.status && isMovedAway(existing)) {
+    throwFailedPrecondition(
+      'This registration was moved to another class. Change that one instead.'
+    );
   }
 
   const fields = Object.keys(data).filter((key) => key !== 'id');

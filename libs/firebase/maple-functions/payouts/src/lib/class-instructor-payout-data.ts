@@ -1,7 +1,7 @@
 /**
  * Loads what `buildOnDemandStatementDraft` needs: instructors, the classes
  * with a session up to the current month (back to the payout start month)
- * and their registrations, any refunded
+ * and their registrations, any refunded or moved-away
  * registration's class, the ledger entries already claimed for those
  * registrations, and which of those entries' statements are paid.
  *
@@ -48,12 +48,13 @@ export async function loadPayoutMonthData(
   month: string,
   instructorId?: string
 ): Promise<PayoutMonthData> {
-  const [allInstructors, allClasses, refunded] = await Promise.all([
+  const [allInstructors, allClasses, refunded, movedAway] = await Promise.all([
     instructorId
       ? InstructorRepository.findById(instructorId).then((i) => (i ? [i] : []))
       : InstructorRepository.findAll(),
     ClassRepository.findAll(instructorId ? { instructorId } : undefined),
     RegistrationRepository.findAll({ status: 'refunded' }),
+    RegistrationRepository.findMovedAway(),
   ]);
 
   const taught = allClasses.filter((c) => c.instructorId);
@@ -66,13 +67,14 @@ export async function loadPayoutMonthData(
     registrationsByClass[c.id] = registrations[i];
   });
 
-  // A refund can reach back to a class outside the window (one paid out
-  // before the start month, on purpose). Its refunded registrations are all
+  // A refund or a move can reach back to a class outside the window (one paid
+  // out before the start month, on purpose). Its refunded and moved-away
+  // registrations (never both: a move leaves it `cancelled`) are all
   // the builder needs to net off what was paid for them.
   const inWindowIds = new Set(inWindow.map((c) => c.id));
   const byId = new Map(taught.map((c) => [c.id, c]));
   const reachedBack: Class[] = [];
-  for (const registration of refunded) {
+  for (const registration of [...refunded, ...movedAway]) {
     const classEntity = byId.get(registration.classId);
     if (!classEntity || inWindowIds.has(classEntity.id)) continue;
     if (!registrationsByClass[classEntity.id]) {

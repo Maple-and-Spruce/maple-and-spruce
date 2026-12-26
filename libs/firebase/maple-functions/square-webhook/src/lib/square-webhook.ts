@@ -34,6 +34,7 @@ import {
 import { FirebaseProject } from '@maple/firebase/functions';
 import {
   findVariantBySquareId,
+  isMovedAway,
   isSquareRefundRecorded,
   isSquareRefundUnambiguous,
   type CraftClubMemberStatus,
@@ -457,9 +458,14 @@ export async function handleRefundEvent(
     at: Number.isNaN(parsedAt.getTime()) ? new Date() : parsedAt,
   };
 
-  if (!isSquareRefundUnambiguous(matches)) {
+  // A registration moved to another class leaves its original on the same
+  // payment. The money belongs to the new one, so the original is not a match.
+  const holding = matches.filter((r) => !isMovedAway(r));
+  const owners = holding.length > 0 ? holding : matches;
+
+  if (!isSquareRefundUnambiguous(owners)) {
     const flagged: string[] = [];
-    for (const registration of matches) {
+    for (const registration of owners) {
       const result = await RegistrationRepository.flagSquareRefundForReview(
         registration.id,
         input
@@ -474,11 +480,11 @@ export async function handleRefundEvent(
     }
     return {
       action: 'flagged',
-      details: `refund ${refundId} of ${amountCents} cents on a payment with ${matches.length} registration(s) (${matches.map((r) => r.source).join(', ')}); flagged for review: ${flagged.join(', ')}`,
+      details: `refund ${refundId} of ${amountCents} cents on a payment with ${owners.length} registration(s) (${owners.map((r) => r.source).join(', ')}); flagged for review: ${flagged.join(', ')}`,
     };
   }
 
-  const [registration] = matches;
+  const [registration] = owners;
   const result = await RegistrationRepository.applySquareRefund(
     registration.id,
     input

@@ -188,6 +188,21 @@ export interface Registration {
    * registration (which refunds it) or marks the item done.
    */
   cancellationRequestedAt?: Date;
+  /**
+   * Staff moved this registration to another class (`moveRegistration`): it is
+   * `cancelled`, and the registration named here now holds the seat AND the
+   * payment. Both share one `squarePaymentId`, so anything counting money must
+   * skip this one (`isMovedAway`).
+   */
+  movedToRegistrationId?: string;
+  /** The class it was moved to. */
+  movedToClassId?: string;
+  /** When it was moved away. */
+  movedAt?: Date;
+  /** The registration this one was moved from, which it took the payment over from. */
+  movedFromRegistrationId?: string;
+  /** The class it was moved from. */
+  movedFromClassId?: string;
   /** Human-readable confirmation number (e.g. MS-XXXXXX) shown to the buyer. */
   confirmationNumber?: string;
   /**
@@ -252,13 +267,25 @@ export type CreateRegistrationInput = Omit<
   | 'refundReviewAmountCents'
   | 'refundReviewId'
   | 'cancellationRequestedAt'
+  | RegistrationMoveField
 >;
+
+/** Written only by a move, never by a create or an edit. */
+type RegistrationMoveField =
+  | 'movedToRegistrationId'
+  | 'movedToClassId'
+  | 'movedAt'
+  | 'movedFromRegistrationId'
+  | 'movedFromClassId';
 
 /**
  * Input for updating a registration (e.g., status change, refund)
  */
 export type UpdateRegistrationInput = Partial<
-  Omit<Registration, 'id' | 'createdAt' | 'updatedAt' | 'classId'>
+  Omit<
+    Registration,
+    'id' | 'createdAt' | 'updatedAt' | 'classId' | RegistrationMoveField
+  >
 > & {
   id: string;
 };

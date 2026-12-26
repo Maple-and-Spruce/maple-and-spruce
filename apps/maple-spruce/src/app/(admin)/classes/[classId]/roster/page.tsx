@@ -30,6 +30,7 @@ import type {
   RegistrationStatus,
 } from '@maple/ts/domain';
 import {
+  describeClassForMove,
   formatPrivateHourStart,
   getBookableCapacity,
   isPrivateHoursClass,
@@ -43,10 +44,12 @@ import {
 } from '@maple/react/registrations';
 import {
   useRegistrations,
+  useRegistrationMoveTargets,
   useRegistrationHistory,
   useClasses,
   useClassWaitlist,
 } from '../../../../../hooks';
+import type { MoveChoice } from '@maple/react/registrations';
 import type { UseRegistrationsFilters } from '@maple/react/data';
 
 /**
@@ -96,8 +99,12 @@ export default function ClassRosterPage() {
     [classId, statusFilter]
   );
 
-  const { registrationsState, cancelRegistration, updateRegistration } =
-    useRegistrations(filters, { confirmed: true }); // refunds are made here
+  const {
+    registrationsState,
+    cancelRegistration,
+    updateRegistration,
+    moveRegistration,
+  } = useRegistrations(filters, { confirmed: true }); // refunds are made here
 
   const { waitlistState } = useClassWaitlist(classId);
 
@@ -192,6 +199,19 @@ export default function ClassRosterPage() {
     [cancelRegistration, refetchHistory]
   );
 
+  const [isPickingMove, setIsPickingMove] = useState(false);
+  const moveTargetsState = useRegistrationMoveTargets(
+    isPickingMove ? selectedId : null
+  );
+  const handleMove = useCallback(
+    async (id: string, choice: MoveChoice) => {
+      const moved = await moveRegistration({ id, ...choice });
+      void refetchHistory();
+      return moved;
+    },
+    [moveRegistration, refetchHistory]
+  );
+
   const handleUpdateStaffNotes = useCallback(
     async (id: string, staffNotes: string) => {
       await updateRegistration({ id, staffNotes });
@@ -228,6 +248,13 @@ export default function ClassRosterPage() {
 
   const classMap = useMemo(
     () => new Map(classes.map((c) => [c.id, c.name])),
+    [classes]
+  );
+  const classLabel = useCallback(
+    (id: string) => {
+      const found = classes.find((c) => c.id === id);
+      return found && describeClassForMove(found);
+    },
     [classes]
   );
 
@@ -488,6 +515,10 @@ export default function ClassRosterPage() {
         historyState={historyState}
         onCancel={handleCancel}
         onUpdateStaffNotes={handleUpdateStaffNotes}
+        classLabel={classLabel}
+        moveTargetsState={moveTargetsState}
+        onMovePickerOpen={setIsPickingMove}
+        onMove={handleMove}
       />
       {/* Copy success toast */}
       <Snackbar

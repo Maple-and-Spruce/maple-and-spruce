@@ -273,6 +273,33 @@ describe('cancelRegistration', () => {
       });
     });
 
+    it('sends a moved original to the registration that has the payment', async () => {
+      mocks.findById.mockResolvedValue({
+        ...registration,
+        status: 'cancelled',
+        source: 'pos',
+        movedToRegistrationId: 'reg-2',
+      });
+      for (const request of [{ refund: true }, { refundedInSquare: true }]) {
+        await expect(call({ id: 'reg-1', ...request })).rejects.toThrow(
+          'moved to another class'
+        );
+      }
+      expect(mocks.refundPayment).not.toHaveBeenCalled();
+      expect(mocks.markRefundedInSquare).not.toHaveBeenCalled();
+    });
+
+    it('refunds the registration it became, after that is cancelled too', async () => {
+      const current = { ...registration, status: 'cancelled', source: 'web' };
+      mocks.findById.mockResolvedValue(current);
+      mocks.findAllBySquarePaymentId.mockResolvedValue([
+        { ...current, id: 'reg-0', movedToRegistrationId: 'reg-1' },
+        current,
+      ]);
+      await call({ id: 'reg-1', refund: true });
+      expect(mocks.refundPayment).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
       [0, 'more than $0.00'],
       [-100, 'more than $0.00'],

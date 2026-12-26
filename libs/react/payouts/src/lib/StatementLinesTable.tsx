@@ -72,9 +72,11 @@ export function StatementLinesTable({
           <TableRow key={adjustment.registrationId}>
             <TableCell colSpan={4}>
               <Typography variant="body2">
-                Refund after payout: {adjustment.className}
+                {adjustment.kind === 'moved' ? 'Moved to another class' : 'Refund'} after payout:{' '}
+                {adjustment.className}
                 {adjustment.refundedAt &&
                   ` (refunded ${formatSessionDate(adjustment.refundedAt)})`}
+                {adjustment.movedAt && ` (moved ${formatSessionDate(adjustment.movedAt)})`}
               </Typography>
             </TableCell>
             <TableCell align="right">{formatMoney(adjustment.shareCents)}</TableCell>

@@ -20,6 +20,7 @@ import {
   allocateRefundParts,
   canRefundRegistration,
   formatCentsAsDollars,
+  isMovedAway,
   refundAmountError,
   refundableAmountCents,
   registrationRefundParts,
@@ -269,6 +270,11 @@ async function assertCancelledCanBeSettled(
   if (!data.refund && !data.refundedInSquare) {
     throwFailedPrecondition('Registration is already cancelled');
   }
+  if (isMovedAway(registration)) {
+    throwFailedPrecondition(
+      'This registration was moved to another class and its payment went with it. Refund that one instead.'
+    );
+  }
   if (!registration.squarePaymentId) {
     throwFailedPrecondition('Nothing was paid on this registration');
   }
@@ -280,7 +286,7 @@ async function assertCancelledCanBeSettled(
   const onPayment = await RegistrationRepository.findAllBySquarePaymentId(
     registration.squarePaymentId
   );
-  if (onPayment.some((r) => r.id !== registration.id)) {
+  if (onPayment.some((r) => r.id !== registration.id && !isMovedAway(r))) {
     throwFailedPrecondition(
       'Another registration shares this payment, so it cannot be refunded here. ' +
         'If this one was moved to another class, refund that one instead. ' +

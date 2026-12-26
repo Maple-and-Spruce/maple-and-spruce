@@ -86,3 +86,39 @@ export const Voided: Story = {
     expect(within(canvasElement).getByText(/voided and is kept for the record/)).toBeInTheDocument();
   },
 };
+
+/** A registration moved to another class: before this was paid, and after. */
+export const MovedRegistration: Story = {
+  args: {
+    statementState: {
+      status: 'success',
+      data: {
+        statement: {
+          ...mockStatementPending,
+          adjustments: [
+            {
+              kind: 'moved',
+              registrationId: 'reg-moved',
+              classId: 'class-clay',
+              className: 'Hand-Built Clay',
+              movedAt: new Date('2026-10-20T16:00:00Z'),
+              shareCents: -4000,
+            },
+          ],
+        },
+        staleReasons: [
+          { kind: 'registration-no-longer-earns', classId: 'class-glass', registrationId: 'reg-001', status: 'cancelled', moved: true },
+        ],
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(
+      canvas.getByText('A registration on this statement was moved to another class.')
+    ).toBeInTheDocument();
+    expect(
+      canvas.getByText(/Moved to another class after payout: Hand-Built Clay/)
+    ).toBeInTheDocument();
+  },
+};

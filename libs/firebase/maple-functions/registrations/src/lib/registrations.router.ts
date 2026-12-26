@@ -12,7 +12,9 @@
 import { Functions, Role } from '@maple/firebase/functions';
 import { registrationsApi } from '@maple/ts/firebase/api-contract';
 import { getRegistration } from './get-registration';
+import { getRegistrationMoveTargets } from './get-registration-move-targets';
 import { getRegistrations } from './get-registrations';
+import { moveRegistration } from './move-registration';
 import { updateRegistration } from './update-registration';
 
 export const registrations = Functions.router(registrationsApi, {
@@ -30,4 +32,14 @@ export const registrations = Functions.router(registrationsApi, {
   updateRegistration: Functions.endpoint
     .requiringRole([Role.Admin, Role.Clerk])
     .asRoute(updateRegistration),
+
+  /** The classes a registration could move to. */
+  getRegistrationMoveTargets: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute(getRegistrationMoveTargets),
+
+  /** Move a registration, and its payment, to another class. No money moves. */
+  moveRegistration: Functions.endpoint
+    .requiringRole([Role.Admin, Role.Clerk])
+    .asRoute(moveRegistration),
 });

@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   classFindById: vi.fn(),
   registrationFindByClassId: vi.fn(),
   registrationFindAll: vi.fn(),
+  registrationFindMovedAway: vi.fn(async (): Promise<unknown[]> => []),
   ledgerFindByRegistrationIds: vi.fn(),
   statementFindAll: vi.fn(),
   statementFindById: vi.fn(),
@@ -54,6 +55,7 @@ vi.mock('@maple/firebase/database', () => ({
   RegistrationRepository: {
     findByClassId: mocks.registrationFindByClassId,
     findAll: mocks.registrationFindAll,
+    findMovedAway: mocks.registrationFindMovedAway,
   },
   PayoutLedgerRepository: { findByRegistrationIds: mocks.ledgerFindByRegistrationIds },
   ClassInstructorStatementRepository: {
@@ -268,6 +270,31 @@ describe('payouts router', () => {
       expect(mocks.registrationFindByClassId).toHaveBeenCalledTimes(1);
       expect(owed.adjustmentsCents).toBe(-4000);
       expect(owed.shareCents).toBe(4000);
+    });
+
+    it('takes back what was paid for a registration later moved off a class outside the window', async () => {
+      const oldClass = { ...octoberClass, id: 'class-old', sessions: [{ dateTime: new Date('2025-10-07T22:00:00Z') }] };
+      mocks.classFindAll.mockResolvedValue([octoberClass, oldClass]);
+      mocks.registrationFindMovedAway.mockResolvedValueOnce([
+        {
+          ...registration,
+          id: 'reg-old',
+          classId: 'class-old',
+          status: 'cancelled',
+          squarePaymentId: 'pay-old',
+          movedToRegistrationId: 'reg-new',
+        },
+      ]);
+      mocks.ledgerFindByRegistrationIds.mockResolvedValue([
+        { id: 'class-session_reg-old_0', kind: 'class-session', registrationId: 'reg-old', statementId: 'stmt-2025', shareCents: 4000 },
+      ]);
+      mocks.statementFindByIds.mockResolvedValue([{ id: 'stmt-2025', status: 'paid' }]);
+
+      const [owed] = (await preview()) as { adjustmentsCents: number; adjustments: unknown[] }[];
+      expect(owed.adjustmentsCents).toBe(-4000);
+      expect(owed.adjustments).toEqual([
+        expect.objectContaining({ kind: 'moved', registrationId: 'reg-old' }),
+      ]);
     });
 
     it('counts a statement that is generated but not marked paid as still owed', async () => {

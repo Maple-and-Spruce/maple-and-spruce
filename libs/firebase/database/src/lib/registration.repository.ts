@@ -82,6 +82,11 @@ function docToRegistration(
     cancellationRequestedAt: data.cancellationRequestedAt
       ? toDate(data.cancellationRequestedAt)
       : undefined,
+    movedToRegistrationId: data.movedToRegistrationId ?? undefined,
+    movedToClassId: data.movedToClassId ?? undefined,
+    movedAt: data.movedAt ? toDate(data.movedAt) : undefined,
+    movedFromRegistrationId: data.movedFromRegistrationId ?? undefined,
+    movedFromClassId: data.movedFromClassId ?? undefined,
     confirmationNumber: data.confirmationNumber,
     // Default to 'web' so registrations created before the source field
     // existed (all of which were web checkouts) read back with a usable value.
@@ -466,6 +471,21 @@ export const RegistrationRepository = {
   },
 
   /**
+   * Every registration moved to another class. Payouts look for ones whose
+   * original class was already paid out. A single range filter → automatic
+   * single-field index.
+   */
+  async findMovedAway(): Promise<Registration[]> {
+    const snapshot = await db
+      .collection(COLLECTION)
+      .where('movedToRegistrationId', '>', '')
+      .get();
+    return snapshot.docs
+      .map((doc) => docToRegistration(doc))
+      .filter((r): r is Registration => r !== undefined);
+  },
+
+  /**
    * Fold a completed Square refund into a registration, in a transaction so
    * two deliveries of the same event (Square retries, and sends both
    * `refund.created` and `refund.updated`) cannot both count it.
@@ -603,6 +623,13 @@ export const RegistrationRepository = {
       'updatedAt',
       now
     );
+  },
+
+  /** A registration read inside a caller's own transaction. */
+  fromSnapshot(
+    snapshot: FirebaseFirestore.DocumentSnapshot
+  ): Registration | undefined {
+    return docToRegistration(snapshot);
   },
 
   /**
