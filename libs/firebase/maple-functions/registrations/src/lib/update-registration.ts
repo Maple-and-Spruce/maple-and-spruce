@@ -53,7 +53,8 @@ export async function updateRegistration(
   const fields = Object.keys(data).filter((key) => key !== 'id');
   if (fields.length > 0) {
     const result = registrationValidation(
-      { ...existing, ...data },
+      // Staff may clear a phone number, even one given for texts.
+      { ...existing, ...data, textOptIn: undefined },
       fields
     );
     if (result.hasErrors()) {

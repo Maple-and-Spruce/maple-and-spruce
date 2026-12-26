@@ -90,6 +90,11 @@ export interface Registration {
    */
   marketingOptInResult?: 'added' | 'refused';
   /**
+   * The customer ticked "Text me class reminders and a review link" at
+   * checkout. Only `true` is consent to texts; absent means never asked.
+   */
+  textOptIn?: boolean;
+  /**
    * Number of spots. Server derives this from `1 + additionalAttendees.length`
    * so capacity rollups, pricing, and admin views keep working unchanged.
    */
@@ -259,6 +264,12 @@ export interface Registration {
    * asked for a review after every class.
    */
   followUpSentAt?: Date;
+  /**
+   * When each of the two texts per class went out (`class-texts.ts`). Our
+   * published terms promise no more than these two.
+   */
+  textReminderSentAt?: Date;
+  textReviewSentAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -276,6 +287,8 @@ export type CreateRegistrationInput = Omit<
   | 'reminderSentAt'
   | 'reminderSentForSessions'
   | 'followUpSentAt'
+  | 'textReminderSentAt'
+  | 'textReviewSentAt'
   | 'marketingOptInResult'
   | 'refundedAt'
   | 'refundedAmountCents'

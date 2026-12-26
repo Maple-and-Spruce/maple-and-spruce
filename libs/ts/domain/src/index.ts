@@ -29,6 +29,7 @@ export * from './lib/schedule-format';
 export * from './lib/local-days';
 export * from './lib/class-category';
 export * from './lib/registration';
+export * from './lib/us-phone';
 export * from './lib/apple-pay-handoff';
 export * from './lib/registration-activity';
 export * from './lib/registration-move';

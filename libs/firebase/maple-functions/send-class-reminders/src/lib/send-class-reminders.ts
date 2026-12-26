@@ -29,6 +29,8 @@
  *   7. Retry mailing list opt-ins that never reached MailerLite (see
  *      `retry-opt-ins.ts`).
  *
+ *   8. Text the customers who asked for texts (see `class-texts.ts`).
+ *
  * Emails are queued via the firestore-send-email extension by writing a doc
  * to the `mail` collection. The Handlebars template body lives in the
  * `email-templates/class-reminder` Firestore doc (seeded by
@@ -63,6 +65,12 @@ import {
   runClassFollowUps,
   type ClassFollowUpResult,
 } from './class-follow-up';
+import {
+  EMPTY_TEXTS_RESULT,
+  runClassTexts,
+  twilioApiKeySecret,
+  type ClassTextsResult,
+} from './class-texts';
 import {
   EMPTY_RETRY_RESULT,
   mailerLiteApiKey,
@@ -123,6 +131,8 @@ export interface SendClassRemindersResult {
   followUps: ClassFollowUpResult;
   /** Mailing list sign-ups that had not reached MailerLite, tried again */
   optInRetries: RetryOptInsResult;
+  /** Texts, for customers who asked for them */
+  texts: ClassTextsResult;
 }
 
 /**
@@ -263,6 +273,18 @@ export async function runSendClassReminders(
     optInRetries = { ...EMPTY_RETRY_RESULT };
   }
 
+  let texts: ClassTextsResult;
+  try {
+    texts = await runClassTexts(
+      publishedClasses,
+      googleReviewUrl.value(),
+      now
+    );
+  } catch (error) {
+    console.error('[sendClassReminders] Texts failed', error);
+    texts = { ...EMPTY_TEXTS_RESULT };
+  }
+
   const todayClasses = publishedClasses
     .map((c) => ({ class: c, session: findSessionToday(c, start, end) }))
     .filter(
@@ -283,6 +305,7 @@ export async function runSendClassReminders(
       instructorNotes,
       followUps,
       optInRetries,
+      texts,
     };
   }
 
@@ -374,6 +397,7 @@ export async function runSendClassReminders(
     instructorNotes,
     followUps,
     optInRetries,
+    texts,
   };
 }
 
@@ -385,7 +409,7 @@ export const sendClassReminders = onSchedule(
     schedule: '0 8 * * *', // 8:00 AM every day
     timeZone: TIMEZONE,
     region: 'us-east4',
-    secrets: [mailerLiteApiKey],
+    secrets: [mailerLiteApiKey, twilioApiKeySecret],
   },
   async () => {
     await runSendClassReminders(new Date());

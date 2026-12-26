@@ -31,6 +31,7 @@
     "../../libs/firebase/maple-functions/send-music-together-conversion/**/*.ts",
     "../../libs/firebase/meta-capi/**/*.ts",
     "../../libs/firebase/mailerlite/**/*.ts",
+    "../../libs/firebase/twilio/**/*.ts",
     "../../libs/firebase/maple-functions/craft-club/**/*.ts",
     "../../libs/firebase/maple-functions/request-music-together-manage-link/**/*.ts",
     "../../libs/firebase/maple-functions/request-registration-cancellation/**/*.ts",

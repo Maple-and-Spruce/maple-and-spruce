@@ -354,7 +354,7 @@ Codes are **globally unique across programs** — a customer types a code withou
     entry, and the customer's email is queued. No money moves. Asking twice returns the first result.
     Anything that adds up money by registration must skip `isMovedAway` ones: two registrations share
     one payment.)_
-- `sendClassReminders` _(scheduled, prod only — daily at 8:00 AM ET; queues a day-of reminder email per paid registration whose class has a session today; idempotent via `reminderSentForSessions[sessionIso]`. Also emails staff about classes a week out below their minimum, and emails each class's instructor the customer notes the day before its first session (#325), and emails customers a review link the day after their last session (`docs/guides/class-email-opt-in.md`))_
+- `sendClassReminders` _(scheduled, prod only — daily at 8:00 AM ET; queues a day-of reminder email per paid registration whose class has a session today; texts customers who asked for texts, off until Twilio is set up (`docs/guides/class-texts.md`); idempotent via `reminderSentForSessions[sessionIso]`. Also emails staff about classes a week out below their minimum, and emails each class's instructor the customer notes the day before its first session (#325), and emails customers a review link the day after their last session (`docs/guides/class-email-opt-in.md`))_
 
 ### Calendar Events
 - `calendar` — **domain router** in `maple-core` (ADR-029, #73) for the staff side of the calendar:

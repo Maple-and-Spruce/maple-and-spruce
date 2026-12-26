@@ -7,6 +7,7 @@
  * @see https://vestjs.dev/
  */
 import { test, enforce, only } from 'vest';
+import { toUsPhoneE164 } from '@maple/ts/domain';
 import { staticSuite } from './static-suite';
 
 /**
@@ -20,6 +21,8 @@ export interface RegistrationValidationInput {
   customerEmail?: string;
   customerName?: string;
   customerPhone?: string;
+  /** Asked for texts, so the phone number stops being optional. */
+  textOptIn?: boolean;
   quantity?: number;
   notes?: string;
   staffNotes?: string;
@@ -78,6 +81,12 @@ export const registrationValidation = staticSuite(
         enforce(data.customerPhone).matches(
           /^[+]?[\d\s()-]{7,20}$/
         );
+      }
+    });
+
+    test('customerPhone', 'Enter a US mobile number to get texts', () => {
+      if (data.textOptIn) {
+        enforce(toUsPhoneE164(data.customerPhone)).isNotNullish();
       }
     });
 

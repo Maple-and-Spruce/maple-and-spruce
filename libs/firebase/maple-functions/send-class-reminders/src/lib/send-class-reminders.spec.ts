@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   runInstructorClassNotes: vi.fn(),
   runClassFollowUps: vi.fn(),
   retryMissedOptIns: vi.fn(),
+  runClassTexts: vi.fn(),
   findByClassId: vi.fn(),
   markReminderSentForSession: vi.fn(),
   mailAdd: vi.fn(),
@@ -44,6 +45,16 @@ vi.mock('./instructor-class-notes', () => ({
   },
 }));
 
+vi.mock('./class-texts', () => ({
+  twilioApiKeySecret: {},
+  runClassTexts: mocks.runClassTexts,
+  EMPTY_TEXTS_RESULT: {
+    remindersSent: 0,
+    reviewsSent: 0,
+    refused: 0,
+    failed: 0,
+  },
+}));
 vi.mock('./retry-opt-ins', () => ({
   mailerLiteApiKey: {},
   retryMissedOptIns: mocks.retryMissedOptIns,
@@ -305,5 +316,32 @@ describe('runSendClassReminders: customer notes to instructors (#325)', () => {
     const result = await runSendClassReminders(NOW);
     expect(result.instructorNotes.emailsSent).toBe(0);
     expect(result.mailQueued).toBe(0);
+  });
+});
+
+describe('runSendClassReminders: texts', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.findAll.mockResolvedValue([]);
+  });
+
+  it('sends them and reports the counts', async () => {
+    const counts = { remindersSent: 2, reviewsSent: 1, refused: 0, failed: 0 };
+    mocks.runClassTexts.mockResolvedValue(counts);
+    const result = await runSendClassReminders(NOW);
+    expect(mocks.runClassTexts).toHaveBeenCalledWith(
+      [],
+      'mock-GOOGLE_REVIEW_URL',
+      NOW
+    );
+    expect(result.texts).toEqual(counts);
+  });
+
+  it('never lets a failure stop the reminder emails', async () => {
+    mocks.runClassTexts.mockRejectedValue(new Error('boom'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const result = await runSendClassReminders(NOW);
+    expect(result.mailQueued).toBe(0);
+    expect(result.texts.remindersSent).toBe(0);
   });
 });

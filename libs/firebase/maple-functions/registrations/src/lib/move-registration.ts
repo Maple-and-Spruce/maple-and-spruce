@@ -55,6 +55,8 @@ const NOT_COPIED: readonly string[] = [
   'reminderSentAt',
   'reminderSentForSessions',
   'followUpSentAt',
+  'textReminderSentAt',
+  'textReviewSentAt',
   'cancellationRequestedAt',
 ];
 

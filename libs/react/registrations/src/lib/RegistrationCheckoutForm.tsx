@@ -33,6 +33,7 @@ import type { CardTokenizeResult, GiftCardFieldApi } from './SquareCardForm';
 import { GiftCardSection, type GiftCardStatus } from './GiftCardSection';
 import { CostSummary } from './CostSummary';
 import { MarketingOptIn } from './MarketingOptIn';
+import { TextOptIn } from './TextOptIn';
 import { ShortRegistrationFields } from './ShortRegistrationFields';
 import { ShortCostLines } from './ShortCostLines';
 import {
@@ -250,6 +251,8 @@ interface RegistrationCheckoutFormProps {
     customerPhone?: string;
     /** The buyer ticked "Email me new classes". */
     marketingOptIn?: boolean;
+    /** The buyer ticked "Text me class reminders". */
+    textOptIn?: boolean;
     quantity: number;
     additionalAttendees?: Attendee[];
     slotStart?: string;
@@ -287,6 +290,8 @@ interface RegistrationCheckoutFormProps {
     customerPhone?: string;
     /** The buyer ticked "Email me new classes". */
     marketingOptIn?: boolean;
+    /** The buyer ticked "Text me class reminders". */
+    textOptIn?: boolean;
     quantity: number;
     additionalAttendees?: Attendee[];
     slotStart?: string;
@@ -333,6 +338,8 @@ interface RegistrationCheckoutFormProps {
    * behind a link. Both collect the same answers and pay the same way.
    */
   layout?: RegistrationFormLayout;
+  /** Offer "Text me class reminders and a review link". Default false. */
+  offerTexts?: boolean;
 }
 
 export type RegistrationFormLayout = 'full' | 'short';
@@ -352,6 +359,7 @@ export function RegistrationCheckoutForm({
   onPreviewGiftCard,
   checkBrowserVerification,
   layout = 'full',
+  offerTexts = false,
 }: RegistrationCheckoutFormProps) {
   useSignals();
   const isShort = layout === 'short';
@@ -362,6 +370,7 @@ export function RegistrationCheckoutForm({
   const customerPhone = useSignal('');
   // Never ticked for them: only their own tick is consent.
   const marketingOptIn = useSignal(false);
+  const textOptIn = useSignal(false);
   const additionalAttendees = useSignal<AttendeeRow[]>([]);
   const discountCode = useSignal('');
   const notes = useSignal('');
@@ -522,6 +531,7 @@ export function RegistrationCheckoutForm({
       customerName: customerName.value,
       customerEmail: customerEmail.value,
       customerPhone: customerPhone.value || undefined,
+      textOptIn: textOptIn.value,
       quantity: quantity.value,
       notes: notes.value || undefined,
       additionalAttendees: additionalAttendeesPayload.value,
@@ -808,6 +818,7 @@ export function RegistrationCheckoutForm({
         customerName: customerName.value.trim(),
         customerPhone: customerPhone.value.trim() || undefined,
         marketingOptIn: marketingOptIn.value,
+        textOptIn: textOptIn.value,
         quantity: quantity.value,
         additionalAttendees:
           additionalAttendeesPayload.value.length > 0
@@ -851,6 +862,7 @@ export function RegistrationCheckoutForm({
       customerEmail,
       customerPhone,
       marketingOptIn,
+      textOptIn,
       quantity,
       additionalAttendeesPayload,
       discountCode,
@@ -1040,6 +1052,7 @@ export function RegistrationCheckoutForm({
         customerName: customerName.value.trim(),
         customerPhone: customerPhone.value.trim() || undefined,
         marketingOptIn: marketingOptIn.value,
+        textOptIn: textOptIn.value,
         quantity: quantity.value,
         additionalAttendees:
           additionalAttendeesPayload.value.length > 0
@@ -1077,6 +1090,7 @@ export function RegistrationCheckoutForm({
     customerEmail,
     customerPhone,
     marketingOptIn,
+    textOptIn,
     quantity,
     additionalAttendeesPayload,
     discountCode,
@@ -1233,7 +1247,9 @@ export function RegistrationCheckoutForm({
       if (!isShort) return false;
       const found = validation.value.getErrors();
       batch(() => {
-        if (found['customerPhone'] || found['notes']) moreOpen.value = true;
+        if ((found['customerPhone'] && !textOptIn.value) || found['notes']) {
+          moreOpen.value = true;
+        }
         if (found['additionalAttendees']) extraPeopleOpen.value = true;
         problemRequests.value += 1;
       });
@@ -1625,6 +1641,9 @@ export function RegistrationCheckoutForm({
             }
             marketingOptIn={marketingOptIn.value}
             onMarketingOptInChange={(v) => (marketingOptIn.value = v)}
+            offerTexts={offerTexts}
+            textOptIn={textOptIn.value}
+            onTextOptInChange={(v) => (textOptIn.value = v)}
             phone={customerPhone.value}
             phoneError={getFieldError('customerPhone')}
             onPhoneChange={(v) => (customerPhone.value = formatPhoneNumber(v))}
@@ -1679,8 +1698,17 @@ export function RegistrationCheckoutForm({
                 checked={marketingOptIn.value}
                 onChange={(v) => (marketingOptIn.value = v)}
               />
+              {offerTexts && (
+                <TextOptIn
+                  checked={textOptIn.value}
+                  onChange={(v) => (textOptIn.value = v)}
+                />
+              )}
               <TextField
-                label="Phone Number (optional)"
+                label={
+                  textOptIn.value ? 'Mobile Number' : 'Phone Number (optional)'
+                }
+                required={textOptIn.value}
                 type="tel"
                 value={customerPhone.value}
                 onChange={(e) =>
