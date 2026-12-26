@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@maple/firebase/functions', () => ({
+  assertRoomCanBeBooked: vi.fn(),
   Role: { Admin: 'admin', LessonTeacher: 'lesson-teacher' },
   createRoleFunction: <Req, Res>(
     handler: (data: Req, ctx: unknown) => Promise<Res>,

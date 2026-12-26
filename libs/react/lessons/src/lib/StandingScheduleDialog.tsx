@@ -34,11 +34,14 @@ import {
 import type {
   Instructor,
   LessonBlock,
-  Room,
+  RoomId,
   StudentLessonSchedule,
 } from '@maple/ts/domain';
 import type { BlockStrategy } from '@maple/ts/domain';
+import { RoomSelect } from '@maple/react/rooms';
 import {
+  DEFAULT_LESSON_ROOM,
+  lessonRoom,
   planBlockAttribution,
   SCHEDULE_INTERVAL_WEEKS,
   SCHEDULE_TIME_ZONE,
@@ -75,7 +78,7 @@ export interface StandingScheduleDialogProps {
     intervalWeeks: number;
     /** How to make room when no block covers the time (legacy #835). */
     blockStrategy?: BlockStrategy;
-    room?: Room;
+    room?: RoomId;
     startsOn: Date;
   }) => void;
 }
@@ -129,6 +132,7 @@ export function StandingScheduleDialog({
   const [intervalWeeks, setIntervalWeeks] = useState(
     schedule?.intervalWeeks ?? 1
   );
+  const [room, setRoom] = useState<RoomId>(DEFAULT_LESSON_ROOM);
   const [startsOn, setStartsOn] = useState(toDateValue(new Date()));
   const [blockStrategy, setBlockStrategy] = useState<BlockStrategy | undefined>();
 
@@ -142,6 +146,7 @@ export function StandingScheduleDialog({
     setIntervalWeeks(schedule?.intervalWeeks ?? 1);
     setDurationMinutes(schedule?.durationMinutes ?? 30);
     setStartsOn(toDateValue(schedule?.startsOn ?? new Date()));
+    setRoom(lessonRoom(schedule?.room));
     setBlockStrategy(undefined);
   }, [open, schedule, defaultTeacherId]);
 
@@ -344,6 +349,8 @@ export function StandingScheduleDialog({
             fullWidth
           />
 
+          <RoomSelect value={room} onChange={setRoom} />
+
           {/* No longer a dead end (legacy #835). If nothing covers this time, offer
               the widening or the new block that would — Katie used to have to
               leave, edit the block on another page, and come back. */}
@@ -387,7 +394,7 @@ export function StandingScheduleDialog({
               dayOfWeek,
               startMinutes,
               durationMinutes,
-              room: schedule?.room,
+              room,
               startsOn: startDate,
             });
           }}

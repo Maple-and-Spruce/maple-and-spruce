@@ -1,6 +1,6 @@
 'use client';
 
-import type { Room } from '@maple/ts/domain';
+import type { RoomId } from '@maple/ts/domain';
 import { localDayKey, useRoomWindows } from '@maple/react/data/room-schedule';
 
 /**
@@ -14,7 +14,7 @@ import { localDayKey, useRoomWindows } from '@maple/react/data/room-schedule';
  * from `new Date()` doesn't ask again on every render as the clock ticks —
  * change the horizon (the `end` day) to fetch a wider range.
  */
-export function useRoomScheduleRange(room: Room, start: Date, end: Date) {
+export function useRoomScheduleRange(room: RoomId, start: Date, end: Date) {
   return useRoomWindows({
     room,
     span: ['range', localDayKey(start), localDayKey(end)],

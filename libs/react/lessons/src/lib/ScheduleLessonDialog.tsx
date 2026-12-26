@@ -44,12 +44,11 @@ import type {
   CreateLessonSeriesInput,
   Instructor,
   LessonBlock,
-  Room,
+  RoomId,
   StudentLessonSchedule,
 } from '@maple/ts/domain';
 import {
-  ROOMS,
-  getRoomLabel,
+  DEFAULT_LESSON_ROOM,
   lessonFitsBlock,
   errorMessageFor,
   nextTimeInBlock,
@@ -66,7 +65,7 @@ import {
   useSignal,
   useSignals,
 } from '@maple/react/signals';
-import { RoomAvailability } from '@maple/react/rooms';
+import { RoomAvailability, RoomSelect } from '@maple/react/rooms';
 import { generateWeeklyDates, type SeriesCadence } from './series-dates';
 import { formatBlockOption } from './block-format';
 import { BlockAttributionChoice } from './BlockAttributionChoice';
@@ -277,7 +276,7 @@ export function ScheduleLessonDialog({
   const teacherId = useSignal(defaultTeacherId);
   const blockId = useSignal(initial.blockId);
   const durationMinutes = useSignal<30 | 45 | 60>(defaultDurationMinutes);
-  const room = useSignal<Room>('spruce');
+  const room = useSignal<RoomId>(DEFAULT_LESSON_ROOM);
   const notes = useSignal('');
   /** How to attribute the lesson when no block covers it (legacy #835). */
   const blockStrategy = useSignal<BlockStrategy | undefined>(undefined);
@@ -316,7 +315,7 @@ export function ScheduleLessonDialog({
       blockId.value = start.blockId;
       blockStrategy.value = undefined;
       durationMinutes.value = defaultDurationMinutes;
-      room.value = 'spruce';
+      room.value = DEFAULT_LESSON_ROOM;
       notes.value = '';
       scheduledAt.value = start.at;
       seriesStart.value = start.at;
@@ -637,7 +636,7 @@ export function ScheduleLessonDialog({
                     },
                   }}
                 />
-                {/* Lessons occupy the Spruce Room: surface that day's
+                {/* Lessons occupy a room: surface that day's
                     availability, and say an overlap won't save (the
                     server refuses it). */}
                 <RoomAvailability
@@ -843,21 +842,10 @@ export function ScheduleLessonDialog({
             )}
           </FormControl>
 
-          <FormControl fullWidth>
-            <InputLabel id="room-label">Room</InputLabel>
-            <Select
-              labelId="room-label"
-              label="Room"
-              value={room.value}
-              onChange={(e) => (room.value = e.target.value as Room)}
-            >
-              {ROOMS.map((r) => (
-                <MenuItem key={r} value={r}>
-                  {getRoomLabel(r)}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+          <RoomSelect
+            value={room.value}
+            onChange={(next) => (room.value = next)}
+          />
 
           <TextField
             label="Notes"

@@ -21,6 +21,7 @@ import { useCalendarEvents } from './useCalendarEvents';
 import { useClasses } from './useClasses';
 import { useClassWaitlist } from './useClassWaitlist';
 import { useClassWaitlistCounts } from './useClassWaitlistCounts';
+import { useRooms } from './useRooms';
 import { useRoomWindows } from './useRoomSchedule';
 import { useWaitlistFollowUps } from './useWaitlistFollowUps';
 
@@ -226,6 +227,33 @@ describe('calendar and rooms', () => {
     await waitFor(() => expect(titles(result.current.day)).toEqual([]));
     await act(() => result.current.events.createCalendarEvent({} as never));
     await waitFor(() => expect(titles(result.current.day)).toEqual(['Recital']));
+  });
+
+  it('shows a room as soon as it is added or renamed', async () => {
+    const at = '2026-06-01T00:00:00.000Z';
+    let rooms = [{ id: 'spruce', name: 'Spruce Room', active: true, createdAt: at, updatedAt: at }];
+    const loft = { ...rooms[0], id: 'r-1', name: 'Loft' };
+    mocks.routes = {
+      'calendar/getRooms': vi.fn(async () => ({ data: { rooms } })),
+      'calendar/createRoom': vi.fn(async () => {
+        rooms = [...rooms, loft];
+        return { data: { room: loft } };
+      }),
+      'calendar/updateRoom': vi.fn(async () => {
+        rooms = [rooms[0], { ...loft, name: 'Barn' }];
+        return { data: { room: rooms[1] } };
+      }),
+    };
+    const { result } = renderHook(() => useRooms(), { wrapper: queryWrapper().wrapper });
+    const names = () => {
+      const { roomsState } = result.current;
+      return roomsState.status === 'success' ? roomsState.data.map((r) => r.name) : [];
+    };
+    await waitFor(() => expect(names()).toEqual(['Spruce Room']));
+    await act(() => result.current.createRoom({ name: 'Loft' }));
+    await waitFor(() => expect(names()).toEqual(['Spruce Room', 'Loft']));
+    await act(() => result.current.updateRoom({ id: 'r-1', name: 'Barn' }));
+    await waitFor(() => expect(names()).toEqual(['Spruce Room', 'Barn']));
   });
 
   it('shows saved embed settings from the answer, without asking again', async () => {

@@ -4,7 +4,7 @@
  * Updates an existing section. Validates the merged record so partial edits
  * are checked against the full shape. Deployed to us-east4 via CI/CD (maple-core).
  */
-import { throwNotFound } from '@maple/firebase/functions';
+import { assertRoomCanBeBooked, throwNotFound } from '@maple/firebase/functions';
 import { MusicTogetherSectionRepository } from '@maple/firebase/database';
 import { musicTogetherSectionValidation } from '@maple/ts/validation';
 import type {
@@ -30,6 +30,8 @@ export async function updateMusicTogetherSection(
       .join('; ');
     throw new Error(`Validation failed: ${messages}`);
   }
+
+  await assertRoomCanBeBooked(data.room, existing.room);
 
   const section = await MusicTogetherSectionRepository.update(data);
   return { section };

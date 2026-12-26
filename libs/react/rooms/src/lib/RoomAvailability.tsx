@@ -4,11 +4,11 @@ import { Alert, Box, Skeleton, Typography } from '@mui/material';
 import {
   getDayStrip,
   getRoomConflicts,
-  getRoomLabel,
-  type Room,
+  type RoomId,
   type RoomBusyWindow,
   type RoomDaySegment,
 } from '@maple/ts/domain';
+import { useRoomName } from './useRoomName';
 import { useRoomScheduleForDate } from './useRoomScheduleForDate';
 
 /** Format a time as "4:30 PM". */
@@ -62,7 +62,7 @@ function dayBounds(
 }
 
 interface RoomAvailabilityProps {
-  room: Room;
+  room: RoomId;
   /** Proposed slot start (also picks the day to display). */
   start: Date;
   /** Proposed slot end. */
@@ -95,6 +95,7 @@ export function RoomAvailability({
   overlapRefused = false,
 }: RoomAvailabilityProps) {
   const { roomScheduleState } = useRoomScheduleForDate(room, start);
+  const name = useRoomName(room);
 
   if (
     roomScheduleState.status === 'idle' ||
@@ -106,7 +107,7 @@ export function RoomAvailability({
   if (roomScheduleState.status === 'error') {
     return (
       <Typography variant="caption" color="textSecondary">
-        Couldn&apos;t check {getRoomLabel(room)} availability.
+        Couldn&apos;t check {name} availability.
       </Typography>
     );
   }
@@ -124,7 +125,7 @@ export function RoomAvailability({
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
       {conflicts.length > 0 && (
         <Alert severity={overlapRefused ? 'error' : 'warning'} sx={{ py: 0.5 }}>
-          {getRoomLabel(room)} is already booked {conflictSummary(conflicts)}.{' '}
+          {name} is already booked {conflictSummary(conflicts)}.{' '}
           {overlapRefused
             ? 'Pick another time: a booking that overlaps it won’t save.'
             : 'You can still save. Overlaps are sometimes intentional.'}
@@ -133,10 +134,10 @@ export function RoomAvailability({
 
       <Typography variant="caption" color="textSecondary">
         {windows.length === 0 ? (
-          <>No other {getRoomLabel(room)} bookings that day.</>
+          <>No other {name} bookings that day.</>
         ) : (
           <>
-            {getRoomLabel(room)}:{' '}
+            {name}:{' '}
             {strip.map((seg, i) => (
               <span key={`${seg.kind}-${seg.start.getTime()}`}>
                 {i > 0 ? ' · ' : ''}

@@ -495,22 +495,24 @@ train a bidder. Full rationale (inline vs trigger, why the top-funnel
 `event_id` is a hash, match-key rules) in
 `docs/guides/music-together-ad-tracking.md`.
 
-## Spruce Room Availability — Epic #39 (In Progress)
+## Rooms: Availability and Booking — Epic #39 (In Progress)
 
-The Spruce Room is multi-tenant (music lessons, Music Together, ad hoc uses). Room occupancy is tracked via `CalendarEvent.room`; the portal is the source of truth. See #39 for product decisions and architecture.
+Rooms are shared by music lessons, classes, Music Together and ad hoc uses. Admins manage the list on `/rooms`. Room occupancy is tracked via `CalendarEvent.room`; the portal is the source of truth. See #39 for product decisions and architecture.
 
 | Feature | Status | Location |
 |---------|--------|----------|
 | `Room` domain type + `getRoomStatus` logic | **Complete** (PR 1, legacy #468) | `libs/ts/domain/src/lib/room.ts` |
 | `room` field on CalendarEvent + Class | **Complete** (PR 1, legacy #468) | flows through `onClassWrite` |
 | `onLessonWrite` trigger (lessons → private room events) | **Complete** (PR 1, legacy #468) | `libs/firebase/maple-functions/on-lesson-write/` |
+| Managed rooms: add, rename, retire | **Complete** | `rooms` collection, `RoomRepository`, `calendar/getRooms` + `createRoom` + `updateRoom`, `useRooms`, `/rooms` page. `RoomSelect` (`libs/react/rooms`) is the picker in every form. The Spruce Room (`spruce`) is built in, is the lesson default, and can't be retired |
+| Weekly repeats block every week | Not built | `CalendarEventRepository.findByRoomInRange` reads an event's first date only |
 | `getRoomSchedule` Cloud Function | **Complete** (PR 1, legacy #468) | `libs/firebase/maple-functions/get-room-schedule/` |
 | Dashboard "Spruce Room right now" widget | **Complete** (PR 1, legacy #468) | `libs/react/events/src/lib/RoomStatusCard.tsx` — now shown only to roles without admin/clerk (teachers); the admin/clerk Home is the #235 card grid |
 | Home dashboard redesign, PR 1: date header + card grid (Today timeline, Recent registrations, Classes this week) | **Complete** (PR 1 of #235) | `apps/maple-spruce/src/components/dashboard/`, `lessons/getStudioDay` route, `lessonPaymentState` (`libs/ts/domain`), `useStudioDay`. Low Stock widget removed. PR 3 (Sales card) remaining |
 | Home dashboard redesign, PR 2: Inbox card | **Complete** (PR 2 of #235) | `InboxCard` in `apps/maple-spruce/src/components/dashboard/`; `lessons/getInbox` + `lessons/dismissInboxItem` routes; `buildInboxItems` freshness rules (`libs/ts/domain/src/lib/inbox.ts`); `InboxDismissalRepository` (`inboxDismissals`); `useInbox` with optimistic Mark done. Pending sync conflicts moved from their own card into the Inbox. Nav badge and a full inbox page not built |
 | Customer notes surfaced | **Complete** | Home Inbox `registration-note` row for a class registration's customer note, or a Music Together family's accommodations, made in the last 30 days (paid, not cancelled); Mark done clears it, keyed per registration so a staff edit does not bring it back. Links to `/classes/<id>/roster?registration=<id>`, which opens that registration. Roster rows show the note under the customer's name (`RegistrationNoteLine`), the roster header counts notes, and Recent registrations marks noted rows. Reads: `RegistrationRepository.findCreatedSince` / `MusicTogetherRegistrationRepository.findCreatedSince` (single-field range). Staff are emailed (`ADMIN_ALERT_EMAIL`) when a class registration with a note, or a Music Together registration with accommodations, is confirmed; sent from the existing `sendRegistrationConversion` / `sendMusicTogetherConversion` triggers, once per registration via `noteAlertSentAt` (#327). Staff keep their own `Registration.staffNotes` (editable in the registration dialog, admin/clerk); `updateRegistration` refuses to change the customer's `notes` (#326). Class instructors (no portal login) get an email the day before a class's first session listing the customer notes on seated registrations, only when there is one and only if the instructor has an email; replies go to `ADMIN_ALERT_EMAIL`; once per class via `Class.instructorNotesSentAt` (`send-class-reminders/src/lib/instructor-class-notes.ts`, #325). |
-| Ad hoc room booking form | Planned (PR 2, legacy #469) | — |
-| Day strip + conflict warnings in scheduling flows | Planned (PR 2, legacy #469) | — |
+| Ad hoc room booking form | **Complete** | `libs/react/events/src/lib/BookRoomForm.tsx`, `/book-room` |
+| Day strip + conflict warnings in scheduling flows | **Complete** | `libs/react/rooms/src/lib/RoomAvailability.tsx` |
 
 ## Admin User Management — Complete
 

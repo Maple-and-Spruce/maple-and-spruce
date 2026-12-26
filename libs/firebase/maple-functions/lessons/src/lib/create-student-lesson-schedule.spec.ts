@@ -23,6 +23,7 @@ vi.mock('@maple/firebase/functions', () => {
     }
   }
   return {
+  assertRoomCanBeBooked: vi.fn(),
     assertCanManageLesson: mocks.assertCanManageLesson,
     resolveLessonBlock: mocks.resolveLessonBlock,
     throwInvalidArgument: (m: string) => {

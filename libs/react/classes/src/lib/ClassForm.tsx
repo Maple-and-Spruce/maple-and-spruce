@@ -48,10 +48,9 @@ import type {
   Instructor,
   ClassCategory,
   GalleryImage,
-  Room,
+  RoomId,
 } from '@maple/ts/domain';
 import {
-  ROOMS,
   buildPrivateHourSessions,
   buildPrivateHourSessionsByDate,
   describeMissingReadiness,
@@ -59,11 +58,10 @@ import {
   getPrivateHourDates,
   getSessionStartTimes,
   privateHourDatesShareStartTimes,
-  getRoomLabel,
   instructorReadiness,
   errorMessageFor,
 } from '@maple/ts/domain';
-import { RoomAvailability } from '@maple/react/rooms';
+import { RoomAvailability, RoomSelect } from '@maple/react/rooms';
 import { GalleryEditor, ImageUpload, type ImageUploadState } from '@maple/react/ui';
 import { CategoryGalleryPickerDialog } from './CategoryGalleryPickerDialog';
 import { classValidation } from '@maple/ts/validation';
@@ -327,7 +325,7 @@ export function ClassForm({
   const skillLevel = useSignal<ClassSkillLevel>('all-levels');
   const status = useSignal<ClassStatus>('draft');
   const location = useSignal('Maple & Spruce');
-  const room = useSignal<Room | null>(null);
+  const room = useSignal<RoomId | null>(null);
   const durationMode = useSignal<'preset' | 'custom'>('preset');
   const materialsIncluded = useSignal('');
   const whatToBring = useSignal('');
@@ -1560,29 +1558,12 @@ export function ClassForm({
             />
 
             {/* Room */}
-            <FormControl fullWidth>
-              <InputLabel id="class-room-label">Room</InputLabel>
-              <Select<Room | ''>
-                labelId="class-room-label"
-                value={room.value ?? ''}
-                label="Room"
-                onChange={(e) =>
-                  (room.value =
-                    e.target.value === '' ? null : (e.target.value as Room))
-                }
-              >
-                <MenuItem value="">No specific room</MenuItem>
-                {ROOMS.map((r) => (
-                  <MenuItem key={r} value={r}>
-                    {getRoomLabel(r)}
-                  </MenuItem>
-                ))}
-              </Select>
-              <FormHelperText>
-                Set this if the class is held in a bookable room — its
-                sessions block the room and flag conflicts.
-              </FormHelperText>
-            </FormControl>
+            <RoomSelect
+              value={room.value}
+              onChange={(next) => (room.value = next)}
+              noneLabel="No specific room"
+              helperText="Set this if the class is held in a bookable room. Its sessions block the room and flag conflicts."
+            />
 
             {/* Per-session room availability when a room is chosen */}
             {room.value && roomChecks.value.length > 0 && (
@@ -1590,7 +1571,7 @@ export function ClassForm({
                 {roomChecks.value.map((check) => (
                   <Box key={check.start.toISOString()} data-testid="room-check">
                     <RoomAvailability
-                      room={room.value as Room}
+                      room={room.value as RoomId}
                       start={check.start}
                       end={check.end}
                       ignoreSourceRef={

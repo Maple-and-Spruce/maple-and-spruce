@@ -23,6 +23,9 @@ vi.mock('@maple/firebase/database', () => ({
     upsertWithId: mocks.upsertWithId,
     delete: mocks.delete,
   },
+  RoomRepository: {
+    findById: async (id: string) => (id === 'spruce' ? { id } : undefined),
+  },
 }));
 
 vi.mock('firebase-functions/v2/firestore', () => ({

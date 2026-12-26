@@ -21,7 +21,7 @@ import type { StudioDayLesson } from '@maple/ts/firebase/api-types';
 import { fonts, text } from '@maple/react/theme';
 import { useRoles } from '@maple/react/auth';
 import { useInbox, useStudioDay } from '@maple/react/data';
-import { RoomStatusCard } from '@maple/react/events';
+import { RoomStatusCards } from '@maple/react/events';
 import { useClasses, useRegistrations } from '../../hooks';
 import {
   ClassesThisWeekCard,
@@ -171,16 +171,12 @@ export default function DashboardPage() {
   const isClerk = roles.includes('clerk');
   const now = useNow();
 
-  // Teachers and other roles keep the Spruce Room status they had before.
+  // Teachers and other roles see whether each room is free.
   if (!isAdmin && !isClerk) {
     return (
       <>
         <DashboardHeader now={now} />
-        <RoomStatusCard
-          room="spruce"
-          bookHref="/book-room"
-          scheduleHref="/room-schedule"
-        />
+        <RoomStatusCards />
       </>
     );
   }

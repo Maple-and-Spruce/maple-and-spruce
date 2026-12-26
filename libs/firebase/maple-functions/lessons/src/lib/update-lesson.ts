@@ -9,6 +9,7 @@
  */
 import {
   assertCanManageLesson,
+  assertRoomCanBeBooked,
   assertRoomIsFree,
   type FunctionContext,
   resolveLessonBlock,
@@ -19,7 +20,7 @@ import {
   LessonScheduledChargeRepository,
 } from '@maple/firebase/database';
 import { lessonValidation } from '@maple/ts/validation';
-import { lessonOccupiedRoom, releaseLessonFromCharge } from '@maple/ts/domain';
+import { lessonOccupiedRoom, lessonRoom, releaseLessonFromCharge } from '@maple/ts/domain';
 import type {
   UpdateLessonRequest,
   UpdateLessonResponse,
@@ -142,6 +143,7 @@ export async function updateLesson(
   // A lesson held online holds no room, so it cannot clash with anything.
   const occupiedRoom = lessonOccupiedRoom(merged);
 
+  await assertRoomCanBeBooked(data.room, lessonRoom(existing.room));
   if (movesInRoom && occupiedRoom && merged.status !== 'cancelled') {
     await assertRoomIsFree([
       {
