@@ -70,11 +70,13 @@ for (const { kind, pick } of KINDS) {
         const facts = page.locator('.cn-day.on');
         await expect(facts).toBeVisible();
         // Date: a weekday or month name, or "N sessions"; time: "6 to 9 PM"
-        // or the "Times vary" wording.
+        // or the "Times vary" wording, or "Choose your hour" for private hours.
         await expect(facts).toContainText(
           /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)|sessions/,
         );
-        await expect(facts).toContainText(/\d{1,2}(:\d{2})? [AP]M|Times vary/);
+        await expect(facts).toContainText(
+          /\d{1,2}(:\d{2})? [AP]M|Times vary|Choose your hour/,
+        );
         await expect(facts).toContainText(
           /seats? (left|open)|slots? open|Full/,
         );
@@ -151,7 +153,9 @@ test.describe('class page: started class', () => {
   test('CTA points back to the listing', async ({ page, baseURL }) => {
     await skipUnlessRedesigned(page, baseURL);
     await expect(page.locator('body')).toHaveClass(/(^|\s)cpx-closed(\s|$)/);
-    const cta = page.locator('.cls-register-btn');
+    // Once the last session has ended the page becomes a "Past class" record:
+    // it adds its own button and hides the template's, which stays in the DOM.
+    const cta = page.locator('.cls-register-btn:visible');
     await expect(cta).toHaveAttribute('href', '/upcoming-classes');
     await expect(cta).toHaveText('See upcoming classes');
     await expectNoHorizontalOverflow(page);
