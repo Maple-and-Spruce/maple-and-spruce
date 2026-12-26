@@ -17,7 +17,7 @@ import {
 } from '@mui/material';
 import { fonts } from '@maple/react/theme';
 import { MarketingOptIn } from './MarketingOptIn';
-import { TextOptIn } from './TextOptIn';
+import { TextOptIn, type TextChoices } from './TextOptIn';
 import { shortFormTokens as t } from './short-form-theme';
 
 /** One extra person's row, as far as this form shows it. */
@@ -73,8 +73,8 @@ interface ShortRegistrationFieldsProps {
   onMarketingOptInChange: (value: boolean) => void;
   /** Whether to ask about texts at all. */
   offerTexts: boolean;
-  textOptIn: boolean;
-  onTextOptInChange: (value: boolean) => void;
+  texts: TextChoices;
+  onTextsChange: (value: TextChoices) => void;
   phone: string;
   phoneError: string | null;
   onPhoneChange: (value: string) => void;
@@ -117,14 +117,11 @@ export function ShortRegistrationFields(
         onChange={props.onMarketingOptInChange}
       />
       {props.offerTexts && (
-        <TextOptIn
-          checked={props.textOptIn}
-          onChange={props.onTextOptInChange}
-        />
+        <TextOptIn value={props.texts} onChange={props.onTextsChange} />
       )}
       {/* Once they ask for texts the number is needed, so it leaves the
           optional section and sits under the box. */}
-      {props.textOptIn && (
+      {(props.texts.reminders || props.texts.review) && (
         <Field
           label="Mobile number"
           type="tel"
@@ -284,7 +281,7 @@ function MoreDetails({
   onApplyDiscount,
   onDiscountBlur,
   discountMessage,
-  textOptIn,
+  texts,
   phone,
   phoneError,
   onPhoneChange,
@@ -294,10 +291,11 @@ function MoreDetails({
   pricing,
   locked,
 }: ShortRegistrationFieldsProps): ReactElement {
+  const wantsTexts = texts.reminders || texts.review;
   return (
     <Disclosure
       label={
-        textOptIn
+        wantsTexts
           ? 'Add a discount code or note'
           : 'Add a discount code, phone or note'
       }
@@ -341,7 +339,7 @@ function MoreDetails({
           </Box>
         )}
       </Box>
-      {!textOptIn && (
+      {!wantsTexts && (
         <Field
           label="Phone (optional)"
           type="tel"

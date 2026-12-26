@@ -54,7 +54,12 @@ export async function updateRegistration(
   if (fields.length > 0) {
     const result = registrationValidation(
       // Staff may clear a phone number, even one given for texts.
-      { ...existing, ...data, textOptIn: undefined },
+      {
+        ...existing,
+        ...data,
+        textReminderOptIn: undefined,
+        textReviewOptIn: undefined,
+      },
       fields
     );
     if (result.hasErrors()) {

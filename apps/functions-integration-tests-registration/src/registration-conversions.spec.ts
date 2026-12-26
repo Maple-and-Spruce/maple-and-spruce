@@ -334,10 +334,11 @@ describe('Meta CAPI Purchase triggers', () => {
         'https://example.com/classes/pottery',
       );
 
-      // Email/phone/name hashed (lowercased + trimmed); cookies + browser
+      // Email/name hashed (lowercased + trimmed); cookies + browser
       // context raw. No raw PII may leave the server.
       expect(event.user_data['em']).toEqual([sha256('buyer@example.com')]);
-      expect(event.user_data['ph']).toEqual([sha256('13045550199')]);
+      // The privacy policy promises the phone number is never shared.
+      expect(event.user_data).not.toHaveProperty('ph');
       expect(event.user_data['fn']).toEqual([sha256('jane')]);
       expect(event.user_data['ln']).toEqual([sha256('doe')]);
       expect(event.user_data['fbp']).toBe('fb.1.1700000000000.1111');

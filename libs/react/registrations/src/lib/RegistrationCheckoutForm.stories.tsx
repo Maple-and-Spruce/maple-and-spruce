@@ -325,7 +325,7 @@ export const AsksForTexts: Story = {
   args: { offerTexts: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const box = canvas.getByRole('checkbox', { name: /Text me class reminders/ });
+    const box = canvas.getByRole('checkbox', { name: 'Ask me for a review of my class' });
     await expect(box).not.toBeChecked();
     await expect(canvas.getByLabelText('Phone Number (optional)')).not.toBeRequired();
     await userEvent.click(box);

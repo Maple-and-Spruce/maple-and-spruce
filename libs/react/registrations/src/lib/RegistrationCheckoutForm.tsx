@@ -33,7 +33,7 @@ import type { CardTokenizeResult, GiftCardFieldApi } from './SquareCardForm';
 import { GiftCardSection, type GiftCardStatus } from './GiftCardSection';
 import { CostSummary } from './CostSummary';
 import { MarketingOptIn } from './MarketingOptIn';
-import { TextOptIn } from './TextOptIn';
+import { NO_TEXTS, TextOptIn, type TextChoices } from './TextOptIn';
 import { GiftSeatFields, NO_GIFT, type GiftSeatValues } from './GiftSeatFields';
 import { ShortRegistrationFields } from './ShortRegistrationFields';
 import { ShortCostLines } from './ShortCostLines';
@@ -253,8 +253,9 @@ interface RegistrationCheckoutFormProps {
     customerPhone?: string;
     /** The buyer ticked "Email me new classes". */
     marketingOptIn?: boolean;
-    /** The buyer ticked "Text me class reminders". */
-    textOptIn?: boolean;
+    /** The two "Text me" boxes. */
+    textReminderOptIn?: boolean;
+    textReviewOptIn?: boolean;
     quantity: number;
     additionalAttendees?: Attendee[];
     /** The first seat is a gift for someone else. */
@@ -294,8 +295,9 @@ interface RegistrationCheckoutFormProps {
     customerPhone?: string;
     /** The buyer ticked "Email me new classes". */
     marketingOptIn?: boolean;
-    /** The buyer ticked "Text me class reminders". */
-    textOptIn?: boolean;
+    /** The two "Text me" boxes. */
+    textReminderOptIn?: boolean;
+    textReviewOptIn?: boolean;
     quantity: number;
     additionalAttendees?: Attendee[];
     /** The first seat is a gift for someone else. */
@@ -346,7 +348,7 @@ interface RegistrationCheckoutFormProps {
    * behind a link. Both collect the same answers and pay the same way.
    */
   layout?: RegistrationFormLayout;
-  /** Offer "Text me class reminders and a review link". Default false. */
+  /** Offer the two "Text me" boxes. Default false. */
   offerTexts?: boolean;
 }
 
@@ -378,7 +380,7 @@ export function RegistrationCheckoutForm({
   const customerPhone = useSignal('');
   // Never ticked for them: only their own tick is consent.
   const marketingOptIn = useSignal(false);
-  const textOptIn = useSignal(false);
+  const textChoices = useSignal<TextChoices>(NO_TEXTS);
   const additionalAttendees = useSignal<AttendeeRow[]>([]);
   const giftSeat = useSignal<GiftSeatValues>(NO_GIFT);
   const discountCode = useSignal('');
@@ -552,8 +554,11 @@ export function RegistrationCheckoutForm({
 
   // Not for a gift: the number would be the buyer's, and someone else is coming.
   const textsOffered = offerTexts && !giftPayload.value;
+  const texts = useComputed<TextChoices>(() =>
+    offerTexts && !giftPayload.value ? textChoices.value : NO_TEXTS
+  );
   const wantsTexts = useComputed(
-    () => offerTexts && textOptIn.value && !giftPayload.value
+    () => texts.value.reminders || texts.value.review
   );
 
   const validation = useComputed(() =>
@@ -562,7 +567,8 @@ export function RegistrationCheckoutForm({
       customerName: customerName.value,
       customerEmail: customerEmail.value,
       customerPhone: customerPhone.value || undefined,
-      textOptIn: wantsTexts.value,
+      textReminderOptIn: texts.value.reminders,
+      textReviewOptIn: texts.value.review,
       quantity: quantity.value,
       notes: notes.value || undefined,
       additionalAttendees: additionalAttendeesPayload.value,
@@ -850,7 +856,8 @@ export function RegistrationCheckoutForm({
         customerName: customerName.value.trim(),
         customerPhone: customerPhone.value.trim() || undefined,
         marketingOptIn: marketingOptIn.value,
-        textOptIn: wantsTexts.value,
+        textReminderOptIn: texts.value.reminders,
+        textReviewOptIn: texts.value.review,
         quantity: quantity.value,
         additionalAttendees:
           additionalAttendeesPayload.value.length > 0
@@ -903,7 +910,7 @@ export function RegistrationCheckoutForm({
       customerEmail,
       customerPhone,
       marketingOptIn,
-      wantsTexts,
+      texts,
       quantity,
       additionalAttendeesPayload,
       giftPayload,
@@ -1094,7 +1101,8 @@ export function RegistrationCheckoutForm({
         customerName: customerName.value.trim(),
         customerPhone: customerPhone.value.trim() || undefined,
         marketingOptIn: marketingOptIn.value,
-        textOptIn: wantsTexts.value,
+        textReminderOptIn: texts.value.reminders,
+        textReviewOptIn: texts.value.review,
         quantity: quantity.value,
         additionalAttendees:
           additionalAttendeesPayload.value.length > 0
@@ -1133,7 +1141,7 @@ export function RegistrationCheckoutForm({
     customerEmail,
     customerPhone,
     marketingOptIn,
-    wantsTexts,
+    texts,
     quantity,
     additionalAttendeesPayload,
     giftPayload,
@@ -1703,8 +1711,8 @@ export function RegistrationCheckoutForm({
             marketingOptIn={marketingOptIn.value}
             onMarketingOptInChange={(v) => (marketingOptIn.value = v)}
             offerTexts={textsOffered}
-            textOptIn={wantsTexts.value}
-            onTextOptInChange={(v) => (textOptIn.value = v)}
+            texts={texts.value}
+            onTextsChange={(v) => (textChoices.value = v)}
             phone={customerPhone.value}
             phoneError={getFieldError('customerPhone')}
             onPhoneChange={(v) => (customerPhone.value = formatPhoneNumber(v))}
@@ -1763,8 +1771,8 @@ export function RegistrationCheckoutForm({
               />
               {textsOffered && (
                 <TextOptIn
-                  checked={textOptIn.value}
-                  onChange={(v) => (textOptIn.value = v)}
+                  value={textChoices.value}
+                  onChange={(v) => (textChoices.value = v)}
                 />
               )}
               <TextField

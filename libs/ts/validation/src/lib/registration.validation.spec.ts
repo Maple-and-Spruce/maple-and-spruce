@@ -142,7 +142,7 @@ describe('registrationValidation', () => {
         const result = registrationValidation({
           ...validRegistration,
           customerPhone,
-          textOptIn: true,
+          textReminderOptIn: true,
         });
         expect(result.getErrors('customerPhone')).toContain(
           'Enter a US mobile number to get texts'
@@ -150,10 +150,19 @@ describe('registrationValidation', () => {
       }
     );
 
+    it('needs the number for a review text alone', () => {
+      const result = registrationValidation({
+        ...validRegistration,
+        customerPhone: undefined,
+        textReviewOptIn: true,
+      });
+      expect(result.hasErrors('customerPhone')).toBe(true);
+    });
+
     it('accepts a US number for texts', () => {
       const result = registrationValidation({
         ...validRegistration,
-        textOptIn: true,
+        textReviewOptIn: true,
       });
       expect(result.isValid()).toBe(true);
     });

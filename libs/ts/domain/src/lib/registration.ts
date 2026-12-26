@@ -118,10 +118,12 @@ export interface Registration {
    */
   marketingOptInResult?: 'added' | 'refused';
   /**
-   * The customer ticked "Text me class reminders and a review link" at
-   * checkout. Only `true` is consent to texts; absent means never asked.
+   * The two "Text me" boxes at checkout: class reminders, and one request for
+   * a review. Only `true` is consent to that kind of text; absent means never
+   * asked.
    */
-  textOptIn?: boolean;
+  textReminderOptIn?: boolean;
+  textReviewOptIn?: boolean;
   /**
    * Number of spots. Server derives this from `1 + additionalAttendees.length`
    * so capacity rollups, pricing, and admin views keep working unchanged.
