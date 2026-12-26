@@ -118,3 +118,13 @@ export const DismissCallsResolve: Story = {
     });
   },
 };
+
+/** Attributing settles an invoice, so a failure must not look like success. */
+export const NotSaved: Story = {
+  args: { error: 'That invoice is already paid.' },
+  play: async () => {
+    const dialog = within(document.body);
+    await expect(await dialog.findByText('That invoice is already paid.')).toBeInTheDocument();
+    await expect(dialog.getByRole('button', { name: /^dismiss$/i })).toBeEnabled();
+  },
+};

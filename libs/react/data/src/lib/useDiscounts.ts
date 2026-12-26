@@ -1,30 +1,18 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   Discount,
   CreateDiscountInput,
   UpdateDiscountInput,
   DiscountStatus,
   DiscountProgram,
-  RequestState,
 } from '@maple/ts/domain';
-import type {
-  GetDiscountsRequest,
-  GetDiscountsResponse,
-  CreateDiscountRequest,
-  CreateDiscountResponse,
-  UpdateDiscountRequest,
-  UpdateDiscountResponse,
-  DeleteDiscountRequest,
-  DeleteDiscountResponse,
-} from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { createClient, discountsApi } from '@maple/ts/firebase/api-contract';
+import { cachedList } from './cached-list';
+import { callRoute } from './call-route';
+import { useRequestState } from './use-request-state';
 
 /**
  * Filters for fetching discounts
@@ -39,120 +27,48 @@ export interface UseDiscountsFilters {
   program?: DiscountProgram;
 }
 
+const DISCOUNTS_KEY = ['discounts'];
+const api = createClient(discountsApi, callRoute);
+
 /**
- * Hook for managing discount CRUD operations, served by the `discounts`
- * router (#62).
+ * Discount codes matching the filters, and the calls that change them, served
+ * by the `discounts` router (#62).
  */
 export function useDiscounts(filters?: UseDiscountsFilters) {
-  const [discountsState, setDiscountsState] = useState<
-    RequestState<Discount[]>
-  >({
-    status: 'idle',
+  const status = filters?.status;
+  const program = filters?.program;
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: [...DISCOUNTS_KEY, { status, program }],
+    queryFn: async () => (await api.getDiscounts({ status, program })).discounts,
   });
 
-  const fetchDiscounts = useCallback(async () => {
-    setDiscountsState({ status: 'loading' });
-
-    try {
-      const functions = getMapleFunctions();
-      const getDiscounts = httpsCallableFromURL<
-        GetDiscountsRequest,
-        GetDiscountsResponse
-      >(functions, routerCallableUrl('discounts', 'getDiscounts'));
-
-      const result = await getDiscounts({
-        status: filters?.status,
-        program: filters?.program,
-      });
-      setDiscountsState({
-        status: 'success',
-        data: result.data.discounts,
-      });
-    } catch (error) {
-      console.error('Failed to fetch discounts:', error);
-      setDiscountsState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch discounts'),
-      });
-    }
-  }, [filters?.status, filters?.program]);
-
-  const createDiscount = useCallback(
-    async (input: CreateDiscountInput): Promise<Discount> => {
-      const functions = getMapleFunctions();
-      const create = httpsCallableFromURL<
-        CreateDiscountRequest,
-        CreateDiscountResponse
-      >(functions, routerCallableUrl('discounts', 'createDiscount'));
-
-      const result = await create(input);
-
-      setDiscountsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        return {
-          ...prev,
-          data: [...prev.data, result.data.discount],
-        };
-      });
-
-      return result.data.discount;
-    },
-    []
-  );
-
-  const updateDiscount = useCallback(
-    async (input: UpdateDiscountInput): Promise<Discount> => {
-      const functions = getMapleFunctions();
-      const update = httpsCallableFromURL<
-        UpdateDiscountRequest,
-        UpdateDiscountResponse
-      >(functions, routerCallableUrl('discounts', 'updateDiscount'));
-
-      const result = await update(input);
-
-      setDiscountsState((prev) => {
-        if (prev.status !== 'success') return prev;
-        return {
-          ...prev,
-          data: prev.data.map((d) =>
-            d.id === result.data.discount.id ? result.data.discount : d
-          ),
-        };
-      });
-
-      return result.data.discount;
-    },
-    []
-  );
-
-  const deleteDiscount = useCallback(async (id: string): Promise<void> => {
-    const functions = getMapleFunctions();
-    const del = httpsCallableFromURL<
-      DeleteDiscountRequest,
-      DeleteDiscountResponse
-    >(functions, routerCallableUrl('discounts', 'deleteDiscount'));
-
-    await del({ id });
-
-    setDiscountsState((prev) => {
-      if (prev.status !== 'success') return prev;
-      return {
-        ...prev,
-        data: prev.data.filter((d) => d.id !== id),
-      };
-    });
-  }, []);
-
-  useEffect(() => {
-    fetchDiscounts();
-  }, [fetchDiscounts]);
+  const writes = useMemo(() => {
+    const list = cachedList<Discount>(
+      queryClient,
+      [...DISCOUNTS_KEY, { status, program }],
+      DISCOUNTS_KEY
+    );
+    return {
+      createDiscount: async (input: CreateDiscountInput): Promise<Discount> => {
+        const { discount } = await api.createDiscount(input);
+        list.add(discount);
+        return discount;
+      },
+      updateDiscount: async (input: UpdateDiscountInput): Promise<Discount> => {
+        const { discount } = await api.updateDiscount(input);
+        list.replace(discount);
+        return discount;
+      },
+      deleteDiscount: async (id: string): Promise<void> => {
+        await api.deleteDiscount({ id });
+        list.remove(id);
+      },
+    };
+  }, [queryClient, status, program]);
 
   return {
-    discountsState,
-    fetchDiscounts,
-    createDiscount,
-    updateDiscount,
-    deleteDiscount,
+    discountsState: useRequestState(query, 'Failed to fetch discounts'),
+    ...writes,
   };
 }

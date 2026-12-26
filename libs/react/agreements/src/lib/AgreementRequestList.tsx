@@ -21,7 +21,7 @@ import VisibilityIcon from '@mui/icons-material/Visibility';
 import type { AgreementRequest, RequestState } from '@maple/ts/domain';
 
 function formatDate(date: Date): string {
-  return new Date(date).toLocaleDateString('en-US', {
+  return date.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',

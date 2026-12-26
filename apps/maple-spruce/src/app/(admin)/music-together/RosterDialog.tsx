@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -179,6 +179,12 @@ export function RosterDialog({
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
+
+  // This dialog stays mounted between sections. Without this, one section's
+  // "$X refunded" would greet whoever opens the next section's roster.
+  useEffect(() => {
+    if (!open) setActionMessage(null);
+  }, [open]);
 
   const targetCaptured = cancelTarget ? capturedCents(cancelTarget) : 0;
   const targetPolicyCents = cancelTarget

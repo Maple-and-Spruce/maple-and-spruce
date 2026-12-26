@@ -27,7 +27,7 @@ interface DiscountListProps {
 }
 
 function formatDate(date: Date): string {
-  return new Date(date).toLocaleDateString('en-US', {
+  return date.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',

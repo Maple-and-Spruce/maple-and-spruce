@@ -44,8 +44,10 @@ export {
 export {
   Throttle,
   THROTTLE_LIMITS,
+  hashThrottleKey,
   paymentThrottles,
   emailLinkThrottles,
+  signupThrottles,
   codeLookupThrottles,
   GiftCardWrongCodeLockout,
   GIFT_CARD_LOCKED_OUT_MESSAGE,

@@ -5,7 +5,7 @@ import type { CalendarEvent } from '@maple/ts/domain';
  * Tests for getRoomSchedule Cloud Function
  *
  * Verifies input validation and the mapping from room-scoped CalendarEvents
- * to serialized busy windows.
+ * to busy windows.
  */
 
 const mocks = vi.hoisted(() => {
@@ -114,8 +114,8 @@ describe('getRoomSchedule', () => {
         title: 'Music Lesson',
         type: 'lesson',
         sourceRef: 'lessons/abc',
-        start: '2026-06-11T20:30:00.000Z',
-        end: '2026-06-11T21:00:00.000Z',
+        start: new Date('2026-06-11T20:30:00.000Z'),
+        end: new Date('2026-06-11T21:00:00.000Z'),
       },
     ]);
   });

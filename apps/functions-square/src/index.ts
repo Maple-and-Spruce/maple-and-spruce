@@ -19,6 +19,8 @@ if (getApps().length === 0) {
 // (ADR-029, #68). Reads, deletes and categories are on `products` in maple-core.
 export { productCatalog } from '@maple/firebase/maple-functions/product-catalog';
 export { giftCards } from '@maple/firebase/maple-functions/gift-cards';
+// Staff hours: entered with a PIN, approved into Square timecards.
+export { workShifts } from '@maple/firebase/maple-functions/work-shifts';
 
 // Square webhook: moved to the maple-square-webhook codebase
 // (apps/functions-square-webhook). Square's delivery deadline is 10s and this
@@ -43,11 +45,10 @@ export { syncEtsySaleToSquare } from '@maple/firebase/maple-functions/sync-etsy-
 // Registration operations (Square payments)
 export { createRegistration } from '@maple/firebase/maple-functions/create-registration';
 export { createRegistrationCheckoutLink } from '@maple/firebase/maple-functions/create-registration-checkout-link';
-export { cancelRegistration } from '@maple/firebase/maple-functions/cancel-registration';
+export { registrationPayments } from '@maple/firebase/maple-functions/registration-payments';
 
-// Sync conflict resolution (Square catalog comparison)
-export { detectSyncConflicts } from '@maple/firebase/maple-functions/detect-sync-conflicts';
-export { resolveSyncConflict } from '@maple/firebase/maple-functions/resolve-sync-conflict';
+// Sync conflicts with Square and Etsy (ADR-029, #69)
+export { syncConflicts } from '@maple/firebase/maple-functions/sync-conflicts';
 
 // Invoice → Square sync (Firestore trigger on invoices/{id})
 export { syncInvoiceToSquare } from '@maple/firebase/maple-functions/sync-invoice-to-square';
@@ -55,15 +56,12 @@ export { syncInvoiceToSquare } from '@maple/firebase/maple-functions/sync-invoic
 // Etsy listing import (pull-only; creates Square catalog items for imported listings)
 export { importEtsyListings } from '@maple/firebase/maple-functions/import-etsy-listings';
 
-// Cross-channel inventory sync (Square)
-export { syncInventoryToSquare } from '@maple/firebase/maple-functions/sync-inventory-to-square';
-
 // Craft Club subscription signup (public; Square customer + card + subscription)
-export { createCraftClubSubscription } from '@maple/firebase/maple-functions/create-craft-club-subscription';
+export { craftClubSubscriptions } from '@maple/firebase/maple-functions/craft-club-subscriptions';
 
 // Music Together public checkout (routes to MT's separate Square account)
 export { createMusicTogetherRegistration } from '@maple/firebase/maple-functions/create-music-together-registration';
-export { cancelMusicTogetherRegistration } from '@maple/firebase/maple-functions/cancel-music-together-registration';
+export { musicTogetherPayments } from '@maple/firebase/maple-functions/music-together-payments';
 
 // Music Together self-service card-on-file update (MT's separate Square account)
 export { updateMusicTogetherPaymentMethod } from '@maple/firebase/maple-functions/update-music-together-payment-method';
@@ -72,12 +70,7 @@ export { updateMusicTogetherPaymentMethod } from '@maple/firebase/maple-function
 export { chargeMusicTogetherInstallments } from '@maple/firebase/maple-functions/charge-music-together-installments';
 export { triggerMusicTogetherInstallments } from '@maple/firebase/maple-functions/trigger-music-together-installments';
 // Craft Club self-service (public, session-gated; Square subscription mutations)
-export { cancelCraftClubSubscription } from '@maple/firebase/maple-functions/cancel-craft-club-subscription';
-export { updateCraftClubPaymentMethod } from '@maple/firebase/maple-functions/update-craft-club-payment-method';
 // Craft Club admin lifecycle (admin-only; Square pause/resume/cancel)
-export { adminPauseCraftClubSubscription } from '@maple/firebase/maple-functions/admin-pause-craft-club-subscription';
-export { adminResumeCraftClubSubscription } from '@maple/firebase/maple-functions/admin-resume-craft-club-subscription';
-export { adminCancelCraftClubSubscription } from '@maple/firebase/maple-functions/admin-cancel-craft-club-subscription';
 
 // Class → Square catalog sync (Firestore trigger on classes/{id})
 // Mirrors a published class as a Square catalog item + variation + required

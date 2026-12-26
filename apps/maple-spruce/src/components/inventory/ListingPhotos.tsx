@@ -13,24 +13,18 @@ import {
 } from '@mui/material';
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate';
 import DeleteIcon from '@mui/icons-material/Delete';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { callRoute } from '@maple/react/data/call-route';
+import { createClient, productCatalogApi } from '@maple/ts/firebase/api-contract';
 import {
   errorMessageFor,
   MAX_LISTING_PHOTOS,
   type Product,
   type ProductPhoto,
 } from '@maple/ts/domain';
-import type {
-  RemoveProductPhotoRequest,
-  RemoveProductPhotoResponse,
-  UploadProductPhotoRequest,
-  UploadProductPhotoResponse,
-} from '@maple/ts/firebase/api-types';
+import { useRefreshProducts } from '@maple/react/data/refresh-products';
 import { prepareImageForUpload } from '@maple/react/ui';
+
+const api = createClient(productCatalogApi, callRoute);
 
 export interface ListingPhotosProps {
   product: Product;
@@ -52,26 +46,18 @@ function readAsBase64(file: File): Promise<string> {
 }
 
 async function callUpload(productId: string, file: File): Promise<ProductPhoto[]> {
-  const upload = httpsCallableFromURL<UploadProductPhotoRequest, UploadProductPhotoResponse>(
-    getMapleFunctions(),
-    routerCallableUrl('productCatalog', 'uploadProductPhoto'),
-  );
-  const result = await upload({
+  const { product } = await api.uploadProductPhoto({
     productId,
     kind: 'listing',
     imageBase64: await readAsBase64(file),
     contentType: file.type,
   });
-  return result.data.product.listingPhotos ?? [];
+  return product.listingPhotos ?? [];
 }
 
 async function callRemove(productId: string, storagePath: string): Promise<ProductPhoto[]> {
-  const remove = httpsCallableFromURL<RemoveProductPhotoRequest, RemoveProductPhotoResponse>(
-    getMapleFunctions(),
-    routerCallableUrl('productCatalog', 'removeProductPhoto'),
-  );
-  const result = await remove({ productId, storagePath });
-  return result.data.product.listingPhotos ?? [];
+  const { product } = await api.removeProductPhoto({ productId, storagePath });
+  return product.listingPhotos ?? [];
 }
 
 type Busy = { status: 'idle' } | { status: 'adding' } | { status: 'removing'; storagePath: string };
@@ -91,6 +77,7 @@ export function ListingPhotos({
   const [busy, setBusy] = useState<Busy>({ status: 'idle' });
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const refreshProducts = useRefreshProducts();
 
   const full = photos.length >= MAX_LISTING_PHOTOS;
 
@@ -111,6 +98,8 @@ export function ListingPhotos({
     } catch (err) {
       setError(errorMessageFor(err, 'The photo could not be added.'));
     } finally {
+      // Some of the photos may have been saved before one failed.
+      void refreshProducts();
       setBusy({ status: 'idle' });
       if (input.current) input.current.value = '';
     }
@@ -121,6 +110,7 @@ export function ListingPhotos({
     setBusy({ status: 'removing', storagePath });
     try {
       setPhotos(await removePhoto(product.id, storagePath));
+      void refreshProducts();
     } catch (err) {
       setError(errorMessageFor(err, 'The photo could not be removed.'));
     } finally {

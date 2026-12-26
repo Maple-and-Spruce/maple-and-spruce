@@ -149,7 +149,7 @@ export function parseBoundaryLines(porcelain: string): Set<number> {
 export function linesUnchangedSince(file: string, base: string, cwd: string = REPO_ROOT): Set<number> {
   const out = execFileSync(
     // A local dev tool: `git` from the developer's own PATH is the point.
-    // eslint-disable-next-line sonarjs/no-os-command-from-path
+    // oxlint-disable-next-line sonarjs/no-os-command-from-path
     'git',
     // --contents: blame the file as it is on disk, so lines rewritten but not
     // yet committed count as new. Without it, blame reads HEAD, and a second
@@ -163,7 +163,7 @@ export function linesUnchangedSince(file: string, base: string, cwd: string = RE
 const SKIP = /(^|\/)(pnpm-lock\.yaml|legacy-issue-map\.json|legacy-issues\.md)$|\.(png|jpe?g|gif|svg|ico|woff2?|ttf)$/;
 
 function trackedFiles(): string[] {
-  // eslint-disable-next-line sonarjs/no-os-command-from-path
+  // oxlint-disable-next-line sonarjs/no-os-command-from-path
   return execFileSync('git', ['ls-files', '-z'], { cwd: REPO_ROOT })
     .toString()
     .split('\0')

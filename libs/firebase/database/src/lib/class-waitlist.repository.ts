@@ -6,9 +6,17 @@
  * if the class is deleted, and per-class queries scope naturally.
  *
  * The doc id is `emailKey(email)` — a lowercased, trimmed form of the
- * address. Re-signing up with the same email is a no-op overwrite.
+ * address. Signing up again while still waiting changes nothing.
+ *
+ * Entries outlive the wait. Someone told that a spot opened is stamped
+ * `notifiedAt` rather than deleted, because the signup still says what kind
+ * of class they want (`waitlist-follow-up.ts`). "The waitlist" everywhere
+ * else means the entries still waiting, which is what `findByClassId` and
+ * `countsByClass` return.
  */
+import { FieldValue } from 'firebase-admin/firestore';
 import { getDb, toDate } from './utilities/database.config';
+import { isWaiting } from '@maple/ts/domain';
 import type { ClassWaitlistEntry } from '@maple/ts/domain';
 
 const PARENT_COLLECTION = 'classes';
@@ -31,6 +39,17 @@ function waitlistRef(
     .collection(SUBCOLLECTION);
 }
 
+/**
+ * The class a `waitlist` collection-group doc belongs to, or undefined when it
+ * is a Music Together section's: both keep a subcollection of that name.
+ */
+function parentClassId(
+  doc: FirebaseFirestore.QueryDocumentSnapshot
+): string | undefined {
+  const parent = doc.ref.parent.parent;
+  return parent?.parent.id === PARENT_COLLECTION ? parent.id : undefined;
+}
+
 function docToEntry(
   classId: string,
   doc: FirebaseFirestore.DocumentSnapshot
@@ -43,6 +62,8 @@ function docToEntry(
     email: data.email,
     slotStart: data.slotStart ? toDate(data.slotStart) : undefined,
     createdAt: toDate(data.createdAt),
+    notifiedAt: data.notifiedAt ? toDate(data.notifiedAt) : undefined,
+    followedUpAt: data.followedUpAt ? toDate(data.followedUpAt) : undefined,
   };
 }
 
@@ -53,8 +74,9 @@ export function waitlistEntryId(email: string, slotStart?: Date): string {
 
 export const ClassWaitlistRepository = {
   /**
-   * Idempotent signup. If the email already exists, returns `created: false`
-   * and preserves the original `createdAt`.
+   * Idempotent signup. If the email is already waiting, returns
+   * `created: false` and preserves the original `createdAt`. Someone who was
+   * already told about a spot and joins again starts a fresh entry.
    */
   async add(input: {
     classId: string;
@@ -64,8 +86,9 @@ export const ClassWaitlistRepository = {
     const id = waitlistEntryId(input.email, input.slotStart);
     const ref = waitlistRef(input.classId).doc(id);
     const existing = await ref.get();
-    if (existing.exists) {
-      return { entry: docToEntry(input.classId, existing)!, created: false };
+    const current = docToEntry(input.classId, existing);
+    if (current && isWaiting(current)) {
+      return { entry: current, created: false };
     }
     const createdAt = new Date();
     await ref.set({
@@ -85,16 +108,27 @@ export const ClassWaitlistRepository = {
     };
   },
 
+  /** Everyone still waiting on this class. */
   async findByClassId(classId: string): Promise<ClassWaitlistEntry[]> {
     const snapshot = await waitlistRef(classId).get();
     return snapshot.docs
       .map((doc) => docToEntry(classId, doc))
-      .filter((e): e is ClassWaitlistEntry => e !== undefined);
+      .filter((e): e is ClassWaitlistEntry => e !== undefined && isWaiting(e));
   },
 
-  async countByClassId(classId: string): Promise<number> {
-    const snapshot = await waitlistRef(classId).count().get();
-    return snapshot.data().count;
+  /**
+   * Every class waitlist signup, waiting or not, across all classes. Read by
+   * the follow-up, which decides who is worth emailing.
+   */
+  async findAllSignups(): Promise<ClassWaitlistEntry[]> {
+    const snapshot = await getDb().collectionGroup(SUBCOLLECTION).get();
+    const entries: ClassWaitlistEntry[] = [];
+    for (const doc of snapshot.docs) {
+      const classId = parentClassId(doc);
+      const entry = classId ? docToEntry(classId, doc) : undefined;
+      if (entry) entries.push(entry);
+    }
+    return entries;
   },
 
   /**
@@ -111,31 +145,60 @@ export const ClassWaitlistRepository = {
     const snapshot = await getDb().collectionGroup(SUBCOLLECTION).get();
     const counts: Record<string, number> = {};
     for (const doc of snapshot.docs) {
-      const parentClassDoc = doc.ref.parent.parent;
-      // parentClassDoc.parent is the top-level collection the doc belongs to.
-      if (!parentClassDoc || parentClassDoc.parent.id !== PARENT_COLLECTION) {
-        continue;
-      }
-      counts[parentClassDoc.id] = (counts[parentClassDoc.id] ?? 0) + 1;
+      const classId = parentClassId(doc);
+      // Told about a spot already: no longer waiting.
+      if (!classId || doc.data()['notifiedAt']) continue;
+      counts[classId] = (counts[classId] ?? 0) + 1;
     }
     return counts;
   },
 
   /**
-   * Delete every entry for a class. Used after a broadcast notification
-   * fires so we don't re-email everyone on the next cancellation.
+   * Record that these people were emailed about an open spot, so the next
+   * cancellation does not email them again. The signups are kept.
    */
-  /**
-   * Delete some entries of a class by id. Used after a private hour reopens:
-   * only the people emailed about it come off the list.
-   */
-  async deleteEntries(classId: string, ids: string[]): Promise<void> {
+  async markNotified(classId: string, ids: string[], at: Date): Promise<void> {
     if (ids.length === 0) return;
     const batch = getDb().batch();
-    ids.forEach((id) => batch.delete(waitlistRef(classId).doc(id)));
+    ids.forEach((id) =>
+      batch.update(waitlistRef(classId).doc(id), { notifiedAt: at })
+    );
     await batch.commit();
   },
 
+  /**
+   * Claim one person's signups for their follow-up email. All of them or
+   * none, in a transaction: two people pressing Send at once must not email
+   * anyone twice. False means someone else has them.
+   */
+  async claimFollowUp(
+    signups: ReadonlyArray<Pick<ClassWaitlistEntry, 'classId' | 'id'>>,
+    at: Date
+  ): Promise<boolean> {
+    if (signups.length === 0) return false;
+    const refs = signups.map((s) => waitlistRef(s.classId).doc(s.id));
+    return getDb().runTransaction(async (tx) => {
+      const docs = await tx.getAll(...refs);
+      if (docs.some((d) => !d.exists || d.data()?.['followedUpAt'])) return false;
+      refs.forEach((ref) => tx.update(ref, { followedUpAt: at }));
+      return true;
+    });
+  },
+
+  /** Undo a claim whose email could not be queued, so it can be retried. */
+  async releaseFollowUp(
+    signups: ReadonlyArray<Pick<ClassWaitlistEntry, 'classId' | 'id'>>
+  ): Promise<void> {
+    const batch = getDb().batch();
+    signups.forEach((s) =>
+      batch.update(waitlistRef(s.classId).doc(s.id), {
+        followedUpAt: FieldValue.delete(),
+      })
+    );
+    await batch.commit();
+  },
+
+  /** Delete every entry for a class. Used when the class no longer exists. */
   async clearByClassId(classId: string): Promise<void> {
     const snapshot = await waitlistRef(classId).get();
     if (snapshot.empty) return;

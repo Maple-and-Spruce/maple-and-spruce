@@ -34,28 +34,7 @@ import {
 } from '@maple/firebase/database';
 import type { AgreementDeliveryMethod } from '@maple/ts/domain';
 import { agreementTemplateValidation } from '@maple/ts/validation';
-import type {
-  CreateAgreementTemplateRequest,
-  CreateAgreementTemplateResponse,
-  DeleteAgreementTemplateRequest,
-  DeleteAgreementTemplateResponse,
-  GetAgreementRequestsRequest,
-  GetAgreementRequestsResponse,
-  GetAgreementTemplateRequest,
-  GetAgreementTemplateResponse,
-  GetAgreementTemplatesRequest,
-  GetAgreementTemplatesResponse,
-  GetSignedAgreementRequest,
-  GetSignedAgreementResponse,
-  GetSignedAgreementsRequest,
-  GetSignedAgreementsResponse,
-  ResendAgreementRequestRequest,
-  ResendAgreementRequestResponse,
-  SendAgreementRequestRequest,
-  SendAgreementRequestResponse,
-  UpdateAgreementTemplateRequest,
-  UpdateAgreementTemplateResponse,
-} from '@maple/ts/firebase/api-types';
+import { agreementsApi } from '@maple/ts/firebase/api-contract';
 
 /** A new signing request expires 30 days after it is sent. */
 const DEFAULT_EXPIRY_DAYS = 30;
@@ -102,10 +81,10 @@ async function signedUrl(path: string): Promise<string> {
   return url;
 }
 
-export const agreements = Functions.router('agreements', {
+export const agreements = Functions.router(agreementsApi, {
   getAgreementTemplates: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetAgreementTemplatesRequest, GetAgreementTemplatesResponse>(
+    .asRoute(
       async (data) => {
         const templates = await AgreementTemplateRepository.findAll({
           status: data.status,
@@ -116,7 +95,7 @@ export const agreements = Functions.router('agreements', {
 
   getAgreementTemplate: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetAgreementTemplateRequest, GetAgreementTemplateResponse>(
+    .asRoute(
       async (data) => {
         if (!data.id) throwInvalidArgument('Template ID is required');
         const template = await AgreementTemplateRepository.findById(data.id);
@@ -127,7 +106,7 @@ export const agreements = Functions.router('agreements', {
 
   createAgreementTemplate: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<CreateAgreementTemplateRequest, CreateAgreementTemplateResponse>(
+    .asRoute(
       async (data) => {
         const result = agreementTemplateValidation(data);
         if (result.hasErrors()) throwValidationError(result.getErrors());
@@ -139,7 +118,7 @@ export const agreements = Functions.router('agreements', {
   /** Validates only the changed fields, against the merged record. Bumps the version. */
   updateAgreementTemplate: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<UpdateAgreementTemplateRequest, UpdateAgreementTemplateResponse>(
+    .asRoute(
       async (data) => {
         if (!data.id) throwInvalidArgument('Template ID is required');
         const existing = await AgreementTemplateRepository.findById(data.id);
@@ -162,7 +141,7 @@ export const agreements = Functions.router('agreements', {
   /** Archives rather than deletes: signed agreements still point at the template. */
   deleteAgreementTemplate: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<DeleteAgreementTemplateRequest, DeleteAgreementTemplateResponse>(
+    .asRoute(
       async (data) => {
         if (!data.id) throwInvalidArgument('Template ID is required');
         const existing = await AgreementTemplateRepository.findById(data.id);
@@ -174,7 +153,7 @@ export const agreements = Functions.router('agreements', {
 
   getAgreementRequests: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetAgreementRequestsRequest, GetAgreementRequestsResponse>(
+    .asRoute(
       async (data) => {
         const requests = await AgreementRequestRepository.findAll({
           status: data.status,
@@ -194,7 +173,7 @@ export const agreements = Functions.router('agreements', {
   sendAgreementRequest: Functions.endpoint
     .usingStrings('ALLOWED_ORIGINS')
     .requiringRole(Role.Admin)
-    .asRoute<SendAgreementRequestRequest, SendAgreementRequestResponse>(
+    .asRoute(
       async (data, _context, _secrets, strings) => {
         if (!data.templateId) throwInvalidArgument('Template ID is required');
         // A 'link' request is shared by staff (text, Messenger), so needs no email.
@@ -255,7 +234,7 @@ export const agreements = Functions.router('agreements', {
   resendAgreementRequest: Functions.endpoint
     .usingStrings('ALLOWED_ORIGINS')
     .requiringRole(Role.Admin)
-    .asRoute<ResendAgreementRequestRequest, ResendAgreementRequestResponse>(
+    .asRoute(
       async (data, _context, _secrets, strings) => {
         if (!data.id) throwInvalidArgument('Request ID is required');
 
@@ -291,7 +270,7 @@ export const agreements = Functions.router('agreements', {
 
   getSignedAgreements: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetSignedAgreementsRequest, GetSignedAgreementsResponse>(
+    .asRoute(
       async (data) => {
         const agreements = await SignedAgreementRepository.findAll({
           signerEmail: data.signerEmail,
@@ -304,7 +283,7 @@ export const agreements = Functions.router('agreements', {
   /** One signed agreement, with hour-long download URLs for its signature images. */
   getSignedAgreement: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetSignedAgreementRequest, GetSignedAgreementResponse>(
+    .asRoute(
       async (data) => {
         if (!data.id) throwInvalidArgument('Agreement ID is required');
         const agreement = await SignedAgreementRepository.findById(data.id);

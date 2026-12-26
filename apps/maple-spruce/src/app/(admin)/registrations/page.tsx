@@ -26,7 +26,7 @@ export default function RegistrationsPage() {
   const [filters, setFilters] = useState<UseRegistrationsFilters>({});
 
   const { registrationsState, cancelRegistration, updateRegistration } =
-    useRegistrations(filters);
+    useRegistrations(filters, { confirmed: true }); // refunds are made here
 
   // Fetch all classes for name lookup
   const { classesState } = useClasses();

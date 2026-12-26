@@ -252,7 +252,7 @@ describe('waiveMusicTogetherInstallment', () => {
 
   it('rejects a non-admin caller', async () => {
     const result = await callFunction({
-      functionName: 'waiveMusicTogetherInstallment',
+      functionName: 'musicTogether/waiveMusicTogetherInstallment',
       data: { chargeId: 'chg-waive' },
       idToken: nonAdmin.idToken,
     });
@@ -261,7 +261,7 @@ describe('waiveMusicTogetherInstallment', () => {
 
   it('refuses to waive on a cancelled registration', async () => {
     const result = await callFunction({
-      functionName: 'waiveMusicTogetherInstallment',
+      functionName: 'musicTogether/waiveMusicTogetherInstallment',
       data: { chargeId: 'chg-gone' },
       idToken: admin.idToken,
     });
@@ -279,7 +279,7 @@ describe('waiveMusicTogetherInstallment', () => {
       { chargeId: string; reason: string },
       { chargeId: string; status: string; amountCents: number }
     >({
-      functionName: 'waiveMusicTogetherInstallment',
+      functionName: 'musicTogether/waiveMusicTogetherInstallment',
       data: { chargeId: 'chg-waive', reason: 'Pilot semester half-off' },
       idToken: admin.idToken,
     });
@@ -324,7 +324,7 @@ describe('waiveMusicTogetherInstallment', () => {
 
   it('cannot be waived twice', async () => {
     const result = await callFunction({
-      functionName: 'waiveMusicTogetherInstallment',
+      functionName: 'musicTogether/waiveMusicTogetherInstallment',
       data: { chargeId: 'chg-waive' },
       idToken: admin.idToken,
     });
@@ -333,7 +333,7 @@ describe('waiveMusicTogetherInstallment', () => {
 
   it('404s an unknown charge', async () => {
     const result = await callFunction({
-      functionName: 'waiveMusicTogetherInstallment',
+      functionName: 'musicTogether/waiveMusicTogetherInstallment',
       data: { chargeId: 'no-such-charge' },
       idToken: admin.idToken,
     });

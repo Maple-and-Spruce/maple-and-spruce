@@ -123,3 +123,13 @@ export const TodayError: Story = {
     ).not.toBeInTheDocument();
   },
 };
+
+/** A payment that was not recorded has to say so, or the money goes unlogged. */
+export const PaymentNotRecorded: Story = {
+  args: { initialTab: 'today', paymentError: 'You can only record payments for lessons you teach.' },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('alert')).toHaveTextContent(
+      'Payment not recorded: You can only record payments for lessons you teach.',
+    );
+  },
+};

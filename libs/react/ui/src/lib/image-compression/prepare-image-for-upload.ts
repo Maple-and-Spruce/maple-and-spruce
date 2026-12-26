@@ -10,8 +10,13 @@
  * So every picked photo is decoded, scaled to at most `maxEdge` on its long
  * side, and re-encoded as JPEG before anything else sees it. A file that is
  * already small and small enough is passed through untouched, and so is a GIF
- * (re-encoding would drop its animation).
+ * (re-encoding would drop its animation), unless it carries HDR data. An HDR
+ * photo always goes through the canvas, which keeps only its SDR picture in
+ * sRGB, so it cannot glow brighter than the page around it (see `image-hdr.ts`
+ * in `@maple/ts/validation`).
  */
+
+import { fileHasHdrData } from '@maple/ts/validation';
 
 /** Types the upload functions accept. What we hand them must be one of these. */
 export const UPLOAD_IMAGE_TYPES = [
@@ -44,8 +49,7 @@ export const MAX_ORIGINAL_BYTES = 50 * 1024 * 1024;
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 export type PrepareImageResult =
-  | { ok: true; file: File }
-  | { ok: false; error: string };
+  { ok: true; file: File } | { ok: false; error: string };
 
 export interface CompressOptions {
   maxEdge?: number;
@@ -57,7 +61,7 @@ export interface CompressOptions {
 export function fitWithin(
   width: number,
   height: number,
-  maxEdge: number
+  maxEdge: number,
 ): { width: number; height: number } {
   const longEdge = Math.max(width, height);
   if (longEdge <= maxEdge) return { width, height };
@@ -81,19 +85,20 @@ function formatMB(bytes: number): string {
 function canvasToBlob(
   canvas: HTMLCanvasElement,
   type: string,
-  quality: number
+  quality: number,
 ): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
 }
 
 /**
  * Downscale and re-encode `file` as JPEG. Returns the original when it is
- * already small, is a GIF, or when re-encoding would not make it smaller.
- * Throws if the browser cannot decode the image.
+ * already small, is a GIF, or when re-encoding would not make it smaller, but
+ * never when it carries HDR data. Throws if the browser cannot decode the
+ * image.
  */
 export async function compressImage(
   file: File,
-  options: CompressOptions = {}
+  options: CompressOptions = {},
 ): Promise<File> {
   const maxEdge = options.maxEdge ?? COMPRESS_MAX_EDGE;
   const quality = options.quality ?? COMPRESS_QUALITY;
@@ -109,9 +114,15 @@ export async function compressImage(
   try {
     const needsResize = Math.max(bitmap.width, bitmap.height) > maxEdge;
     const isUploadable = (UPLOAD_IMAGE_TYPES as readonly string[]).includes(
-      file.type
+      file.type,
     );
-    if (!needsResize && file.size <= skipBelowBytes && isUploadable) {
+    const hasHdr = await fileHasHdrData(file);
+    if (
+      !needsResize &&
+      file.size <= skipBelowBytes &&
+      isUploadable &&
+      !hasHdr
+    ) {
       return file;
     }
 
@@ -119,7 +130,9 @@ export async function compressImage(
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    const ctx = canvas.getContext('2d');
+    // An sRGB canvas is the SDR flattening: drawing an HDR photo into it keeps
+    // the base picture and drops the gain map, and `toBlob` writes no gain map.
+    const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
     if (!ctx) throw new Error('Canvas is not available');
     // JPEG has no alpha: paint transparent PNG areas white, not black.
     ctx.fillStyle = '#fff';
@@ -129,7 +142,9 @@ export async function compressImage(
 
     const blob = await canvasToBlob(canvas, 'image/jpeg', quality);
     if (!blob) throw new Error('Could not encode image');
-    if (blob.size >= file.size && isUploadable && !needsResize) return file;
+    if (blob.size >= file.size && isUploadable && !needsResize && !hasHdr) {
+      return file;
+    }
 
     return new File([blob], toJpegName(file.name), {
       type: 'image/jpeg',
@@ -146,10 +161,10 @@ export async function compressImage(
  */
 export async function prepareImageForUpload(
   file: File,
-  compress: (file: File) => Promise<File> = compressImage
+  compress: (file: File) => Promise<File> = compressImage,
 ): Promise<PrepareImageResult> {
   const pickable = (PICKABLE_IMAGE_TYPES as readonly string[]).includes(
-    file.type
+    file.type,
   );
   if (!pickable) {
     return {

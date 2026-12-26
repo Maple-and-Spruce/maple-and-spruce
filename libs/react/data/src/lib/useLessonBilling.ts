@@ -6,31 +6,26 @@
  * One read serves both, because a charge is unreadable without the rule that
  * produced it — that is why `getLessonBilling` returns them together.
  */
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { useCallback, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   LessonBillingRule,
   LessonRateByLength,
   LessonScheduledCharge,
-  RequestState,
 } from '@maple/ts/domain';
 import type {
-  ChargeLessonsNowRequest,
-  ChargeLessonsNowResponse,
-  GetLessonBillingRequest,
-  GetLessonBillingResponse,
-  UpdateLessonScheduledChargeRequest,
-  UpdateLessonScheduledChargeResponse,
   SaveLessonBillingRuleRequest,
-  SaveLessonBillingRuleResponse,
-  RunLessonBillingRequest,
   RunLessonBillingResult,
 } from '@maple/ts/firebase/api-types';
 import { errorMessageFor } from '@maple/ts/domain';
+import { createClient, lessonPaymentsApi, lessonsApi } from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
+import { useConfirmedRequestState } from './use-request-state';
+
+const api = createClient(lessonsApi, callRoute);
+const payments = createClient(lessonPaymentsApi, callRoute);
+
+const BILLING_KEY = ['lessonBilling'];
 
 export interface LessonBillingData {
   rules: LessonBillingRule[];
@@ -39,76 +34,60 @@ export interface LessonBillingData {
   rateByLength: LessonRateByLength;
 }
 
-function hydrate(charge: LessonScheduledCharge): LessonScheduledCharge {
-  return {
-    ...charge,
-    dueAt: new Date(charge.dueAt),
-    createdAt: new Date(charge.createdAt),
-    updatedAt: new Date(charge.updatedAt),
-    resolvedAt: charge.resolvedAt ? new Date(charge.resolvedAt) : undefined,
-  };
-}
-
+/**
+ * Billing rules, planned charges and the rate table, and the calls that take
+ * or stop money.
+ *
+ * Confirmed, never remembered: it decides which lessons are offered for
+ * charging and at what price. Every call that moves money is sent once.
+ */
 export function useLessonBilling(studentId?: string) {
-  const [billingState, setBillingState] = useState<
-    RequestState<LessonBillingData>
-  >({ status: 'idle' });
+  const queryClient = useQueryClient();
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const query = useQuery({
+    queryKey: [...BILLING_KEY, { studentId }],
+    queryFn: async (): Promise<LessonBillingData> => {
+      const billing = await api.getLessonBilling(studentId ? { studentId } : {});
+      return {
+        rules: billing.rules ?? [],
+        charges: billing.charges ?? [],
+        rateByLength: billing.rateByLength ?? {},
+      };
+    },
+    staleTime: 0,
+  });
 
-  const fetchBilling = useCallback(async () => {
-    setBillingState({ status: 'loading' });
-    try {
-      const fn = httpsCallableFromURL<
-        GetLessonBillingRequest,
-        GetLessonBillingResponse
-      >(getMapleFunctions(), routerCallableUrl('lessons', 'getLessonBilling'));
-      const result = await fn(studentId ? { studentId } : {});
-      setBillingState({
-        status: 'success',
-        data: {
-          rules: result.data.rules ?? [],
-          charges: (result.data.charges ?? []).map(hydrate),
-          rateByLength: result.data.rateByLength ?? {},
-        },
-      });
-    } catch (error) {
-      setBillingState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Could not load the billing schedule'),
-      });
-    }
-  }, [studentId]);
+  /** Resolves once reloaded. Never rejects, so it cannot make a payment look failed. */
+  const refetch = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: BILLING_KEY }),
+    [queryClient]
+  );
 
-  useEffect(() => {
-    fetchBilling();
-  }, [fetchBilling]);
-
+  /** Resolves to the error message when it could not be stopped, else null. */
   const stopCharge = useCallback(
     async (
       id: string,
       status: 'cancelled' | 'waived',
       waivedReason?: string
-    ): Promise<void> => {
+    ): Promise<string | null> => {
       setPendingId(id);
       setActionError(null);
       try {
-        const fn = httpsCallableFromURL<
-          UpdateLessonScheduledChargeRequest,
-          UpdateLessonScheduledChargeResponse
-        >(getMapleFunctions(), routerCallableUrl('lessons', 'updateLessonScheduledCharge'));
-        await fn({ id, status, waivedReason });
-        await fetchBilling();
+        await api.updateLessonScheduledCharge({ id, status, waivedReason });
+        await refetch();
+        return null;
       } catch (error) {
-        setActionError(
-          errorMessageFor(error, 'Could not stop that charge')
-        );
+        const message = errorMessageFor(error, 'Could not stop that charge');
+        setActionError(message);
+        // Often because it already moved on. Show where it got to.
+        await refetch();
+        return message;
       } finally {
         setPendingId(null);
       }
     },
-    [fetchBilling]
+    [refetch]
   );
 
   /**
@@ -121,6 +100,10 @@ export function useLessonBilling(studentId?: string) {
    * `amountCents` is sent back as `expectedAmountCents`: if the server prices
    * those lessons differently it refuses rather than charging an amount nobody
    * agreed to.
+   *
+   * Reloads either way. A failed charge is kept and holds its lessons, and the
+   * student page has to know, so it can offer to settle that charge instead of
+   * charging for the lessons after it.
    */
   const chargeNow = useCallback(
     async (input: {
@@ -134,11 +117,7 @@ export function useLessonBilling(studentId?: string) {
       setPendingId(input.retryChargeId ?? input.studentId);
       setActionError(null);
       try {
-        const fn = httpsCallableFromURL<
-          ChargeLessonsNowRequest,
-          ChargeLessonsNowResponse
-        >(getMapleFunctions(), routerCallableUrl('lessonPayments', 'chargeLessonsNow'));
-        await fn({
+        await payments.chargeLessonsNow({
           studentId: input.studentId,
           lessonIds: input.lessonIds,
           lessonCount: input.lessonCount,
@@ -146,18 +125,19 @@ export function useLessonBilling(studentId?: string) {
           note: input.note,
           retryChargeId: input.retryChargeId,
         });
-        await fetchBilling();
+        await refetch();
         return null;
       } catch (error) {
         const message =
           errorMessageFor(error, 'Could not take that payment');
         setActionError(message);
+        await refetch();
         return message;
       } finally {
         setPendingId(null);
       }
     },
-    [fetchBilling]
+    [refetch]
   );
 
   /**
@@ -172,12 +152,8 @@ export function useLessonBilling(studentId?: string) {
       setPendingId(input.id ?? 'new-rule');
       setActionError(null);
       try {
-        const fn = httpsCallableFromURL<
-          SaveLessonBillingRuleRequest,
-          SaveLessonBillingRuleResponse
-        >(getMapleFunctions(), routerCallableUrl('lessons', 'saveLessonBillingRule'));
-        await fn(input);
-        await fetchBilling();
+        await api.saveLessonBillingRule(input);
+        await refetch();
         return null;
       } catch (error) {
         const message =
@@ -188,7 +164,7 @@ export function useLessonBilling(studentId?: string) {
         setPendingId(null);
       }
     },
-    [fetchBilling]
+    [refetch]
   );
 
   /**
@@ -203,34 +179,32 @@ export function useLessonBilling(studentId?: string) {
       setPendingId(opts.dryRun ? 'preview-run' : 'billing-run');
       setActionError(null);
       try {
-        const fn = httpsCallableFromURL<
-          RunLessonBillingRequest,
-          RunLessonBillingResult
-        >(getMapleFunctions(), routerCallableUrl('lessonPayments', 'triggerLessonBilling'));
-        const result = await fn({ dryRun: opts.dryRun });
+        const result = await payments.triggerLessonBilling({ dryRun: opts.dryRun });
         // A real run plans and takes charges, so the screen behind it is stale.
-        if (!opts.dryRun) await fetchBilling();
-        return result.data;
+        if (!opts.dryRun) await refetch();
+        return result;
       } catch (error) {
         setActionError(
           errorMessageFor(error, 'Could not run the billing job')
         );
+        // A run that broke off part way may have charged some cards.
+        if (!opts.dryRun) await refetch();
         return null;
       } finally {
         setPendingId(null);
       }
     },
-    [fetchBilling]
+    [refetch]
   );
 
   return {
-    billingState,
+    billingState: useConfirmedRequestState(query, 'Could not load the billing schedule'),
     pendingId,
     actionError,
     stopCharge,
     chargeNow,
     saveRule,
     runBilling,
-    refetch: fetchBilling,
+    refetch,
   };
 }

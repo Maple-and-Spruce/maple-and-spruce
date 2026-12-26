@@ -20,11 +20,11 @@ import {
   MANUAL_CHARGE_RULE_ID,
   isAutoChargeEligible,
   lessonChargeIdempotencyKey,
-  squareIdempotencyKeyFor,
   planPrepayment,
 } from '@maple/ts/domain';
 import type {
   Lesson,
+  LessonChargeFailure,
   LessonScheduledCharge,
   PrepaymentProblem,
   Student,
@@ -57,11 +57,16 @@ export interface ChargeNowDeps {
     note?: string;
     chargedByUid: string;
   }) => Promise<boolean>;
-  /** Re-claim a failed charge for a retry: `failed → charging`. */
-  claimRetry: (id: string) => Promise<boolean>;
+  /**
+   * Re-claim a failed charge for a retry: `failed → charging`. Resolves to the
+   * idempotency key to send, or null when the claim is lost.
+   */
+  claimRetry: (id: string) => Promise<string | null>;
   findCharge: (id: string) => Promise<LessonScheduledCharge | undefined>;
   markPaid: (id: string, squarePaymentId: string) => Promise<void>;
-  markFailed: (id: string, error: string) => Promise<void>;
+  markFailed: (id: string, error: string, failure: LessonChargeFailure) => Promise<void>;
+  /** What a failed payment says about the money. */
+  failureKind: (error: unknown) => LessonChargeFailure;
   charge: (input: {
     customerId: string;
     cardId: string;
@@ -76,7 +81,7 @@ export type ChargeNowOutcome =
   | { ok: false; refusal: ChargeNowRefusal }
   | {
       ok: false;
-      refusal: { kind: 'payment-failed'; message: string };
+      refusal: { kind: 'payment-failed'; message: string; failure: LessonChargeFailure };
       chargeId: string;
     };
 
@@ -90,8 +95,8 @@ function squareNote(lessonCount: number, note?: string): string {
  * Charge a student for a block of lessons now.
  *
  * `retryChargeId` re-runs an existing failed charge instead of planning a new
- * one. Its lessons, amount and idempotency key all come from the stored
- * document — a retry must not quietly become a different charge.
+ * one. Its lessons and amount come from the stored document — a retry must not
+ * quietly become a different charge — and the claim decides its idempotency key.
  */
 export async function chargeLessonsNowLogic(
   input: {
@@ -136,15 +141,11 @@ export async function chargeLessonsNowLogic(
     chargeId = existing.id;
     amountCents = existing.amountCents;
     lessonCount = existing.lessonIds.length;
-    // The stored key, not a fresh one. If the first attempt did reach Square,
-    // this returns that payment rather than taking a second. Charges written
-    // before #99 stored a key Square rejects outright, so those are re-derived
-    // from the (deterministic) charge id instead.
-    idempotencyKey = squareIdempotencyKeyFor(existing);
-
-    if (!(await deps.claimRetry(chargeId))) {
+    const claimedKey = await deps.claimRetry(chargeId);
+    if (claimedKey === null) {
       return { ok: false, refusal: { kind: 'already-claimed' } };
     }
+    idempotencyKey = claimedKey;
   } else {
     const outcome = planPrepayment(
       student.id,
@@ -208,10 +209,11 @@ export async function chargeLessonsNowLogic(
     return { ok: true, chargeId, squarePaymentId, amountCents };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    await deps.markFailed(chargeId, message);
+    const failure = deps.failureKind(error);
+    await deps.markFailed(chargeId, message, failure);
     return {
       ok: false,
-      refusal: { kind: 'payment-failed', message },
+      refusal: { kind: 'payment-failed', message, failure },
       chargeId,
     };
   }

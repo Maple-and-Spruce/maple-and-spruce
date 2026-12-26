@@ -29,7 +29,7 @@ const MAPPING = {
 let repo: string;
 
 function git(...args: string[]): string {
-  // eslint-disable-next-line sonarjs/no-os-command-from-path
+  // oxlint-disable-next-line sonarjs/no-os-command-from-path
   return execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
 }
 

@@ -47,29 +47,40 @@ export async function getFirestoreDoc(
 export async function listFirestoreDocs(
   collectionPath: string
 ): Promise<Array<{ id: string; data: Record<string, unknown> }>> {
-  const url = `${FIRESTORE_URL}/v1/projects/${EMULATOR_CONFIG.projectId}/databases/(default)/documents/${collectionPath}`;
+  const base = `${FIRESTORE_URL}/v1/projects/${EMULATOR_CONFIG.projectId}/databases/(default)/documents/${collectionPath}`;
+  const docs: Array<{ id: string; data: Record<string, unknown> }> = [];
+  let pageToken: string | undefined;
 
-  const response = await fetch(url, {
-    headers: { Authorization: 'Bearer owner' },
-  });
+  // Firestore answers a page at a time, so read until there is no next page.
+  do {
+    const url = pageToken
+      ? `${base}?pageToken=${encodeURIComponent(pageToken)}`
+      : base;
+    const response = await fetch(url, {
+      headers: { Authorization: 'Bearer owner' },
+    });
 
-  if (!response.ok) {
-    if (response.status === 404) return [];
-    throw new Error(
-      `Failed to list Firestore docs at ${collectionPath}: ${await response.text()}`
-    );
-  }
+    if (!response.ok) {
+      if (response.status === 404) return docs;
+      throw new Error(
+        `Failed to list Firestore docs at ${collectionPath}: ${await response.text()}`
+      );
+    }
 
-  const body = (await response.json()) as {
-    documents?: Array<{ name: string; fields?: Record<string, unknown> }>;
-  };
-  if (!body.documents) return [];
+    const body = (await response.json()) as {
+      documents?: Array<{ name: string; fields?: Record<string, unknown> }>;
+      nextPageToken?: string;
+    };
+    for (const doc of body.documents ?? []) {
+      docs.push({
+        id: doc.name.split('/').pop()!,
+        data: doc.fields ? parseFirestoreFields(doc.fields) : {},
+      });
+    }
+    pageToken = body.nextPageToken || undefined;
+  } while (pageToken);
 
-  return body.documents.map((doc) => {
-    const id = doc.name.split('/').pop()!;
-    const data = doc.fields ? parseFirestoreFields(doc.fields) : {};
-    return { id, data };
-  });
+  return docs;
 }
 
 export async function deleteFirestoreDoc(

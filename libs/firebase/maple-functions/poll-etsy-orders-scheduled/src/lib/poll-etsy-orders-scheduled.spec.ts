@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   config: undefined as unknown as Record<string, unknown>,
 }));
 
-vi.mock('@maple/firebase/maple-functions/poll-etsy-orders', () => ({
+vi.mock('@maple/firebase/maple-functions/etsy', () => ({
   runPollEtsyOrders: mocks.run,
   ETSY_SECRET_NAMES: ['ETSY_API_KEY', 'ETSY_SHARED_SECRET'],
   ETSY_STRING_NAMES: ['ETSY_REDIRECT_URI'],

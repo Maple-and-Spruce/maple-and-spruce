@@ -19,6 +19,7 @@ import type {
   DeleteCalendarEventRequest,
   DeleteCalendarEventResponse,
 } from '@maple/ts/firebase/api-types';
+import { calendarApi, createClient } from '@maple/ts/firebase/api-contract';
 
 function futureStart(): Date {
   const d = new Date();
@@ -70,6 +71,42 @@ describe('Calendar Event Functions', () => {
   afterAll(async () => {
     await clearAuthEmulator();
     await clearFirestoreEmulator();
+  });
+
+  // The rest of this file calls the router the way a page without the contract
+  // does. This is the way the portal does (ADR-041).
+  describe('With the typed contract', () => {
+    it('books a room and reads it back with dates as dates', async () => {
+      const api = createClient(calendarApi, async (router, route, data) => {
+        const result = await callFunction<unknown, unknown>({
+          functionName: `${router}/${route}`,
+          data,
+          idToken: adminUser.idToken,
+        });
+        expect(result.status).toBe(200);
+        return result.data;
+      });
+      const startDateTime = new Date('2027-03-04T15:00:00.000Z');
+      const endDateTime = new Date('2027-03-04T16:00:00.000Z');
+      const { calendarEvent } = await api.createCalendarEvent({
+        ...SAMPLE_EVENT,
+        room: 'spruce',
+        startDateTime,
+        endDateTime,
+      });
+      expect(calendarEvent).toMatchObject({ startDateTime, endDateTime });
+
+      const { windows } = await api.getRoomSchedule({
+        room: 'spruce',
+        start: new Date('2027-03-04T00:00:00.000Z'),
+        end: new Date('2027-03-05T00:00:00.000Z'),
+      });
+      expect(windows).toMatchObject([
+        { eventId: calendarEvent.id, start: startDateTime, end: endDateTime },
+      ]);
+
+      await api.deleteCalendarEvent({ id: calendarEvent.id });
+    });
   });
 
   describe('Lesson-teacher calendar scoping (#49): book rooms only', () => {

@@ -13,7 +13,7 @@ export const INBOX_ROW_CAP = 4;
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
-// eslint-disable-next-line no-restricted-syntax -- elapsed time ("3 days ago"), not calendar days
+// oxlint-disable-next-line maple/no-day-as-24-hours -- elapsed time ("3 days ago"), not calendar days
 const DAY_MS = 24 * HOUR_MS;
 
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -58,6 +58,7 @@ export function inboxTone(kind: InboxItemKind): InboxTone {
   switch (kind) {
     case 'lesson-inquiry':
     case 'lesson-inquiries-older':
+    case 'waitlist-follow-up':
       return 'inquiry';
     case 'charge-failed':
     case 'invoice-sync-failed':

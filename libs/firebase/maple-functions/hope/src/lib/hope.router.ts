@@ -27,31 +27,20 @@ import {
   hopeOrderValidation,
   hopeProductValidation,
 } from '@maple/ts/validation';
-import type {
-  GetHopeProductsRequest,
-  GetHopeProductsResponse,
-  GetHopeQueueRequest,
-  GetHopeQueueResponse,
-  RecordHopeSubmissionsRequest,
-  RecordHopeSubmissionsResponse,
-  SaveHopeOrderRequest,
-  SaveHopeOrderResponse,
-  SaveHopeProductRequest,
-  SaveHopeProductResponse,
-} from '@maple/ts/firebase/api-types';
+import { hopeApi } from '@maple/ts/firebase/api-contract';
 import { getHopeQueue } from './get-hope-queue';
 import { recordHopeSubmissions } from './record-hope-submissions';
 
-export const hope = Functions.router('hope', {
+export const hope = Functions.router(hopeApi, {
   getHopeProducts: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetHopeProductsRequest, GetHopeProductsResponse>(async () => {
+    .asRoute(async () => {
       return { products: await HopeProductRepository.findAll() };
     }),
 
   saveHopeProduct: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<SaveHopeProductRequest, SaveHopeProductResponse>(async (data) => {
+    .asRoute(async (data) => {
       assertValid(hopeProductValidation(data));
       if (data.id && !(await HopeProductRepository.findById(data.id))) {
         throwNotFound('EMA product', data.id);
@@ -69,7 +58,7 @@ export const hope = Functions.router('hope', {
    */
   saveHopeOrder: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<SaveHopeOrderRequest, SaveHopeOrderResponse>(async (data) => {
+    .asRoute(async (data) => {
       assertValid(hopeOrderValidation(data));
 
       const student = await StudentRepository.findById(data.studentId);
@@ -117,12 +106,12 @@ export const hope = Functions.router('hope', {
   /** Rendered Hope lessons and where each stands in the claim process. */
   getHopeQueue: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetHopeQueueRequest, GetHopeQueueResponse>(getHopeQueue),
+    .asRoute(getHopeQueue),
 
   /** Mark lessons submitted to the Hope portal, or paid. */
   recordHopeSubmissions: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<RecordHopeSubmissionsRequest, RecordHopeSubmissionsResponse>(
+    .asRoute(
       recordHopeSubmissions,
     ),
 });

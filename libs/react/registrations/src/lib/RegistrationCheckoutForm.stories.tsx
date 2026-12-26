@@ -3,6 +3,7 @@ import { expect, fn, userEvent, within } from 'storybook/test';
 import type { PublicClass } from '@maple/ts/domain';
 import type { CalculateRegistrationCostResponse } from '@maple/ts/firebase/api-types';
 import { RegistrationCheckoutForm } from './RegistrationCheckoutForm';
+import { installFakeSquare } from './storybook-fake-square';
 
 /**
  * Visual-only stories for RegistrationCheckoutForm.
@@ -263,5 +264,58 @@ export const JoinHourWaitlist: Story = {
       'robin@example.com'
     );
     await expect(await canvas.findByText(/on the waitlist for Sat, Dec 7, 1:00–2:00 PM/)).toBeInTheDocument();
+  },
+};
+
+/**
+ * Someone was added and the new price has not arrived: the old total is
+ * dimmed and cannot be paid.
+ */
+export const PriceUpdating: Story = {
+  beforeEach: ({ args }) => {
+    (args.onCalculateCost as ReturnType<typeof fn>)
+      .mockReset()
+      .mockResolvedValueOnce(mockCostResponse)
+      .mockImplementation(() => new Promise(() => undefined));
+    return installFakeSquare();
+  },
+  args: { onCalculateCost: fn() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('button', { name: 'Register & Pay $79.50' });
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Add another person' })
+    );
+    await expect(
+      await canvas.findByRole('button', { name: 'Updating price…' })
+    ).toBeDisabled();
+  },
+};
+
+/**
+ * The new price could not be loaded: the old total goes away, and paying asks
+ * for the price again instead.
+ */
+export const PriceFailed: Story = {
+  beforeEach: ({ args }) => {
+    (args.onCalculateCost as ReturnType<typeof fn>)
+      .mockReset()
+      .mockResolvedValueOnce(mockCostResponse)
+      .mockRejectedValue(new Error('offline'));
+    return installFakeSquare();
+  },
+  args: { onCalculateCost: fn() },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('button', { name: 'Register & Pay $79.50' });
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Add another person' })
+    );
+    await canvas.findByRole('button', { name: 'Try again' });
+    await expect(canvas.queryByText('Cost Summary')).toBeNull();
+    await expect(
+      canvas.getByRole('button', { name: 'Update price' })
+    ).toBeInTheDocument();
+    await expect(args.onSubmit).not.toHaveBeenCalled();
   },
 };

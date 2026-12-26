@@ -65,7 +65,7 @@ export interface MetaPixelEvent {
 }
 
 export interface DataLayerEvent {
-  event: 'view_item' | 'add_to_cart' | 'purchase';
+  event: 'view_item' | 'begin_checkout' | 'add_to_cart' | 'purchase';
   ecommerce: Record<string, unknown>;
 }
 
@@ -141,6 +141,19 @@ export function buildViewItemDataLayerEvent(
         },
       ],
     },
+  };
+}
+
+/**
+ * Someone started filling in the registration form. Carries the class only,
+ * never anything typed into the form.
+ */
+export function buildBeginCheckoutDataLayerEvent(
+  input: ViewClassInput
+): DataLayerEvent {
+  return {
+    ...buildViewItemDataLayerEvent(input),
+    event: 'begin_checkout',
   };
 }
 
@@ -230,8 +243,12 @@ function dispatch(
       w.fbq('trackSingle', MAPLE_SPRUCE_PIXEL_ID, pixel.name, pixel.params);
     }
   }
+  pushDataLayer(w, dataLayer);
+}
+
+function pushDataLayer(w: AnalyticsWindow, event: DataLayerEvent): void {
   const layer = w.dataLayer ?? [];
-  layer.push(dataLayer as unknown as Record<string, unknown>);
+  layer.push(event as unknown as Record<string, unknown>);
   w.dataLayer = layer;
 }
 
@@ -244,6 +261,19 @@ export function trackViewClass(
     buildViewContentPixelEvent(input),
     buildViewItemDataLayerEvent(input)
   );
+}
+
+/**
+ * GA4 only. No Meta Pixel event on purpose: this measures the form for us and
+ * isn't something to send to the ad platform.
+ */
+export function trackBeginClassRegistration(
+  win: unknown,
+  input: ViewClassInput
+): void {
+  const w = asAnalyticsWindow(win);
+  if (!w) return;
+  pushDataLayer(w, buildBeginCheckoutDataLayerEvent(input));
 }
 
 export function trackAddClassToCart(

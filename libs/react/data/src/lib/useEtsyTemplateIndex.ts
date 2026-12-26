@@ -1,54 +1,26 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
-import {
-  errorMessageFor,
-  indexEtsyTemplates,
-  type EtsyTemplateIndex,
-  type RequestState,
-} from '@maple/ts/domain';
-import type {
-  ListEtsyTemplatesRequest,
-  ListEtsyTemplatesResponse,
-} from '@maple/ts/firebase/api-types';
+import { useQuery } from '@tanstack/react-query';
+import { indexEtsyTemplates } from '@maple/ts/domain';
+import { createClient, productsApi } from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
+import { useRequestState } from './use-request-state';
+
+const api = createClient(productsApi, callRoute);
 
 /**
  * Every category and artist Etsy template, indexed by id (#383), so the
  * inventory pipeline can show each candidate's Etsy checklist.
  */
 export function useEtsyTemplateIndex() {
-  const [templatesState, setTemplatesState] = useState<RequestState<EtsyTemplateIndex>>({
-    status: 'idle',
+  const query = useQuery({
+    queryKey: ['etsyTemplates'],
+    queryFn: async () => {
+      const { categoryTemplates, artistTemplates } = await api.listEtsyTemplates({});
+      return indexEtsyTemplates(categoryTemplates, artistTemplates);
+    },
+    // Edited on the category and artist forms, outside these hooks.
+    staleTime: 0,
   });
-
-  const fetchTemplates = useCallback(async () => {
-    setTemplatesState({ status: 'loading' });
-    try {
-      const list = httpsCallableFromURL<ListEtsyTemplatesRequest, ListEtsyTemplatesResponse>(
-        getMapleFunctions(),
-        routerCallableUrl('products', 'listEtsyTemplates')
-      );
-      const { data } = await list({});
-      setTemplatesState({
-        status: 'success',
-        data: indexEtsyTemplates(data.categoryTemplates, data.artistTemplates),
-      });
-    } catch (error) {
-      setTemplatesState({
-        status: 'error',
-        error: errorMessageFor(error, 'Could not load the Etsy templates'),
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchTemplates();
-  }, [fetchTemplates]);
-
-  return { templatesState, fetchTemplates };
+  return { templatesState: useRequestState(query, 'Could not load the Etsy templates') };
 }

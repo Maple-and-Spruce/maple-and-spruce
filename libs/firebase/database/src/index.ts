@@ -31,6 +31,7 @@ export {
   ClassWaitlistRepository,
   emailKey,
 } from './lib/class-waitlist.repository';
+export { EmailOptOutRepository } from './lib/email-opt-out.repository';
 export { GiftCardPurchaseRepository } from './lib/gift-card-purchase.repository';
 export { GiftCardSettingsRepository } from './lib/gift-card-settings.repository';
 
@@ -57,6 +58,7 @@ export { HopeProductRepository } from './lib/hope-product.repository';
 export { HopeOrderRepository } from './lib/hope-order.repository';
 export {
   InvoiceRepository,
+  LessonsAlreadyBilledError,
   type InvoiceFilters,
 } from './lib/invoice.repository';
 
@@ -178,3 +180,12 @@ export {
   type CreateEtsyImportInput,
 } from './lib/etsy-import.repository';
 export { isAlreadyExists } from './lib/utilities/already-exists';
+export {
+  WorkShiftRepository,
+  type WorkShiftChange,
+  type WorkShiftRefusal,
+} from './lib/work-shift.repository';
+export {
+  WorkShiftSettingsRepository,
+  type StoredWorkShiftSettings,
+} from './lib/work-shift-settings.repository';

@@ -14,7 +14,7 @@
 | React UI components | Complete | `libs/react/ui/` (ImageUpload, DeleteConfirmDialog) |
 | React auth library | Complete | `libs/react/auth/` (AuthGuard, RoleGuard, RolesProvider, UserMenu, useAuth, useMyRoles) |
 | React layout library | Complete | `libs/react/layout/` (AppShell) |
-| React data hooks | Complete | `libs/react/data/` (useProducts, useArtists, useCategories) |
+| React data hooks | Complete | `libs/react/data/` (useProducts, useArtists, useCategories); moving to TanStack Query (#411) |
 | Domain types library | Complete | `libs/ts/domain/` |
 | Validation library | Complete | `libs/ts/validation/` |
 | API types library | Complete | `libs/ts/firebase/api-types/` |
@@ -37,7 +37,7 @@
 | Unit testing (Vitest) | Complete | `libs/ts/validation/`, `libs/ts/domain/` |
 | Unit tests in CI | Complete | `.github/workflows/build-check.yml` |
 | Signals state management | Complete | `libs/react/signals/` (see ADR-015) |
-| Sync conflict detection | Complete | `libs/firebase/maple-functions/detect-sync-conflicts/`, UI at `/sync-conflicts` |
+| Sync conflict detection | Complete | `libs/firebase/maple-functions/sync-conflicts/`, UI at `/sync-conflicts` |
 
 ## Phase 1 Features (COMPLETE)
 
@@ -108,6 +108,7 @@
 | Enhanced getPublicClass | Complete | legacy #9 | Instructor names, categories, spot counts (single-class endpoint; `getPublicClasses` removed in favor of Webflow CMS list) |
 | Admin UI (Discounts + Registrations pages) | Complete | legacy #9 | `/discounts`, `/registrations` |
 | Public registration flow | Complete | legacy #9 | Webflow embed via `apps/webflow-components/src/RegistrationWidget.tsx` (admin-app POC `/register` pages removed) |
+| Short registration form (option beside the full one) | Complete, off by default | - | `layout="short"` on `RegistrationCheckoutForm` (`ShortRegistrationFields.tsx`, `ShortCostLines.tsx`); Webflow setting "Form Layout" (`formLayout`), or `?design=new` on the page. Display only: same handlers and same data sent as the full form |
 | Confirmation email on every payment path | Complete | | `queueRegistrationConfirmation` in `libs/firebase/functions/src/lib/registration-confirmation.utility.ts`: card checkout, hosted checkout and POS class sales send the same `registration-confirmation` mail + `class.ics`, one per payment (fixed mail doc id) |
 | useDiscounts + useRegistrations hooks | Complete | legacy #9 | `libs/react/data/src/lib/` |
 | Storybook fixtures | Complete | legacy #9 | `apps/maple-spruce/.storybook/fixtures/` |
@@ -181,6 +182,17 @@ A class can be booked as private hours: one group per hour, a flat price per gro
 | 4. Waitlist by hour | **In Review** | Waitlist per hour; when an hour reopens, everyone waiting on it is emailed |
 | 5. Start times per date | **In Review** | Class form switch "Use different start times for each date"; each date keeps its own hours, and editing loads them back per date |
 
+### Waitlist follow-up (In Review)
+
+Past waitlisters are matched with open classes in the same category; Katie reviews and sends one
+email per signup from the portal. See `docs/guides/waitlist-follow-up.md`.
+
+| Feature | Status | Location |
+|---------|--------|----------|
+| Matching rules and email wording | **In Review** | `libs/ts/domain/src/lib/waitlist-follow-up.ts` |
+| Review, send, opt-out | **In Review** | `libs/firebase/maple-functions/class-waitlist/` |
+| Inbox row, review page, opt-out page | **In Review** | `apps/maple-spruce/src/components/waitlist-follow-up/` |
+
 ### Free cancellation date (In Review)
 
 Airbnb-style "Free cancellation until <date>" for class registrations, two weeks before the
@@ -193,6 +205,15 @@ class, shown only while it is ahead. See `docs/guides/free-cancellation.md`.
 | Confirmation email line | **In Review** | `registration-confirmation` template |
 | Cancel page widget | **In Review** | `apps/webflow-components/src/CancelRegistrationWidget.tsx` |
 | Request → Katie (email + Inbox) | **In Review** | `requestRegistrationCancellation`, Inbox `cancellation-request` |
+
+### Studio Photo Widget
+
+| Component | Status | Location |
+|-----------|--------|----------|
+| Edge fitting, wire tracing, rendering (pure browser) | **Complete** | `apps/webflow-components/src/lib/studio-photo/` |
+| Widget + play story | **Complete** | `apps/webflow-components/src/StudioPhotoWidget.tsx` |
+| Webflow component declaration | **Complete** | `apps/webflow-components/src/studio-photo.webflow.tsx` |
+| Page `/studio-photo-maker` | Draft | Add the component after the library update, then publish |
 
 ### Image2Pages Widget (PR pending)
 
@@ -246,6 +267,18 @@ the admin, pre-loaded (#314).
 | Printed pre-loaded certificates (`giftCards/printGiftCertificates`, `getCertificateBatch`, print view after Katie's stained glass design), totals split (given free, printed not yet used), "Gift certificate" register item kept out of products and POS sales | Done | #314 |
 | Certificates printed with no money and sold at the register (MAPLE codes), "Printed, not sold yet" count, buyer from the register sale (`getGiftCardBuyer`), search by customer (`searchGiftCardsByCustomer`), replace a lost card (`replaceGiftCard`) | Done | #332 |
 | Follow-ups from the live test: class certificate covers sales tax (within its 10% cover), no status codes in customer messages, refund and turn off a card (`closeGiftCard`), shorter admin explainer, first Apply click shows the card | Done (PR open) | #295 |
+
+## Staff Hours
+
+| Piece | Status |
+|---|---|
+| `/hours`: staff type in shifts with a PIN, no sign-in | Done |
+| Money > Staff Hours: check, change and approve shifts into Square timecards | Done |
+| Settings > Staff hours: PIN, Square team member, pay rates | Done |
+| Home inbox row while shifts wait for approval | Done |
+
+Lessons are not entered here; payroll prep adds them from the Hope records. One staff member is
+supported.
 
 ## Phase 4: Music Lessons - legacy Epic #10
 
@@ -571,7 +604,7 @@ Square foundation is complete. Ready for Product Management integration.
 | Integration test utilities | Complete | Auth, Firestore, HTTP client helpers for emulator |
 | calculateRegistrationCost tests | Complete | 24 tests covering all discount types, validation, eligibility |
 | Artist CRUD starter tests | Complete | Auth guards + CRUD lifecycle |
-| Integration tests in CI | Complete | Separate job with Java 21 + Firebase emulators |
+| Integration tests in CI | Complete | Separate job with Java 25 + Firebase emulators |
 | Firebase emulator config | Complete | Auth (9099), Firestore (8080) added to `firebase.json` |
 | Vercel deployment | Pending | `storybook.maple-and-spruce.com` |
 

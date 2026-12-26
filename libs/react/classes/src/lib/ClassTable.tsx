@@ -7,7 +7,6 @@ import {
   Box,
   Chip,
   IconButton,
-  Paper,
   Stack,
   Tooltip,
   Typography,
@@ -17,11 +16,6 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
 import PeopleIcon from '@mui/icons-material/People';
 import EventIcon from '@mui/icons-material/Event';
-import {
-  DataGrid,
-  type GridColDef,
-  type GridRenderCellParams,
-} from '@mui/x-data-grid';
 import type {
   Class,
   ClassCategory,
@@ -35,7 +29,7 @@ import {
   getSessionStartTimes,
   isPrivateHoursClass,
 } from '@maple/ts/domain';
-import { surfaces, borders, radii, shadows } from '@maple/react/theme';
+import { DataTable, type DataTableColumn } from '@maple/react/ui/data-table';
 
 interface ClassTableProps {
   classesState: RequestState<Class[]>;
@@ -170,20 +164,24 @@ export function ClassTable({
     });
   }, [classesState, instructorMap, categoryMap, registrationCounts, waitlistCounts]);
 
-  const columns: GridColDef<ClassRow>[] = useMemo(
+  const rowsState = useMemo<RequestState<ClassRow[]>>(
+    () => (classesState.status === 'success' ? { status: 'success', data: rows } : classesState),
+    [classesState, rows]
+  );
+
+  const columns = useMemo<DataTableColumn<ClassRow>[]>(
     () => [
       {
-        field: 'name',
-        headerName: 'Class',
-        flex: 1,
-        minWidth: 220,
-        renderCell: (params: GridRenderCellParams<ClassRow>) => (
+        accessorKey: 'name',
+        header: 'Class',
+        size: 220,
+        cell: ({ row: { original: item } }) => (
           <Stack direction="row" spacing={1.5} sx={{
             alignItems: 'center'
           }}>
             <Avatar
               variant="rounded"
-              src={params.row.imageUrl}
+              src={item.imageUrl}
               alt=""
               sx={{
                 width: 40,
@@ -195,26 +193,23 @@ export function ClassTable({
               <EventIcon fontSize="small" />
             </Avatar>
             <Typography variant="body2" sx={{ fontWeight: 500 }}>
-              {params.row.name}
+              {item.name}
             </Typography>
-            {params.row.isFeatured && (
+            {item.isFeatured && (
               <Chip label="Featured" size="small" color="primary" variant="outlined" />
             )}
-            {params.row.isPrivateHours && (
+            {item.isPrivateHours && (
               <Chip label="Private hours" size="small" variant="outlined" />
             )}
           </Stack>
         ),
       },
       {
-        field: 'weekdaySortKey',
-        headerName: 'Day / Time',
-        flex: 1,
-        minWidth: 150,
-        sortComparator: (a: number, b: number) => a - b,
-        valueGetter: (_value, row) => row.weekdaySortKey,
-        renderCell: (params: GridRenderCellParams<ClassRow>) =>
-          params.row.dayDisplay ? (
+        accessorKey: 'weekdaySortKey',
+        header: 'Day / Time',
+        size: 150,
+        cell: ({ row: { original: item } }) =>
+          item.dayDisplay ? (
             <Box
               sx={{
                 display: 'flex',
@@ -229,7 +224,7 @@ export function ClassTable({
                 noWrap
                 sx={{ fontWeight: 500, lineHeight: 1.35 }}
               >
-                {params.row.dayDisplay}
+                {item.dayDisplay}
               </Typography>
               <Typography
                 component="span"
@@ -238,7 +233,7 @@ export function ClassTable({
                 noWrap
                 sx={{ lineHeight: 1.35 }}
               >
-                {params.row.timeBlockDisplay}
+                {item.timeBlockDisplay}
               </Typography>
             </Box>
           ) : (
@@ -248,13 +243,11 @@ export function ClassTable({
           ),
       },
       {
-        field: 'dateSortKey',
-        headerName: 'Dates',
-        width: 160,
-        sortComparator: (a: number, b: number) => a - b,
-        valueGetter: (_value, row) => row.dateSortKey,
-        renderCell: (params: GridRenderCellParams<ClassRow>) =>
-          params.row.sessionCount > 0 ? (
+        accessorKey: 'dateSortKey',
+        header: 'Dates',
+        size: 160,
+        cell: ({ row: { original: item } }) =>
+          item.sessionCount > 0 ? (
             <Box
               sx={{
                 display: 'flex',
@@ -264,7 +257,7 @@ export function ClassTable({
               }}
             >
               <Typography component="span" variant="body2" noWrap sx={{ lineHeight: 1.35 }}>
-                {params.row.dateRangeDisplay}
+                {item.dateRangeDisplay}
               </Typography>
               <Typography
                 component="span"
@@ -273,9 +266,9 @@ export function ClassTable({
                 noWrap
                 sx={{ lineHeight: 1.35 }}
               >
-                {params.row.sessionCount}{' '}
-                {params.row.isPrivateHours ? 'hour' : 'session'}
-                {params.row.sessionCount === 1 ? '' : 's'}
+                {item.sessionCount}{' '}
+                {item.isPrivateHours ? 'hour' : 'session'}
+                {item.sessionCount === 1 ? '' : 's'}
               </Typography>
             </Box>
           ) : (
@@ -285,18 +278,16 @@ export function ClassTable({
           ),
       },
       {
-        field: 'instructorName',
-        headerName: 'Instructor',
-        width: 150,
+        accessorKey: 'instructorName',
+        header: 'Instructor',
+        size: 150,
       },
       {
-        field: 'filled',
-        headerName: 'Filled',
-        width: 100,
-        type: 'number',
-        valueGetter: (_value, row) => row.filled,
-        renderCell: (params: GridRenderCellParams<ClassRow>) => {
-          const { filled, capacity } = params.row;
+        accessorKey: 'filled',
+        header: 'Filled',
+        size: 105,
+        cell: ({ row: { original: item } }) => {
+          const { filled, capacity } = item;
           const isFull = capacity > 0 && filled >= capacity;
           return (
             <Typography
@@ -305,19 +296,17 @@ export function ClassTable({
               sx={{ fontWeight: isFull ? 600 : 400 }}
             >
               {filled}/{capacity}
-              {params.row.isPrivateHours ? ' hrs' : ''}
+              {item.isPrivateHours ? ' hrs' : ''}
             </Typography>
           );
         },
       },
       {
-        field: 'waitlist',
-        headerName: 'Waitlist',
-        width: 100,
-        type: 'number',
-        valueGetter: (_value, row) => row.waitlist,
-        renderCell: (params: GridRenderCellParams<ClassRow>) => {
-          const { waitlist } = params.row;
+        accessorKey: 'waitlist',
+        header: 'Waitlist',
+        size: 120,
+        cell: ({ row: { original: item } }) => {
+          const { waitlist } = item;
           if (waitlist === 0) {
             return (
               <Typography variant="body2" color="textDisabled">
@@ -329,43 +318,38 @@ export function ClassTable({
         },
       },
       {
-        field: 'priceCents',
-        headerName: 'Price',
-        width: 90,
-        type: 'number',
-        valueFormatter: (value: number) => formatClassPrice(value ?? 0),
+        accessorKey: 'priceCents',
+        header: 'Price',
+        size: 100,
+        cell: ({ row }) => formatClassPrice(row.original.priceCents ?? 0),
       },
       {
-        field: 'status',
-        headerName: 'Status',
-        width: 120,
-        renderCell: (params: GridRenderCellParams<ClassRow>) => (
+        accessorKey: 'status',
+        header: 'Status',
+        size: 120,
+        cell: ({ row: { original: item } }) => (
           <Chip
-            label={params.row.status}
+            label={item.status}
             size="small"
-            color={statusColors[params.row.status]}
+            color={statusColors[item.status]}
           />
         ),
       },
       {
-        field: 'category',
-        headerName: 'Category',
-        width: 140,
-        valueGetter: (_value, row) => row.categoryName,
+        accessorKey: 'categoryName',
+        header: 'Category',
+        size: 140,
       },
       {
-        field: 'actions',
-        headerName: 'Actions',
-        width: 170,
-        sortable: false,
-        filterable: false,
-        disableColumnMenu: true,
-        align: 'right',
-        headerAlign: 'right',
-        renderCell: (params: GridRenderCellParams<ClassRow>) => {
-          const classItem = params.row.classItem;
+        id: 'actions',
+        header: 'Actions',
+        size: 190,
+        enableSorting: false,
+        meta: { align: 'right' },
+        cell: ({ row: { original: item } }) => {
+          const classItem = item.classItem;
           return (
-            <Stack direction="row" spacing={0.5}>
+            <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
               {onViewRoster && (
                 <Tooltip title="View roster">
                   <IconButton
@@ -427,10 +411,6 @@ export function ClassTable({
     );
   }
 
-  if (classesState.status === 'idle') {
-    return null;
-  }
-
   if (classesState.status === 'success' && rows.length === 0) {
     return (
       <Box sx={{ textAlign: 'center', py: 8, color: 'text.secondary' }}>
@@ -443,57 +423,14 @@ export function ClassTable({
   }
 
   return (
-    <Paper
-      elevation={0}
-      sx={{
-        width: '100%',
-        backgroundColor: surfaces.paper,
-        borderRadius: `${radii.lg}px`,
-        border: `1px solid ${borders.default}`,
-        boxShadow: shadows.sm,
-        overflow: 'hidden',
-      }}
-    >
-      <DataGrid
-        rows={rows}
-        columns={columns}
-        loading={classesState.status === 'loading'}
-        pageSizeOptions={[10, 25, 50, 100]}
-        initialState={{
-          pagination: { paginationModel: { pageSize: 25 } },
-          sorting: { sortModel: [{ field: 'dateSortKey', sort: 'asc' }] },
-        }}
-        disableRowSelectionOnClick
-        autoHeight
-        sx={{
-          border: 'none',
-          backgroundColor: surfaces.paper,
-          // MUI X 9 sets its theme variables from a later <style> rule with the
-          // same specificity as sx, so a plain sx variable loses. `&.MuiDataGrid-root`
-          // doubles the class and wins.
-          '&.MuiDataGrid-root': {
-            '--DataGrid-t-header-background-base': surfaces.tableHeader,
-          },
-          '& .MuiDataGrid-columnHeaders': {
-            backgroundColor: surfaces.tableHeader,
-            borderBottom: `1px solid ${borders.subtle}`,
-          },
-          '& .MuiDataGrid-columnHeaderTitle': {
-            fontWeight: 600,
-          },
-          '& .MuiDataGrid-cell': {
-            display: 'flex',
-            alignItems: 'center',
-            borderColor: borders.subtle,
-          },
-          '& .MuiDataGrid-row:last-child .MuiDataGrid-cell': {
-            borderBottom: 'none',
-          },
-          '& .MuiDataGrid-footerContainer': {
-            borderTop: `1px solid ${borders.subtle}`,
-          },
-        }}
-      />
-    </Paper>
+    <DataTable
+      label="Classes"
+      rowsState={rowsState}
+      columns={columns}
+      getRowId={(row) => row.id}
+      initialSort={{ id: 'dateSortKey', desc: false }}
+      pinned={{ end: ['actions'] }}
+      emptyMessage="No classes match your filters"
+    />
   );
 }

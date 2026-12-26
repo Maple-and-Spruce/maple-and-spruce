@@ -1,58 +1,22 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { RequestStateUtil } from '@maple/ts/domain';
 import type {
   AppUser,
-  RequestState,
   ScopedUserRole,
 } from '@maple/ts/domain';
-import type {
-  GetUsersRequest,
-  GetUsersResponse,
-  GrantAdminRoleRequest,
-  GrantAdminRoleResponse,
-  RevokeAdminRoleRequest,
-  RevokeAdminRoleResponse,
-  GrantRoleRequest,
-  GrantRoleResponse,
-  RevokeRoleRequest,
-  RevokeRoleResponse,
-} from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { createClient, peopleApi } from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
+import { useRequestState } from './use-request-state';
 
-/**
- * httpsCallable serializes the response to JSON, so server-side `Date`
- * fields arrive as ISO strings even though the typed surface still says
- * `Date`. Hydrate them at the boundary so consumers can call `.getTime()`,
- * `toLocaleDateString()`, etc. without the type lying.
- */
-function toDate(value: unknown): Date | undefined {
-  if (value === null || value === undefined) return undefined;
-  if (value instanceof Date) return value;
-  if (typeof value === 'string' || typeof value === 'number') {
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? undefined : parsed;
-  }
-  return undefined;
+const api = createClient(peopleApi, callRoute);
+
+function withAdmin(users: AppUser[], uid: string, isAdmin: boolean): AppUser[] {
+  return users.map((u) => (u.uid === uid ? { ...u, isAdmin } : u));
 }
 
-function hydrateUser(raw: AppUser): AppUser {
-  return {
-    ...raw,
-    createdAt: toDate(raw.createdAt) ?? new Date(0),
-    lastSignInAt: toDate(raw.lastSignInAt),
-  };
-}
-
-/**
- * Optimistic-update helpers for the users list. Top-level (not inline in
- * the setState callbacks) so the state updaters stay shallow.
- */
 function withRoleAdded(
   users: AppUser[],
   uid: string,
@@ -75,119 +39,55 @@ function withRoleRemoved(
   );
 }
 
+const USERS_KEY = ['users'];
+
 /**
- * Hook for the admin /users page.
- *
- * Returns the list of all Firebase Auth users with their admin status,
- * plus actions for granting and revoking admin.
+ * Every Firebase Auth user with their roles, and the calls that grant and
+ * revoke them (admin).
  */
 export function useUsers() {
-  const [usersState, setUsersState] = useState<RequestState<AppUser[]>>({
-    status: 'idle',
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: USERS_KEY,
+    queryFn: () => api.listUsers({}),
   });
-  const [hasMore, setHasMore] = useState(false);
+  const pageState = useRequestState(query, 'Failed to fetch users');
 
-  const fetchUsers = useCallback(async () => {
-    setUsersState({ status: 'loading' });
-    try {
-      const fn = httpsCallableFromURL<GetUsersRequest, GetUsersResponse>(
-        getMapleFunctions(),
-        routerCallableUrl('people', 'listUsers')
+  const writes = useMemo(() => {
+    /** Shows the change at once, then reloads to match the server. */
+    const change = (edit: (users: AppUser[]) => AppUser[]) => {
+      queryClient.setQueryData<{ users: AppUser[]; hasMore: boolean }>(
+        USERS_KEY,
+        (page) => page && { ...page, users: edit(page.users) }
       );
-      const result = await fn({});
-      setUsersState({
-        status: 'success',
-        data: result.data.users.map(hydrateUser),
-      });
-      setHasMore(result.data.hasMore);
-    } catch (error) {
-      console.error('Failed to fetch users:', error);
-      setUsersState({
-        status: 'error',
-        error: errorMessageFor(error, 'Failed to fetch users'),
-      });
-    }
-  }, []);
-
-  const grantAdmin = useCallback(async (uid: string): Promise<void> => {
-    const fn = httpsCallableFromURL<GrantAdminRoleRequest, GrantAdminRoleResponse>(
-      getMapleFunctions(),
-      routerCallableUrl('people', 'grantAdminRole')
-    );
-    await fn({ uid });
-    setUsersState((prev) =>
-      prev.status === 'success'
-        ? {
-            ...prev,
-            data: prev.data.map((u) =>
-              u.uid === uid ? { ...u, isAdmin: true } : u
-            ),
-          }
-        : prev
-    );
-  }, []);
-
-  const revokeAdmin = useCallback(async (uid: string): Promise<void> => {
-    const fn = httpsCallableFromURL<
-      RevokeAdminRoleRequest,
-      RevokeAdminRoleResponse
-    >(getMapleFunctions(), routerCallableUrl('people', 'revokeAdminRole'));
-    await fn({ uid });
-    setUsersState((prev) =>
-      prev.status === 'success'
-        ? {
-            ...prev,
-            data: prev.data.map((u) =>
-              u.uid === uid ? { ...u, isAdmin: false } : u
-            ),
-          }
-        : prev
-    );
-  }, []);
-
-  const grantRole = useCallback(
-    async (uid: string, role: ScopedUserRole): Promise<void> => {
-      const fn = httpsCallableFromURL<GrantRoleRequest, GrantRoleResponse>(
-        getMapleFunctions(),
-        routerCallableUrl('people', 'grantRole')
-      );
-      await fn({ uid, role });
-      setUsersState((prev) =>
-        prev.status === 'success'
-          ? { ...prev, data: withRoleAdded(prev.data, uid, role) }
-          : prev
-      );
-    },
-    []
-  );
-
-  const revokeRole = useCallback(
-    async (uid: string, role: ScopedUserRole): Promise<void> => {
-      const fn = httpsCallableFromURL<RevokeRoleRequest, RevokeRoleResponse>(
-        getMapleFunctions(),
-        routerCallableUrl('people', 'revokeRole')
-      );
-      await fn({ uid, role });
-      setUsersState((prev) =>
-        prev.status === 'success'
-          ? { ...prev, data: withRoleRemoved(prev.data, uid, role) }
-          : prev
-      );
-    },
-    []
-  );
-
-  useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
+      void queryClient.invalidateQueries({ queryKey: USERS_KEY });
+    };
+    return {
+      grantAdmin: async (uid: string): Promise<void> => {
+        await api.grantAdminRole({ uid });
+        change((users) => withAdmin(users, uid, true));
+      },
+      revokeAdmin: async (uid: string): Promise<void> => {
+        await api.revokeAdminRole({ uid });
+        change((users) => withAdmin(users, uid, false));
+      },
+      grantRole: async (uid: string, role: ScopedUserRole): Promise<void> => {
+        await api.grantRole({ uid, role });
+        change((users) => withRoleAdded(users, uid, role));
+      },
+      revokeRole: async (uid: string, role: ScopedUserRole): Promise<void> => {
+        await api.revokeRole({ uid, role });
+        change((users) => withRoleRemoved(users, uid, role));
+      },
+    };
+  }, [queryClient]);
 
   return {
-    usersState,
-    hasMore,
-    fetchUsers,
-    grantAdmin,
-    revokeAdmin,
-    grantRole,
-    revokeRole,
+    usersState: useMemo(
+      () => RequestStateUtil.map(pageState, (page) => page.users),
+      [pageState]
+    ),
+    hasMore: pageState.status === 'success' && pageState.data.hasMore,
+    ...writes,
   };
 }

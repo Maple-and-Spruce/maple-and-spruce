@@ -67,7 +67,7 @@ describe('prepareImageForUpload', () => {
     const compress = vi.fn();
     const result = await prepareImageForUpload(
       fakeFile('notes.pdf', 'application/pdf', 1000),
-      compress
+      compress,
     );
     expect(result.ok).toBe(false);
     expect(compress).not.toHaveBeenCalled();
@@ -77,7 +77,7 @@ describe('prepareImageForUpload', () => {
     const compress = vi.fn();
     const result = await prepareImageForUpload(
       fakeFile('huge.jpg', 'image/jpeg', MAX_ORIGINAL_BYTES + 1),
-      compress
+      compress,
     );
     expect(result).toMatchObject({ ok: false });
     expect(compress).not.toHaveBeenCalled();
@@ -87,7 +87,7 @@ describe('prepareImageForUpload', () => {
     const compress = vi.fn().mockRejectedValue(new Error('decode failed'));
     const result = await prepareImageForUpload(
       fakeFile('IMG_3.HEIC', 'image/heic', 3 * 1024 * 1024),
-      compress
+      compress,
     );
     expect(result).toEqual({
       ok: false,
@@ -99,7 +99,7 @@ describe('prepareImageForUpload', () => {
     const jpeg = fakeFile('IMG_4.jpg', 'image/jpeg', 800 * 1024);
     const result = await prepareImageForUpload(
       fakeFile('IMG_4.HEIC', 'image/heic', 3 * 1024 * 1024),
-      vi.fn().mockResolvedValue(jpeg)
+      vi.fn().mockResolvedValue(jpeg),
     );
     expect(result).toEqual({ ok: true, file: jpeg });
   });
@@ -108,7 +108,7 @@ describe('prepareImageForUpload', () => {
     const heic = fakeFile('IMG_5.HEIC', 'image/heic', 3 * 1024 * 1024);
     const result = await prepareImageForUpload(
       heic,
-      vi.fn().mockResolvedValue(heic)
+      vi.fn().mockResolvedValue(heic),
     );
     expect(result.ok).toBe(false);
   });
@@ -116,7 +116,7 @@ describe('prepareImageForUpload', () => {
   it('rejects a file still over the upload cap after compression', async () => {
     const result = await prepareImageForUpload(
       fakeFile('big.gif', 'image/gif', 8 * 1024 * 1024),
-      async (file) => file
+      async (file) => file,
     );
     expect(result).toMatchObject({ ok: false });
     expect(MAX_UPLOAD_BYTES).toBeLessThan(8 * 1024 * 1024);

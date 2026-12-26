@@ -17,28 +17,7 @@
  * `requiringRole` off the AST and cannot see through a helper.
  */
 import { Functions, Role } from '@maple/firebase/functions';
-import type {
-  AddCalendarEmbedSourceRequest,
-  AddCalendarEmbedSourceResponse,
-  CreateCalendarEventRequest,
-  CreateCalendarEventResponse,
-  DeleteCalendarEventRequest,
-  DeleteCalendarEventResponse,
-  GetCalendarEmbedConfigRequest,
-  GetCalendarEmbedConfigResponse,
-  GetCalendarEventRequest,
-  GetCalendarEventResponse,
-  GetCalendarEventsRequest,
-  GetCalendarEventsResponse,
-  GetRoomScheduleRequest,
-  GetRoomScheduleResponse,
-  RemoveCalendarEmbedSourceRequest,
-  RemoveCalendarEmbedSourceResponse,
-  UpdateCalendarEmbedConfigRequest,
-  UpdateCalendarEmbedConfigResponse,
-  UpdateCalendarEventRequest,
-  UpdateCalendarEventResponse,
-} from '@maple/ts/firebase/api-types';
+import { calendarApi } from '@maple/ts/firebase/api-contract';
 import { getCalendarEvents } from './get-calendar-events';
 import { getCalendarEvent } from './get-calendar-event';
 import { createCalendarEvent } from './create-calendar-event';
@@ -50,67 +29,61 @@ import { updateCalendarEmbedConfig } from './update-calendar-embed-config';
 import { addCalendarEmbedSource } from './add-calendar-embed-source';
 import { removeCalendarEmbedSource } from './remove-calendar-embed-source';
 
-export const calendar = Functions.router('calendar', {
+export const calendar = Functions.router(calendarApi, {
   // Calendar events
   getCalendarEvents: Functions.endpoint
     .requiringRole([Role.Admin, Role.MtTeacher, Role.Clerk, Role.LessonTeacher])
-    .asRoute<GetCalendarEventsRequest, GetCalendarEventsResponse>(
+    .asRoute(
       getCalendarEvents,
     ),
 
   getCalendarEvent: Functions.endpoint
     .requiringRole([Role.Admin, Role.MtTeacher, Role.Clerk, Role.LessonTeacher])
-    .asRoute<GetCalendarEventRequest, GetCalendarEventResponse>(
+    .asRoute(
       getCalendarEvent,
     ),
 
   createCalendarEvent: Functions.endpoint
     .requiringRole([Role.Admin, Role.MtTeacher, Role.Clerk, Role.LessonTeacher])
-    .asRoute<CreateCalendarEventRequest, CreateCalendarEventResponse>(
+    .asRoute(
       createCalendarEvent,
     ),
 
   updateCalendarEvent: Functions.endpoint
     .requiringRole([Role.Admin, Role.MtTeacher, Role.Clerk])
-    .asRoute<UpdateCalendarEventRequest, UpdateCalendarEventResponse>(
+    .asRoute(
       updateCalendarEvent,
     ),
 
   deleteCalendarEvent: Functions.endpoint
     .requiringRole([Role.Admin, Role.MtTeacher, Role.Clerk])
-    .asRoute<DeleteCalendarEventRequest, DeleteCalendarEventResponse>(
+    .asRoute(
       deleteCalendarEvent,
     ),
 
   // Room schedule (the dashboard room card and every booking form)
   getRoomSchedule: Functions.endpoint
     .requiringRole([Role.Admin, Role.MtTeacher, Role.Clerk, Role.LessonTeacher])
-    .asRoute<GetRoomScheduleRequest, GetRoomScheduleResponse>(getRoomSchedule),
+    .asRoute(getRoomSchedule),
 
   // Calendar embed configuration (the sources behind /calendar/embed)
   getCalendarEmbedConfig: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetCalendarEmbedConfigRequest, GetCalendarEmbedConfigResponse>(
+    .asRoute(
       getCalendarEmbedConfig,
     ),
 
   updateCalendarEmbedConfig: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<
-      UpdateCalendarEmbedConfigRequest,
-      UpdateCalendarEmbedConfigResponse
-    >(updateCalendarEmbedConfig),
+    .asRoute(updateCalendarEmbedConfig),
 
   addCalendarEmbedSource: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<AddCalendarEmbedSourceRequest, AddCalendarEmbedSourceResponse>(
+    .asRoute(
       addCalendarEmbedSource,
     ),
 
   removeCalendarEmbedSource: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<
-      RemoveCalendarEmbedSourceRequest,
-      RemoveCalendarEmbedSourceResponse
-    >(removeCalendarEmbedSource),
+    .asRoute(removeCalendarEmbedSource),
 });

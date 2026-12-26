@@ -16,6 +16,7 @@ import {
   useEtsyConnection,
   useGiftCardSettings,
   useInstruments,
+  useWorkShiftSettings,
 } from '@maple/react/data';
 import {
   InstrumentsConfigCard,
@@ -23,6 +24,7 @@ import {
 } from '../../../components/lessons';
 import { PosLessonConfigCard } from '../../../components/pos';
 import { BusinessVenmoConfigCard } from '../../../components/my-day';
+import { StaffHoursSettingsCard } from '../../../components/staff-hours';
 import { GiftCardSettingsCard } from '../../../components/gift-cards/GiftCardSettingsCard';
 
 export default function SettingsPage(): React.ReactNode {
@@ -35,6 +37,7 @@ export default function SettingsPage(): React.ReactNode {
   } = useEtsyConnection();
   const { instrumentsState, isSaving, saveInstruments } = useInstruments();
   const giftCardSettings = useGiftCardSettings();
+  const staffHours = useWorkShiftSettings();
 
   const handleConnectEtsy = useCallback(async () => {
     const result = await generateAuthUrl();
@@ -196,6 +199,12 @@ export default function SettingsPage(): React.ReactNode {
           settingsState={giftCardSettings.settingsState}
           isSaving={giftCardSettings.isSaving}
           onSave={giftCardSettings.saveSettings}
+        />
+      </Box>
+      <Box sx={{ mt: 3 }}>
+        <StaffHoursSettingsCard
+          settingsState={staffHours.settingsState}
+          onSave={staffHours.saveSettings}
         />
       </Box>
     </>

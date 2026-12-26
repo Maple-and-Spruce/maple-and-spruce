@@ -174,7 +174,7 @@ describe('Music Together interest list', () => {
       Record<string, never>,
       GetMusicTogetherInterestResponse
     >({
-      functionName: 'getMusicTogetherInterest',
+      functionName: 'musicTogether/getMusicTogetherInterest',
       data: {},
       idToken: admin.idToken,
     });
@@ -188,7 +188,7 @@ describe('Music Together interest list', () => {
 
   it('rejects the admin read without auth', async () => {
     const result = await callFunction<Record<string, never>>({
-      functionName: 'getMusicTogetherInterest',
+      functionName: 'musicTogether/getMusicTogetherInterest',
       data: {},
     });
     expect(result.status).not.toBe(200);

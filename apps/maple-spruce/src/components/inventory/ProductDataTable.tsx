@@ -9,9 +9,7 @@ import {
   Tooltip,
   Typography,
   Alert,
-  Paper,
 } from '@mui/material';
-import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import StoreIcon from '@mui/icons-material/Store';
@@ -30,7 +28,7 @@ import {
   isShopStock,
   needsRegisterCode,
 } from '@maple/ts/domain';
-import { surfaces, borders, radii, shadows } from '@maple/react/theme';
+import { DataTable, type DataTableColumn } from '@maple/react/ui/data-table';
 import { ProductNextStep, type PipelineActions } from './ProductNextStep';
 
 interface ProductDataTableProps {
@@ -82,23 +80,31 @@ export function ProductDataTable({
   kindChangingIds,
   filteredProducts,
   pipeline,
-  emptyMessage,
+  emptyMessage = 'No products match',
 }: ProductDataTableProps) {
-  const columns: GridColDef[] = useMemo(
+  const rowsState = useMemo<RequestState<Product[]>>(
+    () =>
+      productsState.status === 'success' && filteredProducts
+        ? { status: 'success', data: filteredProducts }
+        : productsState,
+    [productsState, filteredProducts]
+  );
+
+  const columns = useMemo<DataTableColumn<Product>[]>(
     () => [
       {
-        field: 'image',
-        headerName: '',
-        width: 60,
-        sortable: false,
-        filterable: false,
-        renderCell: (params: GridRenderCellParams<Product>) => {
-          const imageUrl = identifyingImageUrl(params.row);
+        id: 'image',
+        header: 'Photo',
+        meta: { hideHeader: true },
+        size: 76,
+        enableSorting: false,
+        cell: ({ row: { original: product } }) => {
+          const imageUrl = identifyingImageUrl(product);
           return imageUrl ? (
             <Box
               component="img"
               src={imageUrl}
-              alt={params.row.squareCache?.name || 'Product'}
+              alt={product.squareCache?.name || 'Product'}
               sx={{
                 width: 40,
                 height: 40,
@@ -126,14 +132,13 @@ export function ProductDataTable({
         },
       },
       {
-        field: 'name',
-        headerName: 'Name',
-        flex: 1,
-        minWidth: 200,
-        valueGetter: (_value, row: Product) => row.squareCache?.name || '',
-        renderCell: (params: GridRenderCellParams<Product>) => {
-          const variantCount = params.row.variants?.length ?? 0;
-          const showBadge = isMultiVariant(params.row);
+        id: 'name',
+        header: 'Name',
+        size: 200,
+        accessorFn: (row) => row.squareCache?.name || '',
+        cell: ({ row: { original: product }, getValue }) => {
+          const variantCount = product.variants?.length ?? 0;
+          const showBadge = isMultiVariant(product);
           return (
             <Stack
               direction="row"
@@ -142,15 +147,8 @@ export function ProductDataTable({
                 alignItems: 'center',
               }}
             >
-              <Typography
-                variant="body2"
-                sx={{
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {(params.value as string) || ''}
+              <Typography variant="body2">
+                {getValue<string>()}
               </Typography>
               {showBadge && (
                 <Tooltip title={`${variantCount} variants`}>
@@ -167,38 +165,36 @@ export function ProductDataTable({
         },
       },
       {
-        field: 'category',
-        headerName: 'Category',
-        width: 150,
-        valueGetter: (_value, row: Product) => {
+        id: 'category',
+        header: 'Category',
+        size: 150,
+        accessorFn: (row) => {
           if (!row.categoryId) return 'Uncategorized';
           return categoryMap.get(row.categoryId)?.name || 'Unknown';
         },
-        renderCell: (params: GridRenderCellParams) => (
+        cell: ({ getValue }) => (
           <Chip
-            label={params.value as string}
+            label={getValue<string>()}
             size="small"
-            variant={params.value === 'Uncategorized' ? 'outlined' : 'filled'}
-            color={params.value === 'Uncategorized' ? 'default' : 'primary'}
+            variant={getValue() === 'Uncategorized' ? 'outlined' : 'filled'}
+            color={getValue() === 'Uncategorized' ? 'default' : 'primary'}
           />
         ),
       },
       {
-        field: 'artist',
-        headerName: 'Artist',
-        width: 150,
-        valueGetter: (_value, row: Product) => {
-          return artistMap.get(row.artistId)?.name || 'Unknown';
-        },
+        id: 'artist',
+        header: 'Artist',
+        size: 150,
+        accessorFn: (row) => artistMap.get(row.artistId)?.name || 'Unknown',
       },
       {
-        field: 'price',
-        headerName: 'Price',
-        width: 110,
-        valueGetter: (_value, row: Product) =>
+        id: 'price',
+        header: 'Price',
+        size: 120,
+        accessorFn: (row) =>
           row.variants?.[0]?.priceCents ?? row.squareCache?.priceCents ?? 0,
-        renderCell: (params: GridRenderCellParams<Product>) => {
-          const variants = params.row.variants ?? [];
+        cell: ({ row: { original: product }, getValue }) => {
+          const variants = product.variants ?? [];
           if (variants.length > 1) {
             const prices = variants.map((v) => v.priceCents);
             const min = Math.min(...prices);
@@ -223,85 +219,85 @@ export function ProductDataTable({
                 fontWeight: 'medium',
               }}
             >
-              {formatPrice(params.value as number)}
+              {formatPrice(getValue<number>())}
             </Typography>
           );
         },
       },
       {
-        field: 'quantity',
-        headerName: 'Qty',
-        width: 80,
+        id: 'quantity',
+        header: 'Qty',
+        size: 90,
         // Sum across all variants — surfaces total stock across sizes/colors.
-        valueGetter: (_value, row: Product) =>
+        accessorFn: (row) =>
           row.variants?.length
             ? getTotalQuantity(row)
             : row.squareCache?.quantity || 0,
-        renderCell: (params: GridRenderCellParams<Product>) => {
-          const qty = params.value as number;
+        cell: ({ row: { original: product }, getValue }) => {
+          const qty = getValue<number>();
           const chip = (
             <Chip
-              label={params.row.countVerified === false ? `~${qty}` : qty}
+              label={product.countVerified === false ? `~${qty}` : qty}
               size="small"
               color={qty === 0 ? 'error' : qty <= 5 ? 'warning' : 'default'}
               variant="outlined"
             />
           );
-          return params.row.countVerified === false ? (
+          return product.countVerified === false ? (
             <Tooltip title="Estimated: count by hand">{chip}</Tooltip>
           ) : (
             chip
           );
         },
       },
-      ...(pipeline
+      ...((pipeline
         ? [
             {
-              field: 'next',
-              headerName: 'Next step',
-              flex: 1.4,
-              minWidth: 320,
-              sortable: false,
-              filterable: false,
-              renderCell: (params: GridRenderCellParams<Product>) => (
+              id: 'next',
+              header: 'Next step',
+              size: 320,
+              enableSorting: false,
+              cell: ({ row: { original: product } }) => (
                 <ProductNextStep
-                  product={params.row}
+                  product={product}
                   actions={pipeline}
-                  artist={artistMap.get(params.row.artistId)}
+                  artist={artistMap.get(product.artistId)}
                 />
               ),
-            } satisfies GridColDef,
+            },
           ]
         : [
             {
-              field: 'etsy',
-              headerName: 'Etsy',
-              width: 80,
-              sortable: false,
-              valueGetter: (_value: unknown, row: Product) =>
+              id: 'etsy',
+              header: 'Etsy',
+              size: 80,
+              enableSorting: false,
+              accessorFn: (row: Product) =>
                 row.etsyListingId ? 1 : 0,
-              renderCell: (params: GridRenderCellParams<Product>) => (
+              cell: ({ row: { original: product } }) => (
                 <Tooltip
                   title={
-                    params.row.etsyListingId
+                    product.etsyListingId
                       ? 'Listed on Etsy'
                       : 'Not pushed to Etsy yet'
                   }
                 >
                   <StoreIcon
                     fontSize="small"
-                    color={params.row.etsyListingId ? 'success' : 'disabled'}
+                    color={product.etsyListingId ? 'success' : 'disabled'}
                   />
                 </Tooltip>
               ),
             },
-          ]),
+          ]) as DataTableColumn<Product>[]),
       {
-        field: 'status',
-        headerName: 'Status',
-        width: 120,
-        renderCell: (params: GridRenderCellParams<Product>) => {
-          if (!isShopStock(params.row)) {
+        id: 'status',
+        // As it is shown: a service is not a stock status.
+        accessorFn: (row) => (isShopStock(row) ? row.status : 'service'),
+        header: 'Status',
+        size: 120,
+        cell: ({ row: { original: product } }) => {
+          if (!isShopStock(product)) {
             return (
               <Tooltip title="Rung up at the register, not shop stock">
                 <Chip label="service" size="small" variant="outlined" />
@@ -310,12 +306,12 @@ export function ProductDataTable({
           }
           const chip = (
             <Chip
-              label={params.row.status}
+              label={product.status}
               size="small"
-              color={statusColors[params.row.status] || 'default'}
+              color={statusColors[product.status] || 'default'}
             />
           );
-          return params.row.status === 'draft' && !isInSquare(params.row) ? (
+          return product.status === 'draft' && !isInSquare(product) ? (
             <Tooltip title="Not in Square yet, so it cannot be sold">
               {chip}
             </Tooltip>
@@ -325,12 +321,12 @@ export function ProductDataTable({
         },
       },
       {
-        field: 'sku',
-        headerName: 'Code',
-        width: 130,
+        id: 'sku',
+        header: 'Code',
+        size: 130,
         // The register code(s), #381. An opaque `prd_…` SKU means "no code
         // yet", so it shows as a dash rather than as noise.
-        valueGetter: (_value, row: Product) => {
+        accessorFn: (row) => {
           const skus = (row.variants ?? []).map((v) => v.sku);
           if (skus.length === 0 && row.squareCache?.sku)
             skus.push(row.squareCache.sku);
@@ -339,20 +335,20 @@ export function ProductDataTable({
         },
       },
       {
-        field: 'actions',
-        headerName: '',
-        width: 190,
-        sortable: false,
-        filterable: false,
-        renderCell: (params: GridRenderCellParams<Product>) => (
-          <Box sx={{ display: 'flex', gap: 0.5 }}>
+        id: 'actions',
+        header: 'Actions',
+        meta: { align: 'right', hideHeader: true },
+        size: 220,
+        enableSorting: false,
+        cell: ({ row: { original: product } }) => (
+          <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
             {onMakeSellable &&
-              isShopStock(params.row) &&
-              params.row.status === 'draft' &&
-              !isInSquare(params.row) &&
+              isShopStock(product) &&
+              product.status === 'draft' &&
+              !isInSquare(product) &&
               (() => {
-                const gaps = getSellableGaps(params.row, artistMap.get(params.row.artistId));
-                const busy = sellingIds?.has(params.row.id) ?? false;
+                const gaps = getSellableGaps(product, artistMap.get(product.artistId));
+                const busy = sellingIds?.has(product.id) ?? false;
                 return (
                   <Tooltip
                     title={
@@ -363,7 +359,7 @@ export function ProductDataTable({
                   >
                     <span>
                       <IconButton
-                        onClick={() => onMakeSellable(params.row)}
+                        onClick={() => onMakeSellable(product)}
                         size="small"
                         aria-label="Make sellable"
                         color="primary"
@@ -376,13 +372,13 @@ export function ProductDataTable({
                 );
               })()}
             {onSplit &&
-              params.row.status === 'draft' &&
-              !isInSquare(params.row) &&
-              params.row.variants.length === 1 &&
-              params.row.variants[0].quantity > 1 && (
+              product.status === 'draft' &&
+              !isInSquare(product) &&
+              product.variants.length === 1 &&
+              product.variants[0].quantity > 1 && (
                 <Tooltip title="Split into more specific products">
                   <IconButton
-                    onClick={() => onSplit(params.row)}
+                    onClick={() => onSplit(product)}
                     size="small"
                     aria-label="Split"
                   >
@@ -392,7 +388,7 @@ export function ProductDataTable({
               )}
             {onToggleService &&
               (() => {
-                const service = !isShopStock(params.row);
+                const service = !isShopStock(product);
                 const label = service
                   ? 'Back to shop stock'
                   : 'Not shop stock: a service';
@@ -406,10 +402,10 @@ export function ProductDataTable({
                   >
                     <span>
                       <IconButton
-                        onClick={() => onToggleService(params.row)}
+                        onClick={() => onToggleService(product)}
                         size="small"
                         aria-label={label}
-                        disabled={kindChangingIds?.has(params.row.id) ?? false}
+                        disabled={kindChangingIds?.has(product.id) ?? false}
                       >
                         {service ? (
                           <Inventory2Icon fontSize="small" />
@@ -422,14 +418,14 @@ export function ProductDataTable({
                 );
               })()}
             <IconButton
-              onClick={() => onEdit(params.row)}
+              onClick={() => onEdit(product)}
               size="small"
               aria-label="Edit"
             >
               <EditIcon fontSize="small" />
             </IconButton>
             <IconButton
-              onClick={() => onDelete(params.row)}
+              onClick={() => onDelete(product)}
               size="small"
               aria-label="Delete"
               color="error"
@@ -462,11 +458,6 @@ export function ProductDataTable({
     );
   }
 
-  // Use filtered products if provided, otherwise use all products from state
-  const products =
-    filteredProducts ??
-    (productsState.status === 'success' ? productsState.data : []);
-
   if (productsState.status === 'success' && productsState.data.length === 0) {
     return (
       <Box
@@ -482,74 +473,15 @@ export function ProductDataTable({
     );
   }
 
-  if (
-    productsState.status === 'success' &&
-    filteredProducts !== undefined &&
-    filteredProducts.length === 0 &&
-    emptyMessage
-  ) {
-    return (
-      <Box sx={{ textAlign: 'center', py: 6, color: 'text.secondary' }}>
-        <Typography>{emptyMessage}</Typography>
-      </Box>
-    );
-  }
-
   return (
-    <Paper
-      elevation={0}
-      sx={{
-        width: '100%',
-        backgroundColor: surfaces.paper,
-        borderRadius: `${radii.lg}px`,
-        border: `1px solid ${borders.default}`,
-        boxShadow: shadows.sm,
-        overflow: 'hidden',
-      }}
-    >
-      <DataGrid
-        rows={products}
-        columns={columns}
-        // Idle is "not fetched yet", not empty: draw it as loading.
-        loading={
-          productsState.status === 'loading' || productsState.status === 'idle'
-        }
-        pageSizeOptions={[10, 25, 50]}
-        initialState={{
-          pagination: { paginationModel: { pageSize: 25 } },
-          sorting: { sortModel: [{ field: 'name', sort: 'asc' }] },
-        }}
-        disableRowSelectionOnClick
-        autoHeight
-        sx={{
-          border: 'none',
-          backgroundColor: surfaces.paper,
-          // MUI X 9 sets its theme variables from a later <style> rule with the
-          // same specificity as sx, so a plain sx variable loses. `&.MuiDataGrid-root`
-          // doubles the class and wins.
-          '&.MuiDataGrid-root': {
-            '--DataGrid-t-header-background-base': surfaces.tableHeader,
-          },
-          '& .MuiDataGrid-columnHeaders': {
-            backgroundColor: surfaces.tableHeader,
-            borderBottom: `1px solid ${borders.subtle}`,
-          },
-          '& .MuiDataGrid-columnHeaderTitle': {
-            fontWeight: 600,
-          },
-          '& .MuiDataGrid-cell': {
-            display: 'flex',
-            alignItems: 'center',
-            borderColor: borders.subtle,
-          },
-          '& .MuiDataGrid-row:last-child .MuiDataGrid-cell': {
-            borderBottom: 'none',
-          },
-          '& .MuiDataGrid-footerContainer': {
-            borderTop: `1px solid ${borders.subtle}`,
-          },
-        }}
-      />
-    </Paper>
+    <DataTable
+      label="Products"
+      rowsState={rowsState}
+      columns={columns}
+      getRowId={(product) => product.id}
+      initialSort={{ id: 'name', desc: false }}
+      pinned={{ end: ['actions'] }}
+      emptyMessage={emptyMessage}
+    />
   );
 }

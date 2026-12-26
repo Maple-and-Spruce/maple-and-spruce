@@ -36,8 +36,8 @@ import { TimePicker } from '@mui/x-date-pickers/TimePicker';
 import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import { httpsCallable } from 'firebase/functions';
-import { getMapleFunctions } from '@maple/ts/firebase/firebase-config';
+import { callRoute } from '@maple/react/data/call-route';
+import { classesApi, createClient } from '@maple/ts/firebase/api-contract';
 import type {
   Class,
   CreateClassInput,
@@ -64,12 +64,6 @@ import {
   errorMessageFor,
 } from '@maple/ts/domain';
 import { RoomAvailability } from '@maple/react/rooms';
-import type {
-  UploadClassImageRequest,
-  UploadClassImageResponse,
-  UploadClassGalleryImageRequest,
-  UploadClassGalleryImageResponse,
-} from '@maple/ts/firebase/api-types';
 import { GalleryEditor, ImageUpload, type ImageUploadState } from '@maple/react/ui';
 import { CategoryGalleryPickerDialog } from './CategoryGalleryPickerDialog';
 import { classValidation } from '@maple/ts/validation';
@@ -79,6 +73,8 @@ import {
   batch,
   useSignals,
 } from '@maple/react/signals';
+
+const api = createClient(classesApi, callRoute);
 
 interface ClassFormProps {
   open: boolean;
@@ -433,7 +429,7 @@ export function ClassForm({
       }
       format.value = next;
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     [classItem]
   );
 
@@ -690,7 +686,7 @@ export function ClassForm({
         submitError.value = null;
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [open, classItem]);
 
   // ============================================================
@@ -753,48 +749,32 @@ export function ClassForm({
     file: File,
     classId?: string
   ): Promise<string> => {
-    const functions = getMapleFunctions();
-    const upload = httpsCallable<
-      UploadClassImageRequest,
-      UploadClassImageResponse
-    >(functions, 'uploadClassImage');
-
-    const imageBase64 = await readFileAsBase64(file);
-
-    const result = await upload({
+    const { success, url } = await api.uploadClassImage({
       classId,
-      imageBase64,
+      imageBase64: await readFileAsBase64(file),
       contentType: file.type,
     });
 
-    if (!result.data.success) {
+    if (!success) {
       throw new Error('Image upload failed');
     }
 
-    return result.data.url;
+    return url;
   };
 
   const uploadGalleryImage = useCallback(
     async (file: File): Promise<string> => {
-      const functions = getMapleFunctions();
-      const upload = httpsCallable<
-        UploadClassGalleryImageRequest,
-        UploadClassGalleryImageResponse
-      >(functions, 'uploadClassGalleryImage');
-
-      const imageBase64 = await readFileAsBase64(file);
-
-      const result = await upload({
+      const { success, url } = await api.uploadClassGalleryImage({
         classId: classItem?.id,
-        imageBase64,
+        imageBase64: await readFileAsBase64(file),
         contentType: file.type,
       });
 
-      if (!result.data.success) {
+      if (!success) {
         throw new Error('Gallery image upload failed');
       }
 
-      return result.data.url;
+      return url;
     },
     [classItem?.id]
   );
@@ -931,7 +911,6 @@ export function ClassForm({
   // Sorted selected dates for display
   const sortedDates = useMemo(
     () => [...selectedDates.value].sort((a, b) => a.getTime() - b.getTime()),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [selectedDates.value]
   );
 

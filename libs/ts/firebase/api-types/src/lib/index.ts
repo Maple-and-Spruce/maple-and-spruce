@@ -71,6 +71,8 @@ export type {
   CreateProductResponse,
   UpdateProductRequest,
   UpdateProductResponse,
+  SyncInventoryToSquareRequest,
+  SyncInventoryToSquareResponse,
   MakeProductSellableRequest,
   MakeProductSellableResponse,
   ImportProductsRequest,
@@ -219,6 +221,12 @@ export type {
   GetClassWaitlistResponse,
   GetClassWaitlistCountsRequest,
   GetClassWaitlistCountsResponse,
+  GetWaitlistFollowUpsRequest,
+  GetWaitlistFollowUpsResponse,
+  SendWaitlistFollowUpRequest,
+  SendWaitlistFollowUpResponse,
+  OptOutOfWaitlistEmailsRequest,
+  OptOutOfWaitlistEmailsResponse,
 } from './class-waitlist.types';
 
 // Phase 3c: Discount types
@@ -270,11 +278,17 @@ export type {
   DeleteCalendarEventResponse,
   GetRoomScheduleRequest,
   GetRoomScheduleResponse,
-  RoomScheduleWindow,
 } from './calendar-event.types';
 
 // Meta ad-attribution payload (shared by class + Music Together checkout)
 export type { MetaAttributionPayload } from './meta-attribution.types';
+export type {
+  JoinNewsletterRequest,
+  JoinNewsletterResponse,
+  GetRecentNewsRequest,
+  GetRecentNewsResponse,
+  NewsItem,
+} from './newsletter.types';
 
 // Google Analytics ids for the server-side GA4 `purchase` (class checkout)
 export type { GaAttributionPayload } from './ga-attribution.types';
@@ -519,6 +533,10 @@ export type {
   PushProductToEtsyResponse,
   UpdateEtsyListingRequest,
   UpdateEtsyListingResponse,
+  SyncInventoryToEtsyRequest,
+  SyncInventoryToEtsyResponse,
+  PollEtsyOrdersRequest,
+  PollEtsyOrdersResponse,
 } from './etsy-push.types';
 
 // Craft Club (recurring studio-access membership)
@@ -735,3 +753,24 @@ export type {
   PurchaseGiftCardResponse,
   GiftCardPurchaseDetails,
 } from './gift-card-purchase.types';
+// Staff hours: entered with a PIN, approved into Square timecards
+export type {
+  GetMyWorkShiftsRequest,
+  GetMyWorkShiftsResponse,
+  SaveMyWorkShiftRequest,
+  SaveMyWorkShiftResponse,
+  DeleteMyWorkShiftRequest,
+  DeleteMyWorkShiftResponse,
+  GetWorkShiftsRequest,
+  GetWorkShiftsResponse,
+  SaveWorkShiftRequest,
+  SaveWorkShiftResponse,
+  DeleteWorkShiftRequest,
+  DeleteWorkShiftResponse,
+  ApproveWorkShiftRequest,
+  ApproveWorkShiftResponse,
+  GetWorkShiftSettingsRequest,
+  GetWorkShiftSettingsResponse,
+  SaveWorkShiftSettingsRequest,
+  SaveWorkShiftSettingsResponse,
+} from './work-shift.types';

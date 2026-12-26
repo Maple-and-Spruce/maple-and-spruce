@@ -5,11 +5,7 @@
   "projectType": "application",
   "tags": ["type:e2e"],
   "implicitDependencies": [
-    "firebase-maple-functions-get-class-categories",
-    "firebase-maple-functions-create-class-category",
-    "firebase-maple-functions-update-class-category",
-    "firebase-maple-functions-delete-class-category",
-    "firebase-maple-functions-reorder-class-categories",
+    "firebase-maple-functions-classes",
     "firebase-integration-test-utils"
   ],
   "targets": {}

@@ -29,6 +29,7 @@ import ManageAccountsIcon from '@mui/icons-material/ManageAccounts';
 import PaletteIcon from '@mui/icons-material/Palette';
 import StorefrontIcon from '@mui/icons-material/Storefront';
 import CardGiftcardIcon from '@mui/icons-material/CardGiftcard';
+import ScheduleIcon from '@mui/icons-material/Schedule';
 import { createIntentHref } from './create-intent';
 import type { NavAction, NavGroup, NavItem } from '@maple/react/layout';
 import type { UserRole } from '@maple/ts/domain';
@@ -257,6 +258,11 @@ function roleNavGroups(
           label: 'Gift Cards',
           href: '/gift-cards',
           icon: <CardGiftcardIcon />,
+        },
+        {
+          label: 'Staff Hours',
+          href: '/staff-hours',
+          icon: <ScheduleIcon />,
         },
       ],
     },

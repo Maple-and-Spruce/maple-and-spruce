@@ -2064,3 +2064,179 @@ PR whenever a new advisory was published against something already on `main`.
 - `pnpm audit --fix update` was rejected as the first tier: it re-resolves the whole lockfile and
   bumped ~20 direct dependencies to fix one transitive advisory.
 
+
+## ADR-040: Oxlint Replaces ESLint
+
+**Status:** Accepted
+**Date:** 2026-12-22
+
+### Context
+`typescript-eslint` was one of the things keeping the repo off TypeScript 7, and linting took about
+20 seconds. The move also turned up that `@nx/enforce-module-boundaries` had never run in CI: with
+no cached project graph it skips every file and passes.
+
+### Decision
+- `pnpm lint` runs Oxlint (`oxlint.config.mts`). ESLint is not run anywhere.
+- JavaScript, TypeScript and React rules are Oxlint's own. SonarJS, the Nx import rule and our two
+  rules (`tools/oxlint-maple-plugin.mjs`) run through its JavaScript plugin support.
+- Rules are listed one by one, so an Oxlint upgrade does not switch on new ones.
+- `tools/lint.sh` builds the project graph first and fails if it cannot.
+
+### Consequences
+- Oxlint's JavaScript plugin support is labelled alpha. Before the switch, both linters ran on
+  deliberate violations and on the whole repo; results matched apart from the points below. After
+  an Oxlint or SonarJS upgrade, compare warning counts, not only pass or fail.
+- `sonarjs/no-commented-code` (a warning) finds nothing under Oxlint, so it is off.
+- Unused variables starting with `_` are no longer reported.
+- `eslint` stays installed because the SonarJS and Nx plugins load it.
+- TypeScript 7 still waits on Nx, whose packages accept only TypeScript 5 and 6.
+
+
+## ADR-041: A Typed API Contract of Our Own, Not oRPC
+
+**Status:** Accepted for the whole admin app, after a trial on `discounts` (#414). Rollout: epic #415, phase 7.
+**Date:** 2026-12-22, accepted 2026-12-23
+
+### Context
+The browser names a function by a string and states its types by hand:
+`callRoute<GetDiscountsRequest, GetDiscountsResponse>('discounts', 'getDiscounts', …)`. Nothing
+checks that the name exists or that the types belong to it. The types also say `Date` where text
+arrives. About 25 hooks convert it back by hand, and about 15 more return types with dates in them
+and convert nothing. Not every one of those is a bug, but one was: Sync Conflicts showed a dash for every
+detected time (#441).
+
+#414 proposed oRPC. Three designs were tried in a throwaway project against oRPC 1.17.4 and Vest 6.3.5:
+
+- **A. oRPC throughout:** its contract, client and server handler.
+- **B. oRPC's contract and client** over our own request pipeline and message format.
+- **C. A contract of our own** over the same pipeline. About 50 lines, no dependency.
+
+| | A | B | C |
+|---|---|---|---|
+| Wrong route, request or answer is a compile error | Yes | Yes | Yes, all five planted mistakes caught |
+| Dates arrive as dates | Yes | Yes | Yes |
+| Our errors reach the person | **No.** A plain `Error` becomes "Internal server error" | Yes | Yes |
+| A page loaded before a deploy keeps working | **No.** Its message format is different | Yes | Yes |
+| Sign-in, roles, App Check, throttles, CORS, warmup | Rebuilt as oRPC middleware | Unchanged | Unchanged |
+| `check-callable-roles.ts` | Rewritten | Unchanged | Unchanged |
+| Added to a page, gzipped | 8.1 KB | 3.2 KB | 0.4 KB |
+| Added to a function | 37 KB, loads in 2.7 ms | 23 KB, 2.0 ms | 0.5 KB, 0.3 ms |
+
+Size does not decide this. Two things do:
+
+- **oRPC is between major versions.** v2 is in beta, and its migration guide says a v1 RPC client and
+  a v2 server cannot talk to each other, so both sides must deploy together. Ours never do: the
+  site and the functions deploy separately, sometimes hours apart, and a tab can stay open for days.
+- **The pipeline is what we would have to replace, and it is the part that works.** What we lack is
+  the contract.
+
+### Decision
+Take the idea, not the library: **design C**, tried on `discounts`.
+
+```ts
+// @maple/ts/firebase/api-contract — shared. No React, no Firebase.
+export const discountsApi = defineApi('discounts', {
+  getDiscounts: route<GetDiscountsRequest, GetDiscountsResponse>(),
+  deleteDiscount: route<DeleteDiscountRequest, DeleteDiscountResponse>(),
+});
+
+// Server. A missing route, or a handler with the wrong answer, does not compile.
+export const discounts = Functions.router(discountsApi, {
+  getDiscounts: Functions.endpoint
+    .requiringRole([Role.Admin, Role.MtTeacher])
+    .asRoute(async (data, context) => { … }),
+  …
+});
+
+// Browser.
+const { discounts } = await api(discountsApi).getDiscounts({ status });
+```
+
+How each existing part carries over:
+
+| Part | In the trial |
+|---|---|
+| Sign-in, `requiringRole`, App Check, throttling, CORS, warmup, secrets | Same code, same order. The contract only adds types |
+| Role check tool | Still reads the gate written on each route. A test must prove it fails on an ungated route written the new way |
+| `{ data }` envelope and the Firebase client | Unchanged, so the emulator, tokens and old tabs all keep working |
+| Dates | Sent as the same text as now, with a `__meta` list of where they are, beside the data, written and read by `superjson`. An old client ignores the list. Text that only looks like a date is left alone |
+| Errors | Unchanged messages and statuses |
+| Input checks | **The existing Vest suites, called in the handler as now** |
+| TanStack Query | Unchanged. The client returns plain promises, so an Angular app can use it too |
+
+**Why Vest stays, for both repos.** The same suites check the forms and the server, and partial
+updates need the stored record, which only the handler has. Vest can be passed to oRPC as a schema
+and did not leak errors between the calls tried, but it hands back what it was given: an unknown
+field and a text date both came through unchanged. So neither the contract nor Vest drops fields
+that should not be there, and `createDiscount` stores whatever it is sent. That is true today and
+is a separate decision, about using Valibot (1.1 KB) at the door for routes the public can call.
+
+### The trial
+1. **Server first.** The contract library, and `Functions.router` accepting a contract. Existing
+   routers keep working as they are. `discounts` moves to it and starts sending `__meta`.
+2. **Then the browser, only once step 1 is live in production.** A new page must never meet an old
+   server: the old one would store the `__meta` list on the discount. `useDiscounts` uses the typed
+   client and its hand-written types go.
+3. **Then this record** becomes Accepted, Adjusted or Rejected, with what was learned.
+
+It is a success if:
+- the integration and role tests for discounts pass without being changed;
+- an ungated route still fails the build;
+- a wrong route name or field is a compile error in both places;
+- a discount's dates are dates in the browser with no conversion code;
+- the hook and router are shorter than they were; and
+- nothing gets noticeably slower. Measured before and after: `maple-core` build time, bundle size and
+  load time, type-check time, and the discounts page's JavaScript.
+
+The goal of #415 is to modernize and streamline while keeping build and run time fast. If the code is
+not simpler, or something is slower, this does not go past discounts.
+
+### What the trial showed
+| | Before | After |
+|---|---|---|
+| `maple-core` build | 4.8 s | 4.6 s |
+| `maple-core` bundle | 855,863 bytes | 857,231 bytes |
+| `maple-core` load | 473 ms | 451 ms |
+| Type check | 2.6 s | 2.8 s |
+| `/discounts` JavaScript, gzipped | 375 KB | 380 KB |
+
+- The timing differences are noise. The 5 KB is `superjson`. Every admin page pays it once, because the
+  pages share the data library, and it does not grow as more domains move.
+- The existing discount and role tests passed unchanged. An ungated route still fails the build, and
+  nine planted type mistakes did not compile.
+- The hook is about 20 lines shorter and no page code converts a discount's dates.
+- **One pull request per change is enough.** The trial shipped the server and the page separately.
+  Production deploys functions before the admin app, and leaves the app alone if they fail, so a
+  router and its hooks can move together. A rollback still goes page first.
+
+**Scope:** routes the admin app calls. The Webflow widgets keep calling as they do now. They ship on
+their own schedule and the public waits for them to load, so the extra size needs its own case.
+
+### tRPC, the established choice
+tRPC 11.37 has had a stable major version since March 2025 and about twice oRPC's downloads. It was
+tried two ways.
+
+- **Throughout:** dates and our error messages arrive intact, but the pipeline is rebuilt as its
+  middleware and old pages need the old functions kept alongside.
+- **Behind a thin adapter** (17 lines) over a stand-in for our pipeline: this works. Dates, errors,
+  the role gate and an old page's request were all right, so rebuilding the pipeline is avoidable.
+
+The adapter was turned down because it passes over tRPC's own request handling and permissions,
+leaves us with custom code to keep working through its upgrades, defines each route twice, and takes
+the browser's types from server code. It adds 8.6 KB to the browser, against about 5.5 KB for our
+contract with `superjson`. It stays open to us: the request format is the same, so tRPC could be put
+on top later.
+
+One caution from the tests, true of every option here: a route with no run-time input check accepts
+a request in the wrong format and runs with no input. Types do not refuse anything.
+
+### When to look at a library again
+If any of these is true: other developers join who would know tRPC already, someone outside our two repos needs the API, we want a
+published OpenAPI description, or we need streaming. A contract makes that later move easier.
+
+### Consequences
+- About 50 lines to own, nearly all types. `superjson` does the part with real logic, the dates.
+- The types are a promise the compiler checks, not a check at run time. That is what we have now.
+- **Mountain SOL** can copy the contract file: it uses the same envelope, and nothing in it needs
+  React. Its server needs the same small change to its router.
+- Epic #415 phase 7 converts the other domains, combining functions (#61) in the same pass.

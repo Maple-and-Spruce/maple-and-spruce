@@ -203,7 +203,7 @@ describe('giftCards admin actions (#310)', () => {
       const activation = requests.find(
         (r) => r.method === 'POST' && r.path === '/v2/gift-cards/activities'
       );
-      const details = (activation?.body['gift_card_activity'] as Wire)[
+      const details = (activation?.body['gift_card_activity'] as Wire | undefined)?.[
         'activate_activity_details'
       ] as Wire;
       expect(details['amount_money']).toEqual({ amount: 2500, currency: 'USD' });

@@ -113,3 +113,23 @@ export function describeLessonBillingState(
 export function canStillBillLesson(state: LessonBillingState): boolean {
   return state.kind === 'unbilled' || state.kind === 'charge-written-off';
 }
+
+/**
+ * Which of these lessons a new invoice would ask for twice.
+ *
+ * The same rule as `canStillBillLesson`, which decides what the screens offer,
+ * asked about every charge: a lesson can carry a cancelled charge and a later
+ * paid one, and the paid one has to win.
+ */
+export function lessonsAlreadyBilled(
+  lessonIds: string[],
+  charges: Parameters<typeof lessonBillingState>[1],
+  invoices: Parameters<typeof lessonBillingState>[2]
+): string[] {
+  const invoiced = invoicedLessonIds(invoices);
+  return [...new Set(lessonIds)].filter(
+    (id) =>
+      invoiced.has(id) ||
+      charges.some((charge) => !canStillBillLesson(lessonBillingState(id, [charge], [])))
+  );
+}

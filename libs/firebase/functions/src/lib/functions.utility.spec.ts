@@ -7,6 +7,7 @@ import {
   afterEach,
   type MockInstance,
 } from 'vitest';
+import { defineApi, route } from '@maple/ts/firebase/api-contract';
 import { HttpsError } from 'firebase-functions/v2/https';
 
 // Hoisted mocks for firebase-functions internals so we can intercept
@@ -548,6 +549,20 @@ describe('Functions.endpoint (chain + handle)', () => {
     expect(res.statusCode).toBe(403);
     expect((res.body as { error: { status: string; message: string } }).error)
       .toMatchObject({ status: 'PERMISSION_DENIED' });
+  });
+
+  it('maps a thrown unavailable HttpsError to 503', async () => {
+    const endpoint = Functions.endpoint.handle(async () => {
+      throw new HttpsError('unavailable', 'Try again in a minute.');
+    });
+
+    const res = await invoke(endpoint, makeReq({ body: { data: {} } }));
+
+    expect(res.statusCode).toBe(503);
+    expect((res.body as { error: unknown }).error).toEqual({
+      status: 'UNAVAILABLE',
+      message: 'Try again in a minute.',
+    });
   });
 
   it('keeps the 400 INVALID_ARGUMENT contract for other thrown errors', async () => {
@@ -1363,5 +1378,99 @@ describe('extractTrustedClientIp', () => {
     expect(
       extractTrustedClientIp({ headers: { 'x-forwarded-for': ' , ' } })
     ).toBeUndefined();
+  });
+});
+
+/** A router with a contract (ADR-041): same pipeline, plus dates as dates. */
+describe('Functions.router with a contract', () => {
+  const when = new Date('2027-01-02T03:04:05.000Z');
+  const thingsApi = defineApi('things', {
+    getThing: route<{ after?: Date }, { at: Date; note?: string }>(),
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.apps.length = 0;
+  });
+
+  it('gives the handler dates, and sends the list beside unchanged data', async () => {
+    const seen = vi.fn();
+    const router = Functions.router(thingsApi, {
+      getThing: Functions.endpoint.asRoute(async (data) => {
+        seen(data);
+        return { at: when, note: undefined };
+      }),
+    });
+
+    const res = await invoke(
+      router,
+      makeReq({
+        path: '/things/getThing',
+        body: {
+          data: {
+            after: when.toISOString(),
+            __meta: { values: { after: ['Date'] }, v: 1 },
+          },
+        },
+      })
+    );
+
+    expect(seen).toHaveBeenCalledWith({ after: when });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({
+      data: {
+        at: when.toISOString(),
+        __meta: { values: { at: ['Date'] }, v: 1 },
+      },
+    });
+  });
+
+  it('still answers a request from a page with no contract', async () => {
+    const seen = vi.fn();
+    const router = Functions.router(thingsApi, {
+      getThing: Functions.endpoint.asRoute(async (data) => {
+        seen(data);
+        return { at: when };
+      }),
+    });
+
+    const res = await invoke(
+      router,
+      makeReq({
+        path: '/things/getThing',
+        body: { data: { after: when.toISOString() } },
+      })
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(seen).toHaveBeenCalledWith({ after: when.toISOString() });
+  });
+
+  it('keeps the gate and the warmup answer', async () => {
+    mocks.verifyIdToken.mockResolvedValue({ uid: 'u1' });
+    mocks.hasAnyRole.mockResolvedValue(false);
+    const handler = vi.fn(async () => ({ at: when }));
+    const router = Functions.router(thingsApi, {
+      getThing: Functions.endpoint
+        .requiringRole('admin' as never)
+        .asRoute(handler),
+    });
+
+    const forbidden = await invoke(
+      router,
+      makeReq({
+        path: '/things/getThing',
+        body: { data: {} },
+        headers: { origin: 'https://example.test', authorization: 'Bearer t' },
+      })
+    );
+    const warm = await invoke(
+      router,
+      makeReq({ path: '/things/getThing', body: { data: { __warmup: true } } })
+    );
+
+    expect(forbidden.statusCode).toBe(403);
+    expect(warm.body).toEqual({ data: { warm: true } });
+    expect(handler).not.toHaveBeenCalled();
   });
 });

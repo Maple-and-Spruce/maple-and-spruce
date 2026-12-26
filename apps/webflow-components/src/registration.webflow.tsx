@@ -47,5 +47,11 @@ export default declareComponent(RegistrationWidget, {
       options: ['show', 'hide'],
       defaultValue: 'hide',
     }),
+    // 'short': name, email and number of people first, the rest behind a link.
+    formLayout: props.Variant({
+      name: 'Form Layout',
+      options: ['full', 'short'],
+      defaultValue: 'full',
+    }),
   },
 });

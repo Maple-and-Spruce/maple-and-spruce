@@ -6,6 +6,210 @@
 
 ## Current Status
 
+### Staff hours with a PIN (2026-12-25)
+
+- **Why:** Square's iPad app only clocks in and out, and signing in to Square on the shop laptop needs
+  the password manager and a second factor. Nathan needs to enter start and end times after the fact.
+- `/hours` takes a 6-digit PIN, then a shift. It waits in Firestore until an admin approves it on
+  Money > Staff Hours, which makes the Square timecard. Waiting shifts show in the Home inbox.
+- **Before first use:** set the PIN, team member and rates in Settings > Staff hours, then approve one
+  real shift and check it in Square. That is the first use of the live token's timecard permission.
+
+### Studio photo tool (2026-12-22)
+
+- **Why:** makers want clean product photos without AI-generated images. A visitor outlines a
+  piece in a real photo and gets it on a plain background with a soft shadow.
+- `StudioPhotoWidget` in `apps/webflow-components`, engine in `src/lib/studio-photo/`. All in the
+  browser: no upload, no AI, no image library.
+- It asks one question at a time, since a toolbox left people unsure how to reach a good result.
+  Photos on plain paper take a short route (`clean-paper.ts`): the paper is evened out to white and
+  nothing is cut out, which is the only way clear glass works. Everything else is outlined, wires
+  are traced, and gaps, stray spots and metal glare are asked about in turn.
+- Wire width is a slider on purpose. Three ways of measuring it from the photo were unreliable for
+  copper on wood.
+- **Going live:** `studio-photo.webflow.tsx` puts it in the Webflow library as "Studio Photo Maker".
+  After "Deploy on merge" finishes, accept the library update, add it to the draft page
+  `/studio-photo-maker` (id `6b2b23b177f66e93f58bff3c`) in place of the copied scaling tool, link the
+  two tool pages to each other, take the page out of draft and publish.
+- **Known limits:** clear glass that is not on paper, chains, and HEIC photos outside Safari.
+- **Webflow:** "Free tools" (to `/pattern-scaling-tool`) was added to the `New footer` component,
+  because the new menu dropped the old link. Live.
+
+### Craft Club: copy active members' emails (2026-12-22)
+
+- `/craft-club` has a "Copy active emails" button. It copies every member whose status is Active,
+  comma-separated, whatever the table is filtered to. Past due and paused members are left out.
+
+### New site design, all pages live (2026-12-22)
+
+- Homepage, Upcoming Classes, Calendar, class pages, and the new header, menu and footer on the other pages.
+  Built in Webflow; sources, checks and undo steps are in `docs/design/site-facelift/launch/README.md`.
+- The photo-wall test was dropped: everyone gets the photo wall, so compare against the weeks before launch.
+- Phones: eleven pages show their main action in the bottom bar, as class pages do (the `DO` list in the shared menu).
+- Step 2 is done: Shop, Music, Music Lessons, Suzuki, Old-Time Jams (new), Fiddle Repair, Visit, Our Story, Private
+  Events and Craft Club. Smaller pages are restyled. Gallery, Our Artists and artist pages redirect; Blog is hidden.
+- Private Events now uses the contact form (Tally `VL8vpJ`).
+- Run `launch/check-links.py` at every page swap.
+- **Next:** Apple Pay and Google Pay test, then the Webflow library update and the short signup form.
+
+### Short class registration form (2026-12-22)
+
+- **Why:** the redesigned class page asks for name, email and number of people first and keeps the
+  rest behind a link.
+- `RegistrationCheckoutForm` takes `layout`: `full` (default, unchanged) or `short`. On Webflow it is
+  the "Form Layout" setting, or `?design=new` in the address. The test harness takes
+  `?formLayout=short`.
+- Neither layout takes a payment until the price on the button is for the current people and code.
+  The server charges for what it is sent and does not compare it with the price shown. (The full
+  form got this check in a follow-up PR.)
+- **After merge:** accept the library update in Webflow (that also turns it on for `?design=new`).
+  Set "Form Layout" to `short` on the class page when the new design goes live.
+
+### Our own newsletter sign-up and news list (2026-12-22)
+
+- **Why:** the redesigned homepage needs its own email form, and Tally's API cannot take answers from
+  one. It also lists recent newsletters.
+- New `newsletter` router: `joinNewsletter` and `getRecentNews`. See
+  `docs/guides/newsletter-signup.md`.
+- **After deploy:** try a sign-up on the `/home-new` staging page, then see the README in
+  `docs/design/site-facelift/home/` for what to do before it goes live.
+
+### Class funnel tracking (2026-12-22)
+
+- **Why:** the redesigned class page needs a "before" number, and neither choosing a class nor
+  starting to register was measured.
+- `/upcoming-classes` pushes `select_item`; the registration form pushes `begin_checkout` on the
+  first field change. No visitor details, nothing to Meta.
+- **After merge:** Webflow library update, paste the embed, add the GTM tag. Steps and the test plan
+  are in `docs/guides/class-funnel-tracking.md`.
+
+### Modernize 2, batch 1: catalog hooks on TanStack Query (2026-12-22, #411)
+
+- Products, categories, class categories, instructors, instruments and discounts now share one cache
+  like artists. `cachedList` holds the add/replace/remove edits they all repeated.
+- `useRefreshProducts` is called by everything else that changes products: sales, photos, Etsy
+  import and push, resolved sync conflicts.
+- **Batch 2:** classes, waitlists, calendar, rooms. Calendar and rooms always refresh on opening, and a
+  booking check never shows an earlier answer. The three room hooks share `useRoomWindows`.
+- **Batch 3:** Etsy, agreements, users, sync conflicts. The nav badge and the conflicts page share one
+  count. Signed agreements are never kept once closed.
+- **Batch 4:** Music Together sections, semesters, interest, demos, RSVPs. The roster hook is held
+  back: it refunds and waives installments, so it goes with the money batches.
+- **Batch 5:** students, standing schedules, lesson blocks, inquiries, My Week, studio day, Inbox.
+  `useLessons` (a credit moves a payment) and `useMyDay` (records payments) are held for review.
+- **Batch 6:** lessons and My Day, using `useConfirmedRequestState`. Every lesson write calls
+  `refreshLessons`.
+- **Batch 7:** registrations and their history. A refund replaces the row
+  with the server's reply and does not reload the list, or a status filter would close the dialog
+  before the result was read. No query refetches on reconnect any more.
+- **Batch 8:** gift cards, their settings, Craft Club. Codes are never
+  cached. `useLiveRequestState` goes back to loading on every refresh, so an old balance and its
+  Refund button do not linger. A failed Craft Club pause or cancel now says so.
+- **Batch 9:** the Music Together roster, read live and dropped when closed.
+  The POS lessons badge shares its count with the page. `call-deduped.ts` is gone.
+- **Batch 10:** invoices, lesson billing, linking Square cards. A declined
+  charge did not reload billing there; the declined-card fix below makes it safe to.
+- **Declined cards:** the student page settles a failed charge before
+  offering the next four. `failure` on a charge says whether money may have moved: a decline retries
+  under a new Square key (a new card needs one), anything else repeats the old key.
+- **Batch 11:** sales, artist payouts, lesson teacher payouts, class instructor statements. Sales totals
+  show nothing until known, instead of $0.00.
+- **Batch 12, the last:** Hope queue and products, POS lessons, and the rate, Venmo and POS settings
+  (one `useSettingsConfig`). Hooks that still call Firebase themselves are button actions (Etsy import
+  and push, uploads), sign-in and roles, feature flags, and the public gift card page.
+- **Tables (#88):** payouts, sales, sync conflicts, Etsy import, inventory and classes moved to
+  `DataTable`, and `@mui/x-data-grid` is removed. Moving sync conflicts showed its Detected column
+  had always been a dash: the hook never turned the time back into a date.
+- **Typed API contract (#414, ADR-041):** tried on `discounts`, then adopted for the whole admin app
+  (David, 2026-12-23). A small contract of our own plus `superjson`, not oRPC or tRPC.
+- **Phase 7, part 1 (#456):** all 14 existing routers the admin app calls have a contract, in six
+  pull requests. Hooks no longer turn text back into dates for them.
+- **Phase 7, part 2:** Etsy (#70), sync conflicts (#69) and lesson invoices (#72) are one router
+  each, Craft Club (#71) is two, and the staff side of classes and registrations (#74) is three more
+  plus two routes on `classWaitlist`, and the staff side of Music Together (#75) is two: 161 functions
+  down to 96. The seventy-five old functions are to
+  be deleted by hand from dev and prod once nothing can still call them
+  (`docs/reference/deployed-functions.md` lists them). The website keeps calling seven of the Craft
+  Club ones until its library update is accepted and published.
+- **Left as they are:** the website's checkout functions (`createRegistration`,
+  `createRegistrationCheckoutLink`), `addToClassWaitlist`, `requestRegistrationCancellation`, and
+  Music Together's sign-up, demo RSVP, waitlist, interest and card-change functions. The
+  admin app does not call them, and they take live payments and sign-ups.
+- **Next:** merge the stack one at a time, checking each live, then delete the old functions.
+
+### Own email sender replaces the Trigger Email extension (2026-12-22, #76)
+
+- `sendQueuedMail` (`mail/{id}` trigger, maple-sync) sends through Gmail. Nothing that queues mail
+  changes. It is safe beside the extension: whoever claims a mail first sends it.
+- **Before merging and after:** follow the cutover in `docs/guides/email-sending.md`. It needs an
+  `SMTP_PASSWORD` secret in both projects or the deploy fails.
+
+### Modernize 4: Oxlint replaces ESLint (2026-12-22)
+
+- `pnpm lint` runs Oxlint; config is `oxlint.config.mts`, our own rules are in
+  `tools/oxlint-maple-plugin.mjs`. Silence a line with `oxlint-disable-next-line`. See ADR-040.
+- The Nx import boundary rule now really runs in CI. It had been skipping every file.
+
+### Bring a friend: share a class after registering (2026-12-22)
+
+- **Why:** the moment after booking is when people tell friends about a class.
+- **Widget:** the class registration confirmation has a "Bring a friend" panel (`ShareClass`).
+  "Share this class" opens the phone's or browser's share sheet; without one, text, email and
+  Facebook links show. "Copy link" is always there. Hidden when no spots are left. Private hours
+  get their own wording, since each booking is its own hour.
+- **Link:** the class's own page, tagged `utm_source=share&utm_campaign=registration_share`, with
+  nothing about the buyer. Its preview shows the class photo, name and short description (the
+  Webflow Classes template's Open Graph fields were bound to the class on 2026-12-21).
+- **Analytics:** pushes a `share` event to the dataLayer. GTM needs a tag to send it to GA4.
+- **Not covered:** the Music Together confirmation.
+
+### Modernize 3: one shared table (2026-12-22)
+
+- `DataTable` in `libs/react/ui` (TanStack Table + MUI) replaces Material React Table, which had no
+  release since March 2025. Billing and lesson activity use it; the library and its patch are gone.
+- On phones only the date stays pinned. Both sides used to cover every column between them.
+- **Next:** `DataGrid` tables move when touched (#88).
+
+### Deploys pick up a failed run's changes (2026-12-21, #407)
+
+- "Deploy on merge" now covers every merge since the last fully successful run, not `HEAD~1`
+  (`tools/deploy-scope.ts`). After a run that deployed functions and failed, unchanged bundles are
+  redeployed too. New daily `deploy-drift.yml` fails when `main` is ahead of production.
+
+### Env changes deploy the functions that use them (2026-12-21)
+
+- A merge touching only `.env.dev` / `.env.prod` used to deploy nothing. `tools/deploy-scope.ts` now
+  finds the code naming each changed key, and the workflow deploys what depends on it: `.env.dev`
+  to dev only, `.env.prod` to prod only. See `docs/architecture/ci-cd.md`.
+
+### Modernize 1: TanStack Query, trial on artists (2026-12-21)
+
+- **Epic #415** replaces hand-built foundations in five phases (#410 to #414). This is phase 1.
+- `useArtists` reads one shared cache through `DataProvider`; its callers did not change. Defaults
+  and rules: PATTERNS-AND-PRACTICES.md, "Pattern 3".
+- **Next:** after a week or so of daily use, move the other data hooks in batches (#411).
+
+### Waitlist follow-up (2026-12-21)
+
+- **Why:** 32 signups were sitting on past waitlists, most with an open class in the same category,
+  and an open-spot email deleted the list. Nobody was ever told about the next class.
+- Signups now survive the open-spot email (`notifiedAt`), the Inbox flags matches, and Katie sends
+  one email per signup from Classes → Waitlist follow-up. New `classWaitlist` router (+1 function).
+- **After merge:** load the email template in dev and prod (`docs/guides/waitlist-follow-up.md`),
+  then accept the Webflow library update for the new waitlist wording.
+
+### Dependency refresh (2026-12-21)
+
+- Every package is at its latest release except the ones below. The lockfile was re-resolved from
+  scratch: audit went from 29 findings (22 high) to 4 moderate, and five overrides are gone.
+- **firebase-tools 16 needs Java 25** for the emulators. CI uses 25; a local Java 21 no longer
+  runs the integration or E2E scripts.
+- **`square` is pinned to exactly 46.0.0.** 46.1 moves the Square API version to 2026-11-18, where
+  payment links accept ACH bank transfers and collect a phone number by default. The hosted
+  checkout fallback (`checkout.service.ts`) sets neither, so decide on both before bumping.
+- **Held by peer ranges:** TypeScript 7 (typescript-eslint, Nx), Babel 8 (Nx), Storybook 11
+  (`@nx/storybook` needs <11). `@types/node` stays on 24 to match the Functions runtime.
+
 ### Etsy, Square and the admin app keep quantities in step (2026-12-09)
 
 - **Why:** a December reconciliation found Etsy listings for pieces already sold in the shop (an

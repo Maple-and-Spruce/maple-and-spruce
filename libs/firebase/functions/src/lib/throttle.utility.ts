@@ -135,7 +135,15 @@ export const THROTTLE_LIMITS = {
     perIp: { limit: 10, windowSeconds: HOUR },
     perAccount: { limit: 3, windowSeconds: HOUR },
   },
-  /** Discount code lookups. */
+  /**
+   * Interest, waitlist and RSVP forms. One family may join several waitlists in
+   * a sitting, and several families may sign up over the shop's own wifi.
+   */
+  signup: {
+    perIp: { limit: 30, windowSeconds: HOUR },
+    perAccount: { limit: 12, windowSeconds: HOUR },
+  },
+  /** Discount code and Craft Club membership lookups. */
   codeLookup: {
     perIp: { limit: 30, windowSeconds: 10 * 60 },
   },
@@ -171,7 +179,16 @@ export function emailLinkThrottles(emailField = 'email'): ThrottleRule[] {
   ];
 }
 
-/** Per-IP rule for code lookups. */
+/** Per-IP + per-address rules for an interest, waitlist or RSVP form. */
+export function signupThrottles(emailField = 'email'): ThrottleRule[] {
+  const { perIp, perAccount } = THROTTLE_LIMITS.signup;
+  return [
+    Throttle.perClientIp(perIp.limit, perIp.windowSeconds),
+    Throttle.perField(emailField, perAccount.limit, perAccount.windowSeconds),
+  ];
+}
+
+/** Per-IP rule for lookups by code or email. */
 export function codeLookupThrottles(): ThrottleRule[] {
   const { perIp } = THROTTLE_LIMITS.codeLookup;
   return [Throttle.perClientIp(perIp.limit, perIp.windowSeconds)];

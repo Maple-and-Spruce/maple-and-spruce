@@ -54,7 +54,7 @@ describe('Class Category Functions', () => {
   describe('Auth guard', () => {
     it('should reject unauthenticated requests', async () => {
       const result = await callFunction<CreateClassCategoryRequest>({
-        functionName: 'createClassCategory',
+        functionName: 'classes/createClassCategory',
         data: SAMPLE_CATEGORY,
       });
       expect(result.status).toBe(401);
@@ -62,7 +62,7 @@ describe('Class Category Functions', () => {
 
     it('should reject non-admin users', async () => {
       const result = await callFunction<CreateClassCategoryRequest>({
-        functionName: 'createClassCategory',
+        functionName: 'classes/createClassCategory',
         data: SAMPLE_CATEGORY,
         idToken: nonAdminUser.idToken,
       });
@@ -78,7 +78,7 @@ describe('Class Category Functions', () => {
         CreateClassCategoryRequest,
         CreateClassCategoryResponse
       >({
-        functionName: 'createClassCategory',
+        functionName: 'classes/createClassCategory',
         data: SAMPLE_CATEGORY,
         idToken: adminUser.idToken,
       });
@@ -100,7 +100,7 @@ describe('Class Category Functions', () => {
         Record<string, never>,
         GetClassCategoriesResponse
       >({
-        functionName: 'getClassCategories',
+        functionName: 'classes/getClassCategories',
         idToken: adminUser.idToken,
       });
 
@@ -111,7 +111,7 @@ describe('Class Category Functions', () => {
 
     it('should reject duplicate name', async () => {
       const result = await callFunction<CreateClassCategoryRequest>({
-        functionName: 'createClassCategory',
+        functionName: 'classes/createClassCategory',
         data: SAMPLE_CATEGORY,
         idToken: adminUser.idToken,
       });
@@ -124,7 +124,7 @@ describe('Class Category Functions', () => {
         UpdateClassCategoryRequest,
         UpdateClassCategoryResponse
       >({
-        functionName: 'updateClassCategory',
+        functionName: 'classes/updateClassCategory',
         data: {
           id: categoryId,
           name: 'Fiber & Textile Arts',
@@ -143,7 +143,7 @@ describe('Class Category Functions', () => {
         DeleteClassCategoryRequest,
         DeleteClassCategoryResponse
       >({
-        functionName: 'deleteClassCategory',
+        functionName: 'classes/deleteClassCategory',
         data: { id: categoryId },
         idToken: adminUser.idToken,
       });
@@ -160,7 +160,7 @@ describe('Class Category Functions', () => {
         CreateClassCategoryRequest,
         CreateClassCategoryResponse
       >({
-        functionName: 'createClassCategory',
+        functionName: 'classes/createClassCategory',
         data: { name: 'Glass Arts', order: 10 },
         idToken: adminUser.idToken,
       });
@@ -178,7 +178,7 @@ describe('Class Category Functions', () => {
 
       // Try to delete — should fail
       const deleteResult = await callFunction<DeleteClassCategoryRequest>({
-        functionName: 'deleteClassCategory',
+        functionName: 'classes/deleteClassCategory',
         data: { id: catId },
         idToken: adminUser.idToken,
       });
@@ -188,7 +188,7 @@ describe('Class Category Functions', () => {
       // Cleanup: remove the class so other tests aren't affected
       await deleteFirestoreDoc('classes', 'test-class-1');
       await callFunction<DeleteClassCategoryRequest>({
-        functionName: 'deleteClassCategory',
+        functionName: 'classes/deleteClassCategory',
         data: { id: catId },
         idToken: adminUser.idToken,
       });
@@ -203,17 +203,17 @@ describe('Class Category Functions', () => {
     beforeAll(async () => {
       const [a, b, c] = await Promise.all([
         callFunction<CreateClassCategoryRequest, CreateClassCategoryResponse>({
-          functionName: 'createClassCategory',
+          functionName: 'classes/createClassCategory',
           data: { name: 'Ceramics', order: 0 },
           idToken: adminUser.idToken,
         }),
         callFunction<CreateClassCategoryRequest, CreateClassCategoryResponse>({
-          functionName: 'createClassCategory',
+          functionName: 'classes/createClassCategory',
           data: { name: 'Woodworking', order: 10 },
           idToken: adminUser.idToken,
         }),
         callFunction<CreateClassCategoryRequest, CreateClassCategoryResponse>({
-          functionName: 'createClassCategory',
+          functionName: 'classes/createClassCategory',
           data: { name: 'Paper Arts', order: 20 },
           idToken: adminUser.idToken,
         }),
@@ -227,17 +227,17 @@ describe('Class Category Functions', () => {
     afterAll(async () => {
       await Promise.all([
         callFunction<DeleteClassCategoryRequest>({
-          functionName: 'deleteClassCategory',
+          functionName: 'classes/deleteClassCategory',
           data: { id: catAId },
           idToken: adminUser.idToken,
         }),
         callFunction<DeleteClassCategoryRequest>({
-          functionName: 'deleteClassCategory',
+          functionName: 'classes/deleteClassCategory',
           data: { id: catBId },
           idToken: adminUser.idToken,
         }),
         callFunction<DeleteClassCategoryRequest>({
-          functionName: 'deleteClassCategory',
+          functionName: 'classes/deleteClassCategory',
           data: { id: catCId },
           idToken: adminUser.idToken,
         }),
@@ -250,7 +250,7 @@ describe('Class Category Functions', () => {
         ReorderClassCategoriesRequest,
         ReorderClassCategoriesResponse
       >({
-        functionName: 'reorderClassCategories',
+        functionName: 'classes/reorderClassCategories',
         data: { categoryIds: [catCId, catBId, catAId] },
         idToken: adminUser.idToken,
       });
@@ -268,7 +268,7 @@ describe('Class Category Functions', () => {
   describe('Validation', () => {
     it('should reject category with missing name', async () => {
       const result = await callFunction<Partial<CreateClassCategoryRequest>>({
-        functionName: 'createClassCategory',
+        functionName: 'classes/createClassCategory',
         data: { description: 'No name', order: 0 },
         idToken: adminUser.idToken,
       });
@@ -278,7 +278,7 @@ describe('Class Category Functions', () => {
 
     it('should reject category with name too short', async () => {
       const result = await callFunction<Partial<CreateClassCategoryRequest>>({
-        functionName: 'createClassCategory',
+        functionName: 'classes/createClassCategory',
         data: { name: 'X', order: 0 },
         idToken: adminUser.idToken,
       });

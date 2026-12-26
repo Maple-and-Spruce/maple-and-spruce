@@ -69,7 +69,7 @@ backwards, so every one entered is claimable.
    what exists with `git show origin/main:<path>`, never with `ls` in a local checkout.
 2. `git worktree add -b feature/{issue}-{slug} ../maple-and-spruce-worktrees/{issue}-{slug} origin/main`,
    then `pnpm install` **in the worktree** — a fresh worktree has no `node_modules` and every test
-   command fails with `MODULE_NOT_FOUND` from `vitest.config.ts` until it does.
+   command fails with `MODULE_NOT_FOUND` from `vitest.config.mts` until it does.
 3. Read the issue in full. Read `.claude/rules/firebase-functions.md` and `.claude/rules/verification.md`.
 4. Re-read the "Decisions already made" section below so you don't relitigate settled questions.
 

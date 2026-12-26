@@ -21,7 +21,7 @@ vi.mock('@maple/firebase/sync-alerts', () => ({
   reportSyncFailure: mocks.reportSyncFailure,
 }));
 
-vi.mock('@maple/firebase/maple-functions/sync-inventory-to-etsy', () => ({
+vi.mock('@maple/firebase/maple-functions/etsy', () => ({
   createEtsyClient: vi.fn(() => ({ kind: 'etsy-client' })),
   pushInventoryToEtsy: mocks.push,
   ETSY_SECRET_NAMES: ['ETSY_API_KEY', 'ETSY_SHARED_SECRET'],
