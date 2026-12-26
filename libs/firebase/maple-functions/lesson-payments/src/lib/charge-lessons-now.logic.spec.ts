@@ -69,11 +69,12 @@ describe('chargeLessonsNowLogic', () => {
   beforeEach(() => {
     deps = {
       claimByCreate: vi.fn().mockResolvedValue(true),
-      claimRetry: vi.fn().mockResolvedValue(true),
+      claimRetry: vi.fn().mockResolvedValue('claimed-key'),
       findCharge: vi.fn().mockResolvedValue(undefined),
       markPaid: vi.fn().mockResolvedValue(undefined),
       markFailed: vi.fn().mockResolvedValue(undefined),
       charge: vi.fn().mockResolvedValue('sq-payment-1'),
+      failureKind: vi.fn().mockReturnValue('declined'),
     } as never;
   });
 
@@ -155,6 +156,7 @@ describe('chargeLessonsNowLogic', () => {
     expect(deps.markFailed).toHaveBeenCalledWith(
       'chg-student-1-lesson-1',
       'CARD_DECLINED',
+      'declined',
     );
     expect(deps.markPaid).not.toHaveBeenCalled();
   });
@@ -232,7 +234,7 @@ describe('chargeLessonsNowLogic', () => {
   });
 
   describe('retrying a failed charge', () => {
-    it('reuses the original idempotency key, so Square cannot charge twice', async () => {
+    it('sends the key the claim decided on, for the stored amount', async () => {
       deps.findCharge.mockResolvedValue(failedCharge());
 
       const outcome = await run({ retryChargeId: 'chg-student-1-lesson-1' });
@@ -240,31 +242,19 @@ describe('chargeLessonsNowLogic', () => {
       expect(outcome).toMatchObject({ ok: true, amountCents: 2 * RATE });
       expect(deps.charge).toHaveBeenCalledWith(
         expect.objectContaining({
-          idempotencyKey: 'lesson-chg-student-1-lesson-1',
+          idempotencyKey: 'claimed-key',
           amountCents: 2 * RATE,
         }),
       );
     });
 
-    it('re-derives a stored key Square would reject, so the retry can land', async () => {
-      // Every charge written before #99 carries a key over Square's 45-char
-      // limit. Reusing it verbatim failed exactly as the first attempt did, so
-      // "Try again" could never succeed on the charges that needed it most.
-      const legacyKey = `lesson-chg-student-1-sched-CB9jfaPgnHobrjfEnqBo-2026-09-28`;
-      deps.findCharge.mockResolvedValue({
-        ...failedCharge(),
-        idempotencyKey: legacyKey,
-      });
-
+    it('records what each failure says about the money', async () => {
+      deps.findCharge.mockResolvedValue(failedCharge());
+      deps.charge.mockRejectedValue(new Error('no answer'));
+      deps.failureKind.mockReturnValue('unknown');
       const outcome = await run({ retryChargeId: 'chg-student-1-lesson-1' });
-
-      expect(outcome).toMatchObject({ ok: true });
-      const sent = deps.charge.mock.calls[0][0].idempotencyKey;
-      expect(sent).not.toBe(legacyKey);
-      expect(sent.length).toBeLessThanOrEqual(
-        MAX_SQUARE_IDEMPOTENCY_KEY_LENGTH,
-      );
-      expect(deps.claimByCreate).not.toHaveBeenCalled();
+      expect(outcome).toMatchObject({ ok: false, refusal: { kind: 'payment-failed', failure: 'unknown' } });
+      expect(deps.markFailed).toHaveBeenCalledWith('chg-student-1-lesson-1', 'no answer', 'unknown');
     });
 
     it('refuses to retry a charge that is not failed', async () => {
@@ -284,7 +274,7 @@ describe('chargeLessonsNowLogic', () => {
 
     it('refuses when another retry already claimed it', async () => {
       deps.findCharge.mockResolvedValue(failedCharge());
-      deps.claimRetry.mockResolvedValue(false);
+      deps.claimRetry.mockResolvedValue(null);
 
       const outcome = await run({ retryChargeId: 'chg-student-1-lesson-1' });
 

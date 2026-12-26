@@ -16,7 +16,7 @@
  * Nothing here marks lessons taught or missed. A lesson is scheduled or
  * deleted, paid or not (#157).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -37,6 +37,7 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import {
+  chargeToSettle,
   CHARGE_LESSON_PARAM,
   instrumentLabel,
   SCHEDULE_TIME_ZONE,
@@ -65,6 +66,7 @@ import {
   HopeScholarshipBanner,
   HopeStudentBilling,
   LessonActivity,
+  FailedChargePanel,
   NextLessonsPanel,
   PaymentMethodCard,
   PushLessonsBackDialog,
@@ -105,7 +107,7 @@ import {
   planFillBlock,
   type StandingScheduleSubmit,
 } from '../student-billing';
-import { bookAndPay, type PayMethod } from './book-and-pay';
+import { bookAndPay, formatDateList, type PayMethod } from './book-and-pay';
 
 export const STUDENT_TABS = ['next', 'settings', 'activity'] as const;
 export type StudentTab = (typeof STUDENT_TABS)[number];
@@ -140,7 +142,9 @@ export default function StudentDetailPage() {
   const setTab = (next: StudentTab) =>
     router.replace(`/students/${studentId}?tab=${next}`, { scroll: false });
 
-  const { studentsState, fetchStudents, updateStudent } = useStudents();
+  const { studentsState, fetchStudents, updateStudent } = useStudents({
+    confirmed: true, // invoices are priced from this student's rate
+  });
   const { instructorsState } = useInstructors();
   const {
     cardsState,
@@ -180,14 +184,6 @@ export default function StudentDetailPage() {
   const instruments =
     instrumentsState.status === 'success' ? instrumentsState.data : undefined;
   const {
-    queueState: hopeQueueState,
-    fetchQueue: fetchHopeQueue,
-    recordSubmissions: recordHopeSubmissions,
-    recording: hopeRecording,
-    saveOrder: saveHopeOrder,
-    isSavingOrder: isSavingHopeOrder,
-  } = useHopeQueue({ studentId, autoFetch: false });
-  const {
     schedulesState,
     createSchedule,
     updateSchedule,
@@ -199,9 +195,13 @@ export default function StudentDetailPage() {
     return studentsState.data.find((s) => s.id === studentId);
   }, [studentsState, studentId]);
   const isHope = Boolean(student?.isHopeScholarship);
-  useEffect(() => {
-    if (isHope) fetchHopeQueue();
-  }, [isHope, fetchHopeQueue]);
+  const {
+    queueState: hopeQueueState,
+    recordSubmissions: recordHopeSubmissions,
+    recording: hopeRecording,
+    saveOrder: saveHopeOrder,
+    isSavingOrder: isSavingHopeOrder,
+  } = useHopeQueue({ studentId, enabled: isHope });
 
   const instructors =
     instructorsState.status === 'success' ? instructorsState.data : [];
@@ -333,6 +333,70 @@ export default function StudentDetailPage() {
       setPaying(false);
     }
   };
+
+  // ---- A charge that did not go through -----------------------------------
+
+  /** Settled before the next lessons are offered: it still holds its own. */
+  const unsettled = useMemo(
+    () => (isHope ? undefined : chargeToSettle(charges, new Date())),
+    [charges, isHope]
+  );
+  const unsettledLessons = useMemo(
+    () =>
+      lessons
+        .filter((l) => l.status !== 'cancelled' && unsettled?.lessonIds.includes(l.id))
+        .sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime()),
+    [lessons, unsettled]
+  );
+  const unsettledDates = unsettledLessons.map((l) => l.scheduledAt);
+
+  // After a payment its notice comes first, whatever else is waiting.
+  const showUnsettled =
+    unsettled !== undefined && !payNotice && nextState.status === 'success';
+
+  /** Runs one way of settling it, holding every button until it is done. */
+  const settleCharge = async (run: () => Promise<string | null>) => {
+    setPaying(true);
+    setPayError(null);
+    try {
+      setPayError(await run());
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  const handleRetryCharge = (charge: LessonScheduledCharge) =>
+    settleCharge(async () => {
+      const failure = await chargeNow({ studentId, retryChargeId: charge.id });
+      if (failure) return failure;
+      setPayNotice(
+        `Charged ${money(charge.amountCents)} for ${formatDateList(unsettledDates)}.`
+      );
+      return null;
+    });
+
+  const handleInvoiceInstead = (charge: LessonScheduledCharge) =>
+    settleCharge(async () => {
+      if (!student) return null;
+      const amountCents = unsettledLessons.reduce((sum, l) => sum + priceOf(l), 0);
+      // The charge goes first. While it stands, the server refuses the invoice.
+      const notStopped = await stopCharge(charge.id, 'cancelled');
+      if (notStopped) return notStopped;
+      try {
+        await createInvoice(
+          blockInvoiceInput(student, { lessons: unsettledLessons, amountCents }, rateByLength)
+        );
+      } catch (err) {
+        return `The card charge was cancelled, but the invoice was not sent: ${errorMessageFor(
+          err,
+          'unknown error'
+        )} Send it with New invoice on the Activity tab.`;
+      }
+      setPayNotice(
+        `Sent an invoice for ${money(amountCents)} for ${formatDateList(unsettledDates)}.`
+      );
+      return null;
+    });
 
   // ---- Settings -----------------------------------------------------------
 
@@ -613,7 +677,10 @@ export default function StudentDetailPage() {
           amountCents,
         });
         if (failure) {
-          setSettleError(failure);
+          // The failed charge is now under Billing, with its own Try again.
+          // Pressing Charge here again would only be refused.
+          setActivityError('The charge did not go through. See Billing below.');
+          setSettling(null);
           return;
         }
       } else {
@@ -653,6 +720,19 @@ export default function StudentDetailPage() {
       await action();
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  /** The same from the billing table, where a failure shows above the lists. */
+  const runInvoiceRowAction = async (
+    fallback: string,
+    action: () => Promise<unknown>
+  ) => {
+    setActivityError(null);
+    try {
+      await runInvoiceAction(action);
+    } catch (err) {
+      setActivityError(errorMessageFor(err, fallback));
     }
   };
 
@@ -752,7 +832,26 @@ export default function StudentDetailPage() {
         <Tab value="activity" label="Activity" />
       </Tabs>
 
-      {tab === 'next' && (
+      {tab === 'next' && showUnsettled && unsettled && (
+        <FailedChargePanel
+          charge={unsettled}
+          lessonDates={unsettledDates}
+          cardLabel={cardLabel}
+          invoiceCents={unsettledLessons.reduce((sum, l) => sum + priceOf(l), 0)}
+          busy={paying}
+          error={payError}
+          onTryAgain={() => handleRetryCharge(unsettled)}
+          onInvoiceInstead={() => handleInvoiceInstead(unsettled)}
+          onCheckAgain={() =>
+            settleCharge(async () => {
+              await refetchBilling();
+              return null;
+            })
+          }
+          onChangeCard={() => setTab('settings')}
+        />
+      )}
+      {tab === 'next' && !showUnsettled && (
         <NextLessonsPanel
           viewState={nextState}
           priceOf={priceOf}
@@ -930,12 +1029,14 @@ export default function StudentDetailPage() {
                   setInvoiceDialogOpen(true);
                 }}
                 onSendInvoice={(invoice) =>
-                  runInvoiceAction(() =>
+                  runInvoiceRowAction('Could not send the invoice', () =>
                     updateInvoice({ id: invoice.id, status: 'sent' })
                   )
                 }
                 onRecordPayment={(invoice, source: ManualInvoicePaymentSource) =>
-                  runInvoiceAction(() => recordPayment({ id: invoice.id, source }))
+                  runInvoiceRowAction('Could not record the payment', () =>
+                    recordPayment({ id: invoice.id, source })
+                  )
                 }
                 onVoidInvoice={(invoice) => setInvoiceToVoid(invoice)}
                 onDeleteInvoice={(invoice) => setInvoiceToDelete(invoice)}
@@ -1106,7 +1207,7 @@ export default function StudentDetailPage() {
         onClose={() => setInvoiceToVoid(null)}
         onConfirm={async () => {
           if (!invoiceToVoid) return;
-          await runInvoiceAction(() =>
+          await runInvoiceRowAction('Could not void the invoice', () =>
             updateInvoice({ id: invoiceToVoid.id, status: 'void' })
           );
           setInvoiceToVoid(null);
@@ -1130,7 +1231,9 @@ export default function StudentDetailPage() {
         onClose={() => setInvoiceToDelete(null)}
         onConfirm={async () => {
           if (!invoiceToDelete) return;
-          await runInvoiceAction(() => deleteInvoice(invoiceToDelete.id));
+          await runInvoiceRowAction('Could not delete the invoice', () =>
+            deleteInvoice(invoiceToDelete.id)
+          );
           setInvoiceToDelete(null);
         }}
         isDeleting={isSubmitting}

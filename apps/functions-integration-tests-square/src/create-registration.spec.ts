@@ -1285,7 +1285,7 @@ describe('createRegistration', () => {
 
     const updateSessions = (starts: string[]) =>
       callFunction<UpdateClassRequest, UpdateClassResponse>({
-        functionName: 'updateClass',
+        functionName: 'classes/updateClass',
         data: {
           id: PER_DATE_CLASS_ID,
           sessions: starts.map((dateTime) => ({ dateTime: new Date(dateTime) })),
@@ -1325,7 +1325,7 @@ describe('createRegistration', () => {
       expect(result.status).toBe(200);
 
       const stored = await getFirestoreDoc('classes', PER_DATE_CLASS_ID);
-      const starts = (stored?.['sessions'] as Array<{ dateTime: string }>).map((s) =>
+      const starts = (stored?.['sessions'] as Array<{ dateTime: string }> | undefined)?.map((s) =>
         new Date(s.dateTime).toISOString()
       );
       expect(starts.sort()).toEqual([day1Early, day2Only].sort());

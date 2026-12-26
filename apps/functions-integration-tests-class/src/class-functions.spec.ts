@@ -90,7 +90,7 @@ describe('Class Functions', () => {
   describe('Auth guard', () => {
     it('should reject unauthenticated requests', async () => {
       const result = await callFunction<CreateClassRequest>({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: SAMPLE_CLASS,
       });
       expect(result.status).toBe(401);
@@ -98,7 +98,7 @@ describe('Class Functions', () => {
 
     it('should reject non-admin users', async () => {
       const result = await callFunction<CreateClassRequest>({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: SAMPLE_CLASS,
         idToken: nonAdminUser.idToken,
       });
@@ -114,7 +114,7 @@ describe('Class Functions', () => {
         CreateClassRequest,
         CreateClassResponse
       >({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: SAMPLE_CLASS,
         idToken: adminUser.idToken,
       });
@@ -137,7 +137,7 @@ describe('Class Functions', () => {
 
     it('should get all classes', async () => {
       const result = await callFunction<GetClassesRequest, GetClassesResponse>({
-        functionName: 'getClasses',
+        functionName: 'classes/getClasses',
         idToken: adminUser.idToken,
       });
 
@@ -148,7 +148,7 @@ describe('Class Functions', () => {
 
     it('should get class by id', async () => {
       const result = await callFunction<GetClassRequest, GetClassResponse>({
-        functionName: 'getClass',
+        functionName: 'classes/getClass',
         data: { id: classId },
         idToken: adminUser.idToken,
       });
@@ -163,7 +163,7 @@ describe('Class Functions', () => {
         UpdateClassRequest,
         UpdateClassResponse
       >({
-        functionName: 'updateClass',
+        functionName: 'classes/updateClass',
         data: {
           id: classId,
           name: 'Updated Pottery Workshop',
@@ -188,7 +188,7 @@ describe('Class Functions', () => {
         UpdateClassRequest,
         UpdateClassResponse
       >({
-        functionName: 'updateClass',
+        functionName: 'classes/updateClass',
         data: { id: classId, status: 'published', instructorId },
         idToken: adminUser.idToken,
       });
@@ -215,7 +215,7 @@ describe('Class Functions', () => {
         DeleteClassRequest,
         DeleteClassResponse
       >({
-        functionName: 'deleteClass',
+        functionName: 'classes/deleteClass',
         data: { id: classId },
         idToken: adminUser.idToken,
       });
@@ -226,7 +226,7 @@ describe('Class Functions', () => {
 
     it('should return not-found for deleted class', async () => {
       const result = await callFunction<GetClassRequest>({
-        functionName: 'getClass',
+        functionName: 'classes/getClass',
         data: { id: classId },
         idToken: adminUser.idToken,
       });
@@ -244,7 +244,7 @@ describe('Class Functions', () => {
         CreateClassRequest,
         CreateClassResponse
       >({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           ...SAMPLE_CLASS,
           name: 'Draft Weaving Class',
@@ -258,7 +258,7 @@ describe('Class Functions', () => {
         CreateClassRequest,
         CreateClassResponse
       >({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           ...SAMPLE_CLASS,
           name: 'Published Knitting Class',
@@ -272,12 +272,12 @@ describe('Class Functions', () => {
 
     afterAll(async () => {
       await callFunction<DeleteClassRequest>({
-        functionName: 'deleteClass',
+        functionName: 'classes/deleteClass',
         data: { id: draftClassId },
         idToken: adminUser.idToken,
       });
       await callFunction<DeleteClassRequest>({
-        functionName: 'deleteClass',
+        functionName: 'classes/deleteClass',
         data: { id: publishedClassId },
         idToken: adminUser.idToken,
       });
@@ -285,7 +285,7 @@ describe('Class Functions', () => {
 
     it('should filter classes by status', async () => {
       const result = await callFunction<GetClassesRequest, GetClassesResponse>({
-        functionName: 'getClasses',
+        functionName: 'classes/getClasses',
         data: { status: 'draft' },
         idToken: adminUser.idToken,
       });
@@ -300,7 +300,7 @@ describe('Class Functions', () => {
   describe('Validation', () => {
     it('should reject class with missing name', async () => {
       const result = await callFunction<Partial<CreateClassRequest>>({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           description:
             'A class with no name but a long enough description for validation.',
@@ -319,7 +319,7 @@ describe('Class Functions', () => {
 
     it('should reject class with short description', async () => {
       const result = await callFunction<Partial<CreateClassRequest>>({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           name: 'Short Desc Class',
           description: 'Too short',
@@ -338,7 +338,7 @@ describe('Class Functions', () => {
 
     it('should reject class with invalid duration', async () => {
       const result = await callFunction<Partial<CreateClassRequest>>({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           ...SAMPLE_CLASS,
           name: 'Bad Duration Class',
@@ -352,7 +352,7 @@ describe('Class Functions', () => {
 
     it('should reject class with capacity over 50', async () => {
       const result = await callFunction<Partial<CreateClassRequest>>({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           ...SAMPLE_CLASS,
           name: 'Too Big Class',
@@ -368,7 +368,7 @@ describe('Class Functions', () => {
   describe('Minimum enrollment', () => {
     it('stores, reads back and clears the minimum, and keeps it off the public class', async () => {
       const created = await callFunction<CreateClassRequest, CreateClassResponse>({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           ...SAMPLE_CLASS,
           name: 'Minimum Enrollment Class',
@@ -383,7 +383,7 @@ describe('Class Functions', () => {
 
       // Read side goes through the repository mapper.
       const fetched = await callFunction<GetClassRequest, GetClassResponse>({
-        functionName: 'getClass',
+        functionName: 'classes/getClass',
         data: { id },
         idToken: adminUser.idToken,
       });
@@ -398,7 +398,7 @@ describe('Class Functions', () => {
       expect(publicClass.data?.class).not.toHaveProperty('minimumEnrollment');
 
       const changed = await callFunction<UpdateClassRequest, UpdateClassResponse>({
-        functionName: 'updateClass',
+        functionName: 'classes/updateClass',
         data: { id, minimumEnrollment: 6 },
         idToken: adminUser.idToken,
       });
@@ -406,7 +406,7 @@ describe('Class Functions', () => {
 
       // Clearing sends null, which must remove it rather than be ignored.
       const cleared = await callFunction<UpdateClassRequest, UpdateClassResponse>({
-        functionName: 'updateClass',
+        functionName: 'classes/updateClass',
         data: { id, minimumEnrollment: null },
         idToken: adminUser.idToken,
       });
@@ -416,20 +416,20 @@ describe('Class Functions', () => {
 
     it('rejects a minimum above capacity on create and update', async () => {
       const tooHigh = await callFunction<Partial<CreateClassRequest>>({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: { ...SAMPLE_CLASS, name: 'Unreachable Minimum', minimumEnrollment: 11 },
         idToken: adminUser.idToken,
       });
       expect(tooHigh.status).not.toBe(200);
 
       const created = await callFunction<CreateClassRequest, CreateClassResponse>({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: { ...SAMPLE_CLASS, name: 'Capacity Ten Class' },
         idToken: adminUser.idToken,
       });
       const id = created.data!.class.id;
       const update = await callFunction<UpdateClassRequest, UpdateClassResponse>({
-        functionName: 'updateClass',
+        functionName: 'classes/updateClass',
         data: { id, minimumEnrollment: 11 },
         idToken: adminUser.idToken,
       });
@@ -469,7 +469,7 @@ describe('Class Functions', () => {
 
     it('stores each date with only its own hours', async () => {
       const created = await callFunction<CreateClassRequest, CreateClassResponse>({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: PRIVATE_HOURS_CLASS,
         idToken: adminUser.idToken,
       });
@@ -477,7 +477,7 @@ describe('Class Functions', () => {
       id = created.data!.class.id;
 
       const fetched = await callFunction<GetClassRequest, GetClassResponse>({
-        functionName: 'getClass',
+        functionName: 'classes/getClass',
         data: { id },
         idToken: adminUser.idToken,
       });
@@ -489,7 +489,7 @@ describe('Class Functions', () => {
 
     it('offers exactly those hours on the public class', async () => {
       const published = await callFunction<UpdateClassRequest, UpdateClassResponse>({
-        functionName: 'updateClass',
+        functionName: 'classes/updateClass',
         data: { id, status: 'published', instructorId },
         idToken: adminUser.idToken,
       });
@@ -511,7 +511,7 @@ describe('Class Functions', () => {
     it("changes one date's hours without touching the other's", async () => {
       const day2Morning = day(7, 14);
       const updated = await callFunction<UpdateClassRequest, UpdateClassResponse>({
-        functionName: 'updateClass',
+        functionName: 'classes/updateClass',
         data: {
           id,
           sessions: [day1Early, day1Late, day2Morning, day2Only].map((dateTime) => ({
@@ -523,7 +523,7 @@ describe('Class Functions', () => {
       expect(updated.status).toBe(200);
 
       const fetched = await callFunction<GetClassRequest, GetClassResponse>({
-        functionName: 'getClass',
+        functionName: 'classes/getClass',
         data: { id },
         idToken: adminUser.idToken,
       });
@@ -534,7 +534,7 @@ describe('Class Functions', () => {
 
     it('still refuses two hours that overlap on the same date', async () => {
       const result = await callFunction<Partial<CreateClassRequest>>({
-        functionName: 'createClass',
+        functionName: 'classes/createClass',
         data: {
           ...PRIVATE_HOURS_CLASS,
           name: 'Overlapping Per Date',

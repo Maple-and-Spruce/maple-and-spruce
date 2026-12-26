@@ -132,6 +132,10 @@ export const artists = Functions.router('artists', {
 });
 ```
 
+**A router the admin app calls takes a typed contract** instead of a name:
+`Functions.router(artistsApi, { ... })`, with plain `.asRoute(handler)`. See "Typed API Contract" in
+`docs/architecture/PATTERNS-AND-PRACTICES.md`. The form above is for routers only the website calls.
+
 The route name is the **last path segment**, so `POST /artists/getArtists` runs the `getArtists`
 route. An unknown segment is a 404 naming the route; the bare router URL is a 404 too.
 
@@ -341,12 +345,14 @@ export const createRegistration = Functions.endpoint
   `monitor` logs `{"event":"app_check",…}` and never rejects. Mode `enforce` answers 401. The
   `APP_CHECK_MODE` value in `.env.dev` / `.env.prod` caps every endpoint's mode. Prod is
   `enforce` and dev is `monitor`. A new widget-facing endpoint should declare `enforce`, unless it
-  is a fallback path that must work without a token (see `createRegistrationCheckoutLink`).
+  is a fallback path that must work without a token (see `createRegistrationCheckoutLink`) or a
+  sign-up form reached from social ads, where in-app browsers often cannot get one (see
+  `addMusicTogetherInterest`). Those declare `monitor` and rely on throttling.
 - **Throttling** answers 429 `RESOURCE_EXHAUSTED` before validation. Counters are in
   `requestThrottles`, keyed by `scope` + a hash of the value, so **`scope` must be unique per
   endpoint** (use the function name). Every access is a doc-id read, so no index is needed. It
   fails open if Firestore errors.
-- Use the presets (`paymentThrottles`, `emailLinkThrottles`, `codeLookupThrottles`) and the
+- Use the presets (`paymentThrottles`, `emailLinkThrottles`, `signupThrottles`, `codeLookupThrottles`) and the
   limits in `THROTTLE_LIMITS`; don't invent per-endpoint numbers.
 - The IP rule counts the **right-most** `x-forwarded-for` entry (`extractTrustedClientIp`).
   `context.ip` stays the left-most entry and is for attribution only.
@@ -555,7 +561,7 @@ Prefer declaring the index over ignoring; the cost of an unused index is small, 
 - Test suites: `apps/functions-integration-tests-{artist,class,instructor,category,discount,calendar,registration,utility,square,lesson-inquiries}/`
 - Mock servers: `libs/firebase/{square,webflow,etsy,ga4,meta-capi,tally}-test-mock-server/` — per-service mock HTTP servers intercepting calls via `SQUARE_BASE_URL` / `WEBFLOW_BASE_URL` / `ETSY_API_BASE` / `GA4_BASE_URL` / `META_CAPI_BASE_URL` / `TALLY_API_BASE_URL` env vars
 - Test utilities: `libs/firebase/integration-test-utils/` (auth-helper, firestore-helper, http-client, fixtures)
-- For verbose output on a failing suite: `npx vitest run --config apps/functions-integration-tests-<suite>/vitest.config.ts --reporter=verbose` (while emulators + mock server are running)
+- For verbose output on a failing suite: `npx vitest run --config apps/functions-integration-tests-<suite>/vitest.config.mts --reporter=verbose` (while emulators + mock server are running)
 
 ### Emulator environment setup
 
@@ -627,9 +633,10 @@ from the docs will agree with whatever the code already assumes.
 ## CI/CD Notes
 
 - CI deletes Nx-generated `pnpm-lock.yaml` files from `dist/` before upload. Nx's `generatePackageJson` creates subset lockfiles that miss aliased transitive deps (e.g. `square-legacy`). Removing them lets Firebase Cloud Build do a fresh `pnpm install` with proper resolution.
+- **A deploy covers every merge since the last fully successful run**, not just the latest one (`tools/deploy-scope.ts`), so a failed run's changes ship with the next run. Don't scope a job by `HEAD~1`: use the `deploy_scope` outputs. `deploy-drift.yml` fails daily if `main` stays ahead of production.
 - **A merge redeploys a codebase only if its bundle changed.** `tools/unchanged-function-codebases.sh` (in `prepare_and_build`) compares each affected codebase's build with the build at the last green merge, and drops identical ones from the matrix. Each needless redeploy boots a 2 vCPU revision of every function in it, and in Oct 2026 that was 43% of revisions and most of the merge-day Cloud Run CPU bill (see `docs/architecture/ci-cd.md`). Don't drop `--only` to get firebase's own hash skip back: a bare `firebase deploy --force` deploys every codebase and deletes any deployed function that is missing from source. To force a redeploy (e.g. after rotating a secret), run the workflow with `deploy_all`.
 - Run `./tools/validate-function-tsconfigs.sh` to check that tsconfig includes and `function-codebases.json` mappings are consistent with entry point exports.
-- Integration tests run in a separate CI job with Java 21 (required by Firestore emulator). The job builds all 4 codebases, copies `.env.dev` to each, starts per-service mock servers (Square, Webflow, Etsy), and runs `firebase emulators:exec`.
+- Integration tests run in a separate CI job with Java 25 (required by Firestore emulator). The job builds all 4 codebases, copies `.env.dev` to each, starts per-service mock servers (Square, Webflow, Etsy), and runs `firebase emulators:exec`.
 - **Suites are sharded by measured runtime, not by count** (`tools/ci-integration-suite-weights.json`, legacy #868). Every suite in a shard shares **one** emulator, so an overloaded shard starves it and the suite that happens to run *last* there starts failing with `The operation was aborted due to timeout` from google-gax — a green-looking test that never got a chance. Packing by count once put the four heaviest suites together (~333s) next to a shard doing ~159s. When you add a suite, it gets a default weight and packing degrades gracefully; measure it and add it to the weights file when it settles.
 
 ## After Changes

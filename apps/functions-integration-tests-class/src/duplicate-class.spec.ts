@@ -108,7 +108,7 @@ describe('duplicateClass', () => {
       CreateClassRequest,
       CreateClassResponse
     >({
-      functionName: 'createClass',
+      functionName: 'classes/createClass',
       data: { ...SOURCE_CLASS, instructorId },
       idToken: adminUser.idToken,
     });
@@ -119,7 +119,7 @@ describe('duplicateClass', () => {
   afterAll(async () => {
     for (const id of createdClassIds) {
       await callFunction<DeleteClassRequest>({
-        functionName: 'deleteClass',
+        functionName: 'classes/deleteClass',
         data: { id },
         idToken: adminUser.idToken,
       });
@@ -131,7 +131,7 @@ describe('duplicateClass', () => {
   describe('Auth guard', () => {
     it('should reject unauthenticated requests', async () => {
       const result = await callFunction<DuplicateClassRequest>({
-        functionName: 'duplicateClass',
+        functionName: 'classes/duplicateClass',
         data: { sourceClassId },
       });
       expect(result.status).toBe(401);
@@ -139,7 +139,7 @@ describe('duplicateClass', () => {
 
     it('should reject non-admin users', async () => {
       const result = await callFunction<DuplicateClassRequest>({
-        functionName: 'duplicateClass',
+        functionName: 'classes/duplicateClass',
         data: { sourceClassId },
         idToken: nonAdminUser.idToken,
       });
@@ -150,7 +150,7 @@ describe('duplicateClass', () => {
   describe('Domain guards', () => {
     it('should reject empty sourceClassId', async () => {
       const result = await callFunction<DuplicateClassRequest>({
-        functionName: 'duplicateClass',
+        functionName: 'classes/duplicateClass',
         data: { sourceClassId: '' },
         idToken: adminUser.idToken,
       });
@@ -161,7 +161,7 @@ describe('duplicateClass', () => {
 
     it('should return not-found for a non-existent source', async () => {
       const result = await callFunction<DuplicateClassRequest>({
-        functionName: 'duplicateClass',
+        functionName: 'classes/duplicateClass',
         data: { sourceClassId: 'class-does-not-exist' },
         idToken: adminUser.idToken,
       });
@@ -175,7 +175,7 @@ describe('duplicateClass', () => {
         DuplicateClassRequest,
         DuplicateClassResponse
       >({
-        functionName: 'duplicateClass',
+        functionName: 'classes/duplicateClass',
         data: { sourceClassId },
         idToken: adminUser.idToken,
       });

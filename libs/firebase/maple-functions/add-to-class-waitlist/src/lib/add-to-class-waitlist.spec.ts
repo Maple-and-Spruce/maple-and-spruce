@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  withAppCheck: vi.fn(),
+  throttling: vi.fn(),
   classFindById: vi.fn(),
   waitlistAdd: vi.fn(),
   capturedHandler: null as
@@ -20,9 +22,12 @@ vi.mock('@maple/firebase/functions', () => {
     }
   }
   return {
+    signupThrottles: () => ['ip', 'email'],
     Functions: {
       endpoint: {
         withOptions: vi.fn().mockReturnThis(),
+        withAppCheck: mocks.withAppCheck.mockReturnThis(),
+        throttling: mocks.throttling.mockReturnThis(),
         handle: vi.fn(
           (handler: (data: unknown) => Promise<unknown>) => {
             mocks.capturedHandler = handler;
@@ -49,6 +54,17 @@ vi.mock('@maple/firebase/functions', () => {
 import './add-to-class-waitlist';
 
 const publishedClass = { id: 'class-1', status: 'published' };
+
+// Read before any test clears the mocks: the chain runs once, on import.
+const declaredAppCheck = mocks.withAppCheck.mock.calls[0];
+const declaredThrottle = mocks.throttling.mock.calls[0];
+
+describe('addToClassWaitlist protection', () => {
+  it('checks App Check without refusing, and limits by IP and email', () => {
+    expect(declaredAppCheck).toEqual(['monitor']);
+    expect(declaredThrottle).toEqual(['addToClassWaitlist', ['ip', 'email']]);
+  });
+});
 
 describe('addToClassWaitlist', () => {
   beforeEach(() => {

@@ -159,7 +159,7 @@ describe('refunding and turning off a gift card', () => {
       amountCents: 4000,
       byUid: admin.uid,
     });
-    expect((record?.['closure'] as Wire)['completedAt']).toBeTruthy();
+    expect((record?.['closure'] as Wire | undefined)?.['completedAt']).toBeTruthy();
   });
 
   it('refuses to refund a card a second time', async () => {

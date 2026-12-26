@@ -36,11 +36,9 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { useRefreshProducts } from '@maple/react/data/refresh-products';
+import { callRoute } from '@maple/react/data/call-route';
+import { createClient, productCatalogApi } from '@maple/ts/firebase/api-contract';
 import type {
   Product,
   CreateProductInput,
@@ -58,10 +56,6 @@ import {
   identifyingImageUrl,
 } from '@maple/ts/domain';
 import { ListingPhotos } from './ListingPhotos';
-import type {
-  UploadProductPhotoRequest,
-  UploadProductPhotoResponse,
-} from '@maple/ts/firebase/api-types';
 import { ImageUpload, type ImageUploadState } from '@maple/react/ui';
 import { ProductEtsySection } from './ProductEtsySection';
 import { productValidation } from '@maple/ts/validation';
@@ -71,6 +65,8 @@ import {
   batch,
   useSignals,
 } from '@maple/react/signals';
+
+const api = createClient(productCatalogApi, callRoute);
 
 /**
  * Editable shape for a single variant row in the form. SKU is optional —
@@ -346,7 +342,7 @@ export function ProductForm({
         submissionPhase.value = 'idle';
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [open, product]);
 
   // ============================================================
@@ -363,27 +359,22 @@ export function ProductForm({
     imageUploadState.value = { status: 'removed' };
   }, []);
 
+  const refreshProducts = useRefreshProducts();
+
   /**
    * Upload the identification photo. It is stored with the product, so a
    * draft can have one; once the product is in Square it is Square's image too.
    */
   const uploadImage = async (file: File, productId: string): Promise<string> => {
-    const functions = getMapleFunctions();
-    const upload = httpsCallableFromURL<
-      UploadProductPhotoRequest,
-      UploadProductPhotoResponse
-    >(functions, routerCallableUrl('productCatalog', 'uploadProductPhoto'));
-
-    const imageBase64 = await readFileAsBase64(file);
-
-    const result = await upload({
+    const { photo } = await api.uploadProductPhoto({
       productId,
       kind: 'identification',
-      imageBase64,
+      imageBase64: await readFileAsBase64(file),
       contentType: file.type,
     });
+    void refreshProducts();
 
-    return result.data.photo.url;
+    return photo.url;
   };
 
   const handleSwitchToMulti = useCallback(() => {
@@ -402,7 +393,7 @@ export function ProductForm({
       ];
       variantMode.value = 'multi';
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   const handleSwitchToSingle = useCallback(() => {
@@ -416,7 +407,7 @@ export function ProductForm({
       variants.value = [];
       variantPropertiesText.value = '';
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   const addVariant = useCallback(() => {
@@ -424,13 +415,13 @@ export function ProductForm({
       ...variants.value,
       emptyVariantRow(`Variant ${variants.value.length + 1}`),
     ];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   const removeVariant = useCallback((index: number) => {
     if (variants.value.length <= 1) return;
     variants.value = variants.value.filter((_, i) => i !== index);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   const updateVariant = useCallback(
@@ -439,7 +430,7 @@ export function ProductForm({
         i === index ? { ...row, ...patch } : row
       );
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     []
   );
 

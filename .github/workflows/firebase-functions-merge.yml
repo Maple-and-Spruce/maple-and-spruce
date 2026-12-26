@@ -3,6 +3,8 @@ name: Deploy on merge
 # Pipeline ("known-good dev", then automatic promotion to prod):
 #
 #   merge to main
+#     ├── deploy_scope       (which merges to deploy: all since the last fully
+#     │                       successful run; every job below works from it)
 #     ├── prepare_and_build  (compute affected, build artifacts)
 #     ├── deploy_functions_dev   (deploy affected functions → maple-and-spruce-dev)
 #     ├── deploy_harness_dev     (build + deploy harness → maple-spruce-registration-test)
@@ -22,7 +24,8 @@ name: Deploy on merge
 #     │            │                              changes since the promotion chain
 #     │            │                              auto-skips when no fn/web-app changed)
 #     │            ├── publish_webflow_components   (only if prod_gate passed)
-#     │            └── deploy_vercel_prod           (only if prod_gate passed)
+#     │            └── deploy_vercel_prod           (only if prod_gate passed; runs
+#     │                                   AFTER functions, and not if they failed)
 #     │
 #     ├── deploy_firestore_indexes_dev   (independent — declared indexes → maple-and-spruce-dev)
 #     └── deploy_firestore_indexes (prod) (independent — index changes don't block on E2E
@@ -56,7 +59,7 @@ env:
   # The steps that run firebase-tools through npx (rather than the repo's own
   # install) use this version, not @latest, so a firebase-tools release can't
   # change a deploy without a PR. Keep it in step with package.json.
-  FIREBASE_TOOLS_VERSION: '15.33.0'
+  FIREBASE_TOOLS_VERSION: '16.0.1'
 
 # Serialize merge-pipeline runs. Two back-to-back merges otherwise race
 # on the shared dev project (B's dev deploy overwrites A's mid-E2E),
@@ -76,8 +79,9 @@ env:
 # `cancel-in-progress: false` only protects the RUNNING run — it does
 # nothing for pending ones. A full deploy takes 15–30 min, so any two
 # merges landing inside that window silently stranded the middle one:
-# cancelled with zero jobs ever started, nothing deployed, and
-# nx-affected won't recover it because the next run diffs HEAD~1.
+# cancelled with zero jobs ever started, and nothing deployed. (At the
+# time each run only diffed HEAD~1, so no later run recovered it either.
+# deploy_scope now would, but only once something else merges.)
 # That is how legacy #703 (MT Square production cutover) and the legacy #725 merge
 # both reached main without ever deploying.
 #
@@ -91,17 +95,57 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  prepare_and_build:
+  deploy_scope:
+    # Decides what this run covers: every merge since the last run of this
+    # workflow that fully succeeded, NOT just HEAD~1..HEAD. A run that fails
+    # before production is picked up by the next one (#407). When the last green
+    # run can't be found, everything is deployed. See tools/deploy-scope.ts.
     runs-on: ubuntu-latest
     if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     permissions:
       contents: read
-      # skip_unchanged looks up the last fully successful run of this workflow.
+      # Looks up earlier runs of this workflow and their jobs.
       actions: read
+    outputs:
+      deploy_all: ${{ steps.scope.outputs.deploy_all }}
+      base: ${{ steps.scope.outputs.base }}
+      commits: ${{ steps.scope.outputs.commits }}
+      skip_unchanged: ${{ steps.scope.outputs.skip_unchanged }}
+      indexes_changed: ${{ steps.scope.outputs.indexes_changed }}
+      rules_changed: ${{ steps.scope.outputs.rules_changed }}
+      hosting_changed: ${{ steps.scope.outputs.hosting_changed }}
+      # What .env.dev / .env.prod changes affect: '' (nothing), 'all', or the
+      # comma-separated source files that name a changed key.
+      env_dev: ${{ steps.scope.outputs.env_dev }}
+      env_prod: ${{ steps.scope.outputs.env_prod }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Find the merges to deploy
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_ALL: ${{ github.event.inputs.deploy_all }}
+        run: npx -y tsx tools/deploy-scope.ts
+
+  prepare_and_build:
+    needs: deploy_scope
+    runs-on: ubuntu-latest
+    if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
+    permissions:
+      contents: read
     outputs:
       # Function outputs come from skip_unchanged, not get_affected: they are
       # the affected codebases minus any whose bundle came out identical.
-      # dev_matrix is matrix without the prod-only scheduled functions.
+      # dev_matrix leaves out the prod-only scheduled functions. The two also
+      # differ when only one of .env.dev / .env.prod changed.
       matrix: ${{ steps.skip_unchanged.outputs.matrix }}
       dev_matrix: ${{ steps.skip_unchanged.outputs.dev_matrix }}
       has_changes: ${{ steps.skip_unchanged.outputs.has_changes }}
@@ -110,19 +154,16 @@ jobs:
       webflow_components_affected: ${{ steps.get_affected.outputs.webflow_components_affected }}
       web_app_affected: ${{ steps.get_affected.outputs.web_app_affected }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
-
-      - name: Get base commit
-        id: base
-        run: echo "commit=$(git rev-parse HEAD~1)" >> $GITHUB_OUTPUT
+          # Every merge since the last green run is compared with its parent.
+          fetch-depth: 0
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
@@ -136,28 +177,48 @@ jobs:
 
       - name: Get affected projects
         id: get_affected
+        env:
+          DEPLOY_ALL: ${{ needs.deploy_scope.outputs.deploy_all }}
+          COMMITS: ${{ needs.deploy_scope.outputs.commits }}
+          ENV_DEV: ${{ needs.deploy_scope.outputs.env_dev }}
+          ENV_PROD: ${{ needs.deploy_scope.outputs.env_prod }}
         run: |
-          DEPLOY_ALL="${{ github.event.inputs.deploy_all }}"
-
           # Read the codebase mapping
           MAPPING=$(cat function-codebases.json)
           DEFAULT_CODEBASE=$(echo "$MAPPING" | jq -r '.defaultCodebase')
 
           # Compute affected projects once — shared by both the functions
           # deploy and the webflow components publish below.
-          if [ "$DEPLOY_ALL" != "true" ]; then
-            ALL_AFFECTED=$(pnpm exec nx show projects --affected --base=${{ steps.base.outputs.commit }} 2>/dev/null)
-            echo "Affected projects:"
-            echo "$ALL_AFFECTED"
-          fi
+          #
+          # One merge at a time, each against its own parent, then combined.
+          # A single base..HEAD diff would come out empty for a merge that was
+          # deployed, failed and then reverted, leaving the failed code live.
+          # And the "functions app but no library" rule below only means
+          # something within one merge.
+          ALL_AFFECTED=""
+          ALL_FUNCTIONS="$DEPLOY_ALL"
+          FUNCTIONS_APP='^functions(-calendar|-square|-sync|-webhooks|-square-webhook)?$'
+          for COMMIT in $COMMITS; do
+            JSON=$(pnpm exec nx show projects --affected --base="$COMMIT^1" --head="$COMMIT" --json 2>/dev/null)
+            AFFECTED=$(jq -r '.[]' <<< "$JSON")
+            echo "Affected by $COMMIT:"
+            echo "$AFFECTED"
+            ALL_AFFECTED+="$AFFECTED"$'\n'
+
+            # A functions app is affected but none of its libraries are
+            # (e.g. its build config changed): deploy all functions.
+            if grep -qE "$FUNCTIONS_APP" <<< "$AFFECTED" &&
+              ! grep -q 'firebase-maple-functions-' <<< "$AFFECTED"; then
+              echo "$COMMIT affects a functions app itself - deploying all functions"
+              ALL_FUNCTIONS=true
+            fi
+          done
 
           # --- webflow-components (code components library) ---
           # Nx's project graph follows imports, so changes in e.g.
           # libs/react/registrations transitively mark webflow-components
-          # as affected. `nx show projects --affected` prints one project
-          # per line (NOT a JSON array — an earlier comment here had this
-          # wrong, which silently skipped the publish on every merge that
-          # only touched webflow-components). Use grep -qx for a full-line
+          # as affected. ALL_AFFECTED holds one project per line (nx's JSON
+          # array is unpacked above). Use grep -qx for a full-line
           # match so substrings like "webflow-components-storybook" can't
           # false-positive.
           WEBFLOW_AFFECTED=false
@@ -192,22 +253,39 @@ jobs:
           echo "web_app_affected=$WEB_APP_AFFECTED" >> $GITHUB_OUTPUT
 
           # --- firebase functions ---
-          if [ "$DEPLOY_ALL" == "true" ]; then
-            echo "Manual deploy_all requested - deploying all functions"
-            AFFECTED_LIBS=$(pnpm exec nx show projects | grep 'firebase-maple-functions-' || true)
+          if [ "$ALL_FUNCTIONS" == "true" ]; then
+            echo "Deploying all functions"
+            AFFECTED_LIBS=$(pnpm exec nx show projects --json 2>/dev/null | jq -r '.[]' | grep 'firebase-maple-functions-')
           else
-            # Check if any functions app is affected (e.g., env file changes)
-            FUNCTIONS_APP_AFFECTED=$(echo "$ALL_AFFECTED" | grep -E '^functions(-calendar|-square|-sync|-webhooks|-square-webhook)?$' || true)
-
-            # Get affected function libraries
-            AFFECTED_LIBS=$(echo "$ALL_AFFECTED" | grep 'firebase-maple-functions-' || true)
-
-            # If a functions app is affected but no specific libraries, deploy all functions
-            if [ -n "$FUNCTIONS_APP_AFFECTED" ] && [ -z "$AFFECTED_LIBS" ]; then
-              echo "Functions app affected (likely env change) - deploying all functions"
-              AFFECTED_LIBS=$(pnpm exec nx show projects | grep 'firebase-maple-functions-' || true)
-            fi
+            AFFECTED_LIBS=$(echo "$ALL_AFFECTED" | grep 'firebase-maple-functions-' | sort -u || true)
           fi
+
+          # .env.dev and .env.prod belong to no nx project, so a change to one
+          # never shows up above. deploy_scope lists the source files that name
+          # a changed key; everything depending on those files needs the new
+          # value. Kept per project, so a .env.dev change leaves prod alone.
+          libs_for_env() {
+            [ -n "$1" ] || return 0
+            local json libs=""
+            if [ "$1" != "all" ]; then
+              json=$(pnpm exec nx show projects --affected --files="$1" --json 2>/dev/null) || return 1
+              libs=$(jq -r '.[]' <<< "$json" | grep 'firebase-maple-functions-' || true)
+            fi
+            # 'all', or the key is only named by code no function uses.
+            if [ -z "$libs" ]; then
+              json=$(pnpm exec nx show projects --json 2>/dev/null) || return 1
+              libs=$(jq -r '.[]' <<< "$json" | grep 'firebase-maple-functions-')
+            fi
+            echo "$libs"
+          }
+          ENV_DEV_LIBS=$(libs_for_env "$ENV_DEV")
+          ENV_PROD_LIBS=$(libs_for_env "$ENV_PROD")
+          echo "Affected by .env.dev changes:"
+          echo "$ENV_DEV_LIBS"
+          echo "Affected by .env.prod changes:"
+          echo "$ENV_PROD_LIBS"
+          DEV_LIBS=$(printf '%s\n' "$AFFECTED_LIBS" "$ENV_DEV_LIBS" | sort -u)
+          PROD_LIBS=$(printf '%s\n' "$AFFECTED_LIBS" "$ENV_PROD_LIBS" | sort -u)
 
           # Build arrays of function names with their codebases
           declare -A CODEBASE_FUNCTIONS
@@ -247,18 +325,17 @@ jobs:
             FUNC_NAME=$(echo "$FUNC_NAME" | awk -F'-' '{for(i=1;i<=NF;i++){if(i==1){printf("%s",$i)}else{printf("%s%s",toupper(substr($i,1,1)),substr($i,2))}}}')
 
             # Append to codebase group
-            if [ -z "${CODEBASE_FUNCTIONS[$CODEBASE]}" ]; then
-              CODEBASE_FUNCTIONS[$CODEBASE]="functions:${CODEBASE}:${FUNC_NAME}"
+            if grep -qxF "$lib" <<< "$PROD_LIBS"; then
+              CODEBASE_FUNCTIONS[$CODEBASE]="${CODEBASE_FUNCTIONS[$CODEBASE]:+${CODEBASE_FUNCTIONS[$CODEBASE]},}functions:${CODEBASE}:${FUNC_NAME}"
               AFFECTED_CODEBASES_SET+=("$CODEBASE")
-            else
-              CODEBASE_FUNCTIONS[$CODEBASE]="${CODEBASE_FUNCTIONS[$CODEBASE]},functions:${CODEBASE}:${FUNC_NAME}"
             fi
 
             # Same, minus the prod-only libraries, for the dev deploy.
-            if ! grep -qxF "$lib" <<< "$PROD_ONLY_LIBS"; then
+            if grep -qxF "$lib" <<< "$DEV_LIBS" && ! grep -qxF "$lib" <<< "$PROD_ONLY_LIBS"; then
+              AFFECTED_CODEBASES_SET+=("$CODEBASE")
               DEV_CODEBASE_FUNCTIONS[$CODEBASE]="${DEV_CODEBASE_FUNCTIONS[$CODEBASE]:+${DEV_CODEBASE_FUNCTIONS[$CODEBASE]},}functions:${CODEBASE}:${FUNC_NAME}"
             fi
-          done <<< "$AFFECTED_LIBS"
+          done <<< "$(printf '%s\n' "$DEV_LIBS" "$PROD_LIBS" | sort -u)"
 
           # The dev matrix: one entry per codebase with anything left to
           # deploy. Can be empty when only scheduled functions changed;
@@ -271,7 +348,7 @@ jobs:
           echo "dev_matrix=$DEV_MATRIX" >> $GITHUB_OUTPUT
           echo "Dev matrix: $DEV_MATRIX"
 
-          if [ ${#CODEBASE_FUNCTIONS[@]} -eq 0 ]; then
+          if [ ${#AFFECTED_CODEBASES_SET[@]} -eq 0 ]; then
             echo "No functions were affected"
             echo "has_changes=false" >> $GITHUB_OUTPUT
             echo "matrix={\"include\":[]}" >> $GITHUB_OUTPUT
@@ -330,7 +407,7 @@ jobs:
 
           echo "matrix=$GROUPS_JSON" >> $GITHUB_OUTPUT
 
-          echo "Affected codebases: ${AFFECTED_CODEBASES_SET[*]}"
+          echo "Affected codebases: $CODEBASES_JSON"
           echo "Matrix: $GROUPS_JSON"
 
       - name: Build affected codebases
@@ -354,28 +431,23 @@ jobs:
         # that was 43% of all revisions and most of the merge-day CPU bill.
         # firebase-tools' own unchanged-function skip is disabled by `--only`,
         # which we always pass. See tools/unchanged-function-codebases.sh.
-        # A manual `deploy_all` run deploys everything regardless.
         #
         # The comparison base is the last commit whose run of this workflow
-        # fully succeeded, NOT HEAD~1. If the previous run failed partway, its
-        # bundle may never have reached prod, so matching it proves nothing.
-        # If that commit can't be found or fetched, nothing is skipped.
+        # fully succeeded (deploy_scope). Nothing is skipped when everything is
+        # being deployed, or when a run since then deployed functions and
+        # failed: its code is live, so a revert would match the last green
+        # bundle and be skipped while the failed code kept running.
         env:
-          GH_TOKEN: ${{ github.token }}
-          DEPLOY_ALL: ${{ github.event.inputs.deploy_all }}
+          LAST_GREEN: ${{ needs.deploy_scope.outputs.base }}
+          MAY_SKIP: ${{ needs.deploy_scope.outputs.skip_unchanged }}
           HAS_CHANGES: ${{ steps.get_affected.outputs.has_changes }}
           MATRIX: ${{ steps.get_affected.outputs.matrix }}
           DEV_MATRIX: ${{ steps.get_affected.outputs.dev_matrix }}
           CODEBASES: ${{ steps.get_affected.outputs.affected_codebases }}
         run: |
           UNCHANGED='[]'
-          if [ "$HAS_CHANGES" = "true" ] && [ "$DEPLOY_ALL" != "true" ]; then
-            LAST_GREEN=$(gh run list --workflow firebase-functions-merge.yml --branch main \
-              --status success --limit 1 --json headSha --jq '.[0].headSha // empty' 2>/dev/null || true)
-            if [ -n "$LAST_GREEN" ] && ! git fetch -q --depth=1 origin "$LAST_GREEN"; then
-              LAST_GREEN=""
-            fi
-            echo "Comparing bundles against the last green merge: ${LAST_GREEN:-none found}"
+          if [ "$HAS_CHANGES" = "true" ] && [ "$MAY_SKIP" = "true" ]; then
+            echo "Comparing bundles against the last green merge: $LAST_GREEN"
             UNCHANGED=$(./tools/unchanged-function-codebases.sh "$LAST_GREEN" "$CODEBASES") || UNCHANGED='[]'
             # Anything but a JSON array means "skip nothing": deploy as before.
             jq -e 'type == "array"' <<<"$UNCHANGED" >/dev/null 2>&1 || UNCHANGED='[]'
@@ -387,7 +459,7 @@ jobs:
           MATRIX=$(jq -c --argjson skip "$UNCHANGED" "$SKIP_FILTER" <<<"$MATRIX")
           [ -n "$DEV_MATRIX" ] || DEV_MATRIX='{"include":[]}'
           DEV_MATRIX=$(jq -c --argjson skip "$UNCHANGED" "$SKIP_FILTER" <<<"$DEV_MATRIX")
-          if [ "$(jq '.include | length' <<<"$MATRIX")" -eq 0 ]; then
+          if [ "$(jq -s 'map(.include | length) | add' <<<"$MATRIX $DEV_MATRIX")" -eq 0 ]; then
             HAS_CHANGES=false
           fi
 
@@ -420,14 +492,14 @@ jobs:
         if: >-
           steps.get_affected.outputs.has_changes == 'true' ||
           steps.get_affected.outputs.webflow_components_affected == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: node_modules
           key: ${{ steps.set_cache_key.outputs.key }}
 
       - name: Upload build artifacts
         if: steps.get_affected.outputs.has_changes == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist-functions
           path: |
@@ -467,7 +539,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.prepare_and_build.outputs.dev_matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -483,7 +555,7 @@ jobs:
         # attempt via `gcloud auth print-access-token`. The credentials file is
         # what gcloud mints from, so request it EXPLICITLY rather than relying
         # on the action's default staying true.
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/1062803455357/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce-dev.iam.gserviceaccount.com'
@@ -491,25 +563,25 @@ jobs:
           token_format: 'access_token'
 
       - name: Setup gcloud CLI
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
       - name: Download build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: dist-functions
           path: dist/apps
 
       - name: Restore node_modules cache
         id: restore-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.prepare_and_build.outputs.cache_key }}
@@ -568,7 +640,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -578,7 +650,7 @@ jobs:
         # exchange flakes intermittently ("Failed to authenticate"); a minted
         # bearer token passed via --token is reliable (same as the functions
         # jobs). create_credentials_file stays for the gcloud step / ADC.
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/1062803455357/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce-dev.iam.gserviceaccount.com'
@@ -586,20 +658,20 @@ jobs:
           token_format: 'access_token'
 
       - name: Setup gcloud CLI
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
         id: restore-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.prepare_and_build.outputs.cache_key }}
@@ -674,10 +746,10 @@ jobs:
     needs: prepare_and_build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
@@ -732,24 +804,24 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Authenticate to Google Cloud (Dev)
         # Needed so the globalSetup's Admin SDK seed can write to dev's
         # Firestore via Application Default Credentials.
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/1062803455357/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce-dev.iam.gserviceaccount.com'
           create_credentials_file: true
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           # At least 24.18.0: the Admin SDK seed of dev Firestore makes concurrent
           # Google auth requests through node-fetch@2, which 22.23.0 / 24.17.0
@@ -760,7 +832,7 @@ jobs:
 
       - name: Restore node_modules cache
         id: restore-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.prepare_and_build.outputs.cache_key }}
@@ -814,14 +886,14 @@ jobs:
         run: |
           export SQUARE_LOCATION_ID=$(grep '^SQUARE_LOCATION_ID=' .env.dev | cut -d= -f2-)
           export SALES_TAX_RATE=$(grep '^SALES_TAX_RATE=' .env.dev | cut -d= -f2-)
-          pnpm exec vitest run --config apps/pos-sandbox-e2e/vitest.config.ts --reporter=verbose
+          pnpm exec vitest run --config apps/pos-sandbox-e2e/vitest.config.mts --reporter=verbose
 
       - name: Upload Playwright report
         # Always, not just on failure: the report carries the screenshots the
         # specs attach (e.g. the private-hours picker and confirmation), so a
         # green run against dev is also a visual check of the live widget.
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-dev
           path: |
@@ -848,24 +920,24 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Authenticate to Google Cloud (Dev)
         # Needed so globalSetup's Admin SDK seed can write the MT section to
         # dev's Firestore via Application Default Credentials.
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/1062803455357/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce-dev.iam.gserviceaccount.com'
           create_credentials_file: true
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           # At least 24.18.0, for the same node-fetch keep-alive reason as
           # e2e_dev (the Admin SDK dev-Firestore seed).
@@ -874,7 +946,7 @@ jobs:
 
       - name: Restore node_modules cache
         id: restore-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.prepare_and_build.outputs.cache_key }}
@@ -895,7 +967,7 @@ jobs:
 
       - name: Upload Playwright report on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-mt-dev
           path: |
@@ -981,7 +1053,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.prepare_and_build.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -990,7 +1062,7 @@ jobs:
         # Keyless WIF access token — see deploy_functions_dev, including why
         # create_credentials_file is explicit (the batched script re-mints the
         # token from it once the initial one nears its one-hour expiry).
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/138840458966/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce.iam.gserviceaccount.com'
@@ -998,18 +1070,18 @@ jobs:
           token_format: 'access_token'
 
       - name: Setup gcloud CLI
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
       - name: Download build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: dist-functions
           path: dist/apps
@@ -1019,7 +1091,7 @@ jobs:
 
       - name: Restore node_modules cache
         id: restore-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.prepare_and_build.outputs.cache_key }}
@@ -1062,36 +1134,22 @@ jobs:
     # Independent of the dev→E2E→prod chain (index builds are async and
     # forward-compatible). Runs early so dev has its indexes building as
     # soon as possible.
+    needs: deploy_scope
+    if: needs.deploy_scope.outputs.indexes_changed == 'true'
     runs-on: ubuntu-latest
-    if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
-
-      - name: Check if firestore.indexes.json changed
-        id: changed
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "Manual run — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          elif git diff --name-only HEAD~1 HEAD | grep -q '^firestore.indexes.json$'; then
-            echo "firestore.indexes.json changed in this push — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          else
-            echo "firestore.indexes.json unchanged — skipping"
-            echo "changed=false" >> $GITHUB_OUTPUT
-          fi
+          fetch-depth: 1
 
       - name: Authenticate to Google Cloud (Dev)
         id: auth
-        if: steps.changed.outputs.changed == 'true'
         # Mint an access token for --token — see deploy_harness_dev (the ADC
         # exchange flakes; a bearer token is reliable).
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/1062803455357/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce-dev.iam.gserviceaccount.com'
@@ -1099,11 +1157,9 @@ jobs:
           token_format: 'access_token'
 
       - name: Setup gcloud CLI
-        if: steps.changed.outputs.changed == 'true'
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       - name: Deploy Firestore indexes (dev)
-        if: steps.changed.outputs.changed == 'true'
         timeout-minutes: 10
         # No `--force` — same orphan-safety stance as prod (see the prod job).
         # 409-aware retry: see deploy_firestore_indexes (prod) for the full
@@ -1160,37 +1216,21 @@ jobs:
     # work without them, just slower or with errors). The PR-time analyzer
     # enforces declaration; gating here would only add wall-clock time
     # without catching anything new.
+    needs: deploy_scope
+    if: needs.deploy_scope.outputs.indexes_changed == 'true'
     runs-on: ubuntu-latest
-    if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
-
-      - name: Check if firestore.indexes.json changed
-        id: changed
-        run: |
-          # On workflow_dispatch we always deploy (caller asked for it).
-          # On push, gate on the file actually changing this commit.
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "Manual run — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          elif git diff --name-only HEAD~1 HEAD | grep -q '^firestore.indexes.json$'; then
-            echo "firestore.indexes.json changed in this push — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          else
-            echo "firestore.indexes.json unchanged — skipping"
-            echo "changed=false" >> $GITHUB_OUTPUT
-          fi
+          fetch-depth: 1
 
       - name: Authenticate to Google Cloud
         id: auth
-        if: steps.changed.outputs.changed == 'true'
         # Mint an access token for --token — see deploy_harness_dev.
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/138840458966/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce.iam.gserviceaccount.com'
@@ -1198,13 +1238,11 @@ jobs:
           token_format: 'access_token'
 
       - name: Setup gcloud CLI
-        if: steps.changed.outputs.changed == 'true'
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       # firebase-tools is invoked via `npx -y` so we don't need a full pnpm
       # install on this job — keeps it fast (~30s vs ~3min).
       - name: Deploy Firestore indexes
-        if: steps.changed.outputs.changed == 'true'
         timeout-minutes: 10
         # We DO NOT pass `--force`. In non-TTY (CI) the "delete extra indexes?"
         # prompt defaults to N — so additions from the file are applied, but
@@ -1261,8 +1299,9 @@ jobs:
     # either file changes (or on a manual run). Independent of the
     # dev→E2E→prod chain, like the index jobs: rules are small, deploy in
     # seconds, and the repo files are the source of truth for both projects.
+    needs: deploy_scope
+    if: needs.deploy_scope.outputs.rules_changed == 'true'
     runs-on: ubuntu-latest
-    if: github.repository == 'Maple-and-Spruce/maple-and-spruce'
     permissions:
       contents: read
       id-token: write
@@ -1278,29 +1317,14 @@ jobs:
             service_account: 'github-deployer@maple-and-spruce.iam.gserviceaccount.com'
     name: deploy_rules (${{ matrix.project }})
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
-
-      - name: Check if rules files changed
-        id: changed
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "Manual run — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          elif git diff --name-only HEAD~1 HEAD | grep -qE '^(firestore|storage)\.rules$'; then
-            echo "Rules changed in this push — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          else
-            echo "Rules unchanged — skipping"
-            echo "changed=false" >> $GITHUB_OUTPUT
-          fi
+          fetch-depth: 1
 
       - name: Authenticate to Google Cloud
         id: auth
-        if: steps.changed.outputs.changed == 'true'
         # Mint an access token for --token — see deploy_harness_dev.
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ matrix.workload_identity_provider }}
           service_account: ${{ matrix.service_account }}
@@ -1308,7 +1332,6 @@ jobs:
           token_format: 'access_token'
 
       - name: Deploy Firestore and Storage rules
-        if: steps.changed.outputs.changed == 'true'
         timeout-minutes: 10
         run: |
           npx -y firebase-tools@${FIREBASE_TOOLS_VERSION} deploy --only firestore:rules,storage \
@@ -1343,41 +1366,24 @@ jobs:
     #     blocks it (don't publish rewrites pointing at functions that failed).
     #   - When functions DO deploy, hosting waits for them (and the gate
     #     they pass through) — which is exactly the ordering we want.
-    needs: [deploy_functions_prod]
+    needs: [deploy_scope, deploy_functions_prod]
     runs-on: ubuntu-latest
     if: >-
       !cancelled() &&
-      github.repository == 'Maple-and-Spruce/maple-and-spruce' &&
+      needs.deploy_scope.outputs.hosting_changed == 'true' &&
       needs.deploy_functions_prod.result != 'failure'
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
-
-      - name: Check if hosting config changed
-        id: changed
-        run: |
-          # On workflow_dispatch we always deploy (caller asked for it).
-          # On push, gate on firebase.json or the public/ dir changing.
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "Manual run — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          elif git diff --name-only HEAD~1 HEAD | grep -qE '^firebase.json$|^public/'; then
-            echo "hosting config changed in this push — deploying"
-            echo "changed=true" >> $GITHUB_OUTPUT
-          else
-            echo "hosting config unchanged — skipping"
-            echo "changed=false" >> $GITHUB_OUTPUT
-          fi
+          fetch-depth: 1
 
       - name: Authenticate to Google Cloud
         id: auth
-        if: steps.changed.outputs.changed == 'true'
         # Mint an access token for --token — see deploy_harness_dev.
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: 'projects/138840458966/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
           service_account: 'github-deployer@maple-and-spruce.iam.gserviceaccount.com'
@@ -1385,14 +1391,12 @@ jobs:
           token_format: 'access_token'
 
       - name: Setup gcloud CLI
-        if: steps.changed.outputs.changed == 'true'
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       # firebase-tools is invoked via `npx -y` (no pnpm install) — the api
       # target is defined in the committed .firebaserc, so no target:apply
       # is needed. Keeps the job fast (~30s).
       - name: Deploy api hosting target
-        if: steps.changed.outputs.changed == 'true'
         timeout-minutes: 10
         # Idempotent — republishes the static public/ site + rewrites for the
         # `api` target. Light retry to ride out transient upload/5xx errors.
@@ -1425,20 +1429,20 @@ jobs:
       needs.prepare_and_build.outputs.webflow_components_affected == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'pnpm'
 
       - name: Restore node_modules cache
         id: restore-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules
           key: ${{ needs.prepare_and_build.outputs.cache_key }}
@@ -1460,18 +1464,27 @@ jobs:
     # gated on prod_gate (which itself requires E2E success).
     # PR previews still auto-deploy from Vercel because the disable only
     # covers `main`.
-    needs: prod_gate
+    #
+    # Runs AFTER deploy_functions_prod, so a new admin app never goes live
+    # against old functions it can't work with. If the functions deploy fails,
+    # the admin app stays on its previous version. `skipped` is fine: nothing
+    # in the functions changed (a web-app-only merge).
+    needs: [prod_gate, deploy_functions_prod]
     # `!cancelled()` is required because prod_gate uses `always()` — a job
     # depending on an `always()` job is implicitly skipped unless it also uses
     # a status-check function. Without this, deploy_vercel_prod was skipped on
     # legacy #493 despite prod_gate succeeding, so the portal never reached prod.
-    if: ${{ !cancelled() && needs.prod_gate.result == 'success' }}
+    if: >-
+      !cancelled() &&
+      needs.prod_gate.result == 'success' &&
+      (needs.deploy_functions_prod.result == 'success' ||
+        needs.deploy_functions_prod.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 

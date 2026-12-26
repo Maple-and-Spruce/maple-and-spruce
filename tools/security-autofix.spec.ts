@@ -180,8 +180,11 @@ describe('parseIgnoredGhsas', () => {
     const yaml = [
       'packages:',
       "  - 'apps/*'",
-      'auditConfig:',
-      '  ignoreGhsas:',
+      'other:',
+      '  ignore:',
+      '    - GHSA-some-other-list',
+      'audit:',
+      '  ignore:',
       '    # why the first one is accepted',
       '    - GHSA-aaaa-bbbb-cccc',
       '',

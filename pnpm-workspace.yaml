@@ -47,8 +47,8 @@ strictPeerDependencies: false
 # Nothing audits an ignored id again, so the daily security-autofix workflow
 # rechecks this list (`tools/security-autofix.ts recheck-accepted`) and fails
 # once an entry has a patched release or no longer matches anything installed.
-auditConfig:
-  ignoreGhsas:
+audit:
+  ignore:
     # zod <4.6.6: memory exhaustion validating oversized constrained
     # collections. Patched only in 4.6.6; the 3.x line has no fix. The zod 3
     # copy comes only from @webflow/webflow-cli > @webflow/cloud-app and
@@ -73,50 +73,28 @@ overrides:
   ws@>=8.0.0 <8.23.0: '>=8.23.0 <9'
   # @webflow/webflow-cli@2.x > @module-federation/enhanced@2.5.1 >
   # @module-federation/dts-plugin pins adm-zip 0.5.10 and undici 7.24.7
-  # exactly, and webflow-cli itself pins form-data 4.0.4. (CLI 1.x also
-  # pinned koa 3.0.1 and ws 8.18.0; 2.x dropped koa and ships a fixed ws, so
-  # those two overrides were removed on 2026-10-05.)
+  # exactly.
   #   adm-zip:   GHSA-xcpc-8h2w-3j85, GHSA-7q85-xj36-vmfc, GHSA-j5f4-cc29-5x44,
   #              GHSA-rcw4-f5rp-g42v, GHSA-8238-w5pm-2374, GHSA-vwc7-r8mq-g2x9
   #              (all fixed in 0.6.1)
   #   undici:    23 advisories on the 7.x line, the newest fixed in 7.30.1
   #              (e.g. GHSA-xjj6-f33q-929c, GHSA-4qv8-2p9j-2685,
   #              GHSA-f72v-6w45-q472, GHSA-w293-vg96-wgc3). Kept on 7.x, the
-  #              line dts-plugin targets. nx 23.3.1 also pins undici 7.29.0
-  #              exactly. Bumped 2026-10-25.
-  #   form-data: GHSA-hmw2-7cc7-3qxx (CRLF injection in multipart field
-  #              names), fixed in 4.0.6.
+  #              line dts-plugin targets. Bumped 2026-10-25.
   adm-zip@<0.6.1: '>=0.6.1 <0.7'
   undici@>=7.0.0 <7.30.1: '>=7.30.1 <8'
-  form-data@>=4.0.0 <4.0.6: '>=4.0.6 <5'
-  # @firebase/firestore depends on @grpc/grpc-js ~1.9.0. GHSA-m9gg-hp2v-232j
-  # (getAuthContext can report unauthorized certificates as authorized), fixed
-  # in 1.13.6 / 1.14.5. main overrode the 1.9 line onto 1.14 before this
-  # refresh, so the jump is proven. Added 2026-10-04.
-  '@grpc/grpc-js@<1.14.5': '>=1.14.5 <2'
-  # firebase-tools > proxy-agent > pac-proxy-agent > get-uri depends on
-  # basic-ftp ^5. GHSA-c475-qrg2-pj4r (quadratic CPU in Client.list()) is
-  # fixed only in 6.2.1. 6.x's one breaking change refuses separate FTP
-  # transfer hosts by default, a security default get-uri does not rely on.
-  # Added 2026-10-04.
-  basic-ftp@<6.2.1: '>=6.2.2 <7'
-  # firebase-tools > @google-cloud/pubsub@5 depends on @opentelemetry/core
-  # ^1.30.1. GHSA-8988-4f7v-96qf (unbounded memory in W3C Baggage
-  # propagation) is fixed only in 2.8.0. pubsub 5 uses one export,
-  # W3CTraceContextPropagator, which 2.x keeps, and pubsub 6 itself moved to
-  # core ^2.8.0. Added 2026-10-25.
-  '@opentelemetry/core@<2.8.0': '>=2.8.0 <3'
-  # firebase-tools > gaxios@6 depends on uuid ^9. GHSA-w5hq-g745-h8pq
-  # (missing buffer bounds check in v3/v5/v6) is fixed on the 11.x line in
-  # 11.1.1. gaxios calls only v4(), which 11.x still exports from its CJS
-  # entry. Added 2026-10-25.
-  uuid@<11.1.1: '>=11.1.1 <12'
-
-# material-react-table 3.2.1 (still latest) passes props MUI 9 removed and now
-# ignores: the table search box would lose its icon and clear button, and its
-# menus their list settings. The patch renames them to MUI 9's slotProps in
-# both dist builds. The inline cell editor is left unpatched because no table
-# here enables editing. Delete the patch when MRT supports MUI 9; pnpm refuses
-# to apply it to any other version, so a bump forces the check. Tracked in #166.
-patchedDependencies:
-  material-react-table@3.2.1: patches/material-react-table@3.2.1.patch
+  # @webflow/webflow-cli > @module-federation/enhanced >
+  # @module-federation/bridge-react-webpack-plugin pins semver 7.6.3 exactly.
+  # GHSA-rfgr-cjwv-66j6, fixed in 7.8.6. Added 2026-12-21.
+  semver@>=7.0.0 <7.8.6: '>=7.8.6 <8'
+  # @webflow/webflow-cli > jsdom@26 depends on parse5 ^7. GHSA-wp8c-jm64-5g84
+  # is fixed only in 8.1.1. 8.x is ESM-only, which Node 24 can require().
+  # Added 2026-12-21.
+  parse5@>=7.0.0 <8.1.1: '>=8.1.1 <9'
+  # @webflow/webflow-cli > @webflow/tsw pins zod 4.1.12. GHSA-mrhx-c7xc-m3w5
+  # is fixed in 4.6.6. The zod 3 copy is accepted above; this keeps the 4.x
+  # copy patched, which the ignore would otherwise hide. Added 2026-12-21.
+  zod@>=4.0.0 <4.6.6: '>=4.6.6 <5'
+  # nx 24.1.1 pins minimatch 11.0.8 exactly. GHSA-3924-r96c-gp9w, fixed in
+  # 11.0.10. Added 2026-12-21.
+  minimatch@>=11.0.6 <11.0.10: '>=11.0.10 <12'

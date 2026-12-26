@@ -11,6 +11,7 @@ import {
   THROTTLE_LIMITS,
   paymentThrottles,
   emailLinkThrottles,
+  signupThrottles,
   codeLookupThrottles,
   GiftCardWrongCodeLockout,
   GIFT_CARD_LOCKED_OUT_MESSAGE,
@@ -175,6 +176,16 @@ describe('rule presets', () => {
       name: 'email',
       ...THROTTLE_LIMITS.emailLink.perAccount,
     });
+  });
+
+  it('signup: per IP and per email', () => {
+    const [ip, email] = signupThrottles();
+    expect(ip).toMatchObject({ name: 'ip', ...THROTTLE_LIMITS.signup.perIp });
+    expect(email).toMatchObject({
+      name: 'email',
+      ...THROTTLE_LIMITS.signup.perAccount,
+    });
+    expect(email.key({ email: 'a@example.com' }, {})).toBe('a@example.com');
   });
 
   it('code lookup: per-IP only', () => {

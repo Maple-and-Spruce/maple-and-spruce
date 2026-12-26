@@ -53,6 +53,7 @@ export {
   PaymentError,
   getPaymentErrorMessage,
   isPaymentOutcomeUnknown,
+  paymentFailureKind,
   type CreatePaymentInput,
   type CreatePaymentResult,
   type RefundPaymentInput,
@@ -108,3 +109,10 @@ export {
   isGiftCardCodeTakenError,
   type ListGiftCardActivitiesInput,
 } from './lib/gift-cards.service';
+
+// Labor service (timecards for approved staff hours)
+export {
+  LaborService,
+  TimecardRefusedError,
+  type CreateTimecardInput,
+} from './lib/labor.service';

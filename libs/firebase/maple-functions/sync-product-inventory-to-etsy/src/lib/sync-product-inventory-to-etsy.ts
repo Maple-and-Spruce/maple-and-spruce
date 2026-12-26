@@ -35,7 +35,7 @@ import {
   ETSY_STRING_NAMES,
   type EtsySecrets,
   type EtsyStrings,
-} from '@maple/firebase/maple-functions/sync-inventory-to-etsy';
+} from '@maple/firebase/maple-functions/etsy';
 
 const etsySecretParams = ETSY_SECRET_NAMES.map((name) => defineSecret(name));
 const etsyStringParams = ETSY_STRING_NAMES.map((name) => defineString(name));

@@ -15,23 +15,21 @@ let sessionMember = {
 
 vi.mock('./firebase-init', () => ({
   getWidgetFunctions: () => ({ __mock: true }),
-}));
-
-vi.mock('firebase/functions', () => ({
-  httpsCallable: (_fns: unknown, name: string) => (payload: unknown) => {
+  routeCallable: (_fns: unknown, router: string, route: string) => (payload: unknown) => {
+    const name = `${router}/${route}`;
     calls[name] = payload;
     switch (name) {
-      case 'startCraftClubSession':
+      case 'craftClub/startCraftClubSession':
         return Promise.resolve({
           data: { sessionToken: 'sess-1', member: sessionMember },
         });
-      case 'requestCraftClubManageLink':
+      case 'craftClub/requestCraftClubManageLink':
         return Promise.resolve({ data: { ok: true } });
-      case 'cancelCraftClubSubscription':
+      case 'craftClubSubscriptions/cancelCraftClubSubscription':
         return Promise.resolve({
           data: { member: { ...sessionMember, status: 'cancelled' } },
         });
-      case 'updateCraftClubPaymentMethod':
+      case 'craftClubSubscriptions/updateCraftClubPaymentMethod':
         return Promise.resolve({
           data: { member: sessionMember, cardLast4: '4242' },
         });
@@ -59,7 +57,7 @@ vi.mock('@maple/react/registrations', () => ({
         verificationToken: 'verf:test-token',
       }));
       onReady?.();
-      // eslint-disable-next-line react-hooks/exhaustive-deps
+      // oxlint-disable-next-line react/exhaustive-deps
     }, []);
     return <div data-testid="mock-card-form">{afterCardContent}</div>;
   },
@@ -97,7 +95,7 @@ describe('CraftClubManageWidget', () => {
     await user.click(screen.getByRole('button', { name: /Email me a link/i }));
 
     expect(await screen.findByText(/on its way/i)).toBeInTheDocument();
-    expect(calls['requestCraftClubManageLink']).toMatchObject({ email: 'm@e.com' });
+    expect(calls['craftClub/requestCraftClubManageLink']).toMatchObject({ email: 'm@e.com' });
   });
 
   it('with a token, shows active status and cancels on request', async () => {
@@ -107,7 +105,7 @@ describe('CraftClubManageWidget', () => {
     expect(
       await screen.findByText(/membership is active/i)
     ).toBeInTheDocument();
-    expect(calls['startCraftClubSession']).toMatchObject({ token: 'magic-token' });
+    expect(calls['craftClub/startCraftClubSession']).toMatchObject({ token: 'magic-token' });
 
     await user.click(
       screen.getByRole('button', { name: /Cancel membership/i })
@@ -116,7 +114,7 @@ describe('CraftClubManageWidget', () => {
     expect(
       await screen.findByText(/membership is cancelled/i)
     ).toBeInTheDocument();
-    expect(calls['cancelCraftClubSubscription']).toMatchObject({
+    expect(calls['craftClubSubscriptions/cancelCraftClubSubscription']).toMatchObject({
       sessionToken: 'sess-1',
     });
   });
@@ -137,7 +135,7 @@ describe('CraftClubManageWidget', () => {
     await user.click(saveBtn);
 
     await waitFor(() =>
-      expect(calls['updateCraftClubPaymentMethod']).toMatchObject({
+      expect(calls['craftClubSubscriptions/updateCraftClubPaymentMethod']).toMatchObject({
         sessionToken: 'sess-1',
         paymentNonce: 'cnon:new-card',
         cardVerificationToken: 'verf:test-token',

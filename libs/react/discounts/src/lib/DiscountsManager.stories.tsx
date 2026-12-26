@@ -150,6 +150,33 @@ export const MusicTogetherCreateStampsProgram: Story = {
   },
 };
 
+/** Clearing the expiry and saving has to say so, or the old date stays. */
+export const ClearingTheExpirySavesIt: Story = {
+  args: {
+    ...MT_ARGS,
+    discountsState: {
+      status: 'success',
+      data: [{ ...mtDiscounts[0], expiresAt: new Date('2099-06-01T12:00:00Z') }],
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole('button', {
+        name: /Edit discount PILOTCLASS/i,
+      })
+    );
+    const dialog = within(await screen.findByRole('dialog'));
+    await userEvent.click(dialog.getByRole('button', { name: /^Clear$/i }));
+    await userEvent.click(dialog.getByRole('button', { name: /^Update$/i }));
+
+    await waitFor(() =>
+      expect(args.onUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'mt-1', expiresAt: null })
+      )
+    );
+  },
+};
+
 /**
  * A failed delete (e.g. an mt-teacher hitting a class code the server
  * refuses) surfaces on the page instead of closing as though it worked.

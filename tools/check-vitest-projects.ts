@@ -3,7 +3,7 @@
  * Every unit spec must belong to a Vitest project.
  *
  * Unit tests run per Nx project: each project owns a `vitest.config.mts`, the
- * `@nx/vitest` plugin infers its `test` target, and the root `vitest.config.ts`
+ * `@nx/vitest` plugin infers its `test` target, and the root `vitest.config.mts`
  * globs those configs into `test.projects` for CI's merged coverage run.
  *
  * The failure mode is silent. A spec that sits in a directory with no

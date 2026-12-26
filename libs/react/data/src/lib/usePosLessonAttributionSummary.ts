@@ -1,47 +1,34 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { callDeduped } from './call-deduped';
-import type { PosLessonAttributionSummary, RequestState } from '@maple/ts/domain';
-import type {
-  GetPosLessonAttributionSummaryRequest,
-  GetPosLessonAttributionSummaryResponse,
-} from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { createClient, lessonsApi } from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
+import { useRequestState } from './use-request-state';
+
+const api = createClient(lessonsApi, callRoute);
+
+const SUMMARY_KEY = ['posLessonAttributions', 'summary'];
 
 /**
- * Lightweight POS-lesson-attribution summary for the nav badge (pending
- * count), without loading the full queue. Mirrors useSyncConflictSummary.
+ * How many POS lesson sales are waiting to be matched to a student. The nav
+ * badge and the POS Lessons page share it, so resolving one updates both.
  *
  * @param enabled - Pass false to skip fetching (getPosLessonAttributionSummary
  * is admin-only, so a non-admin fetch would just 403).
  */
 export function usePosLessonAttributionSummary(enabled = true) {
-  const [summaryState, setSummaryState] = useState<
-    RequestState<PosLessonAttributionSummary>
-  >({ status: 'idle' });
-
-  const fetchSummary = useCallback(async () => {
-    setSummaryState({ status: 'loading' });
-    try {
-      const result = await callDeduped<
-        GetPosLessonAttributionSummaryRequest,
-        GetPosLessonAttributionSummaryResponse
-      >({ router: 'lessons', route: 'getPosLessonAttributionSummary' }, {});
-      setSummaryState({ status: 'success', data: result.data.summary });
-    } catch (error) {
-      console.error('Failed to fetch POS lesson summary:', error);
-      setSummaryState({
-        status: 'error',
-        error: errorMessageFor(error, 'Failed to fetch summary'),
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!enabled) return;
-    fetchSummary();
-  }, [enabled, fetchSummary]);
-
-  return { summaryState, fetchSummary };
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: SUMMARY_KEY,
+    queryFn: async () => (await api.getPosLessonAttributionSummary({})).summary,
+    enabled,
+  });
+  return {
+    summaryState: useRequestState(query, 'Failed to fetch summary'),
+    fetchSummary: useCallback(
+      () => queryClient.invalidateQueries({ queryKey: SUMMARY_KEY }),
+      [queryClient]
+    ),
+  };
 }

@@ -5,7 +5,11 @@ import { useRouter } from 'next/navigation';
 import { Box, Typography, Button, Alert, Snackbar } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import type { Class, CreateClassInput } from '@maple/ts/domain';
-import { getBookableCapacity, errorMessageFor } from '@maple/ts/domain';
+import {
+  WAITLIST_FOLLOW_UP_PATH,
+  getBookableCapacity,
+  errorMessageFor,
+} from '@maple/ts/domain';
 import { DeleteConfirmDialog } from '@maple/react/ui';
 import {
   ClassTable,
@@ -218,13 +222,16 @@ export default function ClassesPage() {
         <Typography variant="h4" component="h1">
           Classes & Workshops
         </Typography>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => handleOpenForm()}
-        >
-          Add Class
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <Button href={WAITLIST_FOLLOW_UP_PATH}>Waitlist follow-up</Button>
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => handleOpenForm()}
+          >
+            Add Class
+          </Button>
+        </Box>
       </Box>
 
       <ClassFilterToolbar

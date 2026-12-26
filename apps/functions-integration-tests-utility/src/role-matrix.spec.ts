@@ -40,9 +40,9 @@ const ROOM_SCHEDULE_REQ = {
 
 const CASES: MatrixCase[] = [
   // ── Stephanie: mt-teacher ─────────────────────────────────────────
-  { as: 'stephanie', functionName: 'getMusicTogetherSections', expect: 200 },
-  { as: 'stephanie', functionName: 'getMusicTogetherSemesters', expect: 200 },
-  { as: 'stephanie', functionName: 'getMusicTogetherInterest', expect: 200 },
+  { as: 'stephanie', functionName: 'musicTogether/getMusicTogetherSections', expect: 200 },
+  { as: 'stephanie', functionName: 'musicTogether/getMusicTogetherSemesters', expect: 200 },
+  { as: 'stephanie', functionName: 'musicTogether/getMusicTogetherInterest', expect: 200 },
   { as: 'stephanie', functionName: 'calendar/getCalendarEvents', expect: 200 },
   {
     as: 'stephanie',
@@ -51,8 +51,8 @@ const CASES: MatrixCase[] = [
     expect: 200,
   },
   { as: 'stephanie', functionName: 'products/getProducts', expect: 403 },
-  { as: 'stephanie', functionName: 'getClasses', expect: 403 },
-  { as: 'stephanie', functionName: 'getRegistrations', expect: 403 },
+  { as: 'stephanie', functionName: 'classes/getClasses', expect: 403 },
+  { as: 'stephanie', functionName: 'registrations/getRegistrations', expect: 403 },
   { as: 'stephanie', functionName: 'people/getStudents', expect: 403 },
   // getStudent (singular) was auth-only until legacy #620; now admin + lesson-teacher.
   { as: 'stephanie', functionName: 'people/getStudent', expect: 403 },
@@ -68,10 +68,11 @@ const CASES: MatrixCase[] = [
   { as: 'stephanie', functionName: 'lessons/getLessons', expect: 403 },
   { as: 'stephanie', functionName: 'lessons/getStudioDay', expect: 403 },
   { as: 'stephanie', functionName: 'lessons/getInbox', expect: 403 },
+  { as: 'stephanie', functionName: 'classWaitlist/getWaitlistFollowUps', expect: 403 },
   { as: 'stephanie', functionName: 'people/listUsers', expect: 403 },
   { as: 'stephanie', functionName: 'instructors/getInstructors', expect: 403 },
-  { as: 'stephanie', functionName: 'createClass', expect: 403 },
-  { as: 'stephanie', functionName: 'getSyncConflictSummary', expect: 403 },
+  { as: 'stephanie', functionName: 'classes/createClass', expect: 403 },
+  { as: 'stephanie', functionName: 'syncConflicts/getSyncConflictSummary', expect: 403 },
   // Music Together discounts are hers to run (legacy #791) — the function is open to
   // her, and per-program authorization inside it keeps her off class codes
   // (proved in the discount suite).
@@ -80,10 +81,18 @@ const CASES: MatrixCase[] = [
   // ── Nathan: clerk + lesson-teacher (multi-role union) ─────────────
   { as: 'nathan', functionName: 'products/getProducts', expect: 200 },
   { as: 'nathan', functionName: 'products/getCategories', expect: 200 },
-  { as: 'nathan', functionName: 'getSales', expect: 200 },
-  { as: 'nathan', functionName: 'getClasses', expect: 200 },
-  { as: 'nathan', functionName: 'getRegistrations', expect: 200 },
-  { as: 'nathan', functionName: 'getClassWaitlistCounts', expect: 200 },
+  { as: 'nathan', functionName: 'products/getSales', expect: 200 },
+  { as: 'nathan', functionName: 'classes/getClasses', expect: 200 },
+  { as: 'nathan', functionName: 'registrations/getRegistrations', expect: 200 },
+  { as: 'nathan', functionName: 'classWaitlist/getClassWaitlistCounts', expect: 200 },
+  { as: 'nathan', functionName: 'classWaitlist/getWaitlistFollowUps', expect: 200 },
+  // Marketing email to customers: admin only.
+  {
+    as: 'nathan',
+    functionName: 'classWaitlist/sendWaitlistFollowUp',
+    data: { categoryId: 'irrelevant', emails: ['robin@example.com'] },
+    expect: 403,
+  },
   { as: 'nathan', functionName: 'lessons/getLessons', expect: 200 },
   // Every teacher's day (#235) is the studio's view: a lesson teacher who is
   // also a clerk still sees only their own (getMyDayLessons).
@@ -97,20 +106,20 @@ const CASES: MatrixCase[] = [
     expect: 403,
   },
   { as: 'nathan', functionName: 'people/getStudents', expect: 200 },
-  { as: 'nathan', functionName: 'getInvoices', expect: 200 },
+  { as: 'nathan', functionName: 'invoices/getInvoices', expect: 200 },
   { as: 'nathan', functionName: 'calendar/getCalendarEvents', expect: 200 },
-  { as: 'nathan', functionName: 'getMusicTogetherSections', expect: 403 },
-  { as: 'nathan', functionName: 'getMusicTogetherRoster', expect: 403 },
+  { as: 'nathan', functionName: 'musicTogether/getMusicTogetherSections', expect: 403 },
+  { as: 'nathan', functionName: 'musicTogether/getMusicTogetherRoster', expect: 403 },
   // Waiving an installment forgives money on Stephanie's Square account —
   // [Admin, MtTeacher] only, never the clerk/lesson-teacher union (legacy #791).
   {
     as: 'nathan',
-    functionName: 'waiveMusicTogetherInstallment',
+    functionName: 'musicTogether/waiveMusicTogetherInstallment',
     data: { chargeId: 'irrelevant' },
     expect: 403,
   },
-  { as: 'nathan', functionName: 'createClass', expect: 403 },
-  { as: 'nathan', functionName: 'updateClass', expect: 403 },
+  { as: 'nathan', functionName: 'classes/createClass', expect: 403 },
+  { as: 'nathan', functionName: 'classes/updateClass', expect: 403 },
   // Artists moved onto a domain router (ADR-029). The gate is declared per
   // route, so the matrix has to name routes — a router whose dispatch ran
   // before its gates would show up right here.
@@ -273,7 +282,7 @@ const CASES: MatrixCase[] = [
   },
 
   // ── Admin: unchanged, everything passes (spot checks per group) ───
-  { as: 'admin', functionName: 'getMusicTogetherSections', expect: 200 },
+  { as: 'admin', functionName: 'musicTogether/getMusicTogetherSections', expect: 200 },
   { as: 'admin', functionName: 'products/getProducts', expect: 200 },
   { as: 'admin', functionName: 'agreements/getAgreementTemplates', expect: 200 },
   { as: 'admin', functionName: 'lessons/getLessons', expect: 200 },
@@ -302,7 +311,7 @@ const CASES: MatrixCase[] = [
   // ── No roles at all: nothing opens ────────────────────────────────
   { as: 'noRole', functionName: 'calendar/getCalendarEvents', expect: 403 },
   { as: 'noRole', functionName: 'products/getProducts', expect: 403 },
-  { as: 'noRole', functionName: 'getMusicTogetherSections', expect: 403 },
+  { as: 'noRole', functionName: 'musicTogether/getMusicTogetherSections', expect: 403 },
   { as: 'noRole', functionName: 'discounts/getDiscounts', expect: 403 },
   { as: 'noRole', functionName: 'settings/getInstruments', expect: 403 },
   { as: 'noRole', functionName: 'settings/getLessonRatesConfig', expect: 403 },
@@ -310,7 +319,7 @@ const CASES: MatrixCase[] = [
   { as: 'stephanie', functionName: 'payouts/getClassInstructorStatements', expect: 403 },
   {
     as: 'noRole',
-    functionName: 'waiveMusicTogetherInstallment',
+    functionName: 'musicTogether/waiveMusicTogetherInstallment',
     data: { chargeId: 'irrelevant' },
     expect: 403,
   },

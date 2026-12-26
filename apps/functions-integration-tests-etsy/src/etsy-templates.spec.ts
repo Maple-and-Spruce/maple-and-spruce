@@ -24,6 +24,7 @@ import type {
   SaveEtsyCategoryTemplateResponse,
   SaveEtsyArtistTemplateRequest,
 } from '@maple/ts/firebase/api-types';
+import { createClient, productsApi } from '@maple/ts/firebase/api-contract';
 
 describe('Etsy template functions', () => {
   let adminUser: TestUser;
@@ -51,7 +52,7 @@ describe('Etsy template functions', () => {
   describe('Auth guards', () => {
     it('rejects non-admin from saveEtsyCategoryTemplate', async () => {
       const result = await callFunction<SaveEtsyCategoryTemplateRequest>({
-        functionName: 'saveEtsyCategoryTemplate',
+        functionName: 'products/saveEtsyCategoryTemplate',
         data: {
           categoryId: 'cat-1',
           categoryName: 'Mugs',
@@ -64,7 +65,7 @@ describe('Etsy template functions', () => {
 
     it('rejects non-admin from getEtsyTemplates', async () => {
       const result = await callFunction<GetEtsyTemplatesRequest>({
-        functionName: 'getEtsyTemplates',
+        functionName: 'products/getEtsyTemplates',
         data: { categoryId: 'cat-1' },
         idToken: nonAdminUser.idToken,
       });
@@ -78,7 +79,7 @@ describe('Etsy template functions', () => {
         SaveEtsyCategoryTemplateRequest,
         SaveEtsyCategoryTemplateResponse
       >({
-        functionName: 'saveEtsyCategoryTemplate',
+        functionName: 'products/saveEtsyCategoryTemplate',
         data: {
           categoryId: 'cat-pottery',
           categoryName: 'Pottery',
@@ -99,7 +100,7 @@ describe('Etsy template functions', () => {
         GetEtsyTemplatesRequest,
         GetEtsyTemplatesResponse
       >({
-        functionName: 'getEtsyTemplates',
+        functionName: 'products/getEtsyTemplates',
         data: { categoryId: 'cat-pottery' },
         idToken: adminUser.idToken,
       });
@@ -114,7 +115,7 @@ describe('Etsy template functions', () => {
     it('merges artist overrides on top of category base', async () => {
       // Category base
       await callFunction<SaveEtsyCategoryTemplateRequest>({
-        functionName: 'saveEtsyCategoryTemplate',
+        functionName: 'products/saveEtsyCategoryTemplate',
         data: {
           categoryId: 'cat-merge',
           categoryName: 'Merge Test',
@@ -129,7 +130,7 @@ describe('Etsy template functions', () => {
 
       // Artist override
       await callFunction<SaveEtsyArtistTemplateRequest>({
-        functionName: 'saveEtsyArtistTemplate',
+        functionName: 'products/saveEtsyArtistTemplate',
         data: {
           artistId: 'artist-merge',
           artistName: 'Merge Artist',
@@ -145,7 +146,7 @@ describe('Etsy template functions', () => {
         GetEtsyTemplatesRequest,
         GetEtsyTemplatesResponse
       >({
-        functionName: 'getEtsyTemplates',
+        functionName: 'products/getEtsyTemplates',
         data: { categoryId: 'cat-merge', artistId: 'artist-merge' },
         idToken: adminUser.idToken,
       });
@@ -162,7 +163,7 @@ describe('Etsy template functions', () => {
         GetEtsyTemplatesRequest,
         GetEtsyTemplatesResponse
       >({
-        functionName: 'getEtsyTemplates',
+        functionName: 'products/getEtsyTemplates',
         data: { categoryId: 'cat-unknown', artistId: 'artist-unknown' },
         idToken: adminUser.idToken,
       });
@@ -171,5 +172,25 @@ describe('Etsy template functions', () => {
       expect(get.data!.artistTemplate).toBeUndefined();
       expect(get.data!.merged.taxonomyId).toBeUndefined();
     });
+  });
+
+  it('with the typed contract: a saved template comes back with its date as a date', async () => {
+    const api = createClient(productsApi, async (router, route, data) => {
+      const result = await callFunction<unknown, unknown>({
+        functionName: `${router}/${route}`,
+        data,
+        idToken: adminUser.idToken,
+      });
+      expect(result.status).toBe(200);
+      return result.data;
+    });
+    const { template } = await api.saveEtsyCategoryTemplate({
+      categoryId: 'cat-contract',
+      categoryName: 'Test Category',
+      defaults: { tags: ['test'] },
+    });
+    expect(template.updatedAt).toBeInstanceOf(Date);
+    const { merged } = await api.getEtsyTemplates({ categoryId: 'cat-contract' });
+    expect(merged.tags).toEqual(['test']);
   });
 });

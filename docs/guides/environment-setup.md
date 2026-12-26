@@ -30,8 +30,9 @@ gcloud run services describe <service> --project <project> --region us-east4 \
   --format='yaml(spec.template.spec.containers[0].env)'      # secretKeyRef.key = version
 ```
 
-The email extension (`ext-firestore-send-email-processqueue`) runs in **us-central1** in
-dev and pins its own `firestore-send-email-SMTP_PASSWORD` version, so check it too.
+Until the email extension is uninstalled (`docs/guides/email-sending.md`), it runs as
+`ext-firestore-send-email-processqueue` in **us-central1** in dev and pins its own
+`firestore-send-email-SMTP_PASSWORD` version, so check it too.
 Then destroy each unused version (permanent):
 
 ```bash
@@ -122,7 +123,7 @@ Integration tests run against the Firebase local emulator suite. Emulator ports 
 | Functions | 5001 | Cloud Function execution |
 | Emulator UI | 4000 | Web dashboard |
 
-**Prerequisites**: Java 21+ (required by Firestore emulator)
+**Prerequisites**: Java 25+ (required by Firestore emulator)
 
 **Key configuration**: `libs/firebase/database/src/lib/utilities/database.config.ts` sets `preferRest: !useEmulator`. The Firestore REST transport tries OAuth authentication which fails against the emulator — gRPC (the default when `preferRest` is false) works correctly with the emulator.
 

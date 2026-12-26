@@ -1,0 +1,17 @@
+/**
+ * Get Music Together Semesters
+ *
+ * Lists Music Together semesters (terms of the program year) for the admin
+ * app (authenticated), in chronological program-year order. The overall status
+ * is DERIVED client-side from each term's dates. Deployed to us-east4 via CI/CD
+ * (maple-core codebase).
+ */
+import { MusicTogetherSemesterRepository } from '@maple/firebase/database';
+import type {
+  GetMusicTogetherSemestersResponse,
+} from '@maple/ts/firebase/api-types';
+
+export async function getMusicTogetherSemesters(): Promise<GetMusicTogetherSemestersResponse> {
+  const semesters = await MusicTogetherSemesterRepository.findAll();
+  return { semesters };
+}

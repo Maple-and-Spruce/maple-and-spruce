@@ -168,7 +168,7 @@ export function InvoiceBuilderDialog({
       pickerAnchor.value = null;
       pickerSelected.value = {};
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [open, invoice]);
 
   const validation = useComputed(() =>
@@ -250,7 +250,7 @@ export function InvoiceBuilderDialog({
       submitError.value =
         errorMessageFor(error, 'Failed to save invoice');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [invoice, isSubmitting, onCreate, onUpdate, onClose, studentId]);
 
   /**

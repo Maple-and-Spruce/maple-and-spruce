@@ -52,7 +52,7 @@ describe('Craft Club admin lifecycle', () => {
 
   it('pauses, resumes, then cancels (and emails) a membership', async () => {
     const pause = await callFunction<{ id: string }, MemberResult>({
-      functionName: 'adminPauseCraftClubSubscription',
+      functionName: 'craftClubSubscriptions/adminPauseCraftClubSubscription',
       data: { id: 'al-1' },
       idToken: admin.idToken,
     });
@@ -60,7 +60,7 @@ describe('Craft Club admin lifecycle', () => {
     expect(pause.data?.member.status).toBe('paused');
 
     const resume = await callFunction<{ id: string }, MemberResult>({
-      functionName: 'adminResumeCraftClubSubscription',
+      functionName: 'craftClubSubscriptions/adminResumeCraftClubSubscription',
       data: { id: 'al-1' },
       idToken: admin.idToken,
     });
@@ -68,7 +68,7 @@ describe('Craft Club admin lifecycle', () => {
     expect(resume.data?.member.status).toBe('active');
 
     const cancel = await callFunction<{ id: string }, MemberResult>({
-      functionName: 'adminCancelCraftClubSubscription',
+      functionName: 'craftClubSubscriptions/adminCancelCraftClubSubscription',
       data: { id: 'al-1' },
       idToken: admin.idToken,
     });
@@ -87,7 +87,7 @@ describe('Craft Club admin lifecycle', () => {
 
   it('rejects an unauthenticated caller', async () => {
     const result = await callFunction({
-      functionName: 'adminPauseCraftClubSubscription',
+      functionName: 'craftClubSubscriptions/adminPauseCraftClubSubscription',
       data: { id: 'al-1' },
     });
     expect(result.status).not.toBe(200);

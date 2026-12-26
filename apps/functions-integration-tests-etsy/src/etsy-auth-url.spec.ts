@@ -47,7 +47,7 @@ describe('etsyAuthUrl', () => {
 
   it('rejects non-admin users', async () => {
     const result = await callFunction<EtsyAuthUrlRequest>({
-      functionName: 'etsyAuthUrl',
+      functionName: 'etsy/etsyAuthUrl',
       data: {},
       idToken: nonAdminUser.idToken,
     });
@@ -59,7 +59,7 @@ describe('etsyAuthUrl', () => {
       EtsyAuthUrlRequest,
       EtsyAuthUrlResponse
     >({
-      functionName: 'etsyAuthUrl',
+      functionName: 'etsy/etsyAuthUrl',
       data: {},
       idToken: adminUser.idToken,
     });
@@ -80,7 +80,7 @@ describe('etsyAuthUrl', () => {
       EtsyAuthUrlRequest,
       EtsyAuthUrlResponse
     >({
-      functionName: 'etsyAuthUrl',
+      functionName: 'etsy/etsyAuthUrl',
       data: { scopes: 'shops_r' },
       idToken: adminUser.idToken,
     });

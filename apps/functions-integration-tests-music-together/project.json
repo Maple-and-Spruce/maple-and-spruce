@@ -7,16 +7,10 @@
   "implicitDependencies": [
     "firebase-maple-functions-create-music-together-registration",
     "firebase-maple-functions-charge-music-together-installments",
-    "firebase-maple-functions-cancel-music-together-registration",
+    "firebase-maple-functions-music-together-payments",
     "firebase-maple-functions-public-site",
     "firebase-maple-functions-add-to-music-together-waitlist",
-    "firebase-maple-functions-get-music-together-sections",
-    "firebase-maple-functions-create-music-together-section",
-    "firebase-maple-functions-update-music-together-section",
-    "firebase-maple-functions-get-music-together-semesters",
-    "firebase-maple-functions-create-music-together-semester",
-    "firebase-maple-functions-update-music-together-semester",
-    "firebase-maple-functions-get-music-together-roster",
+    "firebase-maple-functions-music-together",
     "firebase-integration-test-utils",
     "firebase-square-test-mock-server"
   ],

@@ -56,6 +56,13 @@ const payments = new Map<string, Record<string, unknown>>();
  */
 const paymentsByIdempotencyKey = new Map<string, Record<string, unknown>>();
 /**
+ * What each key was first used for. Square answers a *changed* request under a
+ * used key with an error, not a payment. Without this the suite passed while
+ * "Try again" sent a family's new card under the declined card's key.
+ * @see https://developer.squareup.com/docs/build-basics/common-api-patterns/idempotency
+ */
+const requestsByIdempotencyKey = new Map<string, string>();
+/**
  * When set, the next `POST /v2/payments` fails with this error instead of
  * succeeding — the declined card a test cannot otherwise produce.
  */
@@ -137,6 +144,30 @@ export function registerSquareRoutes(server: SquareMockServer): void {
           ],
         },
       };
+    }
+
+    if (idempotencyKey) {
+      const request = JSON.stringify([
+        body['source_id'] ?? body['sourceId'],
+        body['amount_money'] ?? body['amountMoney'],
+      ]);
+      const first = requestsByIdempotencyKey.get(idempotencyKey);
+      if (first !== undefined && first !== request) {
+        return {
+          status: 400,
+          body: {
+            errors: [
+              {
+                category: 'INVALID_REQUEST_ERROR',
+                code: 'IDEMPOTENCY_KEY_REUSED',
+                detail: 'The idempotency key can only be retried with the same request data.',
+                field: 'idempotency_key',
+              },
+            ],
+          },
+        };
+      }
+      requestsByIdempotencyKey.set(idempotencyKey, request);
     }
 
     // Real Square hands back the original payment for a reused key. Taking a
@@ -917,6 +948,7 @@ export function resetSquareState(): void {
   paymentLinkCounter = 0;
   payments.clear();
   paymentsByIdempotencyKey.clear();
+  requestsByIdempotencyKey.clear();
   declineNextPayment = null;
   createdOrders.clear();
   subscriptions.clear();

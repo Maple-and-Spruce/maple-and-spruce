@@ -19,7 +19,7 @@ import {
   type RoomBusyWindow,
   type RoomStatus,
 } from '@maple/ts/domain';
-import { useRoomSchedule } from '@maple/react/data';
+import { useRoomSchedule } from '@maple/react/data/room-schedule';
 
 /** Format time as "4:30 PM" */
 function formatTime(date: Date): string {

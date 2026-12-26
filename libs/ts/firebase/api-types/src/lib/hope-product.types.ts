@@ -8,7 +8,7 @@ import type {
   SaveHopeProductInput,
 } from '@maple/ts/domain';
 
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
+// oxlint-disable-next-line typescript/no-empty-interface
 export interface GetHopeProductsRequest {}
 
 export interface GetHopeProductsResponse {

@@ -1,113 +1,45 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallableFromURL } from 'firebase/functions';
-import {
-  getMapleFunctions,
-  routerCallableUrl,
-} from '@maple/ts/firebase/firebase-config';
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   CalendarEmbedConfig,
   UpdateCalendarEmbedSettingsInput,
   CreateCalendarEmbedSourceInput,
-  RequestState,
 } from '@maple/ts/domain';
-import type {
-  GetCalendarEmbedConfigRequest,
-  GetCalendarEmbedConfigResponse,
-  UpdateCalendarEmbedConfigRequest,
-  UpdateCalendarEmbedConfigResponse,
-  AddCalendarEmbedSourceRequest,
-  AddCalendarEmbedSourceResponse,
-  RemoveCalendarEmbedSourceRequest,
-  RemoveCalendarEmbedSourceResponse,
-} from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { createClient, calendarApi } from '@maple/ts/firebase/api-contract';
+import { callRoute } from './call-route';
+import { useRequestState } from './use-request-state';
 
+const api = createClient(calendarApi, callRoute);
+
+const EMBED_CONFIG_KEY = ['calendarEmbedConfig'];
+
+/** Settings for the public calendar embed. Each call answers with all of them. */
 export function useCalendarEmbedConfig() {
-  const [configState, setConfigState] = useState<
-    RequestState<CalendarEmbedConfig>
-  >({ status: 'idle' });
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: EMBED_CONFIG_KEY,
+    queryFn: async () => (await api.getCalendarEmbedConfig({})).config,
+  });
 
-  const fetchConfig = useCallback(async () => {
-    setConfigState({ status: 'loading' });
-    try {
-      const functions = getMapleFunctions();
-      const getConfig = httpsCallableFromURL<
-        GetCalendarEmbedConfigRequest,
-        GetCalendarEmbedConfigResponse
-      >(functions, routerCallableUrl('calendar', 'getCalendarEmbedConfig'));
-
-      const result = await getConfig({});
-      setConfigState({ status: 'success', data: result.data.config });
-    } catch (error) {
-      console.error('Failed to fetch calendar embed config:', error);
-      setConfigState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch calendar embed config'),
-      });
-    }
-  }, []);
-
-  const updateSettings = useCallback(
-    async (
-      input: UpdateCalendarEmbedSettingsInput
-    ): Promise<CalendarEmbedConfig> => {
-      const functions = getMapleFunctions();
-      const update = httpsCallableFromURL<
-        UpdateCalendarEmbedConfigRequest,
-        UpdateCalendarEmbedConfigResponse
-      >(functions, routerCallableUrl('calendar', 'updateCalendarEmbedConfig'));
-
-      const result = await update(input);
-      setConfigState({ status: 'success', data: result.data.config });
-      return result.data.config;
-    },
-    []
-  );
-
-  const addSource = useCallback(
-    async (
-      input: CreateCalendarEmbedSourceInput
-    ): Promise<CalendarEmbedConfig> => {
-      const functions = getMapleFunctions();
-      const add = httpsCallableFromURL<
-        AddCalendarEmbedSourceRequest,
-        AddCalendarEmbedSourceResponse
-      >(functions, routerCallableUrl('calendar', 'addCalendarEmbedSource'));
-
-      const result = await add(input);
-      setConfigState({ status: 'success', data: result.data.config });
-      return result.data.config;
-    },
-    []
-  );
-
-  const removeSource = useCallback(
-    async (sourceId: string): Promise<CalendarEmbedConfig> => {
-      const functions = getMapleFunctions();
-      const remove = httpsCallableFromURL<
-        RemoveCalendarEmbedSourceRequest,
-        RemoveCalendarEmbedSourceResponse
-      >(functions, routerCallableUrl('calendar', 'removeCalendarEmbedSource'));
-
-      const result = await remove({ sourceId });
-      setConfigState({ status: 'success', data: result.data.config });
-      return result.data.config;
-    },
-    []
-  );
-
-  useEffect(() => {
-    fetchConfig();
-  }, [fetchConfig]);
+  const writes = useMemo(() => {
+    const show = ({ config }: { config: CalendarEmbedConfig }): CalendarEmbedConfig => {
+      queryClient.setQueryData(EMBED_CONFIG_KEY, config);
+      return config;
+    };
+    return {
+      updateSettings: async (input: UpdateCalendarEmbedSettingsInput) =>
+        show(await api.updateCalendarEmbedConfig(input)),
+      addSource: async (input: CreateCalendarEmbedSourceInput) =>
+        show(await api.addCalendarEmbedSource(input)),
+      removeSource: async (sourceId: string) =>
+        show(await api.removeCalendarEmbedSource({ sourceId })),
+    };
+  }, [queryClient]);
 
   return {
-    configState,
-    fetchConfig,
-    updateSettings,
-    addSource,
-    removeSource,
+    configState: useRequestState(query, 'Failed to fetch calendar embed config'),
+    ...writes,
   };
 }

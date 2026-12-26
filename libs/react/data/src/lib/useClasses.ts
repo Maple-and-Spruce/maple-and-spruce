@@ -1,29 +1,19 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
-import { httpsCallable } from 'firebase/functions';
-import { getMapleFunctions } from '@maple/ts/firebase/firebase-config';
-import { callDeduped } from './call-deduped';
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   Class,
   CreateClassInput,
   UpdateClassInput,
   ClassStatus,
-  RequestState,
 } from '@maple/ts/domain';
-import type {
-  GetClassesRequest,
-  GetClassesResponse,
-  CreateClassRequest,
-  CreateClassResponse,
-  UpdateClassRequest,
-  UpdateClassResponse,
-  DeleteClassRequest,
-  DeleteClassResponse,
-  DuplicateClassRequest,
-  DuplicateClassResponse,
-} from '@maple/ts/firebase/api-types';
-import { errorMessageFor } from '@maple/ts/domain';
+import { classesApi, createClient } from '@maple/ts/firebase/api-contract';
+import { cachedList } from './cached-list';
+import { callRoute } from './call-route';
+import { useRequestState } from './use-request-state';
+
+const api = createClient(classesApi, callRoute);
 
 /**
  * Filters for fetching classes
@@ -35,157 +25,57 @@ export interface UseClassesFilters {
   upcoming?: boolean;
 }
 
-/**
- * Hook for managing class CRUD operations
- *
- * Provides state management and API calls for the class management system.
- */
+const CLASSES_KEY = ['classes'];
+
+const firstSession = (c: Class): number =>
+  new Date(c.sessions?.[0]?.dateTime ?? 0).getTime();
+
+/** Soonest first. */
+const sortByFirstSession = (classes: Class[]): Class[] =>
+  [...classes].sort((a, b) => firstSession(a) - firstSession(b));
+
+/** Classes matching the filters, and the calls that change them. */
 export function useClasses(filters?: UseClassesFilters) {
-  const [classesState, setClassesState] = useState<RequestState<Class[]>>({
-    status: 'idle',
+  const status = filters?.status;
+  const categoryId = filters?.categoryId;
+  const instructorId = filters?.instructorId;
+  const upcoming = filters?.upcoming;
+
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: [...CLASSES_KEY, { status, categoryId, instructorId, upcoming }],
+    queryFn: async () => (await api.getClasses({ status, categoryId, instructorId, upcoming })).classes,
+    select: sortByFirstSession,
   });
 
-  const fetchClasses = useCallback(async () => {
-    setClassesState({ status: 'loading' });
-
-    try {
-      const result = await callDeduped<GetClassesRequest, GetClassesResponse>(
-        'getClasses',
-        {
-          status: filters?.status,
-          categoryId: filters?.categoryId,
-          instructorId: filters?.instructorId,
-          upcoming: filters?.upcoming,
-        }
-      );
-      setClassesState({
-        status: 'success',
-        data: result.data.classes,
-      });
-    } catch (error) {
-      console.error('Failed to fetch classes:', error);
-      setClassesState({
-        status: 'error',
-        error:
-          errorMessageFor(error, 'Failed to fetch classes'),
-      });
-    }
-  }, [filters?.status, filters?.categoryId, filters?.instructorId, filters?.upcoming]);
-
-  const createClass = useCallback(
-    async (input: CreateClassInput): Promise<Class> => {
-      const functions = getMapleFunctions();
-      const create = httpsCallable<CreateClassRequest, CreateClassResponse>(
-        functions,
-        'createClass'
-      );
-
-      const result = await create(input);
-
-      // Add the new class to state
-      setClassesState((prev) => {
-        if (prev.status !== 'success') return prev;
-        // Sort by dateTime after adding (soonest first)
-        const newData = [...prev.data, result.data.class].sort(
-          (a, b) => new Date(a.sessions?.[0]?.dateTime ?? 0).getTime() - new Date(b.sessions?.[0]?.dateTime ?? 0).getTime()
-        );
-        return {
-          ...prev,
-          data: newData,
-        };
-      });
-
-      return result.data.class;
-    },
-    []
-  );
-
-  const updateClass = useCallback(
-    async (input: UpdateClassInput): Promise<Class> => {
-      const functions = getMapleFunctions();
-      const update = httpsCallable<UpdateClassRequest, UpdateClassResponse>(
-        functions,
-        'updateClass'
-      );
-
-      const result = await update(input);
-
-      // Update the class in state and re-sort
-      setClassesState((prev) => {
-        if (prev.status !== 'success') return prev;
-        const newData = prev.data
-          .map((c) => (c.id === result.data.class.id ? result.data.class : c))
-          .sort(
-            (a, b) =>
-              new Date(a.sessions?.[0]?.dateTime ?? 0).getTime() - new Date(b.sessions?.[0]?.dateTime ?? 0).getTime()
-          );
-        return {
-          ...prev,
-          data: newData,
-        };
-      });
-
-      return result.data.class;
-    },
-    []
-  );
-
-  const duplicateClass = useCallback(
-    async (sourceClassId: string): Promise<Class> => {
-      const functions = getMapleFunctions();
-      const duplicate = httpsCallable<
-        DuplicateClassRequest,
-        DuplicateClassResponse
-      >(functions, 'duplicateClass');
-
-      const result = await duplicate({ sourceClassId });
-
-      // Add the duplicate to local state and re-sort.
-      setClassesState((prev) => {
-        if (prev.status !== 'success') return prev;
-        const newData = [...prev.data, result.data.class].sort(
-          (a, b) =>
-            new Date(a.sessions?.[0]?.dateTime ?? 0).getTime() -
-            new Date(b.sessions?.[0]?.dateTime ?? 0).getTime()
-        );
-        return { ...prev, data: newData };
-      });
-
-      return result.data.class;
-    },
-    []
-  );
-
-  const deleteClass = useCallback(async (id: string): Promise<void> => {
-    const functions = getMapleFunctions();
-    const del = httpsCallable<DeleteClassRequest, DeleteClassResponse>(
-      functions,
-      'deleteClass'
+  const writes = useMemo(() => {
+    const list = cachedList<Class>(
+      queryClient,
+      [...CLASSES_KEY, { status, categoryId, instructorId, upcoming }],
+      CLASSES_KEY
     );
+    return {
+      createClass: async (input: CreateClassInput): Promise<Class> => {
+        const { class: created } = await api.createClass(input);
+        list.add(created);
+        return created;
+      },
+      updateClass: async (input: UpdateClassInput): Promise<Class> => {
+        const { class: updated } = await api.updateClass(input);
+        list.replace(updated);
+        return updated;
+      },
+      duplicateClass: async (sourceClassId: string): Promise<Class> => {
+        const { class: copy } = await api.duplicateClass({ sourceClassId });
+        list.add(copy);
+        return copy;
+      },
+      deleteClass: async (id: string): Promise<void> => {
+        await api.deleteClass({ id });
+        list.remove(id);
+      },
+    };
+  }, [queryClient, status, categoryId, instructorId, upcoming]);
 
-    await del({ id });
-
-    // Remove the class from state
-    setClassesState((prev) => {
-      if (prev.status !== 'success') return prev;
-      return {
-        ...prev,
-        data: prev.data.filter((c) => c.id !== id),
-      };
-    });
-  }, []);
-
-  // Fetch classes on mount and when filters change
-  useEffect(() => {
-    fetchClasses();
-  }, [fetchClasses]);
-
-  return {
-    classesState,
-    fetchClasses,
-    createClass,
-    updateClass,
-    duplicateClass,
-    deleteClass,
-  };
+  return { classesState: useRequestState(query, 'Failed to fetch classes'), ...writes };
 }

@@ -87,6 +87,10 @@ export {
   type NextLessonsPanelProps,
 } from './lib/NextLessonsPanel';
 export {
+  FailedChargePanel,
+  type FailedChargePanelProps,
+} from './lib/FailedChargePanel';
+export {
   UpcomingLessonsCard,
   UPCOMING_LESSONS_SHOWN,
   type UpcomingLessonsCardProps,

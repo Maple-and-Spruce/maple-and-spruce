@@ -18,7 +18,7 @@
  */
 import { create } from 'vest';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- mirrors Vest's own CB type
+// oxlint-disable-next-line typescript/no-explicit-any -- mirrors Vest's own CB type
 export function staticSuite<T extends (...args: any[]) => void>(callback: T) {
   return (...args: Parameters<T>) => create(callback).run(...args);
 }

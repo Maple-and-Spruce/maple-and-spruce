@@ -105,7 +105,7 @@ async function waitForPurchases(
         (e) =>
           e.event_name === 'Purchase' &&
           Array.isArray(e.custom_data?.['content_ids']) &&
-          (e.custom_data?.['content_ids'] as unknown[]).includes(contentId),
+          (e.custom_data?.['content_ids'] as unknown[] | undefined)?.includes(contentId),
       );
     if (events.length >= count) return events;
     await new Promise((resolve) => setTimeout(resolve, 400));
@@ -123,7 +123,7 @@ async function purchaseRequestsFor(
       (e) =>
         e.event_name === 'Purchase' &&
         Array.isArray(e.custom_data?.['content_ids']) &&
-        (e.custom_data?.['content_ids'] as unknown[]).includes(contentId),
+        (e.custom_data?.['content_ids'] as unknown[] | undefined)?.includes(contentId),
     ),
   );
 }

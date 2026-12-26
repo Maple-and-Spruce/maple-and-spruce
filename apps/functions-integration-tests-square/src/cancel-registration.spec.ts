@@ -86,7 +86,7 @@ describe('cancelRegistration', () => {
         baseRegistration()
       );
       const result = await callFunction<CancelRegistrationRequest>({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'auth-test-1' },
       });
       expect(result.status).not.toBe(200);
@@ -99,7 +99,7 @@ describe('cancelRegistration', () => {
         baseRegistration()
       );
       const result = await callFunction<CancelRegistrationRequest>({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'auth-test-2' },
         idToken: nonAdminUser.idToken,
       });
@@ -110,7 +110,7 @@ describe('cancelRegistration', () => {
   describe('Domain guards', () => {
     it('should reject missing id (invalid-argument)', async () => {
       const result = await callFunction<Partial<CancelRegistrationRequest>>({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: {},
         idToken: adminUser.idToken,
       });
@@ -119,7 +119,7 @@ describe('cancelRegistration', () => {
 
     it('should reject non-existent registration (not-found)', async () => {
       const result = await callFunction<CancelRegistrationRequest>({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'does-not-exist' },
         idToken: adminUser.idToken,
       });
@@ -133,7 +133,7 @@ describe('cancelRegistration', () => {
         baseRegistration({ status: 'cancelled' })
       );
       const result = await callFunction<CancelRegistrationRequest>({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'already-cancelled' },
         idToken: adminUser.idToken,
       });
@@ -147,7 +147,7 @@ describe('cancelRegistration', () => {
         baseRegistration({ status: 'refunded' })
       );
       const result = await callFunction<CancelRegistrationRequest>({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'already-refunded' },
         idToken: adminUser.idToken,
       });
@@ -167,7 +167,7 @@ describe('cancelRegistration', () => {
         CancelRegistrationRequest,
         CancelRegistrationResponse
       >({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'cancel-no-refund' },
         idToken: adminUser.idToken,
       });
@@ -189,7 +189,7 @@ describe('cancelRegistration', () => {
         CancelRegistrationRequest,
         CancelRegistrationResponse
       >({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'cancel-with-refund', refund: true },
         idToken: adminUser.idToken,
       });
@@ -224,7 +224,7 @@ describe('cancelRegistration', () => {
         CancelRegistrationRequest,
         CancelRegistrationResponse
       >({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'cancel-free', refund: true },
         idToken: adminUser.idToken,
       });
@@ -238,14 +238,14 @@ describe('cancelRegistration', () => {
   describe('Refund after cancelling, and the history', () => {
     const call = (data: CancelRegistrationRequest) =>
       callFunction<CancelRegistrationRequest, CancelRegistrationResponse>({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data,
         idToken: adminUser.idToken,
       });
 
     async function historyOf(id: string): Promise<RegistrationActivity[]> {
       const result = await callFunction<GetRegistrationRequest, GetRegistrationResponse>({
-        functionName: 'getRegistration',
+        functionName: 'registrations/getRegistration',
         data: { id },
         idToken: adminUser.idToken,
       });
@@ -339,7 +339,7 @@ describe('cancelRegistration', () => {
         CancelRegistrationRequest,
         CancelRegistrationResponse
       >({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'cancel-flagged', refundedInSquare: true },
         idToken: adminUser.idToken,
       });
@@ -371,7 +371,7 @@ describe('cancelRegistration', () => {
         CancelRegistrationRequest,
         CancelRegistrationResponse
       >({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'cancel-backfill', refundedInSquare: true },
         idToken: adminUser.idToken,
       });
@@ -389,7 +389,7 @@ describe('cancelRegistration', () => {
         CancelRegistrationRequest,
         CancelRegistrationResponse
       >({
-        functionName: 'cancelRegistration',
+        functionName: 'registrationPayments/cancelRegistration',
         data: { id: 'cancel-both', refund: true, refundedInSquare: true },
         idToken: adminUser.idToken,
       });

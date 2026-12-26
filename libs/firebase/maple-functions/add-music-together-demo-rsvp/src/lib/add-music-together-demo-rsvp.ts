@@ -37,6 +37,7 @@ import {
   throwNotFound,
   throwFailedPrecondition,
   queueMail,
+  signupThrottles,
 } from '@maple/firebase/functions';
 import {
   MusicTogetherDemoRepository,
@@ -131,6 +132,10 @@ export function demoRsvpTemplateName(status: 'confirmed' | 'waitlisted'): string
 
 export const addMusicTogetherDemoRsvp = Functions.endpoint
   .withOptions({ concurrency: 80 })
+  // Monitor, not enforce: browsers inside Facebook and Instagram often cannot
+  // get a token, and this form must still work there (ADR-037).
+  .withAppCheck('monitor')
+  .throttling('addMusicTogetherDemoRsvp', signupThrottles())
   .usingSecrets('META_CAPI_TOKEN')
   .handle<AddMusicTogetherDemoRsvpRequest, AddMusicTogetherDemoRsvpResponse>(
     async (data, context, secrets) => {

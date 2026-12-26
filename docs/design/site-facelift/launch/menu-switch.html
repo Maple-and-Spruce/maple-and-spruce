@@ -1,0 +1,52 @@
+<style>
+/* The new menu on pages that still have their old content. Source: docs/design/site-facelift/launch/ */
+.ns #maple-nav,.ns footer.footer,.ns [data-ns-old]{display:none!important}
+@media(max-width:767px){.ns-form .hmb-card{visibility:hidden}}
+/* Smaller pages: the new fonts, colours and spacing on templates that keep their content. */
+.ns body{background:#fbfaf5}
+.ns .policy-section,.ns .artist-profile-section,.ns-past-classes .cls-list-hero,.ns-past-classes .cls-list-section{background:#fbfaf5!important}
+.ns .policy-section{padding:36px 24px 0!important}
+.ns .policy-container{max-width:760px!important}
+.ns .policy-title,.ns .artist-name{font:400 44px/1.08 Georgia,Times,serif!important;color:#4a3728!important;text-wrap:balance}
+.ns .policy-updated{font:400 15px/1.5 Archivo,sans-serif!important;color:#5f594d!important}
+.ns .policy-heading{font:400 25px/1.2 Georgia,Times,serif!important;color:#4a3728!important}
+.ns .policy-text,.ns .policy-container li,.ns .artist-info .w-richtext,.ns .artist-info .w-richtext p{font:400 18px/1.55 Georgia,Times,serif!important;color:#4a3728!important}
+.ns .policy-text a,.ns .policy-container li a,.ns .artist-info .w-richtext a{color:#4f6143!important;text-decoration:underline}
+.ns-craft-club-join .container-14,.ns-craft-club-manage .container-14,.ns-pattern-scaling-tool .container-14{box-sizing:border-box;padding:28px 24px 8px!important}
+.ns .artist-profile-section{padding:36px 24px 0!important}
+.ns .artist-photo{border-radius:32px!important}
+.ns .artist-details-grid>:has(.w-dyn-bind-empty){display:none!important}
+.ns .instructor-cta{display:inline-flex;align-items:center;justify-content:center;min-height:54px;box-sizing:border-box;padding:0 26px!important;border-radius:999px!important;background:#4f6143!important;color:#fff!important;font:700 16px/1.2 Archivo,sans-serif!important}
+.ns-past-classes .cls-list-title{font-size:44px!important;line-height:1.08!important;color:#4a3728!important}
+.ns-past-classes .msx-chip[aria-pressed="true"]{background:#4f6143!important;border-color:#4f6143!important}
+.ns-past-classes .cls-card-image{border-radius:16px!important}
+.ns .gc-page,.ns .gc-hero{background:#fbfaf5!important}
+.ns .gc-page h1,.ns .gc-page h2,.ns .gc-page h3{font-weight:400!important}
+.ns .gc-button{background:#4f6143!important}
+.ns .gc-buy{background:#e6e8d9!important}
+.ns .gc-hero-media img{border-radius:32px!important}
+.ns .gc-link{color:#4f6143!important;font-weight:700!important}
+@media(max-width:767px){.ns .artist-profile-wrapper{flex-direction:column!important;gap:20px!important}.ns .artist-photo-wrapper,.ns .artist-info{width:100%!important;max-width:none!important;flex:none!important}.ns .artist-info .w-richtext{overflow-wrap:anywhere}.ns .policy-section,.ns .artist-profile-section{padding:14px 20px 0!important}.ns .policy-title,.ns .artist-name,.ns-past-classes .cls-list-title{font-size:36px!important}.ns .policy-text,.ns .policy-container li,.ns .artist-info .w-richtext,.ns .artist-info .w-richtext p{font-size:17px!important}.ns .policy-heading{font-size:22px!important}.ns-craft-club-join .container-14,.ns-craft-club-manage .container-14,.ns-pattern-scaling-tool .container-14{padding:16px 20px 0!important}.ns-past-classes .cls-list-hero{padding:14px 20px 0!important}.ns-past-classes .cls-list-section{padding:20px 20px 8px!important}}
+</style>
+<script>
+(function(){
+  var root=document.documentElement,shell=document.getElementById('ns-shell'),nav=document.getElementById('maple-nav');
+  if(!shell||!shell.content||!nav)return;
+  // Class pages carry their own copy of the new menu.
+  if(/^\/classes\/./.test(location.pathname))return;
+  root.classList.add('ns','ns-'+(location.pathname.split('/')[1]||'home'));
+  var parts=document.importNode(shell.content,true),after=document.createDocumentFragment(),low=false;
+  Array.prototype.slice.call(parts.childNodes).forEach(function(x){if(x.nodeType===1&&(x.matches('.hm-footer')||x.querySelector('.hm-footer')))low=true;if(low)after.appendChild(x);});
+  document.body.insertBefore(parts,document.body.firstChild);
+  function rest(){
+    document.querySelectorAll('.banner-signup-btn').forEach(function(b){var x=b;while(x.parentElement&&x.parentElement!==document.body)x=x.parentElement;if(x.parentElement===document.body&&!x.querySelector('h1')&&!x.contains(nav))x.setAttribute('data-ns-old','');});
+    document.body.appendChild(after);
+    // While a payment form fills the screen, the floating menu would sit on top of it.
+    if('IntersectionObserver' in window){
+      var seen=new Set(),io=new IntersectionObserver(function(es){es.forEach(function(e){e.isIntersecting?seen.add(e.target):seen.delete(e.target);});root.classList.toggle('ns-form',seen.size>0);},{rootMargin:'-45% 0px -45% 0px'});
+      document.querySelectorAll('code-island').forEach(function(i){io.observe(i.parentElement);});
+    }
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',rest);else rest();
+})();
+</script>

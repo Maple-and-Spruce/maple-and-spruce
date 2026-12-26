@@ -39,6 +39,7 @@ import type {
   InstructorLessonRates,
   Lesson,
   LessonBillingRule,
+  LessonChargeFailure,
   LessonRateByLength,
   LessonScheduledCharge,
   Student,
@@ -231,7 +232,9 @@ export async function planCharges(
 export interface ChargeDeps {
   claimLease: (id: string) => Promise<boolean>;
   markPaid: (id: string, squarePaymentId: string) => Promise<void>;
-  markFailed: (id: string, error: string) => Promise<void>;
+  markFailed: (id: string, error: string, failure: LessonChargeFailure) => Promise<void>;
+  /** What a failed payment says about the money. */
+  failureKind: (error: unknown) => LessonChargeFailure;
   /** Take the money. Returns the Square payment id. */
   charge: (input: {
     customerId: string;
@@ -294,7 +297,8 @@ export async function chargeDue(
     } catch (error) {
       await deps.markFailed(
         charge.id,
-        error instanceof Error ? error.message : String(error)
+        error instanceof Error ? error.message : String(error),
+        deps.failureKind(error)
       );
       failed++;
     }

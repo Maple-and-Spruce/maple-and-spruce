@@ -63,6 +63,7 @@ pnpm dev              # Web app (Next.js) on :3000
 pnpm dev:functions    # Functions emulator on :5001
 pnpm storybook        # Storybook on :6006
 pnpm test             # Unit tests
+pnpm lint             # Oxlint, errors and warnings (ADR-040)
 ```
 
 For integration tests, worktree port isolation, and emulator troubleshooting see the `local-development` skill.

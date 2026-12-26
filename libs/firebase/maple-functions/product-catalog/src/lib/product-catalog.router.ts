@@ -19,55 +19,38 @@ import {
   SQUARE_SECRET_NAMES,
   SQUARE_STRING_NAMES,
 } from '@maple/firebase/square';
-import type {
-  AssignRegisterCodesRequest,
-  AssignRegisterCodesResponse,
-  CreateProductRequest,
-  CreateProductResponse,
-  MakeProductSellableRequest,
-  MakeProductSellableResponse,
-  MakeProductsSellableRequest,
-  MakeProductsSellableResponse,
-  UpdateProductRequest,
-  UpdateProductResponse,
-  RemoveProductPhotoRequest,
-  RemoveProductPhotoResponse,
-  UploadProductImageRequest,
-  UploadProductImageResponse,
-  UploadProductPhotoRequest,
-  UploadProductPhotoResponse,
-} from '@maple/ts/firebase/api-types';
+import { productCatalogApi } from '@maple/ts/firebase/api-contract';
 import { assignRegisterCodesToProducts } from './assign-register-codes';
 import { createProduct } from './create-product';
 import { makeProductSellable } from './make-product-sellable';
 import { makeProductsSellable } from './make-products-sellable';
 import { removeProductPhoto, uploadProductPhoto } from './product-photos';
+import { syncInventoryToSquare } from './sync-inventory-to-square';
 import { updateProduct } from './update-product';
 import { uploadProductImage } from './upload-product-image';
 
-export const productCatalog = Functions.router(
-  'productCatalog',
+export const productCatalog = Functions.router(productCatalogApi,
   {
     /** A new Square catalog item with its variations and stock, then the Firestore record. */
     createProduct: Functions.endpoint
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<CreateProductRequest, CreateProductResponse>(createProduct),
+      .asRoute(createProduct),
 
     /** Square-owned fields and stock go to Square first; the rest straight to Firestore. */
     updateProduct: Functions.endpoint
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<UpdateProductRequest, UpdateProductResponse>(updateProduct),
+      .asRoute(updateProduct),
 
     /** A draft goes into Square with its stock, so it can be sold at the register (#380). */
     makeProductSellable: Functions.endpoint
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<MakeProductSellableRequest, MakeProductSellableResponse>(
+      .asRoute(
         makeProductSellable,
       ),
 
@@ -76,7 +59,7 @@ export const productCatalog = Functions.router(
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<AssignRegisterCodesRequest, AssignRegisterCodesResponse>(
+      .asRoute(
         assignRegisterCodesToProducts,
       ),
 
@@ -85,16 +68,23 @@ export const productCatalog = Functions.router(
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<MakeProductsSellableRequest, MakeProductsSellableResponse>(
+      .asRoute(
         makeProductsSellable,
       ),
+
+    /** One product's quantities, sent to Square again by hand. */
+    syncInventoryToSquare: Functions.endpoint
+      .requiringRole([Role.Admin, Role.Clerk])
+      .usingSecrets(...SQUARE_SECRET_NAMES)
+      .usingStrings(...SQUARE_STRING_NAMES)
+      .asRoute(syncInventoryToSquare),
 
     /** The product's primary image, stored on Square's CDN. */
     uploadProductImage: Functions.endpoint
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<UploadProductImageRequest, UploadProductImageResponse>(
+      .asRoute(
         uploadProductImage,
       ),
 
@@ -106,7 +96,7 @@ export const productCatalog = Functions.router(
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<UploadProductPhotoRequest, UploadProductPhotoResponse>(
+      .asRoute(
         uploadProductPhoto,
       ),
 
@@ -115,7 +105,7 @@ export const productCatalog = Functions.router(
       .requiringRole([Role.Admin, Role.Clerk])
       .usingSecrets(...SQUARE_SECRET_NAMES)
       .usingStrings(...SQUARE_STRING_NAMES)
-      .asRoute<RemoveProductPhotoRequest, RemoveProductPhotoResponse>(
+      .asRoute(
         removeProductPhoto,
       ),
   },

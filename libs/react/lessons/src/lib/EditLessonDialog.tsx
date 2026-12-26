@@ -94,7 +94,7 @@ export function EditLessonDialog({
       showValidationErrors.value = false;
       submitError.value = null;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [open, lesson]);
 
   const validation = useComputed(() => {
@@ -153,7 +153,7 @@ export function EditLessonDialog({
       submitError.value =
         errorMessageFor(error, 'Failed to update lesson');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [lesson, onSubmit, onClose, isSubmitting]);
 
   if (!lesson) {

@@ -1,0 +1,236 @@
+<style>
+.hc{max-width:1160px;margin:0 auto;padding:8px 20px 0;color:#4a3728}
+.hc h1{margin:0 0 8px;font:400 38px/1.06 Georgia,Times,serif;color:inherit}
+.hc h2{margin:0;font:400 27px/1.18 Georgia,Times,serif;color:inherit}
+.hc p{margin:0 0 12px;font-size:17px;line-height:1.5}
+.hc a{color:inherit;text-decoration:none}
+.hc button{font-family:Archivo,sans-serif;cursor:pointer;color:inherit}
+.hc [hidden]{display:none!important}
+.hc-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:16px}
+.hc-chips{display:flex;gap:6px}
+.hc-chips button{min-height:46px;padding:0 14px;border:1.5px solid #8b8f78;border-radius:999px;background:#fff;font-size:15px;font-weight:600}
+.hc-chips button[aria-pressed=true]{border-color:#4f6143;background:#4f6143;color:#fff}
+.hc-seg{display:flex;padding:3px;border-radius:16px;background:#e6e8d9}
+.hc-seg button{min-height:40px;padding:0 12px;border:0;border-radius:13px;background:none;font-size:15px;font-weight:600}
+.hc-seg button[aria-pressed=true]{background:#fff}
+.hc button:focus-visible,.hc a:focus-visible{outline:3px solid #4f6143;outline-offset:2px}
+.hc-list h2{margin:28px 0 8px}
+.hc-row{display:flex;align-items:center;gap:12px;min-height:86px;box-sizing:border-box;padding:10px 0;border-top:1px solid #cfd2bf}
+.hc-row.same{border-color:transparent}.hc-row.later{min-height:64px}.hc-row.later .hc-txt b{font-size:17px}.hc-row.later .hc-day b{font-size:24px}
+.hc-day{flex:none;width:46px;text-align:center;font:400 14px/1.3 Archivo,sans-serif;color:#5f594d}
+.hc-day b{display:block;font:400 28px/1.05 Georgia,Times,serif;color:#4a3728}
+.hc-txt{flex:1;min-width:0;font:400 14px/1.4 Archivo,sans-serif;color:#5f594d}
+.hc-txt b{display:block;font:400 19px/1.2 Georgia,Times,serif;color:#4a3728}
+.hc-txt span{display:block}
+.hc-open{font-weight:700;color:#4f6143}.hc-full{font-weight:700}
+.hc-row img,.hc-row .hc-pic{flex:none;width:66px;height:66px;border-radius:18px;object-fit:cover;background:#e6e8d9}
+.hc-head{display:flex;align-items:center;gap:12px;margin:22px 0 12px}
+.hc-head h2{flex:1;order:1;text-align:center;font-size:25px}
+.hc-head button{display:grid;place-items:center;width:46px;height:46px;padding:0;border:1.5px solid #8b8f78;border-radius:50%;background:#fff}
+.hc-head button:last-of-type{order:2}
+.hc-head button[disabled]{opacity:.3;cursor:default}
+.hc-key{display:flex;align-items:center;gap:7px;font:400 14px/1.4 Archivo,sans-serif;color:#5f594d}
+.hc-key i{width:8px;height:8px;border-radius:50%;background:#4f6143}.hc-key i+i,.hc-key i.f{margin-left:12px;background:#a5a38f}.hc-key i.c{box-sizing:border-box;width:14px;height:14px;border:1.5px solid #cfd2bf;border-radius:5px;background:none}
+.hc-wd,.hc-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.hc-wd span{padding-bottom:6px;text-align:center;font:600 14px/1.4 Archivo,sans-serif;color:#5f594d}
+.hc-wd i{font-style:normal}
+.hc-cell{min-width:0}
+.hc-num{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:100%;height:48px;padding:0;border:0;border-radius:16px;background:none;font-size:17px;line-height:1.1;color:#77705f!important}
+.hc-num::after{content:"";width:6px;height:6px;border-radius:50%}
+.hc-num.has{background:#e6e8d9;font-weight:700;color:#4a3728!important}
+.hc-num.has::after{background:#a5a38f}.hc-num.has.ok::after{background:#4f6143}.hc-num.has.cont{background:none;box-shadow:inset 0 0 0 1.5px #cfd2bf}.hc-num.has.cont::after{background:none}.hc-num.has.cont.sel{background:#4f6143}
+.hc-num.sel{background:#4f6143;color:#fff!important}.hc-num.sel::after{background:#fff!important}
+.hc-num:disabled{cursor:default}
+.hc-cards,.hc-shop{display:none}
+.hc-picked{margin-top:14px}
+.hc-note{padding:20px 0}
+.hc-bones span{display:block;height:66px;margin:0 0 20px;border-radius:18px;background:#eeeee4}
+.hc-more{display:grid;gap:28px;padding-top:36px}
+.hc-jam{overflow:hidden;border-radius:32px;background:#e6e8d9}
+.hc-jam img{display:block;width:100%;height:170px;object-fit:cover;object-position:40% 50%}
+.hc-jam div{padding:20px}
+.hc-more h2{margin:0 0 6px;font-size:25px}
+.hc-link{display:inline-flex;align-items:center;min-height:44px;font:700 16px/1.2 Archivo,sans-serif;color:#4f6143!important;text-decoration:underline!important;background:none;border:0;padding:0}
+.hc-subs{display:flex;flex-wrap:wrap;gap:8px}
+.hc-subs a{display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border:1.5px solid #8b8f78;border-radius:999px;background:#fff;font:700 16px/1.2 Archivo,sans-serif}
+@media(max-width:349px){.hc-chips button{padding:0 11px}.hc-seg button{padding:0 9px}.hc-chips{gap:4px}}
+@media(max-width:335px){.hc-tools{gap:5px}.hc-chips button{padding:0 9px;font-size:14px}.hc-seg button{padding:0 7px;font-size:14px}.hc-chips{gap:3px}}
+@media(min-width:768px){
+.hc{padding:18px 24px 0}
+.hc h1{font-size:46px}
+.hc-top{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:24px}.hc-top p{margin:0}.hc-tools{gap:14px;margin:0}
+.hc-list{max-width:680px}
+.hc-head{margin:0 0 14px}.hc-head h2{flex:none;order:3;margin-left:6px;font-size:30px;text-align:left}
+.hc-shop{display:flex;order:4;align-items:center;gap:8px;margin-left:auto;font:400 14px/1.4 Archivo,sans-serif;color:#5f594d}
+.hc-shop i{width:18px;height:18px;box-sizing:border-box;border:1px solid #cfd2bf;border-radius:5px;background:#f4f5ec}
+.hc-key,.hc-picked{display:none}
+.hc-grid{gap:1px;overflow:hidden;border:1px solid #cfd2bf;border-radius:26px;background:#cfd2bf}
+.hc-cell{min-height:80px;padding:5px;background:#fff}.hc-cell.wed{background:#f4f5ec}.hc-cell.out{background:#fbfaf5}
+.hc-num,.hc-num.has,.hc-num.has.cont,.hc-num.sel{box-shadow:none!important;display:block;height:auto;padding:0 4px;border-radius:0;background:none;text-align:left;font:400 18px/1.5 Georgia,Times,serif!important;color:#4a3728!important;cursor:default}
+.hc-num::after{display:none}.hc-cell.past .hc-num{color:#8f897c!important}
+.hc-cards{display:grid;gap:6px}
+.hc-card{display:block;overflow:hidden;border-radius:14px;background:#e6e8d9;padding:0 0 8px}
+.hc-card img{display:block;width:100%;height:46px;object-fit:cover;margin-bottom:6px}.hc-card.full img{opacity:.6}
+.hc-card>*:not(img){display:block;padding:0 7px;font:400 13px/1.35 Archivo,sans-serif;color:#5f594d}
+.hc-card b{margin-bottom:3px;font:400 14px/1.2 Georgia,Times,serif!important;color:#4a3728!important}
+.hc-card:not(:has(img)){padding-top:8px}.hc-card.later{background:#fff;box-shadow:inset 0 0 0 1px #cfd2bf}
+.hc-card .hc-open{font-weight:700;color:#4f6143}.hc-card .hc-full{font-weight:700}
+.hc-later{padding:2px;font:400 13px/1.35 Archivo,sans-serif;color:#5f594d}
+.hc-more{grid-template-columns:1fr 1fr;align-items:start;padding-top:48px}.hc-jam{grid-row:span 2}
+}
+@media(min-width:992px){.hc h1{font-size:54px}.hc-cell{min-height:92px;padding:8px}.hc-card img{height:70px}.hc-card b{font-size:16px!important}.hc-card>*:not(img){padding:0 9px;font-size:14px}.hc-more{grid-template-columns:1.2fr 1fr 1fr;gap:32px}.hc-jam{grid-row:auto}}
+</style>
+<div class="hc" id="hc">
+<div class="hc-top"><div><h1>What's on</h1><p>The shop is open Wednesday and Saturday, 12&nbsp;to&nbsp;6.</p></div>
+<div class="hc-tools"><div class="hc-chips" role="group" aria-label="Show"><button type="button" data-f="all" aria-pressed="true">All</button><button type="button" data-f="craft" aria-pressed="false">Crafts</button><button type="button" data-f="music" aria-pressed="false">Music</button></div><div class="hc-seg" role="group" aria-label="Show as"><button type="button" data-v="list" aria-pressed="true">List</button><button type="button" data-v="month" aria-pressed="false">Month</button></div></div></div>
+<div id="hc-out" aria-busy="true"><div class="hc-bones" style="padding-top:26px"><span></span><span></span><span></span><span></span></div></div>
+<noscript><p><a class="hc-link" href="/upcoming-classes">See upcoming classes</a></p></noscript>
+<div class="hc-more" id="hc-more"><section class="hc-jam"><img src="https://cdn.prod.website-files.com/691a5d6c07ba1bf4714e826f/6b2adca3a5542696404eccec_home-jam.jpg" alt="Musicians playing together in a circle" loading="lazy"><div><h2>Looking for the Big Jam?</h2><p id="hc-jam">Jams are on select Saturdays, 2 to 5.</p><button type="button" class="hc-link" data-hmb="news">Tell me the next date</button></div></section>
+<section><h2>Music for babies and toddlers</h2><p id="hc-mt">Music Together classes for families, birth to 5.</p><a class="hc-link" href="/music-together">See the next session</a></section>
+<section><h2>Keep these dates on your phone</h2><p>New dates will show up in your own calendar.</p><div class="hc-subs"><a data-feed="classes">Craft classes</a><a data-feed="events">Jams and events</a><a data-feed="musictogether">Music Together</a></div></section></div>
+</div>
+<script>
+(function(){
+  var out=document.getElementById('hc-out'),FEED='maple-and-spruce-api.web.app/calendar/',MON=['January','February','March','April','May','June','July','August','September','October','November','December'],WD=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  var items=[],failed=false,ready=false,filter='all',view=window.innerWidth>767?'month':'list',at=null,sel=null;
+  var today=new Date();today.setHours(0,0,0,0);
+  function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
+  function key(d){return d.getFullYear()*10000+d.getMonth()*100+d.getDate();}
+  function hm(d,ap){var h=d.getHours(),m=d.getMinutes();return (h%12||12)+(m?':'+('0'+m).slice(-2):'')+(ap?(h<12?' AM':' PM'):'');}
+  function span(a,b){return b?hm(a,(a.getHours()<12)!==(b.getHours()<12))+' to '+hm(b,true):hm(a,true);}
+  // "Stained Glass - Snowflakes TryIt" reads as "Stained Glass: Snowflakes".
+  function tidy(n){
+    var p=n.replace(/\bTryIt( Class)?\b/ig,'').split(/\s+-\s+/).map(function(s){return s.replace(/\s+/g,' ').trim();}).filter(Boolean);
+    return p.length<2?p[0]||n:p[0]+(/^studio series$/i.test(p[1])?' ':': ')+p.slice(1).join(' ');
+  }
+  function text(n,s){var e=n.querySelector(s);return e?e.textContent.trim():'';}
+  function classes(html){
+    var doc=new DOMParser().parseFromString(html,'text/html'),cards=doc.querySelectorAll('.cls-card');
+    if(!cards.length&&!doc.querySelector('.cls-card-list,.w-dyn-list'))throw new Error('no list');
+    Array.prototype.forEach.call(cards,function(c){
+      var first=new Date(c.getAttribute('data-date')+' '+(c.getAttribute('data-time')||'12:00 PM'));if(isNaN(first))return;
+      var hours=parseFloat(c.getAttribute('data-duration')),a=c.querySelector('a'),img=c.querySelector('img'),spots=parseInt(c.getAttribute('data-spots'),10);
+      var end=hours?new Date(first.getTime()+hours*36e5):null;
+      // "Jan 6, Jan 13, …": the year comes from the first date, rolling over in January.
+      var prev=first,all=text(c,'.cls-card-date').split(',').map(function(s){
+        var m=s.trim().match(/^([A-Za-z]{3})\w*\s+(\d+)/);if(!m)return null;
+        var mo=MON.map(function(x){return x.slice(0,3);}).indexOf(m[1]);if(mo<0)return null;
+        var d=new Date(prev.getFullYear(),mo,+m[2],first.getHours(),first.getMinutes());if(d<prev&&key(d)!==key(prev))d.setFullYear(d.getFullYear()+1);prev=d;return d;
+      }).filter(Boolean);
+      var same=all.every(function(d){return d.getDay()===first.getDay();});
+      items.push({kind:'craft',d:first,when:span(first,end),runs:all.length>1?all.length+' '+(same?WD[first.getDay()]+'s':'dates'):'',name:tidy(text(c,'.cls-card-name')),href:a?a.getAttribute('href'):'/upcoming-classes',img:img?img.getAttribute('src'):'',full:!(spots>0),
+        seats:!(spots>0)?'Full, join waitlist':spots===1?'1 seat left':spots+(spots<4?' seats left':' seats open')});
+      all.slice(1).forEach(function(d,k){items.push({later:true,kind:'craft',d:d,when:span(d,hours?new Date(d.getTime()+hours*36e5):null),name:tidy(text(c,'.cls-card-name')),href:a?a.getAttribute('href'):'',runs:'Day '+(k+2)+' of '+all.length});});
+    });
+  }
+  // The class list drops a series once it has started; the feed still has its remaining days.
+  // Private bookings are in the feed too and are not for the public calendar.
+  function events(ics,from){
+    var have={},craft=from==='craft',mt=[];items.forEach(function(i){have[+i.d+i.name]=1;});
+    ics.replace(/\r/g,'').replace(/\n[ \t]/g,'').split('BEGIN:VEVENT').slice(1).forEach(function(e){
+      function g(k){var m=e.match(new RegExp('^'+k+'[^:\\n]*:(.*)$','m'));return m?m[1].replace(/\\n/g,' ').replace(/\\([,;\\])/g,'$1').trim():'';}
+      function t(k){var m=g(k).match(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)/);return m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5]):null;}
+      var d=t('DTSTART');if(!d)return;
+      if(craft){var nm=tidy(g('SUMMARY'));if(!/\bprivate\b/i.test(nm)&&!have[+d+nm])items.push({kind:'craft',later:!failed,d:d,when:span(d,t('DTEND')),name:nm,runs:'',href:failed?'/upcoming-classes':''});return;}
+      if(from==='mt'){mt.push({d:d,when:span(d,t('DTEND')),name:g('SUMMARY'),ref:g('X-MAPLE-SOURCE-REF')});return;}
+      items.push({kind:'music',d:d,when:span(d,t('DTEND')),name:g('SUMMARY'),info:(g('DESCRIPTION').match(/^.*?[.!](?=\s|$)/)||[g('DESCRIPTION')])[0]});
+    });
+    // Music Together: a section is one entry per week, so count its weeks. Free demos have their own page.
+    mt.forEach(function(i){
+      var all=mt.filter(function(x){return x.ref&&x.ref===i.ref;}).sort(function(a,b){return a.d-b.d;}),k=all.indexOf(i),n=all.length,demo=/demo/i.test(i.ref+i.name);
+      items.push({kind:'music',mt:true,later:k>0,d:i.d,when:i.when,name:/music together/i.test(i.name)?i.name:'Music Together: '+i.name,href:demo?'/music-together-demo':'/music-together',
+        runs:n<2?'':k>0?'Week '+(k+1)+' of '+n:n+' weeks',info:k>0?'':'Birth to 5, with a grown-up'});
+    });
+  }
+  function shown(){return items.filter(function(i){return i.d>=today&&(filter==='all'||i.kind===filter);});}
+  function starts(a){return a.filter(function(i){return !i.later;});}
+  function lines(i,box,b){
+    b.appendChild(el('b','',i.name));b.appendChild(el('span','',i.when+(box||!i.runs?'':', '+i.runs)));
+    if(box&&i.runs)b.appendChild(el('span','',i.runs));
+    if(i.seats)b.appendChild(el('span',i.full?'hc-full':'hc-open',i.seats));
+    if(i.info&&!box)b.appendChild(el('span','',i.info));
+  }
+  function row(i,prev){
+    var same=prev&&key(prev.d)===key(i.d),r=el(i.href?'a':'div','hc-row'+(same?' same':'')+(i.later?' later':'')),d=el('span','hc-day'),t=el('span','hc-txt');
+    if(i.href)r.href=i.href;
+    if(!same){d.appendChild(el('b','',i.d.getDate()));d.appendChild(document.createTextNode(WD[i.d.getDay()].slice(0,3)));}
+    lines(i,false,t);r.appendChild(d);r.appendChild(t);
+    if(i.img){var m=el('img');m.src=i.img;m.alt='';m.loading='lazy';r.appendChild(m);}
+    return r;
+  }
+  function list(a){
+    var box=el('div','hc-list'),mon=-1,prev=null;
+    a.forEach(function(i){
+      var k=i.d.getFullYear()*12+i.d.getMonth();
+      if(k!==mon){box.appendChild(el('h2','',MON[i.d.getMonth()]+(i.d.getFullYear()!==today.getFullYear()&&mon<0||i.d.getMonth()===0?' '+i.d.getFullYear():'')));mon=k;prev=null;}
+      box.appendChild(row(i,prev));prev=i;
+    });
+    return box;
+  }
+  function month(all){
+    var a=starts(all),box=el('div'),now=today.getFullYear()*12+today.getMonth(),last=all.reduce(function(m,i){return Math.max(m,i.d.getFullYear()*12+i.d.getMonth());},now);
+    if(at===null)at=a.length?a[0].d.getFullYear()*12+a[0].d.getMonth():now;
+    at=Math.max(now,Math.min(last,at));
+    var y=Math.floor(at/12),mo=at%12,head=el('div','hc-head');
+    [['Previous month','M15 6l-6 6 6 6',-1,at<=now],['Next month','M9 6l6 6-6 6',1,at>=last]].forEach(function(n){
+      var b=el('button');b.type='button';b.setAttribute('aria-label',n[0]);b.disabled=n[3];
+      b.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+n[1]+'"/></svg>';
+      b.addEventListener('click',function(){at+=n[2];sel=null;draw();var f=out.querySelector('[aria-label="'+n[0]+'"]');if(f)(f.disabled?out.querySelector('.hc-head button:not([disabled])')||f:f).focus({preventScroll:true});});
+      head.appendChild(b);
+    });
+    var h=el('h2','',MON[mo]+' '+y);h.setAttribute('aria-live','polite');head.appendChild(h);
+    var s=el('span','hc-shop');s.appendChild(el('i'));s.appendChild(document.createTextNode('Shop open, 12 to 6'));head.appendChild(s);box.appendChild(head);
+    var w=el('div','hc-wd');WD.forEach(function(d){var x=el('span','',window.innerWidth>767?d.slice(0,3):d.charAt(0));x.setAttribute('aria-hidden','true');w.appendChild(x);});box.appendChild(w);
+    var inMonth=all.filter(function(i){return i.d.getFullYear()*12+i.d.getMonth()===at;});
+    if(sel===null){var f=inMonth.filter(function(i){return !i.full&&!i.later;})[0]||inMonth[0];sel=f?f.d.getDate():0;}
+    var g=el('div','hc-grid'),off=new Date(y,mo,1).getDay(),len=new Date(y,mo+1,0).getDate();
+    for(var n=0;n<Math.ceil((off+len)/7)*7;n++){(function(day){
+      var on=day>0&&day<=len,c=el('div','hc-cell'+(on?'':' out')+(on&&(n%7===3||n%7===6)?' wed':'')+(on&&new Date(y,mo,day)<today?' past':''));
+      if(on){
+        var k=y*10000+mo*100+day,ev=inMonth.filter(function(i){return key(i.d)===k;}),first=starts(ev);
+        var b=el('button','hc-num'+(ev.length?' has':'')+(first.some(function(i){return !i.full;})?' ok':first.length?'':' cont')+(ev.length&&sel===day?' sel':''),day);b.type='button';b.disabled=!ev.length;
+        b.setAttribute('aria-label',MON[mo]+' '+day+(ev.length?': '+ev.map(function(i){return i.name;}).join(', '):''));
+        b.addEventListener('click',function(){sel=day;draw();var z=out.querySelector('.hc-num.sel');if(z)z.focus({preventScroll:true});});c.appendChild(b);
+        var cs=el('div','hc-cards');
+        ev.forEach(function(i){var r=el(i.href?'a':'div','hc-card'+(i.full?' full':'')+(i.later?' later':''));if(i.href)r.href=i.href;if(i.img){var m=el('img');m.src=i.img;m.alt='';m.loading='lazy';r.appendChild(m);}lines(i,true,r);cs.appendChild(r);});
+        if(n%7===3||n%7===6)cs.appendChild(el('div','hc-later','Shop open, 12 to 6'));c.appendChild(cs);
+      }
+      g.appendChild(c);
+    })(n-off+1);}
+    box.appendChild(g);
+    var kq=el('p','hc-key');kq.style.margin='10px 0 0';kq.appendChild(el('i'));kq.appendChild(document.createTextNode('Seats open'));kq.appendChild(el('i','f'));kq.appendChild(document.createTextNode('Full'));kq.appendChild(el('i','c'));kq.appendChild(document.createTextNode('Series continues'));box.appendChild(kq);
+    var p=el('div','hc-picked'),pv=null;inMonth.filter(function(i){return i.d.getDate()===sel;}).forEach(function(i){p.appendChild(row(i,pv));pv=i;});
+    if(!inMonth.length)p.appendChild(el('p','hc-note','Nothing is set for this month yet.'));
+    box.appendChild(p);return box;
+  }
+  function draw(){
+    if(!ready)return;
+    out.removeAttribute('aria-busy');out.textContent='';
+    var all=shown(),a=starts(all),none=!all.length;
+    document.querySelector('.hc-seg').hidden=none&&filter==='music';
+    if(failed&&filter!=='music'){var p=el('p','hc-note',all.some(function(i){return i.kind==='craft';})?'Open seats did not load just now. ':'The class dates did not load. '),l=el('a','hc-link','See upcoming classes');l.href='/upcoming-classes';p.appendChild(l);out.appendChild(p);}
+    if(none){if(filter!=='music'&&!failed)out.appendChild(el('p','hc-note','No dates are set right now. Sign up below and we will tell you when there are.'));return;}
+    out.appendChild(view==='month'?month(all):list(all));
+  }
+  function press(sel,b){document.querySelectorAll(sel+' button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));});}
+  document.querySelectorAll('.hc-chips button').forEach(function(b){b.addEventListener('click',function(){filter=b.getAttribute('data-f');at=sel=null;press('.hc-chips',b);draw();});});
+  document.querySelectorAll('.hc-seg button').forEach(function(b){b.addEventListener('click',function(){view=b.getAttribute('data-v');press('.hc-seg',b);draw();});});
+  press('.hc-seg',document.querySelector('.hc-seg [data-v="'+view+'"]'));
+  // Apple devices and Outlook take webcal links; elsewhere Google Calendar is the likelier home.
+  var apple=/iPhone|iPad|Macintosh/.test(navigator.userAgent);
+  document.querySelectorAll('[data-feed]').forEach(function(l){var u='webcal://'+FEED+l.getAttribute('data-feed')+'.ics';l.href=apple?u:'https://calendar.google.com/calendar/r?cid='+encodeURIComponent(u);if(!apple){l.target='_blank';l.rel='noopener';}});
+  function get(u){var c=new AbortController(),t=setTimeout(function(){c.abort();},12000);return fetch(u,{signal:c.signal}).then(function(r){if(!r.ok)throw new Error(r.status);return r.text();}).finally(function(){clearTimeout(t);});}
+  Promise.all([
+    Promise.all([get('/upcoming-classes').then(classes).catch(function(){failed=true;}),get('https://'+FEED+'classes.ics').catch(function(){return '';})]).then(function(r){events(r[1],'craft');}),
+    get('https://'+FEED+'events.ics').then(events).catch(function(){}),
+    get('https://'+FEED+'musictogether.ics').then(function(x){events(x,'mt');}).catch(function(){})
+  ]).then(function(){
+    items.sort(function(a,b){return a.d-b.d;});ready=true;draw();
+    var mt=items.filter(function(i){return i.mt&&i.d>=today;})[0];
+    if(mt)document.getElementById('hc-mt').textContent='Music Together classes for families, birth to 5. The next date is '+WD[mt.d.getDay()]+', '+MON[mt.d.getMonth()]+' '+mt.d.getDate()+', '+mt.when+'.';
+    var jam=items.filter(function(i){return i.kind==='music'&&i.d>=today&&/jam/i.test(i.name);})[0];
+    if(jam)document.getElementById('hc-jam').textContent='The next one is '+WD[jam.d.getDay()]+', '+MON[jam.d.getMonth()]+' '+jam.d.getDate()+', '+jam.when+'.';
+    else document.getElementById('hc-jam').textContent='The next date is not set yet. Jams are on select Saturdays, 2 to 5.';
+  });
+})();
+</script>

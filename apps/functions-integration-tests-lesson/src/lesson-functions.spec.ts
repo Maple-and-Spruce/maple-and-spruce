@@ -281,7 +281,7 @@ describe('Lesson Functions', () => {
         CreateInvoiceRequest,
         CreateInvoiceResponse
       >({
-        functionName: 'createInvoice',
+        functionName: 'invoices/createInvoice',
         data: {
           studentId,
           status: 'sent',
@@ -302,7 +302,7 @@ describe('Lesson Functions', () => {
 
       // The unlinked lesson-teacher (no instructor) is denied.
       const deniedUnlinked = await callFunction<RecordInvoicePaymentRequest>({
-        functionName: 'recordInvoicePayment',
+        functionName: 'invoices/recordInvoicePayment',
         data: { id: invoiceId, source: 'venmo-manual' },
         idToken: unlinkedTeacher.idToken,
       });
@@ -313,7 +313,7 @@ describe('Lesson Functions', () => {
         RecordInvoicePaymentRequest,
         RecordInvoicePaymentResponse
       >({
-        functionName: 'recordInvoicePayment',
+        functionName: 'invoices/recordInvoicePayment',
         data: { id: invoiceId, source: 'venmo-manual' },
         idToken: teacherUser.idToken,
       });
@@ -697,8 +697,8 @@ describe('Lesson Functions', () => {
 
   describe('Room schedule derivation (onLessonWrite + getRoomSchedule)', () => {
     const SCHEDULED_AT = new Date('2026-07-01T15:00:00Z');
-    const DAY_START = '2026-07-01T00:00:00.000Z';
-    const DAY_END = '2026-07-02T00:00:00.000Z';
+    const DAY_START = new Date('2026-07-01T00:00:00.000Z');
+    const DAY_END = new Date('2026-07-02T00:00:00.000Z');
     let roomLessonId: string;
 
     async function getSpruceWindows() {
@@ -1303,7 +1303,7 @@ describe('Lesson Functions', () => {
       ).toBe(false);
 
       await callFunction<UpdateInvoiceRequest>({
-        functionName: 'updateInvoice',
+        functionName: 'invoices/updateInvoice',
         data: { id: `inv-${lessonId}`, status: 'void' },
         idToken: adminUser.idToken,
       });

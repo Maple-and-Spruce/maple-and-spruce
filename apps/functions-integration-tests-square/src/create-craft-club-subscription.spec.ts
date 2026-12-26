@@ -59,7 +59,7 @@ describe('createCraftClubSubscription', () => {
       CreateCraftClubSubscriptionRequest,
       CreateCraftClubSubscriptionResponse
     >({
-      functionName: 'createCraftClubSubscription',
+      functionName: 'craftClubSubscriptions/createCraftClubSubscription',
       data: {
         email: APPROVED_EMAIL,
         name: 'Approved Member',
@@ -81,7 +81,7 @@ describe('createCraftClubSubscription', () => {
       CreateCraftClubSubscriptionRequest,
       CreateCraftClubSubscriptionResponse
     >({
-      functionName: 'createCraftClubSubscription',
+      functionName: 'craftClubSubscriptions/createCraftClubSubscription',
       data: {
         email: 'stranger@test.com',
         name: 'Stranger',
@@ -97,7 +97,7 @@ describe('createCraftClubSubscription', () => {
       CreateCraftClubSubscriptionRequest,
       CreateCraftClubSubscriptionResponse
     >({
-      functionName: 'createCraftClubSubscription',
+      functionName: 'craftClubSubscriptions/createCraftClubSubscription',
       data: {
         email: ACTIVE_EMAIL,
         name: 'Active Member',
@@ -113,7 +113,7 @@ describe('createCraftClubSubscription', () => {
       CreateCraftClubSubscriptionRequest,
       CreateCraftClubSubscriptionResponse
     >({
-      functionName: 'createCraftClubSubscription',
+      functionName: 'craftClubSubscriptions/createCraftClubSubscription',
       data: {
         email: 'not-an-email',
         name: 'X',
@@ -129,7 +129,7 @@ describe('createCraftClubSubscription', () => {
       CreateCraftClubSubscriptionRequest,
       CreateCraftClubSubscriptionResponse
     >({
-      functionName: 'createCraftClubSubscription',
+      functionName: 'craftClubSubscriptions/createCraftClubSubscription',
       data: {
         email: APPROVED_EMAIL,
         name: 'Approved Member',

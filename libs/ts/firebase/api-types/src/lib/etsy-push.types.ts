@@ -44,3 +44,29 @@ export interface UpdateEtsyListingResponse {
   /** Error message on failure */
   error?: string;
 }
+
+// ============================================================================
+// Quantities and orders
+// ============================================================================
+
+export interface SyncInventoryToEtsyRequest {
+  productId: string;
+}
+
+export interface SyncInventoryToEtsyResponse {
+  success: boolean;
+  error?: string;
+  etsyListingId?: string;
+  action?: 'updated' | 'deactivated' | 'unchanged' | 'skipped';
+}
+
+export interface PollEtsyOrdersRequest {
+  /** Read every receipt again instead of only those since the last poll. */
+  forceFullSync?: boolean;
+}
+
+export interface PollEtsyOrdersResponse {
+  processed: number;
+  skipped: number;
+  errors: string[];
+}

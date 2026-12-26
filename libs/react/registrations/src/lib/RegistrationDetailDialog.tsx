@@ -182,7 +182,7 @@ export function RegistrationDetailDialog({
     setShowCancelConfirm(false);
     setCancelError(null);
     setCancelSuccess(null);
-  }, [registration?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [registration?.id]); // oxlint-disable-line react/exhaustive-deps
 
   if (!registration) return null;
 

@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { brandColors, borders, colors, fonts, text } from '@maple/react/theme';
 import { formatCentsAsDollars, giftCardEndingText } from '@maple/ts/domain';
 import type { PreviewGiftCardForClassResponse } from '@maple/ts/firebase/api-types';
+import { shortFormTokens } from './short-form-theme';
 
 /**
  * Where the gift card stands at checkout (#301).
@@ -31,6 +32,8 @@ interface GiftCardSectionProps {
   fieldRef: (el: HTMLDivElement | null) => void;
   /** True while the registration is being submitted. */
   disabled?: boolean;
+  /** Match the short form: its green, pill buttons and finger-sized links. */
+  short?: boolean;
 }
 
 /**
@@ -49,7 +52,9 @@ export function GiftCardSection({
   onRemove,
   fieldRef,
   disabled = false,
+  short = false,
 }: GiftCardSectionProps) {
+  const link = short ? shortLinkStyle : linkStyle;
   if (status.kind === 'closed') {
     return (
       <div style={{ marginBottom: 16 }}>
@@ -57,7 +62,7 @@ export function GiftCardSection({
           type="button"
           onClick={onOpen}
           disabled={disabled}
-          style={linkStyle}
+          style={link}
         >
           Have a gift card?
         </button>
@@ -76,7 +81,7 @@ export function GiftCardSection({
         marginBottom: 16,
         padding: 16,
         border: `1px solid ${borders.default}`,
-        borderRadius: 8,
+        borderRadius: short ? shortFormTokens.fieldRadius : 8,
         fontFamily: fonts.body,
         color: text.primary,
       }}
@@ -103,6 +108,7 @@ export function GiftCardSection({
           disabled={applying || disabled}
           style={{
             ...applyButtonStyle,
+            ...(short ? shortApplyStyle : {}),
             cursor: applying || disabled ? 'not-allowed' : 'pointer',
             opacity: applying || disabled ? 0.7 : 1,
           }}
@@ -122,7 +128,7 @@ export function GiftCardSection({
           type="button"
           onClick={onRemove}
           disabled={applying || disabled}
-          style={linkStyle}
+          style={link}
         >
           {applied ? 'Remove gift card' : "Don't use a gift card"}
         </button>
@@ -230,6 +236,24 @@ const applyButtonStyle: CSSProperties = {
   backgroundColor: colors.white,
   border: `1px solid ${brandColors.darkBrown}`,
   borderRadius: 8,
+};
+
+const shortLinkStyle: CSSProperties = {
+  ...linkStyle,
+  minHeight: shortFormTokens.tapTarget,
+  color: shortFormTokens.sage,
+  fontFamily: fonts.button,
+  fontSize: 16,
+  fontWeight: 600,
+  textUnderlineOffset: 3,
+};
+
+const shortApplyStyle: CSSProperties = {
+  minHeight: shortFormTokens.tapTarget,
+  fontSize: 16,
+  color: shortFormTokens.sage,
+  border: `1.5px solid ${shortFormTokens.sage}`,
+  borderRadius: shortFormTokens.pillRadius,
 };
 
 const errorStyle: CSSProperties = {

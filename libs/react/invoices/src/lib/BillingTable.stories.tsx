@@ -378,8 +378,8 @@ export const OpensSortedByDate: Story = {
 /**
  * The date pins left and the actions pin right, with the same two fixes as
  * /students: pinned cells fully opaque, and painted the same white as the
- * scrolling ones. Carried here from StudentList's story because the options
- * now come from the shared wrapper, and a regression there breaks every table.
+ * scrolling ones. Kept here as well as on DataTable's own stories because this
+ * is the table people pay bills from.
  */
 export const PinsDateLeftAndActionsRight: Story = {
   args: {
@@ -410,7 +410,7 @@ export const PinsDateLeftAndActionsRight: Story = {
     const channels = (c: string) =>
       (c.match(/\d+/g) ?? []).slice(0, 3).map(Number);
     const pinnedRgb = channels(
-      getComputedStyle(pinnedCell as Element, '::before').backgroundColor
+      getComputedStyle(pinnedCell as Element).backgroundColor
     );
     const scrollingRgb = channels(
       getComputedStyle(scrollingCell as Element).backgroundColor
@@ -828,5 +828,21 @@ export const PaymentBadgeAbsentOnDraftAndSent: Story = {
     await canvas.findByRole('button', { name: /send invoice/i });
     expect(canvas.queryByText(/paid via square/i)).toBeNull();
     expect(canvas.queryByText(/marked paid manually/i)).toBeNull();
+  },
+};
+
+/** With half the records missing, an empty table must not say all is settled. */
+export const LoadErrorIsNotNothingOutstanding: Story = {
+  args: {
+    invoicesState: invoices([]),
+    chargesState: {
+      status: 'error',
+      error: 'Permission denied',
+    } as RequestState<LessonScheduledCharge[]>,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText('Some billing records could not be loaded.');
+    expect(canvas.queryByText(/nothing outstanding|no invoices or charges yet/i)).toBeNull();
   },
 };

@@ -44,28 +44,7 @@ import {
   generateClassInstructorStatementValidation,
   markClassInstructorStatementPaidValidation,
 } from '@maple/ts/validation';
-import type {
-  GeneratePayoutRequest,
-  GeneratePayoutResponse,
-  GetPayoutsRequest,
-  GetPayoutsResponse,
-  GetTeacherPayoutsRequest,
-  GetTeacherPayoutsResponse,
-  MarkPayoutPaidRequest,
-  MarkPayoutPaidResponse,
-  GenerateClassInstructorStatementRequest,
-  GenerateClassInstructorStatementResponse,
-  GetClassInstructorStatementRequest,
-  GetClassInstructorStatementResponse,
-  GetClassInstructorStatementsRequest,
-  GetClassInstructorStatementsResponse,
-  MarkClassInstructorStatementPaidRequest,
-  MarkClassInstructorStatementPaidResponse,
-  PreviewClassInstructorPayoutsRequest,
-  PreviewClassInstructorPayoutsResponse,
-  VoidClassInstructorStatementRequest,
-  VoidClassInstructorStatementResponse,
-} from '@maple/ts/firebase/api-types';
+import { payoutsApi } from '@maple/ts/firebase/api-contract';
 import { buildDrafts, buildPreviews, loadPayoutMonthData } from './class-instructor-payout-data';
 import {
   generateArtistPayout,
@@ -82,10 +61,10 @@ function unwrap(outcome: StatementTransitionOutcome, id: string, verb: string): 
   return outcome.statement;
 }
 
-export const payouts = Functions.router('payouts', {
+export const payouts = Functions.router(payoutsApi, {
   previewClassInstructorPayouts: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<PreviewClassInstructorPayoutsRequest, PreviewClassInstructorPayoutsResponse>(
+    .asRoute(
       async (data) => {
         if (data.throughDate !== undefined && !isPayoutDay(data.throughDate)) {
           throwInvalidArgument('Through date must be YYYY-MM-DD');
@@ -106,7 +85,7 @@ export const payouts = Functions.router('payouts', {
   generateClassInstructorStatement: Functions.endpoint
     .requiringRole(Role.Admin)
     .validating(generateClassInstructorStatementValidation)
-    .asRoute<GenerateClassInstructorStatementRequest, GenerateClassInstructorStatementResponse>(
+    .asRoute(
       async (data) => {
         const now = new Date();
         const monthData = await loadPayoutMonthData(
@@ -153,7 +132,7 @@ export const payouts = Functions.router('payouts', {
 
   getClassInstructorStatements: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetClassInstructorStatementsRequest, GetClassInstructorStatementsResponse>(
+    .asRoute(
       async (data) => {
         const statements = await ClassInstructorStatementRepository.findAll({
           instructorId: data.instructorId,
@@ -177,7 +156,7 @@ export const payouts = Functions.router('payouts', {
 
   getClassInstructorStatement: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetClassInstructorStatementRequest, GetClassInstructorStatementResponse>(
+    .asRoute(
       async (data) => {
         if (!data.id) throwInvalidArgument('Statement ID is required');
         const statement = await ClassInstructorStatementRepository.findById(data.id);
@@ -204,7 +183,7 @@ export const payouts = Functions.router('payouts', {
   markClassInstructorStatementPaid: Functions.endpoint
     .requiringRole(Role.Admin)
     .validating(markClassInstructorStatementPaidValidation)
-    .asRoute<MarkClassInstructorStatementPaidRequest, MarkClassInstructorStatementPaidResponse>(
+    .asRoute(
       async (data) => {
         const outcome = await ClassInstructorStatementRepository.markPaid(data.id, {
           paidOn: data.paidOn,
@@ -217,7 +196,7 @@ export const payouts = Functions.router('payouts', {
 
   voidClassInstructorStatement: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<VoidClassInstructorStatementRequest, VoidClassInstructorStatementResponse>(
+    .asRoute(
       async (data) => {
         if (!data.id) throwInvalidArgument('Statement ID is required');
         const outcome = await ClassInstructorStatementRepository.void(data.id);
@@ -227,17 +206,17 @@ export const payouts = Functions.router('payouts', {
 
   getArtistPayouts: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetPayoutsRequest, GetPayoutsResponse>(getArtistPayouts),
+    .asRoute(getArtistPayouts),
 
   generateArtistPayout: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GeneratePayoutRequest, GeneratePayoutResponse>(generateArtistPayout),
+    .asRoute(generateArtistPayout),
 
   markArtistPayoutPaid: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<MarkPayoutPaidRequest, MarkPayoutPaidResponse>(markArtistPayoutPaid),
+    .asRoute(markArtistPayoutPaid),
 
   getTeacherPayouts: Functions.endpoint
     .requiringRole(Role.Admin)
-    .asRoute<GetTeacherPayoutsRequest, GetTeacherPayoutsResponse>(getTeacherPayouts),
+    .asRoute(getTeacherPayouts),
 });
