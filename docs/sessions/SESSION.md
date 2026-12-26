@@ -6,6 +6,34 @@
 
 ## Current Status
 
+### Backlog batch (2026-12-26, PRs #402, #477 to #487, #492)
+
+All merged, deployed and tried by hand on dev with made-up people and the Square sandbox.
+
+- **Customers cancel their own class online** (#130, #21): `/cancel`, full refund until two weeks
+  before. Unusual cases still go to Katie. Staff and customer cancels share one hold per registration.
+  See `docs/guides/free-cancellation.md`. `requestRegistrationCancellation` can be deleted once no
+  open page still calls it.
+- **Move a registration to another class** (part of #48): `registrations/moveRegistration`. Two
+  registrations then share one Square payment, so money code must skip `isMovedAway` ones. The four
+  transfers made earlier by script are linked in prod.
+- **Class instructor pay in one step:** Home "Ready to pay" row, seat breakdown, "I paid $X", one
+  summary email. When someone is moved, the share follows them to the new class.
+- **Invoices settled outside Square close there too** (#104). Square emails the family. Not run yet:
+  `tools/close-settled-square-invoices.ts`, for invoices from before this.
+- **Home Sales card** (#235): matched Square's own report to the cent for December 1 to 26.
+- **One lessons and billing table** on the student page (#84), plus the #106 fixes.
+- **CI:** secrets are checked before a prod deploy, Vercel uploads retry on network errors only.
+
+Two things dev testing caught that the suites did not:
+
+- **Memory limits are not enforced by the emulator.** The shared Square bundle takes about 215MB
+  before any request, so a `maple-square` function doing real work needs 512MB (#487).
+- **The admin app sends an empty box as `null`** (#469). An optional check that skips only
+  `undefined` refuses a blank. Test optional fields with `null` (#492, `empty-fields.spec.ts`).
+
+**Next:** #258 (contract instructors only) overlaps the payout loader and needs a rebase.
+
 ### Music Together installment refunds (2026-12-25)
 
 - Refunding a paid installment used a Square key about twice the 45 characters allowed, so Square would
