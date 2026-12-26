@@ -84,6 +84,12 @@ export interface Registration {
    */
   marketingOptIn?: boolean;
   /**
+   * What MailerLite answered to that opt-in: `added`, or `refused` for someone
+   * who had unsubscribed (or a bad address). Absent means it has not got
+   * through yet, and the daily job tries again.
+   */
+  marketingOptInResult?: 'added' | 'refused';
+  /**
    * Number of spots. Server derives this from `1 + additionalAttendees.length`
    * so capacity rollups, pricing, and admin views keep working unchanged.
    */
@@ -270,6 +276,7 @@ export type CreateRegistrationInput = Omit<
   | 'reminderSentAt'
   | 'reminderSentForSessions'
   | 'followUpSentAt'
+  | 'marketingOptInResult'
   | 'refundedAt'
   | 'refundedAmountCents'
   | 'squareRefundId'

@@ -26,6 +26,9 @@
  *   6. The day after a registration's last session: email the customer a
  *      thank-you with the Google review link (see `class-follow-up.ts`).
  *
+ *   7. Retry mailing list opt-ins that never reached MailerLite (see
+ *      `retry-opt-ins.ts`).
+ *
  * Emails are queued via the firestore-send-email extension by writing a doc
  * to the `mail` collection. The Handlebars template body lives in the
  * `email-templates/class-reminder` Firestore doc (seeded by
@@ -60,6 +63,12 @@ import {
   runClassFollowUps,
   type ClassFollowUpResult,
 } from './class-follow-up';
+import {
+  EMPTY_RETRY_RESULT,
+  mailerLiteApiKey,
+  retryMissedOptIns,
+  type RetryOptInsResult,
+} from './retry-opt-ins';
 import {
   adminPortalUrl,
   runUnderMinimumAlerts,
@@ -112,6 +121,8 @@ export interface SendClassRemindersResult {
   instructorNotes: InstructorNotesResult;
   /** Day-after emails for classes that finished yesterday */
   followUps: ClassFollowUpResult;
+  /** Mailing list sign-ups that had not reached MailerLite, tried again */
+  optInRetries: RetryOptInsResult;
 }
 
 /**
@@ -244,6 +255,14 @@ export async function runSendClassReminders(
     followUps = { ...EMPTY_FOLLOW_UP_RESULT };
   }
 
+  let optInRetries: RetryOptInsResult;
+  try {
+    optInRetries = await retryMissedOptIns(now);
+  } catch (error) {
+    console.error('[sendClassReminders] Opt-in retries failed', error);
+    optInRetries = { ...EMPTY_RETRY_RESULT };
+  }
+
   const todayClasses = publishedClasses
     .map((c) => ({ class: c, session: findSessionToday(c, start, end) }))
     .filter(
@@ -263,6 +282,7 @@ export async function runSendClassReminders(
       underMinimum,
       instructorNotes,
       followUps,
+      optInRetries,
     };
   }
 
@@ -353,6 +373,7 @@ export async function runSendClassReminders(
     underMinimum,
     instructorNotes,
     followUps,
+    optInRetries,
   };
 }
 
@@ -364,6 +385,7 @@ export const sendClassReminders = onSchedule(
     schedule: '0 8 * * *', // 8:00 AM every day
     timeZone: TIMEZONE,
     region: 'us-east4',
+    secrets: [mailerLiteApiKey],
   },
   async () => {
     await runSendClassReminders(new Date());

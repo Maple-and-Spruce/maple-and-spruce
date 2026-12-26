@@ -503,6 +503,7 @@ export const sendRegistrationConversion = onDocumentWritten(
       ),
       alertStaffOfNoteIfConfirmed(event.params.registrationId, before, after),
       subscribeIfOptedIn(
+        event.params.registrationId,
         before,
         after,
         mailerLiteAttendeesGroupId.value(),

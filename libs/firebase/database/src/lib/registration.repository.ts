@@ -59,6 +59,7 @@ function docToRegistration(
     customerPhone: data.customerPhone,
     marketingOptIn:
       typeof data.marketingOptIn === 'boolean' ? data.marketingOptIn : undefined,
+    marketingOptInResult: data.marketingOptInResult ?? undefined,
     quantity: data.quantity,
     additionalAttendees: parseAdditionalAttendees(data.additionalAttendees),
     // Private hours only; written as null for seat registrations.
@@ -726,6 +727,17 @@ export const RegistrationRepository = {
       'updatedAt',
       now
     );
+  },
+
+  /** Record MailerLite's answer to this registration's opt-in. */
+  async setMarketingOptInResult(
+    id: string,
+    result: NonNullable<Registration['marketingOptInResult']>
+  ): Promise<void> {
+    await db
+      .collection(COLLECTION)
+      .doc(id)
+      .update({ marketingOptInResult: result, updatedAt: new Date() });
   },
 
   /** Record that the day-after email was queued for this registration. */

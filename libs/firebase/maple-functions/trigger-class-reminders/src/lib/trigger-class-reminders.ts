@@ -22,6 +22,8 @@ import {
 
 export const triggerClassReminders = Functions.endpoint
   .requiringRole(Role.Admin)
+  // Read inside the job (`retry-opt-ins.ts`), so it has to be bound here too.
+  .usingSecrets('MAILERLITE_API_KEY')
   .handle<Record<string, never>, SendClassRemindersResult>(async () => {
     return runSendClassReminders(new Date());
   });

@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   runUnderMinimumAlerts: vi.fn(),
   runInstructorClassNotes: vi.fn(),
   runClassFollowUps: vi.fn(),
+  retryMissedOptIns: vi.fn(),
   findByClassId: vi.fn(),
   markReminderSentForSession: vi.fn(),
   mailAdd: vi.fn(),
@@ -43,6 +44,11 @@ vi.mock('./instructor-class-notes', () => ({
   },
 }));
 
+vi.mock('./retry-opt-ins', () => ({
+  mailerLiteApiKey: {},
+  retryMissedOptIns: mocks.retryMissedOptIns,
+  EMPTY_RETRY_RESULT: { added: 0, refused: 0, failed: 0 },
+}));
 vi.mock('./class-follow-up', () => ({
   runClassFollowUps: mocks.runClassFollowUps,
   EMPTY_FOLLOW_UP_RESULT: {
@@ -113,6 +119,22 @@ describe('runSendClassReminders: day-after emails', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const result = await runSendClassReminders(NOW);
     expect(result.followUps.emailsSent).toBe(0);
+  });
+});
+
+describe('runSendClassReminders: opt-in retries', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.findAll.mockResolvedValue([]);
+  });
+
+  it('reports them, and never lets them stop the reminders', async () => {
+    mocks.retryMissedOptIns.mockResolvedValueOnce({ added: 1, refused: 0, failed: 0 });
+    expect((await runSendClassReminders(NOW)).optInRetries.added).toBe(1);
+
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mocks.retryMissedOptIns.mockRejectedValueOnce(new Error('boom'));
+    expect((await runSendClassReminders(NOW)).optInRetries.added).toBe(0);
   });
 });
 

@@ -18,7 +18,9 @@ Things worth knowing:
 - **It is off in dev.** `MAILERLITE_ATTENDEES_GROUP_ID` is empty there, because dev and prod share one
   MailerLite account.
 - **Past customers were not added.** They were never asked.
-- A MailerLite failure is logged and not retried. The choice is still on the registration.
+- **A sign-up is not lost when MailerLite is down.** Its answer is saved as `marketingOptInResult`
+  (`added` or `refused`). The daily `sendClassReminders` job tries again for confirmed opt-ins from the
+  last 30 days that have no answer (`retry-opt-ins.ts`).
 
 ## The day-after email
 

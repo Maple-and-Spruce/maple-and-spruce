@@ -3,9 +3,13 @@
  *
  * Unlike the purchase beacons this also covers free registrations: consent
  * does not depend on the price. It never brings back someone who has
- * unsubscribed, and it never throws, so MailerLite being down cannot affect a
- * registration. The choice stays on the registration (`marketingOptIn`).
+ * unsubscribed, and it never throws.
+ *
+ * The answer is saved as `marketingOptInResult`. When MailerLite is down
+ * nothing is saved, and the daily `sendClassReminders` job tries again
+ * (`retry-opt-ins.ts`).
  */
+import { RegistrationRepository } from '@maple/firebase/database';
 import { isE2ETestEmail } from '@maple/firebase/functions';
 import {
   MailerLiteError,
@@ -35,32 +39,52 @@ export function shouldSubscribe(
   return Boolean(after.customerEmail) && !isE2ETestEmail(after.customerEmail ?? '');
 }
 
-/** Returns whether MailerLite accepted the sign-up. */
+/**
+ * Sign one buyer up and save MailerLite's answer. Safe to repeat: MailerLite
+ * leaves an existing subscriber as they are. `failed` saves nothing, so it is
+ * tried again later.
+ */
+export async function syncMarketingOptIn(
+  registrationId: string,
+  email: string,
+  groupId: string,
+  mailerLite: MailerLiteConnection,
+): Promise<'added' | 'refused' | 'failed'> {
+  try {
+    let result: 'added' | 'refused' = 'added';
+    try {
+      await subscribe(mailerLite, { email, groupId, resubscribe: false });
+    } catch (err) {
+      if (!(err instanceof MailerLiteError && err.status === 422)) throw err;
+      result = 'refused';
+    }
+    await RegistrationRepository.setMarketingOptInResult(registrationId, result);
+    return result;
+  } catch (err) {
+    // Never the address, only what MailerLite answered.
+    const status = err instanceof MailerLiteError ? err.status : undefined;
+    console.error('[marketingOptIn] Sign-up failed; the daily job will retry', {
+      registrationId,
+      status,
+      error: status ? undefined : String(err),
+    });
+    return 'failed';
+  }
+}
+
+/** The trigger's half: sign up on the write that confirms a registration. */
 export async function subscribeIfOptedIn(
+  registrationId: string,
   before: MarketingOptInData | undefined,
   after: MarketingOptInData | undefined,
   groupId: string,
   mailerLite: MailerLiteConnection,
-): Promise<boolean> {
-  if (!groupId.trim() || !shouldSubscribe(before, after)) return false;
-  try {
-    await subscribe(mailerLite, {
-      email: after?.customerEmail as string,
-      groupId: groupId.trim(),
-      resubscribe: false,
-    });
-    return true;
-  } catch (err) {
-    const status = err instanceof MailerLiteError ? err.status : undefined;
-    if (status === 422) {
-      console.log('[marketingOptIn] MailerLite refused: unsubscribed or invalid');
-    } else {
-      // Never the address, only what MailerLite answered.
-      console.error('[marketingOptIn] MailerLite sign-up failed', {
-        status,
-        error: status ? undefined : String(err),
-      });
-    }
-    return false;
-  }
+): Promise<void> {
+  if (!groupId.trim() || !shouldSubscribe(before, after)) return;
+  await syncMarketingOptIn(
+    registrationId,
+    after?.customerEmail as string,
+    groupId.trim(),
+    mailerLite,
+  );
 }
