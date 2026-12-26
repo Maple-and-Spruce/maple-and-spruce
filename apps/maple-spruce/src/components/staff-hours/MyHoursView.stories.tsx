@@ -78,8 +78,9 @@ export const EnterAShift: Story = {
     await expect(await canvas.findByText('That PIN is not right.')).toBeVisible();
     await waitFor(() => expect(canvas.getByLabelText('PIN')).toHaveValue(''));
 
-    // The sixth digit submits; there is no button to press.
-    await userEvent.type(canvas.getByLabelText('PIN'), '482913');
+    // The sixth digit submits, and focus stays for the next try.
+    await expect(canvas.getByLabelText('PIN')).toHaveFocus();
+    await userEvent.keyboard('482913');
     await canvas.findByText('No shifts this pay period or last.');
     await expect(args.onUnlock).toHaveBeenLastCalledWith('482913');
 
@@ -185,9 +186,10 @@ export const Mistakes: Story = {
     await expect(args.onSave).not.toHaveBeenCalled();
 
     await userEvent.clear(canvas.getByLabelText('End'));
-    await userEvent.type(canvas.getByLabelText('End'), '5');
-    await userEvent.click(canvas.getByRole('button', { name: 'Save shift' }));
+    await userEvent.type(canvas.getByLabelText('End'), '5{Enter}');
     await expect(await canvas.findByText(/overlap a shift/)).toBeVisible();
+    // The time list would cover the message.
+    await expect(screen.queryByRole('listbox')).toBeNull();
     // What was typed is still there to fix.
     await expect(canvas.getByLabelText('Start')).toHaveValue('1:00 PM');
   },

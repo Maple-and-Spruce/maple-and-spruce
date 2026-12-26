@@ -49,6 +49,24 @@ describe('useMyWorkShifts', () => {
     expect(save.mock.calls[1][0]).toMatchObject({ pin: '' });
   });
 
+  it('reloads the list when a change is refused, and still says why', async () => {
+    const approved = { ...shift, status: 'approved' as const };
+    route('getMyWorkShifts', { shifts: [shift] }).mockResolvedValueOnce({
+      data: { shifts: [shift] },
+    });
+    mocks.routes['workShifts/deleteMyWorkShift'] = vi
+      .fn()
+      .mockRejectedValue(new Error('already approved'));
+    const { result } = renderHook(() => useMyWorkShifts());
+    await act(() => result.current.unlock('482913'));
+    mocks.routes['workShifts/getMyWorkShifts'].mockResolvedValue({ data: { shifts: [approved] } });
+
+    await act(async () => {
+      await expect(result.current.deleteShift('s1')).rejects.toThrow('already approved');
+    });
+    expect(result.current.shiftsState).toEqual({ status: 'success', data: [approved] });
+  });
+
   it('says why a PIN was refused', async () => {
     mocks.routes['workShifts/getMyWorkShifts'] = vi
       .fn()
