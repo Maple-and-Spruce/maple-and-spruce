@@ -68,6 +68,7 @@ function docToRegistration(
     squareReceiptUrl: data.squareReceiptUrl,
     scheduledChargeCount: data.scheduledChargeCount,
     status: data.status as MusicTogetherRegistrationStatus,
+    refund: data.refund ?? undefined,
     notes: data.notes,
     noteAlertSentAt: data.noteAlertSentAt
       ? toDate(data.noteAlertSentAt)

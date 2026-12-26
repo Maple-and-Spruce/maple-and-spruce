@@ -12,6 +12,7 @@
  * documents that the auto-charge job processes on their due dates (see
  * `docs/reference/music-together-plan.md`).
  */
+import { fnv1a64Hex } from './square-idempotency-key';
 
 /** How the family chose to pay. */
 export type MusicTogetherPaymentPlan =
@@ -47,6 +48,47 @@ export interface MusicTogetherChild {
   name: string;
   /** Date of birth. */
   dob: Date;
+}
+
+/** One refund Square accepted, against one captured payment. */
+export interface MtAcceptedRefund {
+  squarePaymentId: string;
+  squareRefundId: string;
+  amountCents: number;
+}
+
+/**
+ * What a staff cancellation sent back. A refund can span payments, and Square
+ * can accept one and refuse the next: then `error` is set, the registration
+ * keeps its status, and cancelling again finishes what is left.
+ */
+export interface MtRegistrationRefund {
+  /** The whole amount staff asked for, across every payment. */
+  requestedCents: number;
+  /** What Square has accepted so far. */
+  accepted: MtAcceptedRefund[];
+  /** Why the rest did not go through. Absent once the refund is complete. */
+  error?: string;
+}
+
+/** Total Square has accepted, in cents. */
+export function mtRefundedCents(
+  refund: Pick<MtRegistrationRefund, 'accepted'> | undefined
+): number {
+  return (refund?.accepted ?? []).reduce((sum, r) => sum + r.amountCents, 0);
+}
+
+/**
+ * The Square key for refunding a paid installment: the same for every try, so
+ * a retry gets the first refund back. Spelling out the registration id and a
+ * real Square payment id is about twice Square's 45-character limit, so it is
+ * hashed, as lesson charge keys are.
+ */
+export function mtInstallmentRefundIdempotencyKey(
+  registrationId: string,
+  squarePaymentId: string
+): string {
+  return `mtrefund-i-${fnv1a64Hex(`${registrationId}:${squarePaymentId}`)}`;
 }
 
 /**
@@ -134,6 +176,8 @@ export interface MusicTogetherRegistration {
    */
   scheduledChargeCount?: number;
   status: MusicTogetherRegistrationStatus;
+  /** Money sent back when staff cancelled it, or tried to. */
+  refund?: MtRegistrationRefund;
   notes?: string;
   confirmationSentAt?: Date;
   /**

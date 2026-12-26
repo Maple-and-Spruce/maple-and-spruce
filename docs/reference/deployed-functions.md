@@ -284,7 +284,9 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
 - `musicTogetherPayments` — **domain router** in `maple-square` (ADR-029), holding Music Together's own
   Square credentials and not the shop's:
   - `musicTogetherPayments/cancelMusicTogetherRegistration` _(admin + mt-teacher)_ — cancels, refunds
-    the policy amount or the one given, and drops payments still to come
+    the policy amount or the one given, and drops payments still to come. If Square accepts one refund
+    and refuses the next, the registration stays open with what went back in `refund`; cancelling again
+    with the same amount finishes it
 - The sixteen per-endpoint originals, and `uploadArtistImage`, are gone from the codebase. They stay
   **deployed** until deleted by hand; CI does not prune. Only the admin app calls them.
 

@@ -6,6 +6,13 @@
 
 ## Current Status
 
+### Music Together installment refunds (2026-12-25)
+
+- Refunding a paid installment used a Square key about twice the 45 characters allowed, so Square would
+  refuse it, after the registration charge had already been refunded. The key is now hashed.
+- What went back is saved on the registration (`refund`) and shown on the roster. Cancelling again with
+  the same amount sends only the rest. Not tried against real Square.
+
 ### Managed rooms (2026-12-25, #39)
 
 - Admins add, rename and retire rooms on `/rooms`. Events, lessons, weekly lesson slots, classes and
