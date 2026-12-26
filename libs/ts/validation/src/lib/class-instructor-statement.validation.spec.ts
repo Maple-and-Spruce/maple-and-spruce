@@ -92,6 +92,19 @@ describe('recordClassInstructorPaymentValidation', () => {
     expect(errors({ throughDate: '2026-11-21', paymentReference: 'PR-1' })).toEqual([]);
   });
 
+  it('accepts boxes left empty, which the admin app sends as null', () => {
+    const empty = { throughDate: null, paymentReference: null };
+    expect(errors(empty)).toEqual([]);
+    expect(
+      markClassInstructorStatementPaidValidation({
+        id: 's1',
+        paidOn: '2026-11-22',
+        paymentMethod: 'payroll',
+        paymentReference: null as unknown as string,
+      }).hasErrors()
+    ).toBe(false);
+  });
+
   it.each([
     ['requestId', { requestId: undefined }],
     // It becomes a document id, so nothing that could be a path.

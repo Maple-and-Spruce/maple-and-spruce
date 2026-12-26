@@ -100,13 +100,13 @@ export const registrationValidation = staticSuite(
 
     // Private hours (optional here; the server checks the class needs them).
     test('slotStart', 'Pick a time', () => {
-      if (data.slotStart !== undefined) {
+      if (data.slotStart != null) {
         enforce(Number.isNaN(new Date(data.slotStart).getTime())).isFalsy();
       }
     });
 
     test('groupSize', 'Group size must be a whole number of at least 1', () => {
-      if (data.groupSize !== undefined) {
+      if (data.groupSize != null) {
         enforce(Number.isInteger(data.groupSize)).isTruthy();
         enforce(data.groupSize).greaterThanOrEquals(1);
       }

@@ -71,7 +71,7 @@ export const lessonBillingRuleValidation = staticSuite(
 
     test('lessonsPerCharge', 'Lessons per charge must be a whole number', () => {
       enforce(
-        data.lessonsPerCharge === undefined ||
+        data.lessonsPerCharge == null ||
           Number.isInteger(data.lessonsPerCharge)
       ).isTruthy();
     });
@@ -88,7 +88,7 @@ export const lessonBillingRuleValidation = staticSuite(
 
     test('anchorOffsetDays', 'Days must be a whole number', () => {
       enforce(
-        data.anchorOffsetDays === undefined ||
+        data.anchorOffsetDays == null ||
           Number.isInteger(data.anchorOffsetDays)
       ).isTruthy();
     });
@@ -97,7 +97,7 @@ export const lessonBillingRuleValidation = staticSuite(
     // Present and zero or negative would charge nothing, or refund by accident.
     test('flatAmountCents', 'A flat amount must be more than zero', () => {
       enforce(
-        data.flatAmountCents === undefined || data.flatAmountCents > 0
+        data.flatAmountCents == null || data.flatAmountCents > 0
       ).isTruthy();
     });
   }

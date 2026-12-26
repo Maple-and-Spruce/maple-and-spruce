@@ -135,7 +135,7 @@ export const payouts = Functions.router(payoutsApi, {
     .requiringRole(Role.Admin)
     .asRoute(
       async (data) => {
-        if (data.throughDate !== undefined && !isPayoutDay(data.throughDate)) {
+        if (data.throughDate != null && !isPayoutDay(data.throughDate)) {
           throwInvalidArgument('Through date must be YYYY-MM-DD');
         }
         const now = new Date();
@@ -146,7 +146,7 @@ export const payouts = Functions.router(payoutsApi, {
         const drafts = await buildDrafts(monthData, now, data.throughDate);
         return {
           previews: buildPreviews(drafts, statements, monthData, now),
-          ...(data.throughDate !== undefined && { throughDate: data.throughDate }),
+          ...(data.throughDate != null && { throughDate: data.throughDate }),
         };
       }
     ),

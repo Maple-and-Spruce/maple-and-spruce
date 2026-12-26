@@ -44,7 +44,7 @@ export async function recordInvoicePayment(
   if (!MANUAL_INVOICE_PAYMENT_SOURCES.includes(data.source)) {
     throwInvalidArgument(`Invalid payment source: ${data.source}`);
   }
-  if (data.note !== undefined && data.note.length > MAX_NOTE_LENGTH) {
+  if (data.note && data.note.length > MAX_NOTE_LENGTH) {
     throwInvalidArgument(
       `Payment note must be ${MAX_NOTE_LENGTH} characters or fewer`
     );
