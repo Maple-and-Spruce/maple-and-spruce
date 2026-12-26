@@ -46,6 +46,7 @@ describe('RegistrationActivityRepository', () => {
       type: 'refunded',
       actorUid: 'u',
       actorEmail: 'staff@example.com',
+      byCustomer: true,
       fromStatus: 'cancelled',
       toStatus: 'refunded',
       amountCents: 6360,

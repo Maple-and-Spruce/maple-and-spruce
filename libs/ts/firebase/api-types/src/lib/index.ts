@@ -313,6 +313,8 @@ export type {
   GetRegistrationStatusResponse,
   LookupRegistrationForCancellationRequest,
   LookupRegistrationForCancellationResponse,
+  CancelOwnRegistrationRequest,
+  CancelOwnRegistrationResponse,
   RequestRegistrationCancellationRequest,
   RequestRegistrationCancellationResponse,
 } from './registration.types';

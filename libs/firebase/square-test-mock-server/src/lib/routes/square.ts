@@ -43,6 +43,54 @@ const catalogObjects = new Map<string, Record<string, unknown>>();
 /** Square versions only go up. One value per batch-upsert, as in Square. */
 let catalogVersionClock = 0;
 
+/**
+ * Refunds already made, by the idempotency key that made them, with the request
+ * each key was first used for. As with payments, Square answers a repeated key
+ * with the first refund, and refuses it for a different request.
+ */
+const refundsByIdempotencyKey = new Map<
+  string,
+  { request: string; response: Record<string, unknown> }
+>();
+/** Payment ids whose refunds fail until cleared, set by a test. */
+const failingRefunds = new Set<string>();
+
+/**
+ * Refund rules every kind of payment shares. Returns the answer when there is
+ * one already (a failure a test asked for, or a repeated key), else undefined.
+ */
+export function refundAnswer(
+  body: Record<string, unknown>
+): { status: number; body: Record<string, unknown> } | undefined {
+  const paymentId = (body['payment_id'] ?? body['paymentId']) as string;
+  const refused = (code: string, detail: string) => ({
+    status: 400,
+    body: { errors: [{ category: 'REFUND_ERROR', code, detail }] },
+  });
+  if (failingRefunds.has(paymentId)) {
+    return refused('REFUND_DECLINED', 'The refund was declined.');
+  }
+  const key = (body['idempotency_key'] ?? body['idempotencyKey']) as string;
+  // The same limit payments have; the key is required.
+  if (!key || key.length > 45) {
+    return refused('VALUE_TOO_LONG', 'Field must not be greater than 45 length');
+  }
+  const made = refundsByIdempotencyKey.get(key);
+  if (!made) return undefined;
+  return made.request === JSON.stringify(body)
+    ? { status: 200, body: made.response }
+    : refused('IDEMPOTENCY_KEY_REUSED', 'Different request parameters used for the same idempotency_key');
+}
+
+/** Remember a refund under its key. */
+export function rememberRefund(
+  body: Record<string, unknown>,
+  response: Record<string, unknown>
+): void {
+  const key = (body['idempotency_key'] ?? body['idempotencyKey']) as string;
+  refundsByIdempotencyKey.set(key, { request: JSON.stringify(body), response });
+}
+
 /** In-memory store of created payments for get/refund lookups */
 const payments = new Map<string, Record<string, unknown>>();
 /**
@@ -346,6 +394,8 @@ export function registerSquareRoutes(server: SquareMockServer): void {
   // Refund payment
   server.post('/v2/refunds', (req) => {
     const body = req.body as Record<string, unknown>;
+    const answered = refundAnswer(body);
+    if (answered) return answered;
     refundCounter++;
     const refundId = `mock-refund-${refundCounter}`;
     const paymentId =
@@ -359,20 +409,19 @@ export function registerSquareRoutes(server: SquareMockServer): void {
         body['amount_money'] ?? body['amountMoney'];
     }
 
-    return {
-      status: 200,
-      body: {
-        refund: {
-          id: refundId,
-          status: 'COMPLETED',
-          payment_id: paymentId,
-          amount_money: body['amount_money'] ?? body['amountMoney'],
-          reason: body['reason'] ?? 'Requested by seller',
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
+    const response = {
+      refund: {
+        id: refundId,
+        status: 'COMPLETED',
+        payment_id: paymentId,
+        amount_money: body['amount_money'] ?? body['amountMoney'],
+        reason: body['reason'] ?? 'Requested by seller',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
       },
     };
+    rememberRefund(body, response);
+    return { status: 200, body: response };
   });
 
   // Catalog batch upsert
@@ -705,6 +754,15 @@ function registerMockControlRoutes(server: SquareMockServer): void {
     return { status: 200, body: { ok: true } };
   });
 
+  // Make every refund of these payments fail, until the next call or a reset:
+  // { paymentIds: [...] }.
+  server.post('/_mock/fail-refunds', (req) => {
+    const body = (req.body ?? {}) as { paymentIds?: string[] };
+    failingRefunds.clear();
+    for (const id of body.paymentIds ?? []) failingRefunds.add(id);
+    return { status: 200, body: { ok: true } };
+  });
+
   // Seed cards on file, in Square wire shape, keyed by card id. This is the
   // state a card saved in the Square app leaves behind (#81).
   server.post('/_mock/cards', (req) => {
@@ -936,6 +994,8 @@ export function resetSquareState(): void {
   orderCounter = 0;
   paymentCounter = 0;
   refundCounter = 0;
+  refundsByIdempotencyKey.clear();
+  failingRefunds.clear();
   catalogCounter = 0;
   catalogObjects.clear();
   catalogVersionClock = 0;

@@ -16,6 +16,7 @@
     "../../libs/firebase/maple-functions/create-registration/**/*.ts",
     "../../libs/firebase/maple-functions/create-registration-checkout-link/**/*.ts",
     "../../libs/firebase/maple-functions/registration-payments/**/*.ts",
+    "../../libs/firebase/maple-functions/request-registration-cancellation/**/*.ts",
     "../../libs/firebase/maple-functions/sync-conflicts/**/*.ts",
     "../../libs/firebase/maple-functions/sync-invoice-to-square/**/*.ts",
     "../../libs/firebase/maple-functions/import-etsy-listings/**/*.ts",

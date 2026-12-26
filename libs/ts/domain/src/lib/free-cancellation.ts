@@ -12,6 +12,7 @@
  *
  * Music Together has its own policy and does not use this.
  */
+import { registrationRefundParts } from './gift-card-redemption';
 import type { Registration } from './registration';
 import { addWeeksOnWallClock } from './push-lessons-back';
 import { SCHEDULE_TIME_ZONE } from './student-lesson-schedule';
@@ -110,6 +111,72 @@ export function hasOpenCancellationRequest(
     registration.cancellationRequestedAt !== undefined &&
     registration.status === 'confirmed'
   );
+}
+
+/** Why a cancellation asked for online is handed to Katie to finish. */
+export type CancellationHandOffReason =
+  | 'register-sale'
+  | 'private-group'
+  | 'earlier-refund'
+  | 'no-payment'
+  | 'shared-payment'
+  | 'refund-failed';
+
+/** The reason in words, for the email to Katie. */
+export const CANCELLATION_HAND_OFF_TEXT: Record<
+  CancellationHandOffReason,
+  string
+> = {
+  'register-sale':
+    'It was paid at the register, so the refund has to be made in Square or in person.',
+  'private-group': 'It is a private group booking.',
+  'earlier-refund': 'Some of it was refunded before.',
+  'no-payment':
+    'We could not match the amount paid to a Square payment on this registration.',
+  'shared-payment':
+    'Another registration shares its payment, for example because it was moved from another class.',
+  'refund-failed': 'The refund did not go through in Square.',
+};
+
+/**
+ * Why this registration cannot be cancelled and refunded without a person,
+ * or undefined when it can. Anything out of the ordinary goes to Katie.
+ *
+ * Whether another registration shares the payment takes a query, so the
+ * caller passes it in.
+ */
+export function onlineCancellationBlocker(
+  registration: Pick<
+    Registration,
+    | 'source'
+    | 'slotStart'
+    | 'pricePaidCents'
+    | 'refundedAmountCents'
+    | 'squareRefundIds'
+    | 'squarePaymentId'
+    | 'squareGiftCardPaymentId'
+    | 'giftCardPaidCents'
+    | 'cardPaidCents'
+  >,
+  context: { privateHours: boolean; sharesPayment: boolean }
+): CancellationHandOffReason | undefined {
+  if (registration.source === 'pos') return 'register-sale';
+  if (registration.slotStart || context.privateHours) return 'private-group';
+  if (
+    (registration.refundedAmountCents ?? 0) > 0 ||
+    (registration.squareRefundIds ?? []).length > 0
+  ) {
+    return 'earlier-refund';
+  }
+  if (context.sharesPayment) return 'shared-payment';
+  const refundable = registrationRefundParts(registration).reduce(
+    (sum, part) => sum + part.amountCents,
+    0
+  );
+  if (registration.pricePaidCents > 0 && refundable !== registration.pricePaidCents) {
+    return 'no-payment';
+  }
+  return undefined;
 }
 
 /** Confirmation numbers are typed by hand: ignore case and stray spaces. */
