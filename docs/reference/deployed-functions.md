@@ -14,7 +14,8 @@
 > `createMusicTogetherRegistration`, `craftClubSubscriptions/createCraftClubSubscription`,
 > `craftClubSubscriptions/updateCraftClubPaymentMethod`, `updateMusicTogetherPaymentMethod`, `publicSite/lookupDiscount`,
 > `craftClub/requestCraftClubAccess`, `craftClub/requestCraftClubManageLink`, `requestMusicTogetherManageLink`,
-> `publicSite/lookupRegistrationForCancellation`, `requestRegistrationCancellation`,
+> `publicSite/lookupRegistrationForCancellation`, `registrationPayments/cancelOwnRegistration`,
+> `requestRegistrationCancellation`,
 > `craftClub/checkCraftClubEligibility`, `addMusicTogetherInterest`, `addMusicTogetherDemoRsvp`,
 > `addToMusicTogetherWaitlist`, `addToClassWaitlist`.
 > Over a limit they answer 429 `RESOURCE_EXHAUSTED`. App Check is enforced in prod (401 without
@@ -450,7 +451,7 @@ ratchet for no behavioral gain).
   until the Webflow library update is accepted and the site published: `checkCraftClubEligibility`,
   `requestCraftClubAccess`, `requestCraftClubManageLink`, `startCraftClubSession`,
   `createCraftClubSubscription`, `cancelCraftClubSubscription` and `updateCraftClubPaymentMethod`. Deleting those first breaks joining and managing a membership.
-- `requestRegistrationCancellation` _(public)_ — the website's cancel page: before a class's free cancellation date (two weeks before), records a cancellation request on the registration, emails Katie and the customer, and puts it on the Home Inbox. Never cancels or refunds. The page's lookup is `publicSite/lookupRegistrationForCancellation`. See `docs/guides/free-cancellation.md`
+- `requestRegistrationCancellation` _(public)_ — what the website's cancel page sent before online cancelling (#130): records a cancellation request on the registration, emails Katie and the customer, and puts it on the Home Inbox. Never cancels or refunds. Kept until the website runs the new widget, which calls `registrationPayments/cancelOwnRegistration`; delete it by hand after that. See `docs/guides/free-cancellation.md`
 - `requestMusicTogetherManageLink` _(public)_ — emails a single-use magic link to update the card on file for an installment registration; uniform response (no enumeration)
 - `startMusicTogetherManageSession` _(public)_ — exchanges an MT magic-link token (single-use) for a short-lived session token + a customer-safe manage view (section + next installment)
 - _Subscribe + self-service Square mutations live in the `maple-square` codebase; subscription webhooks land in a later phase._
@@ -630,6 +631,9 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   - `registrationPayments/cancelRegistration` _(admin + clerk)_ — cancels, with a full or partial
     refund if asked. Also refunds a registration cancelled without one. Records every cancel, refund
     and failed refund in `registrations/{id}/activity`, which `registrations/getRegistration` returns
+  - `registrationPayments/cancelOwnRegistration` _(public)_ — the website's cancel page: a customer
+    cancels their own class registration before its free cancellation date and is refunded in full.
+    Anything unusual, or a refund Square refuses, goes to Katie. See `docs/guides/free-cancellation.md`
 
 ### Sync conflicts (#69)
 - `syncConflicts` — **domain router** (ADR-029, ADR-012) in `maple-square` _(memory: 512MiB,

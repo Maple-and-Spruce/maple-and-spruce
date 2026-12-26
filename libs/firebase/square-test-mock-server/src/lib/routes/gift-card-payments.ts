@@ -27,6 +27,7 @@
  * holds, and a held amount leaves the balance until it is cancelled.
  */
 import { SquareMockServer } from '../square-mock-server';
+import { refundAnswer, rememberRefund } from './square';
 
 interface MockGiftCard {
   id: string;
@@ -267,24 +268,25 @@ export function registerGiftCardPaymentRoutes(server: SquareMockServer): void {
     const paymentId = field<string>(body, 'payment_id', 'paymentId') ?? '';
     const payment = giftCardPayments.get(paymentId);
     if (!payment) return null; // a card refund: the general route takes it
+    const answered = refundAnswer(body);
+    if (answered) return answered;
     const amount = Number(field<Body>(body, 'amount_money', 'amountMoney')?.['amount'] ?? 0);
     const card = cardsById.get(payment['gift_card_id'] as string);
     if (card) card.balanceCents += amount;
     payment['refunded_money'] = money(amount);
     giftRefundCounter++;
-    return {
-      status: 200,
-      body: {
-        refund: {
-          id: `mock-gc-refund-${giftRefundCounter}`,
-          status: 'COMPLETED',
-          amount_money: money(amount),
-          payment_id: paymentId,
-          order_id: payment['order_id'],
-          created_at: new Date().toISOString(),
-        },
+    const response = {
+      refund: {
+        id: `mock-gc-refund-${giftRefundCounter}`,
+        status: 'COMPLETED',
+        amount_money: money(amount),
+        payment_id: paymentId,
+        order_id: payment['order_id'],
+        created_at: new Date().toISOString(),
       },
     };
+    rememberRefund(body, response);
+    return { status: 200, body: response };
   });
 
   // Test controls.

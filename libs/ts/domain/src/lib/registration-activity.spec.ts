@@ -35,6 +35,22 @@ describe('describeRegistrationActivity', () => {
     ],
     [{ type: 'refund-failed' }, 'Refund failed'],
     [
+      { type: 'cancelled', byCustomer: true },
+      'Cancelled online by the customer, nothing to refund',
+    ],
+    [
+      { type: 'refunded', byCustomer: true, amountCents: 6360 },
+      'Cancelled online by the customer and refunded $63.60',
+    ],
+    [
+      { type: 'refund-failed', byCustomer: true },
+      'Customer cancelled online, but the refund failed',
+    ],
+    [
+      { type: 'refund-failed', byCustomer: true, amountCents: 3300 },
+      'Customer cancelled online, but the refund failed after $33.00 went back',
+    ],
+    [
       { type: 'refund-failed', amountCents: 3300 },
       'Refund failed after $33.00 went back',
     ],

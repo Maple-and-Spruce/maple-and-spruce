@@ -1,7 +1,9 @@
 /**
  * Integration tests for the website's cancel page: the lookup
- * (`publicSite/lookupRegistrationForCancellation`) and the request
- * (`requestRegistrationCancellation`), against the emulators.
+ * (`publicSite/lookupRegistrationForCancellation`) and the older request
+ * (`requestRegistrationCancellation`), against the emulators. The request is
+ * what a widget published before #130 still sends, so it has to keep working.
+ * Cancelling online is the square suite's cancel-own-registration.spec.ts.
  *
  * The contract a customer and Katie rely on:
  * - before the free cancellation date (two weeks before the class) the page
@@ -189,9 +191,19 @@ describe('cancel page', () => {
     expect(errorMessage(asked.raw)).toMatch(/could not find a registration that can be cancelled online/);
   });
 
-  it('a cancelled registration is not found', async () => {
+  it('a cancelled registration says so, with no date, and cannot request', async () => {
     await seedReg('reg-far003', FAR_CLASS, { status: 'cancelled' });
     const found = await lookup({ confirmationNumber: 'MS-FAR003', email: 'robin@example.com' });
-    expect(found.data).toEqual({ found: false });
+    expect(found.data).toMatchObject({
+      found: true,
+      status: 'cancelled',
+      amountPaidCents: 4770,
+      cancellationRequested: false,
+    });
+    // An older widget offers its button only when there is a date.
+    expect(found.data).not.toHaveProperty('freeCancellationUntil');
+
+    const asked = await request({ confirmationNumber: 'MS-FAR003', email: 'robin@example.com' });
+    expect(asked.status).toBe(400);
   });
 });

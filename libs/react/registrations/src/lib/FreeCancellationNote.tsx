@@ -61,7 +61,7 @@ export function FreeCancellationNote({
           <Typography variant="body2" color="textSecondary">
             Plans change? Before then,{' '}
             <Link href={cancelPageUrl(confirmationNumber)} color="primary">
-              request a cancellation
+              cancel online
             </Link>{' '}
             or email{' '}
             <Link href="mailto:katie@mapleandsprucefolkarts.com" color="primary">

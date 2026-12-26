@@ -204,7 +204,8 @@ class, shown only while it is ahead. See `docs/guides/free-cancellation.md`.
 | Checkout + confirmation screen line | **In Review** | `FreeCancellationNote` in `libs/react/registrations` |
 | Confirmation email line | **In Review** | `registration-confirmation` template |
 | Cancel page widget | **In Review** | `apps/webflow-components/src/CancelRegistrationWidget.tsx` |
-| Request → Katie (email + Inbox) | **In Review** | `requestRegistrationCancellation`, Inbox `cancellation-request` |
+| Customer cancels and is refunded online (#130, #21) | **In Review** | `registrationPayments/cancelOwnRegistration` |
+| Handed to Katie when unusual (email + Inbox) | **In Review** | `recordCancellationRequest`, Inbox `cancellation-request` |
 
 ### Studio Photo Widget
 

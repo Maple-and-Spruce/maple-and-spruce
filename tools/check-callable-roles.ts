@@ -126,7 +126,15 @@ const PUBLIC_ALLOWLIST = new Set<string>([
   'workShifts/getMyWorkShifts',
   'workShifts/saveMyWorkShift',
   'workShifts/deleteMyWorkShift',
-  // The cancel page's "Request cancellation" button. Customers have no login;
+  // The website's cancel page (#130): a customer cancels their own class
+  // registration and is refunded in full. Customers have no login; it needs
+  // the confirmation number AND booking email, only before the free
+  // cancellation date (checked on the server), and only ever returns money to
+  // where it was paid from. One hold per registration and a stable Square key
+  // stop a second refund. App Check enforced, payment throttles.
+  'registrationPayments/cancelOwnRegistration',
+  // The same page before #130, still sent by a widget not yet updated.
+  // Customers have no login;
   // it needs the confirmation number AND booking email, only before the free
   // cancellation date, and only records a request and emails Katie. Nothing
   // is cancelled or refunded. App Check enforced, email-link throttles.

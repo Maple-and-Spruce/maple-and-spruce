@@ -30,6 +30,12 @@ import type {
   CancelRegistrationRequest,
   CancelRegistrationResponse,
 } from '@maple/ts/firebase/api-types';
+import {
+  fullRefundKey,
+  isRefundRefused,
+  refundErrorText,
+  refundPayments,
+} from './refund-payments';
 
 export async function cancelRegistration(
   data: CancelRegistrationRequest,
@@ -65,12 +71,33 @@ export async function cancelRegistration(
     throwInvalidArgument('refundCents must be a number');
   }
 
-  // Look up the registration
-  const registration = await RegistrationRepository.findById(data.id);
-  if (!registration) {
+  if (!(await RegistrationRepository.findById(data.id))) {
     throwNotFound('Registration', data.id);
   }
 
+  // One cancellation at a time: the customer may be cancelling it on the
+  // website right now. What follows works from the registration as it is
+  // once we hold it.
+  const registration = await RegistrationRepository.claimCancellation(data.id);
+  if (!registration) {
+    throwFailedPrecondition(
+      'Someone is cancelling this registration right now. Wait a minute, then open it again.'
+    );
+  }
+  try {
+    return await cancelClaimed(registration, data, context, secrets, strings);
+  } finally {
+    await RegistrationRepository.releaseCancellation(data.id);
+  }
+}
+
+async function cancelClaimed(
+  registration: Registration,
+  data: CancelRegistrationRequest,
+  context: FunctionContext,
+  secrets: SquareSecrets,
+  strings: SquareStrings
+): Promise<CancelRegistrationResponse> {
   if (registration.status === 'refunded') {
     throwFailedPrecondition('Registration is already refunded');
   }
@@ -187,19 +214,34 @@ export async function cancelRegistration(
 
     // Part of it may already have gone back from the Square dashboard.
     const amountCents = partialCents ?? leftCents;
-    try {
-      const refundResult = await square.paymentsService.refundPayment({
+    const parts = [
+      {
         paymentId: registration.squarePaymentId,
         amountCents,
-        idempotencyKey: `refund-${data.id}-${Date.now()}`,
-        reason: 'Registration cancelled by admin',
-      });
-      refundId = refundResult.refundId;
-      refundedNowCents = refundResult.amountCents || amountCents;
-    } catch (error) {
-      await record({ type: 'refund-failed', error: messageOf(error) });
-      throw error;
+        kind: 'card' as const,
+      },
+    ];
+    const freshKey = () => `refund-${data.id}-${Date.now()}`;
+    // The customer tried to cancel online and it came to us. If Square never
+    // answered that try, its refund may exist, so ask under the same key
+    // first. Only when Square plainly refused is a new refund made.
+    const pickUpOnlineTry =
+      registration.cancellationRequestedAt !== undefined &&
+      !registration.refundedAmountCents &&
+      partialCents === undefined;
+    let result = await refundPayments(square, parts, (part) =>
+      pickUpOnlineTry ? fullRefundKey(data.id, part) : freshKey()
+    );
+    if (pickUpOnlineTry && result.failed && isRefundRefused(result.failed.error)) {
+      result = await refundPayments(square, parts, freshKey);
     }
+    const { accepted, failed } = result;
+    if (failed) {
+      await record({ type: 'refund-failed', error: refundErrorText(failed.error) });
+      throw failed.error;
+    }
+    refundId = accepted[0].refundId;
+    refundedNowCents = accepted[0].amountCents;
     refundedAmountCents =
       (registration.refundedAmountCents ?? 0) + refundedNowCents;
   }
@@ -243,12 +285,6 @@ export async function cancelRegistration(
     registration: updated,
     refundId,
   };
-}
-
-/** A refund error's text, kept short enough for the history. */
-function messageOf(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  return message.slice(0, 500);
 }
 
 /**
@@ -328,53 +364,51 @@ async function refundGiftCardRegistration(
     partialCents === undefined
       ? registrationRefundParts(registration)
       : allocateRefundParts(registrationRefundParts(registration), partialCents);
-  for (const part of parts) {
-    try {
-      const refund = await square.paymentsService.refundPayment({
-        paymentId: part.paymentId,
-        amountCents: part.amountCents,
-        // A full refund's key is stable, so a retry after a partial failure
-        // gets the same refunds back. A partial one is not repeatable that
-        // way: a second, later partial refund of the same amount is real.
-        idempotencyKey:
-          partialCents === undefined
-            ? `refund-${registration.id}-${part.kind}`
-            : `refund-${registration.id}-${part.kind}-${part.amountCents}-${Date.now()}`,
-        reason: 'Registration cancelled by admin',
-      });
-      refundIds.push(refund.refundId);
-      if (!squareRefundIds.includes(refund.refundId)) {
-        squareRefundIds.push(refund.refundId);
-        refundedAmountCents += refund.amountCents || part.amountCents;
-      }
-    } catch (error) {
-      if (squareRefundIds.length > known.length) {
-        await RegistrationRepository.update({
-          id: registration.id,
-          refundedAmountCents,
-          lastRefundAt: new Date(),
-          squareRefundIds,
-        });
-      }
-      await record({
-        type: 'refund-failed',
-        error: messageOf(error),
-        ...(refundedAmountCents > 0 && {
-          amountCents: refundedAmountCents,
-          squareRefundIds,
-        }),
-      });
-      const detail = error instanceof Error ? error.message : String(error);
-      const where = part.kind === 'gift-card' ? 'gift card' : 'card';
-      const done =
-        refundIds.length > 0
-          ? `${formatCentsAsDollars(refundedAmountCents)} has been refunded so far. `
-          : '';
-      throwFailedPrecondition(
-        `${done}The ${formatCentsAsDollars(part.amountCents)} refund to the ${where} failed (${detail}). ` +
-          'Try again, or refund it in Square and then mark the registration refunded in Square.'
-      );
+  const { accepted, failed } = await refundPayments(square, parts, (part) =>
+    // A full refund's key is stable, so a retry after a partial failure
+    // gets the same refunds back. A partial one is not repeatable that
+    // way: a second, later partial refund of the same amount is real.
+    partialCents === undefined
+      ? fullRefundKey(registration.id, part)
+      : // Kept short: Square refuses a key over 45 characters.
+        `refund-${registration.id}-${part.kind === 'card' ? 'c' : 'g'}-${Date.now()}`
+  );
+  for (const refund of accepted) {
+    refundIds.push(refund.refundId);
+    if (!squareRefundIds.includes(refund.refundId)) {
+      squareRefundIds.push(refund.refundId);
+      refundedAmountCents += refund.amountCents;
     }
+  }
+
+  if (failed) {
+    if (squareRefundIds.length > known.length) {
+      await RegistrationRepository.update({
+        id: registration.id,
+        refundedAmountCents,
+        lastRefundAt: new Date(),
+        squareRefundIds,
+      });
+    }
+    await record({
+      type: 'refund-failed',
+      error: refundErrorText(failed.error),
+      ...(refundedAmountCents > 0 && {
+        amountCents: refundedAmountCents,
+        squareRefundIds,
+      }),
+    });
+    const { part, error } = failed;
+    const detail = error instanceof Error ? error.message : String(error);
+    const where = part.kind === 'gift-card' ? 'gift card' : 'card';
+    const done =
+      refundIds.length > 0
+        ? `${formatCentsAsDollars(refundedAmountCents)} has been refunded so far. `
+        : '';
+    throwFailedPrecondition(
+      `${done}The ${formatCentsAsDollars(part.amountCents)} refund to the ${where} failed (${detail}). ` +
+        'Try again, or refund it in Square and then mark the registration refunded in Square.'
+    );
   }
 
   return { refundIds, squareRefundIds, refundedAmountCents };
