@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 /** The gates: which routes are public, and which need an admin. */
+const state = vi.hoisted(() => ({ options: undefined as unknown }));
+
 vi.mock('@maple/firebase/functions', () => {
   function builder() {
     const route: Record<string, unknown> = {};
@@ -19,7 +21,10 @@ vi.mock('@maple/firebase/functions', () => {
       get endpoint() {
         return builder();
       },
-      router: (_api: unknown, routes: unknown) => routes,
+      router: (_api: unknown, routes: unknown, options: unknown) => {
+        state.options = options;
+        return routes;
+      },
     },
     Role: { Admin: 'admin' },
     codeLookupThrottles: () => [],
@@ -49,6 +54,10 @@ const PUBLIC = ['getMyWorkShifts', 'saveMyWorkShift', 'deleteMyWorkShift'];
 describe('workShifts router', () => {
   it.each(PUBLIC)('%s is public and throttled, with no Square access', (name) => {
     expect(routes[name]).toEqual({ appCheck: 'monitor', scope: name });
+  });
+
+  it('has room for the Square bundle and PIN hashing', () => {
+    expect(state.options).toEqual({ memory: '512MiB', concurrency: 10 });
   });
 
   it('needs an admin for everything else', () => {
