@@ -33,4 +33,8 @@ export const registrationPayments = Functions.router(registrationPaymentsApi, {
     .usingSecrets(...SQUARE_SECRET_NAMES)
     .usingStrings(...SQUARE_STRING_NAMES, 'ADMIN_ALERT_EMAIL', 'ADMIN_PORTAL_URL')
     .asRoute(cancelOwnRegistration),
+}, {
+  // The shared Square bundle takes about 215MB before any request, and running
+  // out of memory would cut off a refund partway.
+  memory: '512MiB',
 });

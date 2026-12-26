@@ -299,4 +299,8 @@ export const payouts = Functions.router(payoutsApi, {
   getTeacherPayouts: Functions.endpoint
     .requiringRole(Role.Admin)
     .asRoute(getTeacherPayouts),
+}, {
+  // Works out every instructor's pay from all their registrations. At the 256MB
+  // default it ran out once in prod (2026-12-17), which ends a request partway.
+  memory: '512MiB',
 });
