@@ -534,6 +534,9 @@ export async function reserveClassRegistration(
       customerPhone: data.customerPhone || null,
       // Consent to marketing email: an explicit `true` and nothing else.
       marketingOptIn: data.marketingOptIn === true,
+      // Consent to texts, the same way.
+      textReminderOptIn: data.textReminderOptIn === true,
+      textReviewOptIn: data.textReviewOptIn === true,
       quantity: data.quantity,
       additionalAttendees:
         persistedAttendees.length > 0 ? persistedAttendees : null,

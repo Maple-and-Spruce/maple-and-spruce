@@ -61,6 +61,14 @@ function docToRegistration(
     marketingOptIn:
       typeof data.marketingOptIn === 'boolean' ? data.marketingOptIn : undefined,
     marketingOptInResult: data.marketingOptInResult ?? undefined,
+    textReminderOptIn:
+      typeof data.textReminderOptIn === 'boolean'
+        ? data.textReminderOptIn
+        : undefined,
+    textReviewOptIn:
+      typeof data.textReviewOptIn === 'boolean'
+        ? data.textReviewOptIn
+        : undefined,
     quantity: data.quantity,
     additionalAttendees: parseAdditionalAttendees(data.additionalAttendees),
     gift: parseGift(data.gift),
@@ -128,6 +136,12 @@ function docToRegistration(
     ),
     followUpSentAt: data.followUpSentAt
       ? toDate(data.followUpSentAt)
+      : undefined,
+    textReminderSentAt: data.textReminderSentAt
+      ? toDate(data.textReminderSentAt)
+      : undefined,
+    textReviewSentAt: data.textReviewSentAt
+      ? toDate(data.textReviewSentAt)
       : undefined,
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
@@ -376,6 +390,16 @@ export const RegistrationRepository = {
    * filter on "has a note" cheaply, so the caller keeps the ones with one; a
    * month of registrations is a small read.
    */
+  async findTextedForReview(): Promise<Registration[]> {
+    const snapshot = await db
+      .collection(COLLECTION)
+      .where('textReviewSentAt', '>', new Date(0))
+      .get();
+    return snapshot.docs
+      .map((doc) => docToRegistration(doc))
+      .filter((r): r is Registration => r !== undefined);
+  },
+
   async findCreatedSince(since: Date): Promise<Registration[]> {
     const snapshot = await db
       .collection(COLLECTION)
@@ -770,6 +794,21 @@ export const RegistrationRepository = {
       .collection(COLLECTION)
       .doc(id)
       .update({ followUpSentAt: now, updatedAt: now });
+  },
+
+  /**
+   * Record that a text went out, or pass `null` to take that back when it
+   * plainly did not, so the next run tries again.
+   */
+  async setTextSent(
+    id: string,
+    field: 'textReminderSentAt' | 'textReviewSentAt',
+    sentAt: Date | null
+  ): Promise<void> {
+    await db
+      .collection(COLLECTION)
+      .doc(id)
+      .update({ [field]: sentAt, updatedAt: new Date() });
   },
 
   /** A registration read inside a caller's own transaction. */

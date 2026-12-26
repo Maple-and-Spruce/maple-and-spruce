@@ -16,6 +16,7 @@ export function MarketingOptIn({
     <FormControlLabel
       control={
         <Checkbox
+          name="marketingOptIn"
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
           sx={{ pl: 0 }}

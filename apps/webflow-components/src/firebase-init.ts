@@ -202,6 +202,14 @@ function ensureAppCheck(app: FirebaseApp, env: string): void {
 }
 
 /**
+ * Start App Check for a widget that asked for it `later`. Calls made after
+ * this carry a token. Safe to call more than once.
+ */
+export function startAppCheck(env: string): void {
+  ensureAppCheck(getApps()[0], env);
+}
+
+/**
  * How long to wait for the first App Check token before treating this browser
  * as one that cannot get one. reCAPTCHA normally answers in a second or two,
  * and a blocked script already fails after `RECAPTCHA_WAIT_MS`; this is the
@@ -265,7 +273,16 @@ function getEmulatorEndpoint(): { host: string; port: number } {
   return { host: '127.0.0.1', port };
 }
 
-export function getWidgetFunctions(env: string) {
+/**
+ * `appCheck: 'later'` leaves App Check off until `startAppCheck`. Every call
+ * waits for a token once it is on, and the token waits for reCAPTCHA (359kb):
+ * 1.5s on a computer, over 5s on a slow phone. The public reads a widget makes
+ * on mount do not need one, so a widget can fetch first and start it after.
+ */
+export function getWidgetFunctions(
+  env: string,
+  options: { appCheck?: 'now' | 'later' } = {},
+) {
   // 'emulator' uses the dev project so projectId/region match what
   // `firebase emulators:exec --project=maple-and-spruce-dev` boots.
   const config = env === 'prod' ? prodConfig : devConfig;
@@ -277,7 +294,7 @@ export function getWidgetFunctions(env: string) {
     cachedEnv = env;
   }
 
-  ensureAppCheck(getApps()[0], env);
+  if (options.appCheck !== 'later') startAppCheck(env);
 
   const functions = getFunctions(undefined, FUNCTIONS_REGION);
 

@@ -53,5 +53,17 @@ export default declareComponent(RegistrationWidget, {
       options: ['full', 'short'],
       defaultValue: 'full',
     }),
+    // Bind to the class's "Spots Display" field: puts the form in the page's
+    // own HTML instead of a spinner. See `lib/instant-form.ts`.
+    spotsDisplay: props.Text({
+      name: 'Spots Display',
+      defaultValue: '',
+    }),
+    // The two "Text me" boxes.
+    classTexts: props.Variant({
+      name: 'Class Texts',
+      options: ['show', 'hide'],
+      defaultValue: 'hide',
+    }),
   },
 });

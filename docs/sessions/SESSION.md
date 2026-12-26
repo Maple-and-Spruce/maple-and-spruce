@@ -6,6 +6,14 @@
 
 ## Current Status
 
+### Class texts (2026-12-26)
+
+- "Text me class reminders and a review link" at registration, and the jobs that send them through
+  Twilio: reminder at 8 AM, thank-you an hour after class (next morning if it ends after 6 PM). Two texts per class at most. Built and switched off. See `docs/guides/class-texts.md`.
+- **Before merging:** `TWILIO_API_KEY_SECRET` must exist in Secret Manager in dev and prod (a
+  placeholder is fine), or the maple-core deploy fails.
+- **Next:** register the business and campaign with the carriers, then turn it on.
+
 ### Class gifts are "class vouchers", not gift cards (2026-12-26)
 
 - **Why:** a customer could not tell what a class gift card was good for. Two gifts now have two
@@ -911,7 +919,6 @@ product id that no longer resolves):
 - **HopeScholarshipBanner**: warning, no dollar figure. `registeredLessonLength` prop removed.
 - `formatCents` moved to `libs/react/lessons/src/lib/format-cents.ts`.
 
-
 ### Lessons the way Katie runs them (2026-10-04 – 10-05, epic #156, ADR-034)
 
 Katie has about five minutes at the end of a lesson, one in four, to book the next four lessons
@@ -1597,7 +1604,6 @@ Left needing a human, as intended: **three students** — one of Nathan's with n
 no series to infer from, one with a single lesson (correctly refused as not a pattern), and one with
 no lessons at all. There is also a lesson pointing at a deleted student record.
 
-
 ### Standing lesson schedules, PR 1: the arrangement becomes an object (2026-09-04, legacy #797)
 
 Katie and Nathan think in standing arrangements — "Nathan teaches Devin on Tuesdays at 4:00". The
@@ -1638,7 +1644,6 @@ slots rather than rows, and move/skip as first-class actions.
 unrelated footer-snippet fix, after their tests had passed. Rewritten and committed immediately.
 Checkpoint new files before switching branches in a worktree.
 
-
 ### Needs Attention: six invisible states, now a to-do list (2026-09-04, legacy #807)
 
 Six things were already true in the data and none of them surfaced anywhere, so finding any one meant
@@ -1672,7 +1677,6 @@ definition rather than one in a query and a second in a component. Two of them e
 worth keeping: a **no-show counts as unbilled** for private pay (the slot was charged), and a
 **Hope student is never flagged for `autoInvoice`** because `createInvoice` refuses Hope outright, so
 the row would be noise nobody can act on.
-
 
 ### Hope Scholarship billing has a ledger (2026-09-04, legacy #799)
 
@@ -1721,7 +1725,6 @@ the same PR, per the rule.
 **Still open (#83):** the EMA export format, moving payouts to count Hope at *paid* rather than
 *rendered*, and making Hope rates admin-editable. All three wait on answers.
 
-
 ### `no-show` is its own lesson status, and it bills in two directions (2026-09-04, legacy #796)
 
 `LessonStatus` was `scheduled | rendered | cancelled`. Registrations have carried a `no-show` all
@@ -1763,7 +1766,6 @@ answer, and two competing primaries on every past row would slow the common case
 **This unblocks legacy #799.** The Hope submission queue can now exclude no-shows structurally instead of
 hoping a UI filter remembers to.
 
-
 ### Lesson row actions: labelled primary + overflow, per-row progress (2026-09-04, legacy #805)
 
 David: the lesson action buttons are vague, have no progress state, and are a weird pattern. Looking
@@ -1796,7 +1798,6 @@ was a user who could not tell whether their click landed.
 
 `InvoiceList` has the identical pattern (five bare icon buttons plus a nested menu) and is the
 obvious follow-up; left out to keep this reviewable and lesson-focused.
-
 
 ### Lesson inquiries land in the portal (2026-09-04, legacy #795 / epic #80)
 
@@ -2155,7 +2156,6 @@ they exist so the filter can be switched to the reference, which is immune to th
 `category-name` matching has. Function count is net zero: `getRelatedPublicClasses` was deleted.
 
 ---
-
 
 ### Music Together updates banner (2026-08-12)
 

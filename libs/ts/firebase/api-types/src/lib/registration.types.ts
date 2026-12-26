@@ -182,6 +182,9 @@ export interface CreateRegistrationRequest {
   customerPhone?: string;
   /** The buyer ticked "Email me new classes". Only `true` counts as consent. */
   marketingOptIn?: boolean;
+  /** The two "Text me" boxes. Only `true` counts as consent to each. */
+  textReminderOptIn?: boolean;
+  textReviewOptIn?: boolean;
   /**
    * Total spots requested. The server cross-checks against
    * `1 + additionalAttendees.length` so the client and persisted record can
@@ -269,6 +272,9 @@ export interface CreateRegistrationCheckoutLinkRequest {
   customerPhone?: string;
   /** The buyer ticked "Email me new classes". Only `true` counts as consent. */
   marketingOptIn?: boolean;
+  /** The two "Text me" boxes. Only `true` counts as consent to each. */
+  textReminderOptIn?: boolean;
+  textReviewOptIn?: boolean;
   quantity: number;
   additionalAttendees?: Attendee[];
   /** The first seat is a gift for someone else. */

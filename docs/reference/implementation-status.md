@@ -165,6 +165,7 @@ Phased rollout of customer-facing interactions on the Webflow site.
 |---------|--------|----------|
 | Webflow Code Component library | **Complete** | `apps/webflow-components/` |
 | Registration widget (React) | **Complete** | `apps/webflow-components/src/RegistrationWidget.tsx` |
+| Registration form in the page's own HTML | **In Review** | `apps/webflow-components/src/lib/instant-form.ts`. On when Webflow's **Spots Display** prop is bound to the class field |
 | Shadow DOM + MUI styling | **Complete** | `@webflow/emotion-utils` decorator |
 | Shadow DOM + Square SDK | **Complete** | External card mount workaround in `SquareCardForm.tsx` |
 | Published to workspace | **Complete** | Katie's Workspace, "Maple & Spruce Components" |
@@ -480,6 +481,7 @@ survives, and a shared `event_id` keeps the pair from double-counting.
 | Mock MailerLite server, built from live responses | Complete | `libs/firebase/mailerlite-test-mock-server/` |
 | Craft-class order on confirmation (same trigger as Meta + GA4) | Complete (prod shop `189210`) | `send-registration-conversion/` |
 | Opt-in box at registration, added to Class Attendees (#35, #37, #38) | Complete | `docs/guides/class-email-opt-in.md` |
+| Class texts: opt-in, day-of reminder and review link via Twilio | Built, switched off until the carriers approve | `docs/guides/class-texts.md` |
 | Day-after email with the Google review link | Complete | `send-class-reminders/src/lib/class-follow-up.ts` |
 | MailerLite universal script on the Webflow site | Not Started | `docs/guides/mailerlite-revenue-attribution.md` |
 | Refund updates the order; Music Together and Craft Club | Not Started | #262 Phase 3 |

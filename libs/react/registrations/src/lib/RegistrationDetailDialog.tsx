@@ -413,6 +413,18 @@ export function RegistrationDetailDialog({
                 Asked for new class emails
               </Typography>
             )}
+            {(registration.textReminderOptIn ||
+              registration.textReviewOptIn) && (
+              <Typography variant="body2" color="textSecondary">
+                Asked for texts:{' '}
+                {[
+                  registration.textReminderOptIn && 'reminders',
+                  registration.textReviewOptIn && 'a review request',
+                ]
+                  .filter(Boolean)
+                  .join(' and ')}
+              </Typography>
+            )}
           </Box>
 
           <Divider />

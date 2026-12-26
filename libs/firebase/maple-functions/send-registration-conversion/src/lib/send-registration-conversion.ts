@@ -99,6 +99,7 @@ export interface RegistrationConversionData {
   classId?: string;
   customerEmail?: string;
   customerName?: string;
+  /** On the document, and deliberately never sent on; see `buildPurchaseEvent`. */
   customerPhone?: string | null;
   quantity?: number;
   pricePaidCents?: number;
@@ -170,7 +171,8 @@ export function buildPurchaseEvent(
     eventSourceUrl: data.eventSourceUrl || undefined,
     user: {
       email: data.customerEmail,
-      phone: data.customerPhone || undefined,
+      // Never the phone number, not even hashed: the privacy policy promises
+      // that a number given for texts is not shared for marketing.
       firstName,
       lastName,
       // Known unconditionally — this is a Morgantown, WV local business and

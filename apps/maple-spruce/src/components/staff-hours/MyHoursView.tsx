@@ -218,8 +218,7 @@ function Hours({
         </Box>
       ))}
       <Typography variant="body2" color="textSecondary">
-        Lessons are added for you and don&apos;t show here. To change an approved shift, ask David or
-        Katie.
+        To change an approved shift, ask David or Katie.
       </Typography>
       <ShiftDialogs
         editing={editing}

@@ -127,6 +127,7 @@ export { releaseStaleRegistrationHolds } from '@maple/firebase/maple-functions/r
 
 // Registration scheduled functions
 export { sendClassReminders } from '@maple/firebase/maple-functions/send-class-reminders';
+export { sendClassThankYouTexts } from '@maple/firebase/maple-functions/send-class-thank-you-texts';
 export { triggerClassReminders } from '@maple/firebase/maple-functions/trigger-class-reminders';
 
 // Music Together scheduled functions

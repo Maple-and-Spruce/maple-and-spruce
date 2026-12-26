@@ -40,6 +40,7 @@ const calledRoutes: string[] = [];
 vi.mock('./firebase-init', () => ({
   getWidgetFunctions: () => ({ __mock: true }),
   checkWidgetVerification: () => Promise.resolve(true),
+  startAppCheck: vi.fn(),
   routeCallable: (_fns: never, _router: string, route: string) => () => {
     calledRoutes.push(route);
     if (route === 'getPublicClass') {

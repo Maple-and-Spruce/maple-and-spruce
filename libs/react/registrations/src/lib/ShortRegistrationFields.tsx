@@ -17,6 +17,7 @@ import {
 } from '@mui/material';
 import { fonts } from '@maple/react/theme';
 import { MarketingOptIn } from './MarketingOptIn';
+import { TextOptIn, type TextChoices } from './TextOptIn';
 import { shortFormTokens as t } from './short-form-theme';
 import { EmailTypoHint } from './EmailTypoHint';
 
@@ -71,6 +72,10 @@ interface ShortRegistrationFieldsProps {
   discountMessage: { kind: 'applied' | 'notApplied'; text: string } | null;
   marketingOptIn: boolean;
   onMarketingOptInChange: (value: boolean) => void;
+  /** Whether to ask about texts at all. */
+  offerTexts: boolean;
+  texts: TextChoices;
+  onTextsChange: (value: TextChoices) => void;
   phone: string;
   phoneError: string | null;
   onPhoneChange: (value: string) => void;
@@ -115,6 +120,23 @@ export function ShortRegistrationFields(
         checked={props.marketingOptIn}
         onChange={props.onMarketingOptInChange}
       />
+      {props.offerTexts && (
+        <TextOptIn value={props.texts} onChange={props.onTextsChange} />
+      )}
+      {/* Once they ask for texts the number is needed, so it leaves the
+          optional section and sits under the box. */}
+      {(props.texts.reminders || props.texts.review) && (
+        <Field
+          label="Mobile number"
+          type="tel"
+          inputMode="tel"
+          value={props.phone}
+          onChange={(e) => props.onPhoneChange(e.target.value)}
+          error={props.phoneError}
+          autoComplete="tel"
+          required
+        />
+      )}
 
       {group ? (
         <Field
@@ -263,6 +285,7 @@ function MoreDetails({
   onApplyDiscount,
   onDiscountBlur,
   discountMessage,
+  texts,
   phone,
   phoneError,
   onPhoneChange,
@@ -272,9 +295,14 @@ function MoreDetails({
   pricing,
   locked,
 }: ShortRegistrationFieldsProps): ReactElement {
+  const wantsTexts = texts.reminders || texts.review;
   return (
     <Disclosure
-      label="Add a discount code, phone or note"
+      label={
+        wantsTexts
+          ? 'Add a discount code or note'
+          : 'Add a discount code, phone or note'
+      }
       open={moreOpen}
       onToggle={onToggleMore}
     >
@@ -315,15 +343,17 @@ function MoreDetails({
           </Box>
         )}
       </Box>
-      <Field
-        label="Phone (optional)"
-        type="tel"
-        inputMode="tel"
-        value={phone}
-        onChange={(e) => onPhoneChange(e.target.value)}
-        error={phoneError}
-        autoComplete="tel"
-      />
+      {!wantsTexts && (
+        <Field
+          label="Phone (optional)"
+          type="tel"
+          inputMode="tel"
+          value={phone}
+          onChange={(e) => onPhoneChange(e.target.value)}
+          error={phoneError}
+          autoComplete="tel"
+        />
+      )}
       <Field
         label="Note (optional)"
         value={note}

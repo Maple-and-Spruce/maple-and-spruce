@@ -125,6 +125,13 @@ describe('splitName', () => {
 });
 
 describe('buildPurchaseEvent', () => {
+  it('never sends the phone number, as the privacy policy promises', () => {
+    expect(confirmed.customerPhone).toBeTruthy();
+    const event = buildPurchaseEvent(confirmed);
+    expect(event.user).not.toHaveProperty('phone');
+    expect(JSON.stringify(event)).not.toContain('0100');
+  });
+
   it('maps a confirmed registration to a dedup-keyed Purchase', () => {
     const event = buildPurchaseEvent(confirmed);
 
@@ -134,7 +141,6 @@ describe('buildPurchaseEvent', () => {
       actionSource: 'website',
       user: {
         email: 'buyer@example.com',
-        phone: '304-555-0100',
         firstName: 'Jane',
         lastName: 'Doe',
       },

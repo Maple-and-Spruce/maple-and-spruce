@@ -79,6 +79,38 @@ type Story = StoryObj<typeof RegistrationCheckoutForm>;
 export const Default: Story = {};
 
 /**
+ * What the class page's own HTML holds, before the class has loaded: the boxes
+ * work, and nothing can be paid.
+ */
+export const BeforeClassLoads: Story = {
+  args: {
+    detailsLoading: true,
+    offerTexts: true,
+    onCalculateCost: fn(() => new Promise<never>(() => undefined)),
+    publicClass: {
+      id: 'class-001',
+      name: '',
+      slug: '',
+      description: '',
+      sessions: [],
+      durationMinutes: 0,
+      capacity: 3,
+      spotsRemaining: 3,
+      priceCents: 0,
+      skillLevel: 'all-levels',
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText(/Full Name/), 'Robin Ashfield');
+    await expect(canvas.getByLabelText(/Full Name/)).toHaveValue('Robin Ashfield');
+    await expect(canvas.getByText(/3 spots available/)).toBeVisible();
+    await expect(canvas.getByTestId('price-loading')).toHaveAttribute('aria-busy', 'true');
+    await expect(canvas.getByRole('button', { name: /Register & Pay/ })).toBeDisabled();
+  },
+};
+
+/**
  * Class with only one spot remaining — quantity is capped at 1.
  */
 export const OneSpotLeft: Story = {
@@ -317,5 +349,21 @@ export const PriceFailed: Story = {
       canvas.getByRole('button', { name: 'Update price' })
     ).toBeInTheDocument();
     await expect(args.onSubmit).not.toHaveBeenCalled();
+  },
+};
+
+/** Asking for texts shows the terms and turns the phone number into a must. */
+export const AsksForTexts: Story = {
+  args: { offerTexts: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole('checkbox', { name: 'Ask me for a review of my class' });
+    await expect(box).not.toBeChecked();
+    await expect(canvas.getByLabelText('Phone Number (optional)')).not.toBeRequired();
+    await userEvent.click(box);
+    await expect(canvas.getByText(/Reply STOP to end or HELP/)).toBeVisible();
+    await expect(canvas.getByLabelText(/Mobile Number/)).toBeRequired();
+    await userEvent.click(box);
+    await expect(canvas.queryByText(/Reply STOP/)).toBeNull();
   },
 };
