@@ -620,17 +620,26 @@ describe('sendClassReminders (via triggerClassReminders)', () => {
       expect(await listReminderMail()).toHaveLength(1);
     });
 
-    it('respects an opt-out', async () => {
+    it('stops for someone who uses the link in the email', async () => {
       await loadTemplate();
-      await seedYesterday('left@example.com');
-      await setFirestoreDoc(
-        'emailOptOuts',
-        encodeURIComponent('left@example.com'),
-        { email: 'left@example.com', source: 'link' }
-      );
+      await seedYesterday('robin@example.com');
+      await callTriggerAsAdmin(adminUser.idToken);
+      const [mail] = await listReminderMail();
+      const { template } = mail.data as {
+        template: { data: Record<string, string> };
+      };
+      const token = template.data['optOutUrl'].split('#')[1];
+      const optOut = await callFunction({
+        functionName: 'classWaitlist/optOutOfWaitlistEmails',
+        data: { token },
+      });
+      expect(optOut.status).toBe(200);
+
+      // Another registration, with no sent stamp: only the opt-out stops it.
+      await seedYesterday('robin@example.com');
       const result = await callTriggerAsAdmin(adminUser.idToken);
       expect(result.data?.followUps.skippedOptedOut).toBe(1);
-      expect(await listReminderMail()).toHaveLength(0);
+      expect(await listReminderMail()).toHaveLength(1);
     });
   });
 

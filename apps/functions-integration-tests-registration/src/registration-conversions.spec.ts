@@ -625,7 +625,12 @@ describe('Meta CAPI Purchase triggers', () => {
 
       await setMailerLiteFailure(503);
       try {
-        await confirm(id, { customerEmail: email, marketingOptIn: true });
+        await confirm(id, {
+          customerEmail: email,
+          marketingOptIn: true,
+          // A real timestamp, as checkout writes it: the job looks it up by date.
+          createdAt: new Date(),
+        });
         const deadline = Date.now() + TRIGGER_WAIT_TIMEOUT_MS;
         while (Date.now() < deadline && !(await signupsFor(email)).length) {
           await new Promise((resolve) => setTimeout(resolve, 400));
