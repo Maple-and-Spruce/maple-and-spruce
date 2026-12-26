@@ -126,5 +126,8 @@ export const productCatalog = Functions.router(productCatalogApi,
     // instance carried on and finished, so the dialog reported a failure for a
     // run that had worked. 9 minutes covers a few hundred drafts.
     timeoutSeconds: 540,
+    // The shared Square bundle takes about 215MB before any request, and
+    // getSalesSummary reads two months of orders on top. It ran out at 256MB.
+    memory: '512MiB',
   },
 );
