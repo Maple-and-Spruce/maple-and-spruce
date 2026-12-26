@@ -832,6 +832,18 @@ The first render must also match the server's, which has no URL and no `window`:
 `shadow-dom-emotion.spec.tsx` hydrates a real server render; its fixture is refreshed with
 `npx vitest run apps/webflow-components/src/lib/shadow-dom-emotion.ssr.spec.tsx -u`.
 
+**Put the form in the server's HTML, not a spinner.** The class registration form does
+(`apps/webflow-components/src/lib/instant-form.ts`): the "Spots Display" prop is bound to the CMS, so
+the server knows the class is open and renders the real form, and the class replaces the stand-in
+when it arrives. Four rules make that safe:
+
+- **Keep one form mounted throughout.** Swapping a placeholder for the real form loses typing and focus.
+- **Take over what was typed before React arrived.** React leaves it in the box but does not know it,
+  and clears it on the next change.
+- **Nothing browser-dependent until the data is in**, or React throws the server's HTML away.
+- **Read first, start App Check after** (`getWidgetFunctions(env, { appCheck: 'later' })`, then
+  `startAppCheck`). Once it is on, every call waits for reCAPTCHA. Public reads don't need a token.
+
 ---
 
 ## Error Handling

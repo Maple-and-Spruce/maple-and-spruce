@@ -5,7 +5,14 @@
  * Reuses RegistrationCheckoutForm and related components from the existing library.
  * No Next.js dependencies — all routing/navigation is handled inline.
  */
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useMemo,
+  useRef,
+} from 'react';
 import {
   Box,
   Typography,
@@ -60,6 +67,7 @@ import {
   checkWidgetVerification,
   getWidgetFunctions,
   routeCallable,
+  startAppCheck,
 } from './firebase-init';
 import {
   trackAddClassToCart,
@@ -70,6 +78,12 @@ import {
 import { readMetaAttribution } from './lib/meta-attribution';
 import { readGaAttribution } from './lib/ga-attribution';
 import { warmup } from './lib/warmup';
+import {
+  classFromSpotsDisplay,
+  HOLD_FORM_SCRIPT,
+  isHostedCheckoutReturn,
+  releaseHeldForm,
+} from './lib/instant-form';
 import { scrollToConfirmation } from './lib/scroll-to-confirmation';
 import { AddToCalendarButton, AddToCalendarOptions } from './AddToCalendar';
 import { ShareClass } from './ShareClass';
@@ -300,6 +314,13 @@ interface RegistrationWidgetProps {
    * number, or people would sign up for texts that never come.
    */
   classTexts?: string;
+  /**
+   * The class's "Spots Display" from the Webflow CMS, such as "3 spots
+   * remaining". With it, the form is in the page's own HTML and can be typed
+   * in before anything else has loaded. Without it (or for a full class or
+   * private hours) the widget shows a spinner until the class arrives.
+   */
+  spotsDisplay?: string;
 }
 
 /** What a gift card paid, for the success screen (#301). Last 4 only. */
@@ -438,6 +459,7 @@ export function RegistrationWidget({
   giftCardsEnabled,
   formLayout,
   classTexts,
+  spotsDisplay,
 }: RegistrationWidgetProps) {
   const digitalWalletsEnabled = showDigitalWallets === 'show';
   const giftCardsOn = giftCardsEnabled === 'show';
@@ -453,7 +475,23 @@ export function RegistrationWidget({
     );
   }, []);
 
-  const functions = useMemo(() => getWidgetFunctions(env), [env]);
+  const functions = useMemo(
+    () => getWidgetFunctions(env, { appCheck: 'later' }),
+    [env]
+  );
+
+  // What the form can start with before the class arrives, from the CMS.
+  const [awaitingPayment, setAwaitingPayment] = useState(false);
+  const startingClass = useMemo(
+    () => classFromSpotsDisplay(classId, spotsDisplay),
+    [classId, spotsDisplay]
+  );
+  // A buyer back from paying on Square must not be shown a blank form. The
+  // server cannot tell, so its HTML hides the form for them until this runs.
+  useLayoutEffect(() => {
+    if (isHostedCheckoutReturn()) setAwaitingPayment(true);
+    releaseHeldForm();
+  }, []);
 
   // Fetch class details on mount
   useEffect(() => {
@@ -553,6 +591,11 @@ export function RegistrationWidget({
 
         const publicClass = classResult.data.class;
 
+        // Joining the waitlist and paying need App Check; reading did not.
+        // Before the form is told, since it asks at once if this browser can
+        // get a token.
+        startAppCheck(env);
+
         // Hosted-checkout return: Square sends the buyer back with ?reg=<id>
         // after paying. Verify the payment landed (the webhook is the source of
         // truth — never trust the param) and show a real confirmation instead
@@ -592,7 +635,7 @@ export function RegistrationWidget({
     };
 
     fetchClass();
-  }, [classId, functions]);
+  }, [classId, env, functions]);
 
   // Counted once per class page, on the first change to any field.
   const startedClassId = useRef<string | null>(null);
@@ -604,6 +647,15 @@ export function RegistrationWidget({
       { classId: cls.id, className: cls.name, priceCents: cls.priceCents }
     );
   }, []);
+
+  // The first change can come before the class it is about.
+  const startedEarly = useRef(false);
+  useEffect(() => {
+    if (state.status === 'ready' && startedEarly.current) {
+      startedEarly.current = false;
+      handleFormStarted(state.publicClass);
+    }
+  }, [state, handleFormStarted]);
 
   const handleCalculateCost = useCallback(
     async (
@@ -801,10 +853,27 @@ export function RegistrationWidget({
     [state]
   );
 
+  // One form from the first moment to the last, so nothing typed is lost when
+  // the class arrives: it goes from the stand-in to the real class in place.
+  const formClass =
+    state.status === 'ready'
+      ? state.registrationOpen &&
+        state.publicClass.spotsRemaining > 0 &&
+        squareAppId
+        ? state.publicClass
+        : undefined
+      : state.status === 'loading' && !awaitingPayment && squareAppId
+        ? startingClass
+        : undefined;
+  const detailsLoading = state.status === 'loading';
+
   return (
     <ThemeProvider theme={theme}>
       <Box sx={{ width: '100%' }}>
-        {state.status === 'loading' && (
+        {startingClass && (
+          <script dangerouslySetInnerHTML={{ __html: HOLD_FORM_SCRIPT }} />
+        )}
+        {state.status === 'loading' && !formClass && (
           <Box
             sx={{
               display: 'flex',
@@ -839,9 +908,8 @@ export function RegistrationWidget({
           </Box>
         )}
 
-        {state.status === 'ready' && (
+        {state.status === 'ready' && !formClass && (
           <>
-            {/* Registration Form */}
             {!state.registrationOpen ? (
               <RegistrationClosedPanel />
             ) : state.publicClass.spotsRemaining <= 0 ? (
@@ -849,39 +917,48 @@ export function RegistrationWidget({
                 classId={state.publicClass.id}
                 functions={functions}
               />
-            ) : !squareAppId ? (
+            ) : (
               <Alert severity="warning">
                 Registration is not currently available. Please contact us at
                 katie@mapleandsprucefolkarts.com to register.
               </Alert>
-            ) : (
-              <Box onChangeCapture={() => handleFormStarted(state.publicClass)}>
-                <RegistrationCheckoutForm
-                  publicClass={state.publicClass}
-                  squareApplicationId={squareAppId}
-                  squareLocationId={squareLocationId}
-                  applePayCheckoutUrl={digitalWalletsEnabled ? applePayCheckoutUrl : undefined}
-                  showDigitalWallets={digitalWalletsEnabled}
-                  requiredAgreements={state.requiredAgreements}
-                  onCalculateCost={handleCalculateCost}
-                  onSubmit={handleSubmit}
-                  onHostedCheckout={handleHostedCheckout}
-                  onSuccess={handleSuccess}
-                  onJoinHourWaitlist={handleJoinHourWaitlist}
-                  onPreviewGiftCard={
-                    giftCardsOn ? handlePreviewGiftCard : undefined
-                  }
-                  checkBrowserVerification={checkWidgetVerification}
-                  offerTexts={classTexts === 'show'}
-                  layout={
-                    formLayout === 'short' || previewingNewDesign
-                      ? 'short'
-                      : 'full'
-                  }
-                />
-              </Box>
             )}
           </>
+        )}
+
+        {/* Registration Form */}
+        {formClass && (
+          <Box
+            // Private hours start from their own first open hour.
+            key={formClass.format ?? 'seats'}
+            onChangeCapture={() => {
+              if (state.status === 'ready') handleFormStarted(state.publicClass);
+              else startedEarly.current = true;
+            }}
+          >
+            <RegistrationCheckoutForm
+              publicClass={formClass}
+              detailsLoading={detailsLoading}
+              squareApplicationId={squareAppId}
+              squareLocationId={squareLocationId}
+              applePayCheckoutUrl={digitalWalletsEnabled ? applePayCheckoutUrl : undefined}
+              showDigitalWallets={digitalWalletsEnabled}
+              requiredAgreements={
+                state.status === 'ready' ? state.requiredAgreements : undefined
+              }
+              onCalculateCost={handleCalculateCost}
+              onSubmit={handleSubmit}
+              onHostedCheckout={handleHostedCheckout}
+              onSuccess={handleSuccess}
+              onJoinHourWaitlist={handleJoinHourWaitlist}
+              onPreviewGiftCard={giftCardsOn ? handlePreviewGiftCard : undefined}
+              checkBrowserVerification={checkWidgetVerification}
+              offerTexts={classTexts === 'show'}
+              layout={
+                formLayout === 'short' || previewingNewDesign ? 'short' : 'full'
+              }
+            />
+          </Box>
         )}
 
         {state.status === 'confirmed' && (

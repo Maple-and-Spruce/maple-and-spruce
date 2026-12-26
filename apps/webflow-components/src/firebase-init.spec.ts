@@ -90,6 +90,18 @@ describe('getWidgetFunctions → App Check', () => {
     });
   });
 
+  it('waits to be told, for a widget that reads first', async () => {
+    const mod = await load();
+    mod.RECAPTCHA_ENTERPRISE_SITE_KEY.prod = 'site-key-prod';
+
+    mod.getWidgetFunctions('prod', { appCheck: 'later' });
+    expect(mocks.initializeAppCheck).not.toHaveBeenCalled();
+
+    mod.startAppCheck('prod');
+    mod.startAppCheck('prod');
+    expect(mocks.initializeAppCheck).toHaveBeenCalledOnce();
+  });
+
   it('uses the dev key for the dev project', async () => {
     const mod = await load();
     mod.RECAPTCHA_ENTERPRISE_SITE_KEY.dev = 'site-key-dev';

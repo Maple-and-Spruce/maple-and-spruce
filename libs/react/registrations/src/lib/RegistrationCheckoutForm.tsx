@@ -1,6 +1,13 @@
 'use client';
 
-import { useCallback, useMemo, useReducer, useRef, useEffect } from 'react';
+import {
+  useCallback,
+  useMemo,
+  useReducer,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+} from 'react';
 import {
   Box,
   Typography,
@@ -12,6 +19,7 @@ import {
   FormControlLabel,
   IconButton,
   Link,
+  Skeleton,
   ThemeProvider,
 } from '@mui/material';
 import {
@@ -350,9 +358,26 @@ interface RegistrationCheckoutFormProps {
   layout?: RegistrationFormLayout;
   /** Offer the two "Text me" boxes. Default false. */
   offerTexts?: boolean;
+  /**
+   * `publicClass` is a stand-in with only its id and seat count, and the real
+   * class and its agreements are still on their way. The fields work, so a
+   * buyer can start at once; nothing can be paid until this turns false.
+   *
+   * This is also what Webflow's server renders, so while it is true the form
+   * must not depend on the browser, or React throws the server's HTML away.
+   */
+  detailsLoading?: boolean;
 }
 
 export type RegistrationFormLayout = 'full' | 'short';
+
+/** Read a signal only so that a computed runs again when it changes. */
+function dependOn(signal: { readonly value: unknown }): unknown {
+  return signal.value;
+}
+
+/** One list, not a new one each render, which would look like a change. */
+const NO_AGREEMENTS: RequiredAgreementTemplate[] = [];
 
 export function RegistrationCheckoutForm({
   publicClass,
@@ -360,7 +385,7 @@ export function RegistrationCheckoutForm({
   squareLocationId,
   applePayCheckoutUrl,
   showDigitalWallets = false,
-  requiredAgreements = [],
+  requiredAgreements = NO_AGREEMENTS,
   onCalculateCost,
   onSubmit,
   onHostedCheckout,
@@ -370,8 +395,15 @@ export function RegistrationCheckoutForm({
   checkBrowserVerification,
   layout = 'full',
   offerTexts = false,
+  detailsLoading = false,
 }: RegistrationCheckoutFormProps) {
   useSignals();
+  // Computed signals do not notice a changed prop. Those that read the class
+  // or its agreements also read this, which is bumped when the real ones land.
+  const detailsVersion = useSignal(0);
+  useLayoutEffect(() => {
+    detailsVersion.value += 1;
+  }, [publicClass, requiredAgreements, detailsLoading, detailsVersion]);
   const isShort = layout === 'short';
 
   // Customer info
@@ -410,6 +442,8 @@ export function RegistrationCheckoutForm({
   const waitlistDay = hourDays.find((d) =>
     d.hours.some((h) => h.start === waitlistSlot.value)
   );
+
+  const formRef = useRef<HTMLDivElement | null>(null);
 
   // Quantity is derived: registrant + extras. Kept as a computed so all the
   // existing pricing/capacity code that reads `quantity.value` still works.
@@ -467,7 +501,7 @@ export function RegistrationCheckoutForm({
   // Square's hosted page, before the buyer has pressed anything.
   const browserUnverified = useSignal(false);
   useEffect(() => {
-    if (!checkBrowserVerification) return;
+    if (!checkBrowserVerification || detailsLoading) return;
     let active = true;
     checkBrowserVerification()
       .then((verified) => {
@@ -481,7 +515,7 @@ export function RegistrationCheckoutForm({
     return () => {
       active = false;
     };
-  }, [checkBrowserVerification, browserUnverified]);
+  }, [checkBrowserVerification, browserUnverified, detailsLoading]);
   const quantityWarning = useSignal<string | null>(null);
   // Gate field errors until the user has attempted a submit once — mirrors
   // the ClassForm/ArtistForm pattern so users aren't yelled at mid-typing.
@@ -497,6 +531,7 @@ export function RegistrationCheckoutForm({
   // needs a signature now: the buyer cannot sign for the person coming.
   const canGiveSeat = !isPrivateHours && !hasRequiredAgreements;
   const giftPayload = useComputed<RegistrationGiftInput | undefined>(() => {
+    dependOn(detailsVersion);
     const seat = giftSeat.value;
     if (!canGiveSeat || !seat.isGift) return undefined;
     const message = seat.message.trim();
@@ -509,19 +544,23 @@ export function RegistrationCheckoutForm({
         : {}),
     };
   });
-  const allAgreementsSigned = useComputed(
-    () =>
+  const allAgreementsSigned = useComputed(() => {
+    dependOn(detailsVersion);
+    return (
       !hasRequiredAgreements ||
-      requiredAgreements.every((a) =>
-        signedAgreements.value.has(a.templateId)
-      )
-  );
+      requiredAgreements.every((a) => signedAgreements.value.has(a.templateId))
+    );
+  });
 
   // Derived state — guaranteed in sync with its inputs.
-  const isFull = useComputed(() => publicClass.spotsRemaining <= 0);
-  const maxQuantity = useComputed(() =>
-    Math.min(10, publicClass.spotsRemaining)
-  );
+  const isFull = useComputed(() => {
+    dependOn(detailsVersion);
+    return publicClass.spotsRemaining <= 0;
+  });
+  const maxQuantity = useComputed(() => {
+    dependOn(detailsVersion);
+    return Math.min(10, publicClass.spotsRemaining);
+  });
   const discountApplied = useComputed(
     () => (costBreakdown.value?.discountAmountCents ?? 0) > 0
   );
@@ -769,9 +808,47 @@ export function RegistrationCheckoutForm({
     ]
   );
 
-  // Calculate initial cost on mount
+  // Work out the first price as soon as there is someone to show it to. That
+  // does not wait for the class details, but on a past class's page this form
+  // is hidden, and the server refuses to price a class that has begun.
+  const firstPriceAsked = useRef(false);
   useEffect(() => {
-    calculateCost(quantity.value, '');
+    if (firstPriceAsked.current) return;
+    if (detailsLoading && !formRef.current?.getClientRects().length) return;
+    firstPriceAsked.current = true;
+    void calculateCost(quantity.value, '');
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [detailsLoading]);
+
+  // The server's HTML can be typed in before React arrives. React keeps the
+  // text in the boxes but does not know about it, and would clear it on the
+  // next change, so take it over first.
+  useLayoutEffect(() => {
+    const form = formRef.current;
+    if (!form) return;
+    const text = (name: string): string =>
+      form.querySelector<HTMLInputElement>(`[name="${name}"]`)?.value ?? '';
+    const ticked = (selector: string): boolean =>
+      form.querySelector<HTMLInputElement>(selector)?.checked ?? false;
+    batch(() => {
+      if (text('customerName')) customerName.value = text('customerName');
+      if (text('customerEmail')) customerEmail.value = text('customerEmail');
+      if (text('customerPhone')) {
+        customerPhone.value = formatPhoneNumber(text('customerPhone'));
+      }
+      if (text('notes')) notes.value = text('notes');
+      if (text('discountCode')) {
+        discountCode.value = text('discountCode').toUpperCase();
+      }
+      if (ticked('[name="marketingOptIn"]')) marketingOptIn.value = true;
+      const reminders = ticked('[name="textReminders"]');
+      const review = ticked('[name="textReview"]');
+      if (reminders || review) textChoices.value = { reminders, review };
+      if (ticked('input[type="radio"][value="gift"]')) {
+        giftSeat.value = { ...giftSeat.value, isGift: true };
+      }
+    });
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   const handleAddAttendee = useCallback(() => {
@@ -1165,6 +1242,8 @@ export function RegistrationCheckoutForm({
   const showApplePay =
     !!applePayCheckoutUrl &&
     showDigitalWallets &&
+    // Depends on the browser, so not in what the server renders.
+    !detailsLoading &&
     canUseApplePay &&
     !nothingLeftToPay.value &&
     // The Apple Pay token goes through the same refused endpoint.
@@ -1276,7 +1355,6 @@ export function RegistrationCheckoutForm({
   // BEFORE PAYING: a current price, and in the short layout moving to a
   // missing answer.
   // ============================================================
-  const formRef = useRef<HTMLDivElement | null>(null);
   const waiverRef = useRef<HTMLDivElement | null>(null);
   const extraPeopleOpen = useSignal(false);
   const moreOpen = useSignal(false);
@@ -1294,6 +1372,7 @@ export function RegistrationCheckoutForm({
    * In the short layout, a missing answer is also opened and focused.
    */
   const readyToPay = (): boolean => {
+    if (detailsLoading) return false;
     showValidationErrors.value = true;
     if (!isValid.value || !allAgreementsSigned.value) {
       if (!isShort) return false;
@@ -1347,6 +1426,7 @@ export function RegistrationCheckoutForm({
   // Paying waits while a gift card is being checked, and while the price is
   // being worked out.
   const payDisabled =
+    detailsLoading ||
     isButtonDisabled.value ||
     giftCardStatus.value.kind === 'applying' ||
     isCalculating.value;
@@ -1366,10 +1446,12 @@ export function RegistrationCheckoutForm({
     if (isCalculating.value) {
       return costBreakdown.value ? 'Updating price…' : null;
     }
+    // Not asked for yet, so there is nothing to update.
+    if (!costBreakdown.value && !priceFailed.value) return null;
     return priceIsCurrent.value ? null : 'Update price';
   };
   const hostedDisabled =
-    isSubmitting.value || (!isShort && isCalculating.value);
+    detailsLoading || isSubmitting.value || (!isShort && isCalculating.value);
 
   // Bring a payment error to the buyer. It sits beside the pay button, and on
   // a phone the button can still be below the fold after the keyboard closes.
@@ -1547,6 +1629,7 @@ export function RegistrationCheckoutForm({
         flexDirection: 'column',
         gap: 3,
         ...(isShort ? { color: 'text.primary' } : {}),
+        ...(detailsLoading ? floatLabelsWithoutScript : {}),
       }}
     >
       {isFull.value && (
@@ -1740,6 +1823,10 @@ export function RegistrationCheckoutForm({
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <TextField
                 label="Full Name"
+                name="customerName"
+                autoComplete="name"
+                // A blank one tells CSS whether the box is empty.
+                placeholder=" "
                 value={customerName.value}
                 onChange={(e) => (customerName.value = e.target.value)}
                 error={!!getFieldError('customerName')}
@@ -1750,6 +1837,9 @@ export function RegistrationCheckoutForm({
               <TextField
                 label="Email Address"
                 type="email"
+                name="customerEmail"
+                autoComplete="email"
+                placeholder=" "
                 value={customerEmail.value}
                 onChange={(e) => {
                   customerEmail.value = e.target.value;
@@ -1781,6 +1871,8 @@ export function RegistrationCheckoutForm({
                 }
                 required={wantsTexts.value}
                 type="tel"
+                name="customerPhone"
+                autoComplete="tel"
                 value={customerPhone.value}
                 onChange={(e) =>
                   (customerPhone.value = formatPhoneNumber(e.target.value))
@@ -1792,6 +1884,7 @@ export function RegistrationCheckoutForm({
               />
               <TextField
                 label="Notes (optional)"
+                name="notes"
                 value={notes.value}
                 onChange={(e) => (notes.value = e.target.value)}
                 multiline
@@ -1972,6 +2065,8 @@ export function RegistrationCheckoutForm({
             <Box sx={{ display: 'flex', gap: 1 }}>
               <TextField
                 label="Enter code"
+                name="discountCode"
+                placeholder=" "
                 value={discountCode.value}
                 onChange={(e) =>
                   (discountCode.value = e.target.value.toUpperCase())
@@ -2020,15 +2115,20 @@ export function RegistrationCheckoutForm({
               We couldn&apos;t load the price. Check your connection and try
               again.
             </Alert>
+          ) : costBreakdown.value ? (
+            <Box
+              aria-busy={isCalculating.value}
+              sx={{ opacity: priceIsCurrent.value ? 1 : 0.5 }}
+            >
+              <CostSummary cost={costBreakdown.value} />
+            </Box>
           ) : (
-            costBreakdown.value && (
-              <Box
-                aria-busy={isCalculating.value}
-                sx={{ opacity: priceIsCurrent.value ? 1 : 0.5 }}
-              >
-                <CostSummary cost={costBreakdown.value} />
-              </Box>
-            )
+            <Skeleton
+              variant="rounded"
+              height={150}
+              aria-busy="true"
+              data-testid="price-loading"
+            />
           )}
         </>
       )}
@@ -2323,6 +2423,26 @@ export function RegistrationCheckoutForm({
     form
   );
 }
+
+/**
+ * MUI moves a box's label out of the way with JavaScript. Until that arrives,
+ * the same in CSS, so early typing does not land on top of the label.
+ */
+const typedOrFocused =
+  '& .MuiTextField-root:is(:focus-within, :has(input:not(:placeholder-shown), textarea:not([aria-hidden], :placeholder-shown)))';
+const floatLabelsWithoutScript = {
+  [`${typedOrFocused} .MuiInputLabel-root`]: {
+    transform: 'translate(14px, -9px) scale(0.75)',
+    maxWidth: 'calc(133% - 32px)',
+  },
+  [`${typedOrFocused} .MuiOutlinedInput-notchedOutline legend`]: {
+    maxWidth: '100%',
+  },
+  // The hint sits where the label is, until the label moves.
+  '& .MuiTextField-root:not(:focus-within) .MuiInputBase-input::placeholder': {
+    opacity: 0,
+  },
+} as const;
 
 /** Inline for the same reason as the pay button it sits above. */
 const shortPayNoteStyle = {
