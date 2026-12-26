@@ -48,12 +48,33 @@ export function isHostedCheckoutReturn(): boolean {
 const HOLD_STYLE_ID = 'ms-hold-registration-form';
 
 /**
- * Runs from the server's HTML, before the widget's code arrives. Someone back
- * from paying on Square would otherwise see a blank form and might pay again,
- * so hide it until the widget can say "Confirming your payment".
+ * Runs from the server's HTML, before anything is drawn, and hides the form
+ * for the two visitors the server could not know about:
+ *
+ * - Someone back from paying on Square, who would see a blank form and might
+ *   pay again.
+ * - Someone on the page of a class that has begun. The page hides
+ *   registration for a past class, but only once it has fully loaded, so the
+ *   form showed for up to 2.5 seconds on a slow phone.
+ *
+ * The class's start is on the page's hero, as `data-start` ("December 8,
+ * 2026") and `data-time` ("6:30 PM"), both in studio time. GMT-4 is right in
+ * summer and an hour early in winter, and with no clear time the day itself
+ * counts. Holding too early only means the spinner, as before.
+ *
+ * Kept to plain old JavaScript: nothing compiles it.
  */
-export const HOLD_FORM_SCRIPT = `if(/[?&]reg=/.test(location.search)&&!document.getElementById('${HOLD_STYLE_ID}')){var s=document.createElement('style');s.id='${HOLD_STYLE_ID}';s.textContent='code-island{visibility:hidden}';document.head.appendChild(s)}`;
+export const HOLD_FORM_SCRIPT = `(function(){
+var h=document.querySelector('[data-start]'),c=h&&/\\d{1,2}:\\d{2}\\s*[AP]M/i.exec(h.getAttribute('data-time')||'');
+var t=h?Date.parse(h.getAttribute('data-start')+' '+(c?c[0]:'12:00 AM')+' GMT-0400'):NaN;
+if(!/[?&]reg=/.test(location.search)&&!(t<=Date.now()))return;
+if(document.getElementById('${HOLD_STYLE_ID}'))return;
+var s=document.createElement('style');s.id='${HOLD_STYLE_ID}';s.textContent='code-island{visibility:hidden}';document.head.appendChild(s);
+})()`;
 
-export function releaseHeldForm(): void {
-  document.getElementById(HOLD_STYLE_ID)?.remove();
+/** Show the widget again. True if the form was being held back. */
+export function releaseHeldForm(): boolean {
+  const style = document.getElementById(HOLD_STYLE_ID);
+  style?.remove();
+  return !!style;
 }

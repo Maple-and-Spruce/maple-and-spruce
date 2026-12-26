@@ -202,8 +202,8 @@ describe('until the class arrives', () => {
   });
 });
 
-describe('back from paying on Square', () => {
-  it('hides the form before the script, then waits instead of showing it', async () => {
+describe('visitors who must not see the form', () => {
+  it('hides it from a buyer back from Square, then waits instead of showing it', async () => {
     window.history.replaceState(null, '', '/?reg=reg-1');
     const page = servePage();
     runInlineScript();
@@ -217,6 +217,36 @@ describe('back from paying on Square', () => {
       expect(screen.getByText(/Confirming your payment/)).toBeInTheDocument()
     );
     expect(box('customerName')).toBeNull();
+  });
+
+  it.each([
+    ['begun an hour ago', 'December 8, 2026', '6:30 PM', '2026-12-09T00:30:00Z', true],
+    ['begun, in summer time', 'July 8, 2026', '6:30 PM', '2026-07-08T22:31:00Z', true],
+    ['of last year', 'December 8, 2025', '6:30 PM', '2026-12-08T12:00:00Z', true],
+    ['later today', 'December 8, 2026', '6:30 PM', '2026-12-08T20:00:00Z', false],
+    ['next year', 'January 10, 2027', '1:30 PM', '2026-12-26T12:00:00Z', false],
+    ['today, at no one time', 'December 8, 2026', 'Varies', '2026-12-08T12:00:00Z', true],
+    ['tomorrow, at no one time', 'December 9, 2026', 'Varies', '2026-12-08T12:00:00Z', false],
+    ['with no date', '', '', '2026-12-08T12:00:00Z', false],
+  ])('for a class %s', (_when, start, time, now, held) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
+    try {
+      document.body.innerHTML = `<div data-start="${start}" data-time="${time}"></div>`;
+      runInlineScript();
+      expect(releaseHeldForm()).toBe(held);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never shows the form on a class that has begun', async () => {
+    document.body.innerHTML = '<div data-start="December 8, 2020" data-time="6:30 PM"></div>';
+    const page = servePage();
+    runInlineScript();
+    await scriptArrives(page);
+    expect(box('customerName')).toBeNull();
+    await act(async () => server.answerClass({ ...CLASS, registrationOpen: false }));
+    expect(await screen.findByText('Registration is closed')).toBeInTheDocument();
   });
 
   it('leaves everyone else alone', () => {
