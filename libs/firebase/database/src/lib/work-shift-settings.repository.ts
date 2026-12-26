@@ -7,7 +7,7 @@
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { getDb } from './utilities/database.config';
-import type { WorkShiftPaySettings } from '@maple/ts/domain';
+import { WORK_SHIFT_KINDS, type WorkShiftPaySettings, type WorkShiftRates } from '@maple/ts/domain';
 
 const scryptAsync = promisify(scrypt) as (
   password: string,
@@ -19,6 +19,15 @@ const KEY_LENGTH = 32;
 
 function docRef() {
   return getDb().collection('appConfig').doc('workShifts');
+}
+
+/** Only known kinds, and only those with a rate: Firestore refuses undefined. */
+function pickRates(rates: WorkShiftRates): WorkShiftRates {
+  const picked: WorkShiftRates = {};
+  for (const kind of WORK_SHIFT_KINDS) {
+    if (rates[kind] !== undefined) picked[kind] = rates[kind];
+  }
+  return picked;
 }
 
 export interface StoredWorkShiftSettings {
@@ -35,10 +44,7 @@ export const WorkShiftSettingsRepository = {
       hasPin,
       settings: {
         teamMemberId: data['teamMemberId'],
-        rateCents: {
-          shop: data['rateCents'].shop,
-          handyman: data['rateCents'].handyman,
-        },
+        rateCents: pickRates(data['rateCents']),
       },
     };
   },
@@ -58,7 +64,7 @@ export const WorkShiftSettingsRepository = {
     await docRef().set(
       {
         teamMemberId: settings.teamMemberId,
-        rateCents: { shop: settings.rateCents.shop, handyman: settings.rateCents.handyman },
+        rateCents: pickRates(settings.rateCents),
         ...pinFields,
         updatedAt: new Date(),
         updatedByUid: updatedByUid ?? null,

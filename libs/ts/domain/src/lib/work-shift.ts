@@ -12,12 +12,13 @@
 import { SCHEDULE_TIME_ZONE } from './student-lesson-schedule';
 import { minutesOfDayInZone, zonedDateKey } from './schedule-format';
 
-export const WORK_SHIFT_KINDS = ['shop', 'handyman'] as const;
+export const WORK_SHIFT_KINDS = ['shop', 'handyman', 'lessons'] as const;
 export type WorkShiftKind = (typeof WORK_SHIFT_KINDS)[number];
 
 export const WORK_SHIFT_KIND_LABELS: Record<WorkShiftKind, string> = {
   shop: 'Shop',
   handyman: 'Handyman',
+  lessons: 'Lessons',
 };
 
 /**
@@ -54,10 +55,24 @@ export interface WorkShift extends StaffWorkShift {
   squareTimecardId?: string;
 }
 
+/**
+ * Hourly pay by kind of work. A kind added after the settings were last saved
+ * has no rate yet, and its shifts cannot be approved until it gets one.
+ */
+export type WorkShiftRates = Partial<Record<WorkShiftKind, number>>;
+
 /** Where approved hours go in Square and what they pay. */
 export interface WorkShiftPaySettings {
   teamMemberId: string;
-  rateCents: Record<WorkShiftKind, number>;
+  rateCents: WorkShiftRates;
+}
+
+/** What a shift pays an hour: the rate it was approved at, else today's. */
+export function workShiftRateCents(
+  shift: Pick<WorkShift, 'kind' | 'hourlyRateCents'>,
+  rates: WorkShiftRates | undefined
+): number | undefined {
+  return shift.hourlyRateCents ?? rates?.[shift.kind];
 }
 
 /** Longest shift the form takes; longer is almost always an AM/PM slip. */

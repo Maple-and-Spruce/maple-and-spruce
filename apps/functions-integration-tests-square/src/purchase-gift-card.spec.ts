@@ -313,7 +313,7 @@ describe('giftCards/purchaseGiftCard', () => {
     });
 
     expect(result.status).toBe(400);
-    expect(JSON.stringify(result.raw)).toContain('not available as a gift certificate');
+    expect(JSON.stringify(result.raw)).toContain('not available as a class voucher');
     const requests = await squareRequests();
     expect(requests.filter((r) => isPurchaseCall(r))).toHaveLength(0);
   });

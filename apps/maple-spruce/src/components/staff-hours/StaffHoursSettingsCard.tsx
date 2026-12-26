@@ -34,7 +34,16 @@ interface Draft {
   pin: string;
 }
 
-const EMPTY: Draft = { teamMemberId: '', rates: { shop: '', handyman: '' }, pin: '' };
+const EMPTY: Draft = {
+  teamMemberId: '',
+  rates: { shop: '', handyman: '', lessons: '' },
+  pin: '',
+};
+
+/** Cents as the field shows them; empty for a kind with no rate yet. */
+function toDollars(cents: number | undefined): string {
+  return cents === undefined ? '' : (cents / 100).toFixed(2);
+}
 
 /** Dollars as typed to cents; NaN when it is not a number. */
 function toCents(text: string): number {
@@ -63,8 +72,9 @@ export function StaffHoursSettingsCard({
     setDraft({
       teamMemberId: settings.teamMemberId,
       rates: {
-        shop: (settings.rateCents.shop / 100).toFixed(2),
-        handyman: (settings.rateCents.handyman / 100).toFixed(2),
+        shop: toDollars(settings.rateCents.shop),
+        handyman: toDollars(settings.rateCents.handyman),
+        lessons: toDollars(settings.rateCents.lessons),
       },
       pin: '',
     });
@@ -73,7 +83,11 @@ export function StaffHoursSettingsCard({
   const needsPin = loaded !== undefined && !loaded.hasPin;
   const request: SaveWorkShiftSettingsRequest = {
     teamMemberId: draft.teamMemberId,
-    rateCents: { shop: toCents(draft.rates.shop), handyman: toCents(draft.rates.handyman) },
+    rateCents: {
+      shop: toCents(draft.rates.shop),
+      handyman: toCents(draft.rates.handyman),
+      lessons: toCents(draft.rates.lessons),
+    },
     ...(draft.pin || needsPin ? { pin: draft.pin } : {}),
   };
   const result = workShiftSettingsValidation(request);
@@ -126,7 +140,7 @@ export function StaffHoursSettingsCard({
         {settingsState.status === 'error' && <Alert severity="error">{settingsState.error}</Alert>}
 
         {loaded && (
-          <Stack spacing={2} sx={{ maxWidth: 420 }}>
+          <Stack spacing={2} sx={{ maxWidth: 480 }}>
             <TextField
               select
               size="small"
@@ -145,7 +159,13 @@ export function StaffHoursSettingsCard({
                 </MenuItem>
               ))}
             </TextField>
-            <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start' }}>
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 2,
+                gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
+              }}
+            >
               {WORK_SHIFT_KINDS.map((kind) => (
                 <TextField
                   key={kind}
@@ -165,7 +185,7 @@ export function StaffHoursSettingsCard({
                   }}
                 />
               ))}
-            </Stack>
+            </Box>
             <TextField
               size="small"
               label={loaded.hasPin ? 'New PIN' : 'PIN'}

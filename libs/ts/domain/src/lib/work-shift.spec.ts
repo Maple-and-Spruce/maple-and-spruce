@@ -15,6 +15,7 @@ import {
   totalWorkShiftMinutes,
   workShiftDuration,
   workShiftMinutes,
+  workShiftRateCents,
   workShiftTimeOptions,
   type WorkShiftInput,
 } from './work-shift';
@@ -152,6 +153,20 @@ describe('typing a time', () => {
     expect(parseWorkShiftTime('11', '09:00')).toBe('11:00');
     expect(parseWorkShiftTime('8', '16:00')).toBe('20:00');
     expect(parseWorkShiftTime('8a', '16:00')).toBe('08:00');
+  });
+});
+
+describe('workShiftRateCents', () => {
+  const rates = { shop: 1100, handyman: 1700 };
+
+  it('is the rate for the kind, or the one it was approved at', () => {
+    expect(workShiftRateCents({ kind: 'shop' }, rates)).toBe(1100);
+    expect(workShiftRateCents({ kind: 'shop', hourlyRateCents: 1000 }, rates)).toBe(1000);
+  });
+
+  it('is unknown, never another rate, for a kind with none set', () => {
+    expect(workShiftRateCents({ kind: 'lessons' }, rates)).toBeUndefined();
+    expect(workShiftRateCents({ kind: 'shop' }, undefined)).toBeUndefined();
   });
 });
 
