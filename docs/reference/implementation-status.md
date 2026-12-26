@@ -205,7 +205,7 @@ class, shown only while it is ahead. See `docs/guides/free-cancellation.md`.
 | Checkout + confirmation screen line | **In Review** | `FreeCancellationNote` in `libs/react/registrations` |
 | Confirmation email line | **In Review** | `registration-confirmation` template |
 | Cancel page widget | **In Review** | `apps/webflow-components/src/CancelRegistrationWidget.tsx` |
-| Customer cancels and is refunded online (#130, #21) | **In Review** | `registrationPayments/cancelOwnRegistration` |
+| Customer cancels and is refunded online (#130, #21) | **Complete** | `registrationPayments/cancelOwnRegistration` |
 | Handed to Katie when unusual (email + Inbox) | **In Review** | `recordCancellationRequest`, Inbox `cancellation-request` |
 
 ### Studio Photo Widget
@@ -228,28 +228,12 @@ class, shown only while it is ahead. See `docs/guides/free-cancellation.md`.
 | Published to workspace | **Complete** | `webflow library share` published to Katie's Workspace |
 | Embedded on a Webflow page | **Complete** | New "Pattern Scaling Tool" page (`/untitled` slug, draft) with maple-nav + Image to Pages + Footer |
 
-### Customer Self-Service (unmerged — see #130)
+### Customer Self-Service (Complete, #130)
 
-**Most of this is not in the repo.** It was written on
-`feature/190-registration-lookup` (2026-04-03), deployed to **dev**, and never merged, so it
-has never existed in production. The dev functions were the only working trace, and they were
-pruned on 2026-09-29 once the reconciliation found them — so nothing of the endpoint half
-survives outside that branch.
-
-This table said **Complete** against library paths that do not exist for about six months. The
-row that made it plausible is the last one: a "Not Started" frontend made the backend rows look
-like the finished part of a half-done feature, rather than the thing to check.
-
-| Feature | Status | Location |
-|---------|--------|----------|
-| `lookupRegistration` Cloud Function | On an unmerged branch | `feature/190-registration-lookup` |
-| `cancelRegistrationPublic` Cloud Function | On an unmerged branch | `feature/190-registration-lookup` |
-| `confirmationNumber` on Registration type | **Complete** | `libs/ts/domain/src/lib/registration.ts` |
-| `findByConfirmationNumber` repository method | On an unmerged branch | not in `registration.repository.ts` |
-| Frontend lookup/cancel page | Not Started | #21 |
-
-So a customer cannot look up or cancel their own registration, and the confirmation number
-they are given has nothing to look it up with. #130 decides whether to finish or drop it.
+A customer finds their registration at `/cancel` with the confirmation number and email, and can
+cancel it for a full refund until two weeks before the class. Rewritten on `main` in #485; the April
+branch (`feature/190-registration-lookup`) was never merged and is not needed. How it works, and what
+still goes to Katie: `docs/guides/free-cancellation.md`.
 
 ## Gift cards for the holidays — Epic #295 (In Progress)
 
