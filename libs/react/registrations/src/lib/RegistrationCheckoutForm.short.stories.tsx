@@ -233,7 +233,7 @@ export const TextsNotOffered: Story = {
   },
 };
 
-/** Ticking either texts box shows the terms and asks for a mobile number. */
+/** The texts terms show before anyone ticks; ticking asks for a mobile number. */
 export const AsksForTexts: Story = {
   args: { offerTexts: true },
   play: async ({ canvasElement, args }) => {
@@ -242,15 +242,14 @@ export const AsksForTexts: Story = {
     await waitFor(() => expect(pay).toBeEnabled());
     const box = canvas.getByRole('checkbox', { name: 'Class reminders' });
     await expect(box).not.toBeChecked();
-    await expect(canvas.queryByText(/Reply STOP/)).not.toBeInTheDocument();
-    await userEvent.type(canvas.getByLabelText('Name'), 'Robin Ashfield');
-    await userEvent.type(canvas.getByLabelText('Email'), 'robin@example.com');
-    await userEvent.click(box);
     await expect(canvas.getByText(/Reply STOP to end or HELP/)).toBeVisible();
     await expect(canvas.getByRole('link', { name: 'Terms' })).toHaveAttribute(
       'href',
       'https://mapleandsprucefolkarts.com/text-message-terms'
     );
+    await userEvent.type(canvas.getByLabelText('Name'), 'Robin Ashfield');
+    await userEvent.type(canvas.getByLabelText('Email'), 'robin@example.com');
+    await userEvent.click(box);
 
     await userEvent.click(pay);
     await expect(

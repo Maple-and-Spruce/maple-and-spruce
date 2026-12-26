@@ -352,7 +352,7 @@ export const PriceFailed: Story = {
   },
 };
 
-/** Asking for texts shows the terms and turns the phone number into a must. */
+/** The texts terms always show; ticking a box turns the phone number into a must. */
 export const AsksForTexts: Story = {
   args: { offerTexts: true },
   play: async ({ canvasElement }) => {
@@ -360,10 +360,10 @@ export const AsksForTexts: Story = {
     const box = canvas.getByRole('checkbox', { name: 'Ask me for a review of my class' });
     await expect(box).not.toBeChecked();
     await expect(canvas.getByLabelText('Phone Number (optional)')).not.toBeRequired();
-    await userEvent.click(box);
     await expect(canvas.getByText(/Reply STOP to end or HELP/)).toBeVisible();
+    await userEvent.click(box);
     await expect(canvas.getByLabelText(/Mobile Number/)).toBeRequired();
     await userEvent.click(box);
-    await expect(canvas.queryByText(/Reply STOP/)).toBeNull();
+    await expect(canvas.getByLabelText('Phone Number (optional)')).not.toBeRequired();
   },
 };
