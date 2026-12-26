@@ -16,6 +16,16 @@
 - **Known gap:** nothing stops an online lesson overlapping another lesson of the same teacher. The
   room check used to catch that by accident.
 
+### New-class emails and the day-after email (2026-12-26, #35, #37, #38)
+
+- Registration form box "Email me new classes (every 1–2 weeks)", unticked. Buyers who tick it join
+  MailerLite's Class Attendees group once confirmed. Off in dev (shared MailerLite account).
+- The Google review request moved from the morning-of reminder to an email the day after.
+- See `docs/guides/class-email-opt-in.md`.
+- **After deploy:** load the `class-follow-up` and `class-reminder` templates in prod, then install the
+  Webflow library update and publish.
+- **Next:** a regular list of subscribers who no longer open emails, for approval before removing any.
+
 ### Backlog batch (2026-12-26, PRs #402, #477 to #487, #492)
 
 All merged, deployed and tried by hand on dev with made-up people and the Square sandbox.

@@ -390,6 +390,11 @@ export function RegistrationDetailDialog({
                 {registration.customerPhone}
               </Typography>
             )}
+            {registration.marketingOptIn && (
+              <Typography variant="body2" color="textSecondary">
+                Asked for new class emails
+              </Typography>
+            )}
           </Box>
 
           <Divider />

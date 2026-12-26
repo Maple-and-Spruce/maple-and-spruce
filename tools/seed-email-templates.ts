@@ -589,9 +589,9 @@ const registrationConfirmationAttendeeHtml = `<!DOCTYPE html>
 //
 // Day-of reminder email sent by `sendClassReminders` (scheduled, 8am ET) to
 // every paid registrant whose class meets that day. Transactional under
-// CAN-SPAM (relationship message), so no unsubscribe link. Includes a
-// small Google review CTA at the bottom; physical address is shown in the
-// footer for legitimacy.
+// CAN-SPAM (relationship message), so no unsubscribe link and nothing
+// promotional; the Google review link is in class-follow-up. Physical address
+// is shown in the footer for legitimacy.
 // ---------------------------------------------------------------------------
 
 const classReminderSubject =
@@ -636,20 +636,59 @@ const classReminderHtml = `<!DOCTYPE html>
       <a href="tel:+13043144506" style="color: #6B7B5E;">304-314-4506</a>.</p>
 
     <p>See you soon!<br>The Maple &amp; Spruce team</p>
-
-    <div class="highlight-box">
-      <strong style="color: #4A3728;">Enjoying your class?</strong><br>
-      <p>A quick Google review helps other Morgantown crafters find us.</p>
-      <p style="text-align: center; margin: 12px 0 4px;">
-        <a href="{{googleReviewUrl}}" style="display: inline-block; background-color: #6B7B5E; color: #ffffff; padding: 10px 28px; text-decoration: none; border-radius: 4px; font-weight: bold;">Leave a review</a>
-      </p>
-    </div>
   </div>
   <div class="footer">
     <strong style="color: #4A3728;">Maple &amp; Spruce Folk Arts Collective</strong><br>
     688 Beulah Rd, Morgantown, WV 26508<br>
     <a href="mailto:katie@mapleandsprucefolkarts.com">katie@mapleandsprucefolkarts.com</a> | <a href="tel:+13043144506">304-314-4506</a><br>
     <a href="https://mapleandsprucefolkarts.com">mapleandsprucefolkarts.com</a>
+  </div>
+</div>
+</body>
+</html>`;
+
+// ---------------------------------------------------------------------------
+// Template: class-follow-up
+//
+// Sent by `sendClassReminders` the morning after a registration's last
+// session. Everyone gets the same review request: Google forbids asking only
+// happy customers. It is promotional, so it carries an opt-out link.
+// ---------------------------------------------------------------------------
+
+const classFollowUpSubject = 'How was {{{className}}}?';
+
+const classFollowUpHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thanks for coming</title>
+<style>${styles}</style>
+</head>
+<body>
+<div class="wrapper">
+  <div class="header">
+    <h1>Maple &amp; Spruce Folk Arts</h1>
+  </div>
+  <div class="content">
+    <h2>Thanks for coming!</h2>
+    <p>Hi {{customerName}},</p>
+    <p>We hope you enjoyed <strong>{{className}}</strong>. A quick Google review helps other people in Morgantown find us.</p>
+    <p style="text-align: center; margin: 20px 0;">
+      <a href="{{googleReviewUrl}}" style="display: inline-block; background-color: #56664A; color: #ffffff; padding: 12px 32px; text-decoration: none; border-radius: 4px; font-weight: bold;">Leave a review</a>
+    </p>
+    <p>Have a question or a suggestion? Just reply to this email.</p>
+    {{#if newsletterUrl}}
+    <p><a href="{{newsletterUrl}}" style="color: #56664A;">Get new classes by email</a>, every 1 to 2 weeks.</p>
+    {{/if}}
+    <p>The Maple &amp; Spruce team</p>
+  </div>
+  <div class="footer">
+    <strong style="color: #4A3728;">Maple &amp; Spruce Folk Arts Collective</strong><br>
+    688 Beulah Rd, Morgantown, WV 26508<br>
+    <a href="https://mapleandsprucefolkarts.com">mapleandsprucefolkarts.com</a>
+    <p style="margin: 16px 0 0;">You got this because you took a class with us.<br>
+      <a href="{{optOutUrl}}">Stop these emails</a></p>
   </div>
 </div>
 </body>
@@ -1901,6 +1940,10 @@ const templates: Record<string, EmailTemplate> = {
   'class-reminder': {
     subject: classReminderSubject,
     html: classReminderHtml,
+  },
+  'class-follow-up': {
+    subject: classFollowUpSubject,
+    html: classFollowUpHtml,
   },
   'class-spot-available': {
     subject: classSpotAvailableSubject,

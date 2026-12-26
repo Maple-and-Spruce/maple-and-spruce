@@ -28,6 +28,9 @@
  * through a tracked link; the order itself carries only the email. It is off
  * until `MAILERLITE_SHOP_ID` is set.
  *
+ * Mailing list: a buyer who ticked "Email me new classes" is added to the
+ * Class Attendees group (`marketing-opt-in.ts`, #38).
+ *
  * Staff note alert: the same transition also emails staff when the buyer left
  * a note at checkout (`registration-note-alert.ts`, #327). It rides on this
  * trigger rather than adding a function (ADR-029).
@@ -54,6 +57,7 @@ import {
   type MailerLiteProduct,
 } from '@maple/firebase/mailerlite';
 import { ClassRepository } from '@maple/firebase/database';
+import { subscribeIfOptedIn } from './marketing-opt-in';
 import { alertStaffOfNoteIfConfirmed } from './registration-note-alert';
 
 // Reuses the same secret + string params as `tallyLeadWebhook`, so no new
@@ -83,6 +87,13 @@ const mailerLiteBaseUrl = defineString('MAILERLITE_BASE_URL', {
   default: 'https://connect.mailerlite.com',
 });
 
+// Empty turns the sign-up off. It is empty in dev: both projects share one
+// MailerLite account, so a dev test would join the real mailing list.
+const mailerLiteAttendeesGroupId = defineString(
+  'MAILERLITE_ATTENDEES_GROUP_ID',
+  { default: '' },
+);
+
 /** The subset of registration fields this trigger reads. */
 export interface RegistrationConversionData {
   classId?: string;
@@ -109,6 +120,8 @@ export interface RegistrationConversionData {
   /** GA4 `_ga` client id and current session id, captured by the widget. */
   gaClientId?: string | null;
   gaSessionId?: string | null;
+  /** The buyer ticked "Email me new classes" at checkout. */
+  marketingOptIn?: boolean;
   /** Set when staff moved the registration here from another class. */
   movedFromRegistrationId?: string | null;
 }
@@ -489,6 +502,12 @@ export const sendRegistrationConversion = onDocumentWritten(
         sendGa4Payload(ga4Config, payload),
       ),
       alertStaffOfNoteIfConfirmed(event.params.registrationId, before, after),
+      subscribeIfOptedIn(
+        before,
+        after,
+        mailerLiteAttendeesGroupId.value(),
+        mailerLiteConfig,
+      ),
       emitMailerLiteOrderIfConfirmed(
         before,
         after,

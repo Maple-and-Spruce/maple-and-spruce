@@ -474,6 +474,8 @@ survives, and a shared `event_id` keeps the pair from double-counting.
 | MailerLite e-commerce client (product upsert, idempotent order, never subscribes) | Complete | `libs/firebase/mailerlite/` |
 | Mock MailerLite server, built from live responses | Complete | `libs/firebase/mailerlite-test-mock-server/` |
 | Craft-class order on confirmation (same trigger as Meta + GA4) | Complete (prod shop `189210`) | `send-registration-conversion/` |
+| Opt-in box at registration, added to Class Attendees (#35, #37, #38) | Complete | `docs/guides/class-email-opt-in.md` |
+| Day-after email with the Google review link | Complete | `send-class-reminders/src/lib/class-follow-up.ts` |
 | MailerLite universal script on the Webflow site | Not Started | `docs/guides/mailerlite-revenue-attribution.md` |
 | Refund updates the order; Music Together and Craft Club | Not Started | #262 Phase 3 |
 

@@ -57,6 +57,8 @@ function docToRegistration(
     customerEmail: data.customerEmail,
     customerName: data.customerName,
     customerPhone: data.customerPhone,
+    marketingOptIn:
+      typeof data.marketingOptIn === 'boolean' ? data.marketingOptIn : undefined,
     quantity: data.quantity,
     additionalAttendees: parseAdditionalAttendees(data.additionalAttendees),
     // Private hours only; written as null for seat registrations.
@@ -121,6 +123,9 @@ function docToRegistration(
     reminderSentForSessions: parseReminderSentForSessions(
       data.reminderSentForSessions
     ),
+    followUpSentAt: data.followUpSentAt
+      ? toDate(data.followUpSentAt)
+      : undefined,
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
   };
@@ -721,6 +726,14 @@ export const RegistrationRepository = {
       'updatedAt',
       now
     );
+  },
+
+  /** Record that the day-after email was queued for this registration. */
+  async markFollowUpSent(id: string, now: Date = new Date()): Promise<void> {
+    await db
+      .collection(COLLECTION)
+      .doc(id)
+      .update({ followUpSentAt: now, updatedAt: now });
   },
 
   /** A registration read inside a caller's own transaction. */

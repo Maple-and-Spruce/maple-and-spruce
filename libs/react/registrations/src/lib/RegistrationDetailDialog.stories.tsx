@@ -53,6 +53,16 @@ async function openCancel(): Promise<void> {
   );
 }
 
+/** The customer ticked "Email me new classes" at checkout. */
+export const AskedForNewClassEmails: Story = {
+  args: { registration: { ...mockRegistrationConfirmed, marketingOptIn: true } },
+  play: async () => {
+    await expect(
+      await screen().findByText('Asked for new class emails')
+    ).toBeInTheDocument();
+  },
+};
+
 /** A paid registration defaults to refunding through Square. */
 export const RefundByDefault: Story = {
   play: async ({ args }) => {

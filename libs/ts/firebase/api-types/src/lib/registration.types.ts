@@ -179,6 +179,8 @@ export interface CreateRegistrationRequest {
   customerEmail: string;
   customerName: string;
   customerPhone?: string;
+  /** The buyer ticked "Email me new classes". Only `true` counts as consent. */
+  marketingOptIn?: boolean;
   /**
    * Total spots requested. The server cross-checks against
    * `1 + additionalAttendees.length` so the client and persisted record can
@@ -262,6 +264,8 @@ export interface CreateRegistrationCheckoutLinkRequest {
   customerEmail: string;
   customerName: string;
   customerPhone?: string;
+  /** The buyer ticked "Email me new classes". Only `true` counts as consent. */
+  marketingOptIn?: boolean;
   quantity: number;
   additionalAttendees?: Attendee[];
   /** Private-hours classes only: ISO start of the hour being booked. */

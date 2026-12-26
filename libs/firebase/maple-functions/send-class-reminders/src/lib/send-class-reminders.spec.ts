@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   findAll: vi.fn(),
   runUnderMinimumAlerts: vi.fn(),
   runInstructorClassNotes: vi.fn(),
+  runClassFollowUps: vi.fn(),
   findByClassId: vi.fn(),
   markReminderSentForSession: vi.fn(),
   mailAdd: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock('@maple/firebase/database', () => ({
 }));
 vi.mock('./under-minimum-alert', () => ({
   runUnderMinimumAlerts: mocks.runUnderMinimumAlerts,
+  adminPortalUrl: { value: () => 'https://portal.test' },
 }));
 vi.mock('./instructor-class-notes', () => ({
   runInstructorClassNotes: mocks.runInstructorClassNotes,
@@ -38,6 +40,16 @@ vi.mock('./instructor-class-notes', () => ({
     skippedNoNotes: 0,
     skippedNoEmail: 0,
     skippedAlreadySent: 0,
+  },
+}));
+
+vi.mock('./class-follow-up', () => ({
+  runClassFollowUps: mocks.runClassFollowUps,
+  EMPTY_FOLLOW_UP_RESULT: {
+    emailsSent: 0,
+    skippedRecentlyAsked: 0,
+    skippedOptedOut: 0,
+    failed: 0,
   },
 }));
 
@@ -75,6 +87,32 @@ describe('runSendClassReminders: under-minimum check', () => {
 
     expect(result.mailQueued).toBe(0);
     expect(result.underMinimum.alertsSent).toBe(0);
+  });
+});
+
+describe('runSendClassReminders: day-after emails', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.findAll.mockResolvedValue([]);
+  });
+
+  it('runs them even on a day with no classes', async () => {
+    const counts = { emailsSent: 2, skippedRecentlyAsked: 0, skippedOptedOut: 0, failed: 0 };
+    mocks.runClassFollowUps.mockResolvedValue(counts);
+    const result = await runSendClassReminders(NOW);
+    expect(mocks.runClassFollowUps).toHaveBeenCalledWith(
+      [],
+      { review: 'mock-GOOGLE_REVIEW_URL', portal: 'https://portal.test' },
+      NOW
+    );
+    expect(result.followUps).toEqual(counts);
+  });
+
+  it('never lets them stop the reminders', async () => {
+    mocks.runClassFollowUps.mockRejectedValue(new Error('boom'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const result = await runSendClassReminders(NOW);
+    expect(result.followUps.emailsSent).toBe(0);
   });
 });
 
