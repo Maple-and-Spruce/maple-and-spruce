@@ -481,16 +481,17 @@ export function RegistrationWidget({
   );
 
   // What the form can start with before the class arrives, from the CMS.
-  const [awaitingPayment, setAwaitingPayment] = useState(false);
+  const [formHeld, setFormHeld] = useState(false);
   const startingClass = useMemo(
     () => classFromSpotsDisplay(classId, spotsDisplay),
     [classId, spotsDisplay]
   );
-  // A buyer back from paying on Square must not be shown a blank form. The
-  // server cannot tell, so its HTML hides the form for them until this runs.
+  // Someone back from paying on Square, or on a class that has begun, must not
+  // be shown the form. The server cannot tell, so a script in its HTML hides
+  // it for them; from here on they get the spinner until the class arrives.
   useLayoutEffect(() => {
-    if (isHostedCheckoutReturn()) setAwaitingPayment(true);
-    releaseHeldForm();
+    const wasHeld = releaseHeldForm();
+    if (wasHeld || isHostedCheckoutReturn()) setFormHeld(true);
   }, []);
 
   // Fetch class details on mount
@@ -862,7 +863,7 @@ export function RegistrationWidget({
         squareAppId
         ? state.publicClass
         : undefined
-      : state.status === 'loading' && !awaitingPayment && squareAppId
+      : state.status === 'loading' && !formHeld && squareAppId
         ? startingClass
         : undefined;
   const detailsLoading = state.status === 'loading';
