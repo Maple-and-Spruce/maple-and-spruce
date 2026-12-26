@@ -83,6 +83,7 @@ export { useEtsyTemplateIndex } from './lib/useEtsyTemplateIndex';
 
 // Phase 5: Sales
 export { useSales, type UseSalesOptions } from './lib/useSales';
+export { useSalesSummary } from './lib/useSalesSummary';
 
 // Phase 5: Artist Payouts
 export {

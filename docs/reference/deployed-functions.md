@@ -498,6 +498,10 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   product is in Square, and `makeProductSellable` sends a draft's one on along with the item;
   listing photos never go to Square and are what Etsy gets. `productCatalog/removeProductPhoto`
   takes one off and deletes its file (Square keeps its image).
+  `productCatalog/getSalesSummary` (#235) is the router's one read: Square orders since the 1st
+  of last month, summed for the Home page's Sales card. Net and gross match Square's Sales
+  Summary; the definitions are in `libs/ts/domain/src/lib/sales-summary.ts`. Maple & Spruce's
+  account only.
 
 ### Staff hours
 - `workShifts` — **domain router** in `maple-square` (ADR-029). Hours typed in with a PIN, approved by

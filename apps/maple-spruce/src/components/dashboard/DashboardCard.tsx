@@ -46,9 +46,11 @@ export interface DashboardCardProps {
   link?: { label: string; href: string };
   /** Plain text on the right of the header, when there is no link ("3 to do"). */
   aside?: string;
+  /** A control on the right of the header, in place of the link and text. */
+  action?: ReactNode;
   /** Footer row content; omitted means no footer. */
   footer?: ReactNode;
-  /** Grid columns to span (PR 3's Sales card spans 2). */
+  /** Grid columns to span. A two-column card grows to fit once there is one column. */
   span?: 1 | 2;
   children: ReactNode;
 }
@@ -61,6 +63,7 @@ export function DashboardCard({
   title,
   link,
   aside,
+  action,
   footer,
   span = 1,
   children,
@@ -80,17 +83,20 @@ export function DashboardCard({
         overflow: 'hidden',
         minWidth: 0,
         gridColumn: span === 2 ? 'span 2' : undefined,
-        '@container (max-width: 580px)': { gridColumn: 'auto' },
+        '@container (max-width: 580px)': {
+          gridColumn: 'auto',
+          height: span === 2 ? 'auto' : undefined,
+        },
       }}
     >
       <Box
         sx={{
           display: 'flex',
-          alignItems: 'baseline',
+          alignItems: action ? 'center' : 'baseline',
           justifyContent: 'space-between',
           gap: 2,
           px: PAD_X,
-          pt: 2,
+          pt: action ? 1.5 : 2,
           pb: 1.25,
         }}
       >
@@ -107,7 +113,8 @@ export function DashboardCard({
         >
           {title}
         </Typography>
-        {link && (
+        {action}
+        {!action && link && (
           <Link
             component={NextLink}
             href={link.href}
@@ -123,7 +130,7 @@ export function DashboardCard({
             {link.label}
           </Link>
         )}
-        {!link && aside && (
+        {!action && !link && aside && (
           <Typography
             component="span"
             color="textSecondary"

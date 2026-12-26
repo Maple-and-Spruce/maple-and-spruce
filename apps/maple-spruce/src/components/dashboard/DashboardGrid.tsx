@@ -5,8 +5,8 @@ import { Box } from '@mui/material';
 
 /**
  * The Home dashboard's one grid (#235): three columns, two under 900px of
- * container width, one under 580px. `dense` packing lets a later two-column
- * card (Sales, PR 3) slot in without leaving holes; adding a card is just
+ * container width, one under 580px. `dense` packing lets the two-column
+ * Sales card sit among the rest without leaving holes; adding a card is just
  * another child.
  */
 export function DashboardGrid({ children }: { children: ReactNode }) {

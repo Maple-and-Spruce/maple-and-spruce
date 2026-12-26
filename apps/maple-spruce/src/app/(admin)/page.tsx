@@ -20,7 +20,7 @@ import { RequestStateUtil, type RequestState } from '@maple/ts/domain';
 import type { StudioDayLesson } from '@maple/ts/firebase/api-types';
 import { fonts, text } from '@maple/react/theme';
 import { useRoles } from '@maple/react/auth';
-import { useInbox, useStudioDay } from '@maple/react/data';
+import { useInbox, useSalesSummary, useStudioDay } from '@maple/react/data';
 import { RoomStatusCards } from '@maple/react/events';
 import { useClasses, useRegistrations } from '../../hooks';
 import {
@@ -28,6 +28,7 @@ import {
   DashboardGrid,
   InboxCard,
   RecentRegistrationsCard,
+  SalesCard,
   TodayCard,
   formatLongDate,
   inboxSummarySuffix,
@@ -95,12 +96,18 @@ function DashboardHeader({ now, summary }: { now: Date; summary?: string }) {
   );
 }
 
+/** Loads by itself, so a slow answer from Square holds up nothing else on Home. */
+function HomeSalesCard() {
+  const { salesState } = useSalesSummary();
+  return <SalesCard salesState={salesState} />;
+}
+
 /**
  * The business dashboard (#235) — admin + clerk only, so its role-gated
  * fetches never fire for roles that would just get 403s. A clerk sees
- * classes and registrations; the studio-wide lesson day and the Inbox are
- * admin-only, and their hooks stay disabled for a clerk. Pending sync
- * conflicts are an Inbox row now, not a card of their own.
+ * classes, registrations and, as on /sales, sales; the studio-wide lesson day
+ * and the Inbox are admin-only, and their hooks stay disabled for a clerk.
+ * Pending sync conflicts are an Inbox row now, not a card of their own.
  */
 function StaffDashboard({ isAdmin, now }: { isAdmin: boolean; now: Date }) {
   const { classesState } = useClasses();
@@ -155,6 +162,7 @@ function StaffDashboard({ isAdmin, now }: { isAdmin: boolean; now: Date }) {
             onClearDismissError={clearDismissError}
           />
         )}
+        <HomeSalesCard />
         <ClassesThisWeekCard
           classesState={classesState}
           registrationsState={registrationsState}

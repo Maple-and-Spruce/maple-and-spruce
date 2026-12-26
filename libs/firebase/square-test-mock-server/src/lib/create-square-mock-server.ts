@@ -12,6 +12,7 @@ import {
 } from './routes/gift-card-payments';
 import { registerGiftCardRoutes, resetGiftCardState } from './routes/gift-cards';
 import { registerLaborRoutes, resetLaborState } from './routes/labor';
+import { registerSalesOrderRoutes, resetSalesOrderState } from './routes/sales-orders';
 
 export interface SquareMockInstance {
   server: SquareMockServer;
@@ -26,6 +27,7 @@ export function createSquareMockServer(): SquareMockInstance {
   registerGiftCardRoutes(server);
   registerGiftCardPaymentRoutes(server);
   registerLaborRoutes(server);
+  registerSalesOrderRoutes(server);
   registerSquareRoutes(server);
 
   return {
@@ -36,6 +38,7 @@ export function createSquareMockServer(): SquareMockInstance {
       resetGiftCardPaymentState();
       resetGiftCardState();
       resetLaborState();
+      resetSalesOrderState();
     },
   };
 }
