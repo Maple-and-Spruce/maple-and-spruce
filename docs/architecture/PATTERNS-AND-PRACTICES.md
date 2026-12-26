@@ -930,8 +930,10 @@ every such catch block also calls `reportSyncFailure` from
 }
 ```
 
-It writes a plain-text email to the `mail` collection, addressed to
-`ADMIN_ALERT_EMAIL` (Katie in prod, `katie+dev@` in dev). It sends at most one
+In prod it writes a plain-text email to the `mail` collection, addressed to
+`ADMIN_ALERT_EMAIL`. The deployed dev project only logs the failure, because dev
+syncs fail routinely and the emails hid the prod ones. The emulator still queues
+the email, so integration suites can assert it. It sends at most one
 email per sync per record every 6 hours, counting the repeats in
 `syncFailureAlerts`, and it never throws. Keep `entityLabel` to class, section
 or category names; never put a customer's name in it (lesson invoices pass no
