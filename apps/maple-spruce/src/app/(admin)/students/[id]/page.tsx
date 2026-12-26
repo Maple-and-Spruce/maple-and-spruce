@@ -44,6 +44,7 @@ import {
   invoicedLessonIds,
   isAutoChargeEligible,
   lessonBillingState,
+  lessonRoom,
   planPushLessonsBack,
   resolvePrivatePayLessonRateCents,
   errorMessageFor,
@@ -892,6 +893,17 @@ export default function StudentDetailPage() {
           cardLabel={cardLabel}
           chargeBlocked={chargeBlocked}
           busy={paying}
+          overlapCheck={
+            activeSchedule && {
+              teacherId: activeSchedule.teacherId,
+              teacherName: instructors.find(
+                (i) => i.id === activeSchedule.teacherId
+              )?.name,
+              durationMinutes: activeSchedule.durationMinutes,
+              room: lessonRoom(activeSchedule.room),
+              studentName,
+            }
+          }
           error={payError ?? activityError}
           notice={payNotice}
           onMove={handleMoveNext}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Both lesson dialogs warn about the teacher's other lessons, and still save. */
+/** Every place that books a lesson warns about the teacher's others, and still saves. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Instructor, Lesson } from '@maple/ts/domain';
@@ -29,6 +29,7 @@ vi.mock('@maple/react/rooms', () => ({
 }));
 
 import { EditLessonDialog } from './EditLessonDialog';
+import { NextLessonsPanel } from './NextLessonsPanel';
 import { ScheduleLessonDialog } from './ScheduleLessonDialog';
 
 const instructors = [{ id: 't1', name: 'Test Teacher' }] as Instructor[];
@@ -88,5 +89,63 @@ describe('teacher overlap in the lesson dialogs', () => {
     expect(await screen.findByText(/already has a lesson then/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Schedule lesson' }));
     await waitFor(() => expect(onCreateSingle).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('teacher overlap on Next lessons', () => {
+  const NEXT = new Date('2026-12-15T21:00:00Z');
+  const panel = (busy = false) => (
+    <NextLessonsPanel
+      viewState={{
+        status: 'success',
+        data: {
+          noSlot: false,
+          items: [
+            { key: 'mine', lessonId: 'mine', scheduledAt: AT, durationMinutes: 30 },
+            { key: 'new', scheduledAt: NEXT, durationMinutes: 30 },
+          ],
+        },
+      }}
+      priceOf={() => 4000}
+      isHope={false}
+      cardLabel="Visa ••4242"
+      busy={busy}
+      overlapCheck={{
+        teacherId: 't1',
+        teacherName: 'Test Teacher',
+        durationMinutes: 30,
+        room: 'spruce',
+        studentName,
+      }}
+      onMove={vi.fn()}
+      onCharge={vi.fn()}
+      onInvoice={vi.fn()}
+      onBook={vi.fn()}
+      onBookMore={vi.fn()}
+      onSetWeeklyTime={vi.fn()}
+    />
+  );
+
+  it('warns about a date not booked yet, and still lets her book', () => {
+    mocks.useTeacherLessons.mockReturnValue({
+      teacherLessonsState: {
+        status: 'success',
+        data: [
+          lesson({ id: 'other', studentId: 'stu-2', scheduledAt: NEXT }),
+          // Over the lesson already booked, which is not being booked now.
+          lesson({ id: 'past-choice', studentId: 'stu-2' }),
+        ],
+      },
+    });
+    const { rerender } = render(panel());
+    const text = screen.getByRole('alert').textContent;
+    expect(text).toMatch(/already has a lesson then: Tue, Dec 15.*\(online\)/);
+    expect(text).toMatch(/You can still book\./);
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: /^Charge/ }).disabled,
+    ).toBe(false);
+
+    rerender(panel(true));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

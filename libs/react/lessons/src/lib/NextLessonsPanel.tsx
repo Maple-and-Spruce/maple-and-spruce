@@ -41,6 +41,7 @@ import type { RequestState } from '@maple/ts/domain';
 import type { Lesson, NextLessonItem, NextLessonsView } from '@maple/ts/domain';
 import type { LessonActionHandlers } from './lesson-actions';
 import { LessonActionsMenu } from './LessonActionsMenu';
+import { TeacherOverlap, type TeacherOverlapProps } from './TeacherOverlap';
 
 export interface NextLessonsPanelProps {
   viewState: RequestState<NextLessonsView>;
@@ -53,6 +54,14 @@ export interface NextLessonsPanelProps {
   /** Why the server would refuse a card charge, such as an inactive student. */
   chargeBlocked?: string;
   busy: boolean;
+  /**
+   * The weekly time these dates would be booked in, to warn when the teacher
+   * already has a lesson on one of them. Omit when there is no weekly time.
+   */
+  overlapCheck?: Pick<
+    TeacherOverlapProps,
+    'teacherId' | 'teacherName' | 'durationMinutes' | 'room' | 'studentName'
+  >;
   error?: string | null;
   /**
    * What just happened, after a successful booking or payment. While it is
@@ -114,6 +123,7 @@ export function NextLessonsPanel({
   cardLabel,
   chargeBlocked,
   busy,
+  overlapCheck,
   error,
   notice,
   onMove,
@@ -174,7 +184,8 @@ export function NextLessonsPanel({
   }
 
   const { items, noSlot } = viewState.data;
-  const toBook = items.filter((i) => !i.lessonId).length;
+  const proposed = items.filter((i) => !i.lessonId);
+  const toBook = proposed.length;
   const totalCents = items.reduce((sum, item) => sum + priceOf(item), 0);
   const hasRate = items.length > 0 && items.every((item) => priceOf(item) > 0);
 
@@ -313,6 +324,17 @@ export function NextLessonsPanel({
       </List>
       {!isHope && hasRate && (
         <Typography sx={{ mb: 2 }}>{`Total ${money(totalCents)}`}</Typography>
+      )}
+      {/* Only dates not booked yet, and not while they are being booked, when
+          the new lessons would look like an overlap with themselves. */}
+      {overlapCheck && toBook > 0 && !busy && (
+        <Box sx={{ mb: 2 }}>
+          <TeacherOverlap
+            {...overlapCheck}
+            starts={proposed.map((i) => i.scheduledAt)}
+            action="book"
+          />
+        </Box>
       )}
       {actions}
 

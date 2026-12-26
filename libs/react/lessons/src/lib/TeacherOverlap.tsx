@@ -5,7 +5,7 @@
  *
  * The room check refuses two lessons in one room, but a lesson held online or
  * in another room gets past it, so nothing else says the teacher is busy. This
- * only warns: the lesson can still be saved.
+ * only warns: the lesson can still be saved, or booked from Next lessons.
  */
 import { Alert, Skeleton, Typography } from '@mui/material';
 import { SCHEDULE_TIME_ZONE, overlappingLessons } from '@maple/ts/domain';
@@ -25,6 +25,8 @@ export interface TeacherOverlapProps {
   /** The lesson being edited, which cannot overlap itself. */
   lessonId?: string;
   studentName?: (studentId: string) => string | undefined;
+  /** What the button does, for "You can still…". */
+  action?: 'save' | 'book';
 }
 
 function time(at: Date): string {
@@ -67,6 +69,7 @@ export function TeacherOverlapNotice({
   room,
   lessonId,
   studentName,
+  action = 'save',
 }: TeacherOverlapProps & { lessonsState: RequestState<Lesson[]> }) {
   if (lessonsState.status === 'idle') return null;
   if (lessonsState.status === 'loading') {
@@ -103,7 +106,7 @@ export function TeacherOverlapNotice({
       {teacherName} already has{' '}
       {overlaps.length === 1 ? 'a lesson' : `${overlaps.length} lessons`} then:{' '}
       {listed}
-      {more > 0 && `; and ${more} more`}. You can still save.
+      {more > 0 && `; and ${more} more`}. You can still {action}.
     </Alert>
   );
 }

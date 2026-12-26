@@ -97,3 +97,12 @@ export const CouldNotCheck: Story = {
     await expect(within(canvasElement).getByText(/couldn.t check/i)).toBeInTheDocument();
   },
 };
+
+export const BeforeBookingNextLessons: Story = {
+  args: { action: 'book' },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('alert')).toHaveTextContent(
+      'You can still book.',
+    );
+  },
+};
