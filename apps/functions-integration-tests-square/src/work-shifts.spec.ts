@@ -15,6 +15,7 @@ import {
   clearFirestoreEmulator,
   createTestUser,
   EMULATOR_CONFIG,
+  getFirestoreDoc,
   setFirestoreDoc,
 } from '@maple/firebase/integration-test-utils';
 import type { TestUser } from '@maple/firebase/integration-test-utils';
@@ -84,7 +85,7 @@ describe('staff hours', () => {
     });
     const saved = await call(
       'saveWorkShiftSettings',
-      { teamMemberId: 'TM-alder', rateCents: { shop: 1100, handyman: 1700 }, pin: PIN },
+      { teamMemberId: 'TM-alder', rateCents: { shop: 1100, handyman: 1700, lessons: 2300 }, pin: PIN },
       admin
     );
     expect(saved.status).toBe(200);
@@ -116,6 +117,31 @@ describe('staff hours', () => {
     expect((await call('deleteMyWorkShift', { pin: PIN, id })).status).not.toBe(200);
     expect((await approve(id)).status).not.toBe(200);
     expect(await timecards()).toHaveLength(1);
+  });
+
+  it('pays lessons at their own rate, and not at all until they have one', async () => {
+    // Settings saved before lessons could be entered.
+    await setFirestoreDoc('appConfig', 'workShifts', {
+      ...(await getFirestoreDoc('appConfig', 'workShifts')),
+      rateCents: { shop: 1100, handyman: 1700 },
+    });
+    const id = (await enter({ kind: 'lessons', note: undefined })).data!.shift.id;
+    const refused = await approve(id);
+    expect(JSON.stringify(refused.raw)).toContain('no pay rate yet');
+    expect(await timecards()).toEqual([]);
+    expect((await list()).shifts[0].status).toBe('pending');
+
+    await call(
+      'saveWorkShiftSettings',
+      { teamMemberId: 'TM-alder', rateCents: { shop: 1100, handyman: 1700, lessons: 2300 } },
+      admin
+    );
+    expect((await approve(id)).data?.shift).toMatchObject({ kind: 'lessons', status: 'approved' });
+    expect(await timecards()).toEqual([
+      expect.objectContaining({
+        wage: expect.objectContaining({ hourly_rate: { amount: 2300, currency: 'USD' } }),
+      }),
+    ]);
   });
 
   it('never shows pay on the PIN page', async () => {
@@ -197,7 +223,7 @@ describe('staff hours', () => {
     const { data } = await call<GetWorkShiftSettingsResponse>('getWorkShiftSettings', {}, admin);
     expect(data).toEqual({
       hasPin: true,
-      settings: { teamMemberId: 'TM-alder', rateCents: { shop: 1100, handyman: 1700 } },
+      settings: { teamMemberId: 'TM-alder', rateCents: { shop: 1100, handyman: 1700, lessons: 2300 } },
       teamMembers: [{ id: 'TM-alder', name: 'Alder Test' }],
     });
   });

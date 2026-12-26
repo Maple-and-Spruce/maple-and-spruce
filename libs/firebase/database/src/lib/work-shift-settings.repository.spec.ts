@@ -13,7 +13,7 @@ vi.mock('./utilities/database.config', () => {
 
 import { WorkShiftSettingsRepository } from './work-shift-settings.repository';
 
-const pay = { teamMemberId: 'TM1', rateCents: { shop: 1100, handyman: 1700 } };
+const pay = { teamMemberId: 'TM1', rateCents: { shop: 1100, handyman: 1700, lessons: 2300 } };
 
 describe('WorkShiftSettingsRepository', () => {
   beforeEach(() => {
@@ -33,6 +33,14 @@ describe('WorkShiftSettingsRepository', () => {
     expect(JSON.stringify(state.doc)).not.toContain('482913');
     expect(await WorkShiftSettingsRepository.isPin('482913')).toBe(true);
     expect(await WorkShiftSettingsRepository.isPin('482914')).toBe(false);
+  });
+
+  it('reads settings saved before a kind existed, without a rate for it', async () => {
+    state.doc = { teamMemberId: 'TM1', rateCents: { shop: 1100, handyman: 1700 } };
+    expect((await WorkShiftSettingsRepository.get()).settings).toEqual({
+      teamMemberId: 'TM1',
+      rateCents: { shop: 1100, handyman: 1700 },
+    });
   });
 
   it('keeps the PIN when only pay changes', async () => {

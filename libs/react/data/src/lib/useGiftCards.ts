@@ -26,7 +26,7 @@ const actions = {
     (await api.revealGiftCardCode({ id })).code,
 
   /**
-   * Make a register-sold card a class certificate (#310). Writes our record
+   * Make a register-sold card a class voucher (#310). Writes our record
    * only; nothing changes in Square.
    */
   markClassCertificate: (request: MarkClassCertificateRequest) => api.markClassCertificate(request),

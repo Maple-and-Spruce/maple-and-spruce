@@ -337,7 +337,7 @@ describe('purchaseGiftCard', () => {
     expect(logs.join('\n')).not.toContain(madeCode());
   });
 
-  it('prices a class certificate from its type and records the type (#309)', async () => {
+  it('prices a class voucher from its type and records the type (#309)', async () => {
     happySquare(7000);
     repos.ClassCategoryRepository.findById.mockResolvedValue(potteryType);
 
@@ -351,7 +351,7 @@ describe('purchaseGiftCard', () => {
     expect(repos.ClassRepository.findById).not.toHaveBeenCalled();
     expect(result).toMatchObject({ kind: 'class', valueCents: 7000, className: 'Pottery' });
     expect(square.ordersService.createOrder.mock.calls[0][0].lineItems[0]).toEqual({
-      name: 'Gift certificate: Pottery class',
+      name: 'Class voucher: Pottery',
       quantity: '1',
       basePriceCents: 7000,
       itemType: 'GIFT_CARD',
@@ -369,7 +369,7 @@ describe('purchaseGiftCard', () => {
     expect(queueMail.mock.calls[0][0].data.headline).toBe('Pottery');
   });
 
-  it("prices an old class link at its type's certificate price, not the class price", async () => {
+  it("prices an old class link at its type's voucher price, not the class price", async () => {
     happySquare(7000);
     repos.ClassRepository.findById.mockResolvedValue(potteryClass);
     repos.ClassCategoryRepository.findById.mockResolvedValue(potteryType);
@@ -458,7 +458,7 @@ describe('purchaseGiftCard', () => {
         secrets,
         strings
       )
-    ).rejects.toThrow('not available as a gift certificate');
+    ).rejects.toThrow('not available as a class voucher');
     expect(square.ordersService.createOrder).not.toHaveBeenCalled();
   });
 

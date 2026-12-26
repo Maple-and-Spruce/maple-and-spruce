@@ -1,4 +1,14 @@
-# Selling gift cards on the website (#300)
+# Selling gift cards and class vouchers on the website (#300)
+
+## The words we use
+
+| Say | Means | Never say |
+|---|---|---|
+| **Gift card** | An amount of money for classes or the shop | |
+| **Class voucher** ("give a class") | One class of a type; they pick the date | gift card, gift certificate, class certificate |
+
+The code and database still say `classCertificate` and `giftCertificate…` for a class voucher.
+Both are Square gift cards underneath, so a voucher's value also spends in the shop.
 
 The Webflow **Gift Card** code component sells Maple & Spruce gift cards from our own page.
 Square still owns every card: its balance, its code and its history. The admin Gift Cards
@@ -13,19 +23,20 @@ buyer, who it was for and the message.
   every one-tap amount must sit between them. Nothing stored means the amounts above. The
   page shows them, and `giftCards/purchaseGiftCard` refuses anything outside them, so a
   change takes effect on the next purchase without touching Webflow.
-- **Class gift certificates: Admin > Class Categories.** Edit a class type, switch on
-  **Sell as a gift certificate** and set the **Certificate price**. Only switched-on types
+- **Class vouchers: Admin > Class Categories.** Edit a class type, switch on
+  **Sell as a class voucher** and set the **Voucher price**. Only switched-on types
   are offered, at that price. Switching one off keeps its price for next time. The type's
   first pool image is shown next to it on the page, if it has one.
 
 ## What a buyer sees
 
-1. Picks one of the amounts from Settings or **Other amount**, or **A class**, which lists
-   every class type that is switched on with its certificate price. "A class" is hidden
-   when no type is on.
-2. Enters who it is for (name, email), who it is from (name, email) and an optional message
-   (up to 300 characters).
-3. Chooses **Send it to: Them, by email** or **Me, so I can print it**.
+1. Picks **A gift card** (one of the amounts from Settings, or **Other amount**) or **A class**,
+   which lists every class type that is switched on with its voucher price. "A class" is hidden
+   when no type is on. Links to `/gift-cards#give-class` and `/gift-cards#give-gift-card` open the
+   form on that gift, also when clicked on the page itself.
+2. Fills in what it says: To, From and an optional message (up to 300 characters).
+3. Chooses how they will get it: **I will give it to them** (the default; the buyer gets it to
+   print) or **Email it to them now**, which asks for their email.
 4. Pays by card (Square card field, same as class registration).
 5. Sees "Your gift card is on its way" (or "is ready"). No part of the code is shown: the
    card has a MAPLE code (see "The code" below), whose last 4 characters would be the whole
@@ -42,13 +53,13 @@ Emails (templates in `tools/seed-email-templates.ts`):
 ### Printing it yourself: the gift certificate link (#371)
 
 When the buyer picks **Me, so I can print it**, the `gift-card` email leads with a
-**Print your gift certificate** button. It opens `/gift-card#<token>` on the admin app (a
-public page, no sign-in), which draws the card on Katie's shop certificate
-(`GiftCertificatePage`, the same component the admin print view uses): one US Letter page
-with the code, barcode and QR code. **Print or save as PDF** opens the browser's print
-window, where "Save as PDF" gives the PDF. A class card shows just its type as the big line
-("Pottery"), like the email. The card drawn in the email stays as the fallback, and is the
-only option when the link could not be made (see below).
+**Print your gift card** (or class voucher) button. It opens `/gift-card#<token>` on the admin app (a
+public page, no sign-in), which draws the gift on one US Letter page (`PersonalGiftPage`): the
+names and message, the code, a barcode for the register and a QR code. A class voucher shows the
+class type and its first pool image instead of an amount. **Print or save as PDF** opens the
+browser's print window. The card drawn in the email stays as the fallback, and is the only option
+when the link could not be made (see below). Stock printed for the shop keeps Katie's certificate
+(`GiftCertificatePage`).
 
 How the link is kept safe, since the page shows a code that spends like cash:
 
@@ -101,16 +112,16 @@ Heading, intro and fine print are props so they are in the server-rendered page 
 page itself only needs nav, this component and the footer. After a purchase only the
 heading stays.
 
-A certificate is for a **class type**, not a single class. To sell one from a class page,
+A class voucher is for a **class type**, not a single class. To sell one from a class page,
 link to the gift card page with `?giftClass=<classId>` (for example a "Give this class as a
 gift" button). The URL wins over the prop. The page opens on "A class" with that class's
 type picked when the type is switched on, or on the picker when it is not. If no type is on
 at all, it says so and offers dollar amounts. Old links keep working the same way.
 
-The certificate's value is the type's certificate price at the moment of purchase. The card
+The voucher's value is the type's voucher price at the moment of purchase. The card
 records the class type (`classCategoryId`, with the type's name as `className`, plus the
 `classId` when it came from a class link), so class checkout (#301) can cover the class and
-its sales tax when it pays for a class of that type (see "A class certificate at class
+its sales tax when it pays for a class of that type (see "A class voucher at class
 checkout" below). Emails describe it as "One Pottery class at Maple &
 Spruce".
 
@@ -128,8 +139,8 @@ published, or the old widget keeps running.
 
 ## How money moves
 
-One Square order per purchase, with a single `GIFT_CARD` line ("Gift card", or "Gift
-certificate: Pottery class") and **no tax** (gift cards are
+One Square order per purchase, with a single `GIFT_CARD` line ("Gift card", or "Class
+voucher: Pottery") and **no tax** (gift cards are
 taxed when spent, not when sold). The buyer's card pays that order; then the card is created
 and activated against the order line, so Square records the sale as a gift card sale and the
 balance appears on the card. The order's `referenceId` starts with `giftcard-`. The POS
@@ -155,16 +166,16 @@ and for the print link `gift_card_print_link_opened`, `gift_card_print_link_reje
 
 Both are admin only, under **Money > Gift Cards**.
 
-### Make a register card a class certificate
+### Make a register card a class voucher
 
 For an eGift card sold at the register as a gift for a class.
 
 1. Sell the eGift card at the register as usual. Square takes the money there.
 2. On the Gift Cards page, open the card (newest at the top, or search its last 4).
-3. Click **Make it a class certificate**. It only shows on an active card that is not
+3. Click **Make it a class voucher**. It only shows on an active card that is not
    already recorded (bought online, given free, or already a certificate).
 4. Choose the class type. Add To, From and a note if you like.
-5. Click **Make it a class certificate**. The card now shows a "Class certificate" box.
+5. Click **Make it a class voucher**. The card now shows a "Class voucher" box.
 6. Click **Show and copy code** and paste it into the Canva certificate.
 
 **What changes:** only our record. The card, its balance and its code stay exactly as
@@ -226,8 +237,8 @@ Online, wrong numbers are limited (see "Wrong gift card numbers" below).
 
 1. On **Money > Gift Cards**, click **Print gift certificates**.
 2. Choose the design (today: stained glass leaves), then **A dollar amount** ($5 to $500,
-   whole dollars) or **A class** (only class types with certificates switched on, at their
-   certificate price), and **How many** (1 to 50).
+   whole dollars) or **A class** (only class types with vouchers switched on, at their
+   voucher price), and **How many** (1 to 50).
 3. Click **Make N and print**. Square makes every card (with nothing on it), then the print
    view opens.
 4. Click **Print**. Use US Letter paper at 100% scale with background graphics on. One
@@ -319,9 +330,9 @@ leaves the money on both. What each failure leaves:
 | 5 | on the new card; the lost card holds $0 | try again to turn it off |
 
 Trying again is always safe: it finds the replacement already started for that card and
-carries on, and every Square call reuses its key, so nothing is moved twice. A class
-certificate's replacement is still a class certificate for the same class type, worth the
-balance moved. The move is not a sale: it is left out of "Sold this month".
+carries on, and every Square call reuses its key, so nothing is moved twice. An unspent class
+voucher's replacement is still a voucher for the same class type; a partly spent one's is a
+dollar card. The move is not a sale: it is left out of "Sold this month".
 
 **Logged:** `gift_card_replaced {oldId, newId, balanceCents, uid}` and
 `gift_card_replace_failed {step, …}`. Never a code.
@@ -361,18 +372,28 @@ not offered: throw them away.
 **Logged:** `gift_card_closed {giftCardId, mode, amountCents, refundedCents, uid}` and
 `gift_card_close_failed {step, …}`. Never a code.
 
-## A class certificate at class checkout
+## A class voucher at class checkout
 
-A class certificate pays for a class of its type **including the sales tax**. When what is on
-the card falls short of the class plus its tax, the studio covers the difference up to 10% of
-the certificate's value, as a "Class certificate" discount on the Square order. Beyond that,
-the family pays the rest by card.
+While everything it was sold with is still on it, a class voucher pays for **one class of its type
+in full, sales tax included**, whatever the class costs by then. The studio covers any difference,
+as a "Class voucher" discount on the Square order. Logic: `classCertificateCushionCents`.
+
+- **Once any of it is spent, it is ordinary gift card money** and the studio covers nothing.
+  Otherwise it could be spent in the shop and still buy a whole class. Replacing a partly spent
+  voucher makes a dollar card for the same reason.
+- **Cancelling the class** puts the money back, which makes it a whole voucher again.
+- **One seat.** Extra seats on the same order are the family's to pay.
+- **Never a private hour**, which is one price for a whole group.
+- **The instructor is paid on the full class price.** The studio absorbs the cover.
 
 The discount is taken before tax (that is how Square applies an order discount), so it is
 sized to bring the class *and its tax* down to what is on the card. Example: a $40
-certificate on a $40 class at 6% covers $2.26, so $37.74 plus $2.26 tax is exactly $40 and
+voucher on a $45 class at 6% covers $7.26, so $37.74 plus $2.26 tax is exactly $40 and
 nothing is left to pay. A price whose tax would land on exactly half a cent is skipped, so the
-total is right however Square rounds. Logic: `classCertificateCushionCents`.
+total is right however Square rounds.
+
+**Changing a voucher's price** in Admin > Class Categories only affects new sales. Every voucher
+already sold still covers a full class, so keep each class type to classes of about one price.
 
 ## How it is counted
 

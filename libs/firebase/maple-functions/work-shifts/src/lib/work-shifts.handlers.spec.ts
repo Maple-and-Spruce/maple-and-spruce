@@ -54,7 +54,7 @@ import {
 } from './work-shifts.handlers';
 
 const updatedAt = new Date('2026-12-12T20:00:00Z');
-const pay = { teamMemberId: 'TM1', rateCents: { shop: 1100, handyman: 1700 } };
+const pay = { teamMemberId: 'TM1', rateCents: { shop: 1100, handyman: 1700, lessons: 2300 } };
 const input = {
   date: '2026-12-12',
   startTime: '12:00',
@@ -191,10 +191,15 @@ describe('approveWorkShift', () => {
     expect(second[0].idempotencyKey).not.toBe(first[0].idempotencyKey);
   });
 
-  it.each(['changed', 'locked', 'not-found'])('sends nothing when it is %s', async (reason) => {
+  it.each(['changed', 'locked', 'not-found', 'no-rate'])('sends nothing when it is %s', async (reason) => {
     m.shifts.startApproval.mockResolvedValue({ ok: false, reason });
     await expect(approve()).rejects.toThrow();
     expect(m.labor.createTimecard).not.toHaveBeenCalled();
+  });
+
+  it('says where to set a missing rate', async () => {
+    m.shifts.startApproval.mockResolvedValue({ ok: false, reason: 'no-rate' });
+    await expect(approve()).rejects.toThrow('no pay rate yet. Set it in Settings');
   });
 
   it('needs settings and a version', async () => {

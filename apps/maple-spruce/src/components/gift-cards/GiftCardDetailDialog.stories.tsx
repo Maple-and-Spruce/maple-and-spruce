@@ -156,11 +156,11 @@ export const BoughtOnlineAmount: Story = {
     await expect(section.getByText(/For Olive Thompson \(olive@example\.com\)/)).toBeVisible();
     await expect(section.getByText('Emailed to them')).toBeVisible();
     await expect(section.getByText(/Happy birthday!/)).toBeVisible();
-    await expect(section.queryByText(/Class certificate/)).toBeNull();
+    await expect(section.queryByText(/Class voucher/)).toBeNull();
   },
 };
 
-/** A class certificate names the class and its type. */
+/** A class voucher names the class and its type. */
 export const BoughtOnlineClassCertificate: Story = {
   args: {
     detailState: {
@@ -191,7 +191,7 @@ export const BoughtOnlineClassCertificate: Story = {
   play: async () => {
     const canvas = await openDialog();
     const section = within(canvas.getByRole('region', { name: 'Bought online' }));
-    await expect(section.getByText('Class certificate: Beginner Wheel (Pottery)')).toBeVisible();
+    await expect(section.getByText('Class voucher: Beginner Wheel (Pottery)')).toBeVisible();
     await expect(section.getByText('For Olive Thompson')).toBeVisible();
     await expect(section.getByText('Emailed to the buyer to print')).toBeVisible();
   },
@@ -205,12 +205,12 @@ export const NotBoughtOnline: Story = {
   },
 };
 
-/** An active register card with no record offers "Make it a class certificate". */
+/** An active register card with no record offers "Make it a class voucher". */
 export const OffersClassCertificate: Story = {
   args: { onMakeClassCertificate: fn() },
   play: async ({ args }) => {
     const canvas = await openDialog();
-    const button = await canvas.findByRole('button', { name: 'Make it a class certificate' });
+    const button = await canvas.findByRole('button', { name: 'Make it a class voucher' });
     await expect(canvas.getByText(/Nothing changes in Square/)).toBeVisible();
     await userEvent.click(button);
     await expect(args.onMakeClassCertificate).toHaveBeenCalledWith(card);
@@ -223,7 +223,7 @@ export const NoCertificateButtonWhileLoading: Story = {
   play: async () => {
     const canvas = await openDialog();
     await expect(await canvas.findByLabelText('Loading history')).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: 'Make it a class certificate' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Make it a class voucher' })).toBeNull();
   },
 };
 
@@ -254,7 +254,7 @@ export const NoCertificateButtonWhenRecorded: Story = {
   play: async () => {
     const canvas = await openDialog();
     await expect(canvas.getByRole('region', { name: 'Bought online' })).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: 'Make it a class certificate' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Make it a class voucher' })).toBeNull();
   },
 };
 
@@ -270,11 +270,11 @@ export const NoCertificateButtonWhenNotActive: Story = {
   play: async () => {
     const canvas = await openDialog();
     await waitFor(() => expect(canvas.getByText('Gift card ending 0937')).toBeVisible());
-    await expect(canvas.queryByRole('button', { name: 'Make it a class certificate' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Make it a class voucher' })).toBeNull();
   },
 };
 
-/** A register card Katie made a class certificate. */
+/** A register card Katie made a class voucher. */
 export const RegisterClassCertificate: Story = {
   args: {
     onMakeClassCertificate: fn(),
@@ -301,15 +301,15 @@ export const RegisterClassCertificate: Story = {
   },
   play: async () => {
     const canvas = await openDialog();
-    const section = within(canvas.getByRole('region', { name: 'Class certificate' }));
+    const section = within(canvas.getByRole('region', { name: 'Class voucher' }));
     await expect(
       section.getByText(
-        'Class certificate for one Pottery & Ceramics class, worth $65.00 (sold at the register)'
+        'Class voucher for one Pottery & Ceramics class, worth $65.00 (sold at the register)'
       )
     ).toBeVisible();
     await expect(section.getByText('For Olive Thompson')).toBeVisible();
     await expect(section.getByText('From Robin Ashfield')).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: 'Make it a class certificate' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Make it a class voucher' })).toBeNull();
   },
 };
 

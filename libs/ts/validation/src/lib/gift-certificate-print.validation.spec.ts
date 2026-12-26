@@ -14,7 +14,7 @@ describe('printGiftCertificatesValidation', () => {
     expect(printGiftCertificatesValidation(amount).hasErrors()).toBe(false);
   });
 
-  it('accepts a batch of class certificates without an amount', () => {
+  it('accepts a batch of class vouchers without an amount', () => {
     const result = printGiftCertificatesValidation({
       kind: 'class',
       classCategoryId: 'cat-glass',

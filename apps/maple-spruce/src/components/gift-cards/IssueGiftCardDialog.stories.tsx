@@ -82,7 +82,7 @@ export const GivesAnAmount: Story = {
   },
 };
 
-/** A class certificate: pick the class type, enter what goes on the card. */
+/** A class voucher: pick the class type, enter what goes on the card. */
 export const GivesAClass: Story = {
   args: {
     onIssue: fn(async () => ({
@@ -115,7 +115,7 @@ export const GivesAClass: Story = {
       )
     );
     await expect(
-      await canvas.findByText(/as a class certificate for Pottery & Ceramics/)
+      await canvas.findByText(/as a class voucher for Pottery & Ceramics/)
     ).toBeVisible();
   },
 };

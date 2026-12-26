@@ -11,8 +11,8 @@ import {
 import { GiftCertificatePrintPages } from './GiftCertificatePrintPages';
 
 /**
- * The page a buyer opens from their gift card email to print their card on
- * the certificate printed in the shop (#371). Public: the emailed link is the
+ * The page a buyer opens from their email to print the gift card or class
+ * voucher they bought (#371), with the names and note on it. Public: the emailed link is the
  * key. Printing (or saving as a PDF) gives one US Letter page with only the
  * certificate on it.
  *
@@ -27,6 +27,7 @@ export function PrintableGiftCardView({
   onPrint?: () => void;
 }) {
   const card = cardState.status === 'success' ? cardState.data : undefined;
+  const gift = card?.kind === 'class' ? 'class voucher' : 'gift card';
 
   return (
     <Box sx={{ maxWidth: 880, mx: 'auto', px: 2, py: 4 }}>
@@ -36,14 +37,14 @@ export function PrintableGiftCardView({
         Maple &amp; Spruce Folk Arts
       </Typography>
       <Typography variant="h4" component="h1" sx={{ mb: 1 }}>
-        Your gift certificate
+        {card ? `Your ${gift}` : 'Your gift'}
       </Typography>
 
       {cardState.status === 'error' ? (
         <Alert severity="error" sx={{ mt: 2 }}>
           {cardState.error}
           <Box component="span" sx={{ display: 'block', mt: 1 }}>
-            The code is also in your gift card email. Questions? Email
+            The code is also in the email we sent you. Questions? Email
             katie@mapleandsprucefolkarts.com or call 304-314-4506.
           </Box>
         </Alert>
@@ -71,11 +72,18 @@ export function PrintableGiftCardView({
                   kind: card.kind,
                   headline: printableGiftCardHeadline(card),
                   code: card.code,
+                  personal: {
+                    recipientName: card.recipientName,
+                    fromName: card.fromName,
+                    message: card.message,
+                    imageUrl: card.imageUrl,
+                    imageAlt: card.imageAlt,
+                  },
                 },
               ]}
             />
           ) : (
-            <Box aria-busy="true" aria-label="Loading your gift certificate">
+            <Box aria-busy="true" aria-label="Loading your gift">
               <Skeleton
                 variant="rectangular"
                 sx={{ width: '612pt', maxWidth: '100%', height: '792pt' }}
@@ -86,9 +94,9 @@ export function PrintableGiftCardView({
       )}
       <Stack sx={{ mt: 4 }}>
         <Typography variant="body2" color="textSecondary">
-          Good for classes and handmade goods at Maple &amp; Spruce. To book a
-          class, choose one at mapleandsprucefolkarts.com/upcoming-classes and
-          enter the code at checkout.
+          To book a class, they choose one at
+          mapleandsprucefolkarts.com/upcoming-classes and enter the code at
+          checkout. The code also works in our shop.
         </Typography>
       </Stack>
     </Box>

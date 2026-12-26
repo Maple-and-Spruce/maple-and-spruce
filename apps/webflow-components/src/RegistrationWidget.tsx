@@ -283,7 +283,7 @@ interface RegistrationWidgetProps {
   applePayCheckoutUrl?: string;
   showDigitalWallets?: string;
   /**
-   * 'show' offers "Have a gift card?" at checkout (#301). Anything else
+   * 'show' offers "Have a gift card or class voucher?" at checkout (#301). Anything else
    * (the default 'hide') leaves the form exactly as it was.
    */
   giftCardsEnabled?: string;
@@ -925,7 +925,7 @@ export function RegistrationWidget({
                   ) : null}
                   {state.giftCard.classCertificateCoverCents ? (
                     <Typography variant="body2" color="textSecondary">
-                      Class certificate covered:{' '}
+                      Class voucher covered:{' '}
                       {formatCentsAsDollars(
                         state.giftCard.classCertificateCoverCents
                       )}

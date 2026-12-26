@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { GiftCardWidget } from './GiftCardWidget';
+import { GIVE_CLASS_HASH, GIVE_GIFT_CARD_HASH, GiftCardWidget } from './GiftCardWidget';
 
 /**
  * The gift card buy page (#300, #309), driven end to end in a real browser.
@@ -224,15 +224,16 @@ async function amountButton(canvas: ReturnType<typeof within>, name: string) {
 }
 
 async function fillPeople(canvas: ReturnType<typeof within>) {
-  await fill(canvas, /Their name/, 'Olive Thompson');
+  await userEvent.click(canvas.getByLabelText('Email it to them now'));
+  await fill(canvas, /^To/, 'Olive Thompson');
   await fill(canvas, /Their email/, 'olive@example.com');
-  await fill(canvas, /Your name/, 'Robin Ashfield');
+  await fill(canvas, /^From/, 'Robin Ashfield');
   await fill(canvas, /Your email/, 'robin@example.com');
 }
 
 async function payButton(canvasElement: HTMLElement): Promise<HTMLButtonElement> {
   const page = within(canvasElement.ownerDocument.body);
-  const button = (await page.findByRole('button', { name: /Buy gift card/ })) as HTMLButtonElement;
+  const button = (await page.findByRole('button', { name: /^(Buy gift card|Give this class)/ })) as HTMLButtonElement;
   await waitFor(() => expect(button).toBeEnabled());
   return button;
 }
@@ -248,16 +249,13 @@ export const AmountEmailedToThem: Story = {
     await waitFor(() => expect(warmups).toBeGreaterThan(0));
     // The page heading, intro and fine print come from Webflow props.
     await expect(canvas.getByRole('heading', { level: 1, name: 'Give the gift of making' })).toBeInTheDocument();
-    await expect(canvas.getByText(/good for handmade goods from local artists/)).toBeInTheDocument();
-    await expect(canvas.getByText(/Gift cards never expire/)).toBeInTheDocument();
+    await expect(canvas.getByText(/Give a gift card for classes and handmade goods/)).toBeInTheDocument();
+    await expect(canvas.getByText(/never expire and can't be exchanged/)).toBeInTheDocument();
     // $50, the middle amount, is the default choice.
     await expect(await amountButton(canvas, '$50')).toHaveAttribute('aria-pressed', 'true');
 
     await userEvent.click(canvas.getByRole('button', { name: '$100' }));
-    await fill(canvas, /Their name/, 'Olive Thompson');
-    await fill(canvas, /Their email/, 'olive@example.com');
-    await fill(canvas, /Your name/, 'Robin Ashfield');
-    await fill(canvas, /Your email/, 'robin@example.com');
+    await fillPeople(canvas);
     await fill(canvas, /Message/, 'Happy birthday!');
 
     const button = await payButton(canvasElement);
@@ -267,8 +265,8 @@ export const AmountEmailedToThem: Story = {
     await canvas.findByText('Your gift card is on its way');
     // The heading stays; the intro and fine print go.
     await expect(canvas.getByRole('heading', { level: 1, name: 'Give the gift of making' })).toBeInTheDocument();
-    await expect(canvas.queryByText(/good for handmade goods/)).toBeNull();
-    await expect(canvas.queryByText(/Gift cards never expire/)).toBeNull();
+    await expect(canvas.queryByText(/Give a gift card for classes and handmade goods/)).toBeNull();
+    await expect(canvas.queryByText(/never expire and can't be exchanged/)).toBeNull();
     await expect(canvas.queryByText(/ending in/)).toBeNull();
     await expect(canvasElement.textContent).not.toContain('482');
     await expect(canvas.getByText(/We emailed it to olive@example\.com/)).toBeInTheDocument();
@@ -290,21 +288,22 @@ export const AmountEmailedToThem: Story = {
   },
 };
 
-/** "Me, so I can print it": their email becomes optional. */
+/** The default: the buyer prints it and hands it over. */
 export const ForMeToPrint: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await amountButton(canvas, 'Other amount'));
     await fill(canvas, /Amount in dollars/, '35');
-    await userEvent.click(canvas.getByLabelText('Me, so I can print it'));
-    await fill(canvas, /Their name/, 'Olive Thompson');
-    await fill(canvas, /Your name/, 'Robin Ashfield');
+    // Printing it yourself is the default, so nobody is asked for their email.
+    await expect(canvas.queryByLabelText(/Their email/)).toBeNull();
+    await fill(canvas, /^To/, 'Olive Thompson');
+    await fill(canvas, /^From/, 'Robin Ashfield');
     await fill(canvas, /Your email/, 'robin@example.com');
 
     await userEvent.click(await payButton(canvasElement));
 
-    await canvas.findByText('Your gift card is ready');
-    await expect(canvas.getByText(/Print the email or write the code on a card/)).toBeInTheDocument();
+    await canvas.findByText('Your gift card is ready to print');
+    await expect(canvas.getByText(/Open that email to print it/)).toBeInTheDocument();
     await expect(purchaseBodies[0]).toMatchObject({
       kind: 'amount',
       amountCents: 3500,
@@ -326,7 +325,7 @@ export const CustomCopy: Story = {
     await expect(canvas.getByRole('heading', { level: 1, name: 'Gift cards for the holidays' })).toBeInTheDocument();
     await expect(canvas.getByText('Give a class or a little something handmade.')).toBeInTheDocument();
     await expect(canvas.getByText('Good at the shop on High Street.')).toBeInTheDocument();
-    await expect(canvas.queryByText(/Gift cards never expire/)).toBeNull();
+    await expect(canvas.queryByText(/never expire and can't be exchanged/)).toBeNull();
   },
 };
 
@@ -360,19 +359,20 @@ export const ClassTypePicker: Story = {
     const weaving = canvas.getByRole('radio', { name: /Weaving/ });
     await expect(pottery).not.toBeChecked();
     await expect(weaving).not.toBeChecked();
-    await expect(canvas.getByText('$70')).toBeInTheDocument();
-    await expect(canvas.getByText('$45')).toBeInTheDocument();
+    await expect(canvas.getByText('$70, tax included')).toBeInTheDocument();
+    await expect(canvas.getByText('$45, tax included')).toBeInTheDocument();
     await expect(canvas.getByAltText('A glazed bowl')).toBeInTheDocument();
 
     await userEvent.click(weaving);
-    await expect(canvas.getByText(/Good for one Weaving class/)).toBeInTheDocument();
+    await expect(canvas.getByText(/voucher that covers one class/)).toBeInTheDocument();
+    await expect(canvas.getByText(/What if they want something else/)).toBeInTheDocument();
     await fillPeople(canvas);
     const button = await payButton(canvasElement);
-    await expect(button).toHaveTextContent('Buy gift card: $45');
+    await expect(button).toHaveTextContent('Give this class: $45');
     await userEvent.click(button);
 
-    await canvas.findByText('Your gift card is on its way');
-    await expect(canvas.getByText(/One Weaving class gift card/)).toBeInTheDocument();
+    await canvas.findByText('Your class voucher is on its way');
+    await expect(canvas.getByText(/Weaving class voucher/)).toBeInTheDocument();
     await expect(purchaseBodies[0]).toMatchObject({ kind: 'class', classCategoryId: 'cat-weaving' });
     await expect(purchaseBodies[0]).not.toHaveProperty('classId');
     await expect(purchaseBodies[0]).not.toHaveProperty('amountCents');
@@ -387,7 +387,7 @@ export const ClassTypeRequired: Story = {
     await fillPeople(canvas);
     // No type picked yet: the Pay button has no price to show and stays off.
     const button = (await within(canvasElement.ownerDocument.body).findByRole('button', {
-      name: /Buy gift card/,
+      name: /^(Buy gift card|Give this class)/,
     })) as HTMLButtonElement;
     await expect(button).toBeDisabled();
     await expect(purchaseBodies).toHaveLength(0);
@@ -401,7 +401,7 @@ export const OneClassType: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await amountButton(canvas, 'A class'));
     await expect(canvas.getByRole('radio', { name: /Weaving/ })).toBeChecked();
-    await expect(await payButton(canvasElement)).toHaveTextContent('Buy gift card: $45');
+    await expect(await payButton(canvasElement)).toHaveTextContent('Give this class: $45');
   },
 };
 
@@ -422,14 +422,13 @@ export const ClassLinkPreselectsType: Story = {
     const canvas = within(canvasElement);
     await expect(await amountButton(canvas, 'A class')).toHaveAttribute('aria-pressed', 'true');
     await expect(canvas.getByRole('radio', { name: /Pottery/ })).toBeChecked();
-    await expect(canvas.getByText(/Good for one Pottery class/)).toBeInTheDocument();
 
     await fillPeople(canvas);
     const button = await payButton(canvasElement);
-    await expect(button).toHaveTextContent('Buy gift card: $70');
+    await expect(button).toHaveTextContent('Give this class: $70');
     await userEvent.click(button);
 
-    await canvas.findByText('Your gift card is on its way');
+    await canvas.findByText('Your class voucher is on its way');
     await expect(purchaseBodies[0]).toMatchObject({
       kind: 'class',
       classCategoryId: 'cat-pottery',
@@ -444,7 +443,7 @@ export const ClassLinkTypeOff: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await amountButton(canvas, 'A class')).toHaveAttribute('aria-pressed', 'true');
-    await expect(canvas.getByText(/That class is not sold as a gift certificate, but these are/)).toBeInTheDocument();
+    await expect(canvas.getByText(/We do not have a voucher for that class, but we do for these/)).toBeInTheDocument();
     await expect(canvas.getByRole('radio', { name: /Pottery/ })).not.toBeChecked();
     await expect(canvas.getByRole('radio', { name: /Weaving/ })).not.toBeChecked();
   },
@@ -465,7 +464,7 @@ export const ClassLinkNoTypesOn: Story = {
   parameters: { giftClass: POTTERY_CLASS.id, optionsReply: 'no-types' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByText(/cannot be given as a gift certificate/);
+    await canvas.findByText(/We do not have a voucher for that class/);
     await expect(canvas.queryByRole('button', { name: 'A class' })).toBeNull();
     await expect(canvas.getByRole('button', { name: '$50' })).toHaveAttribute('aria-pressed', 'true');
   },
@@ -499,7 +498,7 @@ export const OptionsLoadFails: Story = {
     const canvas = within(canvasElement);
     await canvas.findByText(/We could not load the gift card options/);
     await expect(canvas.getByRole('heading', { level: 1 })).toBeInTheDocument();
-    await expect(canvas.queryByLabelText(/Your name/)).toBeNull();
+    await expect(canvas.queryByLabelText(/^From/)).toBeNull();
 
     await userEvent.click(canvas.getByRole('button', { name: 'Try again' }));
     await expect(await amountButton(canvas, '$50')).toBeInTheDocument();
@@ -513,6 +512,7 @@ export const MissingDetails: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await amountButton(canvas, 'Other amount'));
     await fill(canvas, /Amount in dollars/, '600');
+    await userEvent.click(canvas.getByLabelText('Email it to them now'));
     await fill(canvas, /Your email/, 'not-an-email');
 
     await userEvent.click(await payButton(canvasElement));
@@ -532,21 +532,39 @@ export const CardDeclined: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await amountButton(canvas, '$50');
-    await fill(canvas, /Their name/, 'Olive Thompson');
-    await fill(canvas, /Their email/, 'olive@example.com');
-    await fill(canvas, /Your name/, 'Robin Ashfield');
-    await fill(canvas, /Your email/, 'robin@example.com');
+    await fillPeople(canvas);
 
     await userEvent.click(await payButton(canvasElement));
 
     await waitFor(() => expect(purchaseBodies).toHaveLength(1), { timeout: 5000 });
     await canvas.findByText(/Your card was declined/, undefined, { timeout: 5000 });
-    await expect(canvas.getByLabelText(/Your name/)).toHaveValue('Robin Ashfield');
+    await expect(canvas.getByLabelText(/^From/)).toHaveValue('Robin Ashfield');
     await expect(canvas.queryByText('Your gift card is on its way')).toBeNull();
 
     // A retry goes out under a new key.
     await userEvent.click(await payButton(canvasElement));
     await waitFor(() => expect(purchaseBodies).toHaveLength(2));
     await expect(purchaseBodies[1]['idempotencyKey']).not.toBe(purchaseBodies[0]['idempotencyKey']);
+  },
+};
+
+/** The page's "Give a class" link opens the form on a class, and switches it live. */
+export const PageLinksPickTheGift: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await amountButton(canvas, 'A gift card')).toHaveAttribute('aria-pressed', 'true');
+    try {
+      window.location.hash = GIVE_CLASS_HASH;
+      await waitFor(() =>
+        expect(canvas.getByRole('button', { name: 'A class' })).toHaveAttribute('aria-pressed', 'true')
+      );
+      // One gift at a time: no dollar amounts while giving a class.
+      await expect(canvas.queryByRole('button', { name: '$50' })).toBeNull();
+      window.location.hash = GIVE_GIFT_CARD_HASH;
+      await expect(await amountButton(canvas, '$50')).toBeInTheDocument();
+      await expect(canvas.queryByRole('radio', { name: /Weaving/ })).toBeNull();
+    } finally {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
   },
 };

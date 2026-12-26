@@ -7,7 +7,7 @@
  *
  *   1. validate the request against the amounts in Settings (before any
  *      Square call)
- *   2. price it: a dollar amount, or the class type's certificate price
+ *   2. price it: a dollar amount, or the class type's voucher price
  *   3. create an order with one untaxed `GIFT_CARD` line
  *   4. pay the order with the buyer's card
  *   5. create a digital gift card and activate it against that order line
@@ -136,12 +136,12 @@ interface Priced {
 }
 
 const CLASS_TYPE_UNAVAILABLE =
-  'That class type is not available as a gift certificate. Choose a dollar amount instead.';
+  'That class is not available as a class voucher. Choose a gift card instead.';
 
 /**
  * What the card is worth and what it is called on the Square order.
  *
- * A class certificate is for a class type (#309), at the price Katie set on
+ * A class voucher is for a class type (#309), at the price Katie set on
  * that type, and only while the type is switched on. An old `?giftClass=`
  * link names a class instead; its type is looked up and the same rules apply.
  */
@@ -171,7 +171,7 @@ async function priceRequest(data: PurchaseGiftCardRequest): Promise<Priced> {
 
   return {
     valueCents,
-    lineItemName: `Gift certificate: ${category.name} class`,
+    lineItemName: `Class voucher: ${category.name}`,
     classId,
     classCategoryId: category.id,
     classCategoryName: category.name,
@@ -530,6 +530,7 @@ async function sendGiftCardEmails(input: {
         recipientName: purchase.recipientName,
         recipientEmail: purchase.recipientEmail,
         description,
+        isClass: purchase.kind === 'class',
         last4: purchase.last4,
         message: purchase.message,
       },

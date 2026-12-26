@@ -28,7 +28,7 @@ import {
   throwFailedPrecondition,
   throwInvalidArgument,
 } from '@maple/firebase/functions';
-import { GiftCardPurchaseRepository } from '@maple/firebase/database';
+import { ClassCategoryRepository, GiftCardPurchaseRepository } from '@maple/firebase/database';
 import { Square, type SquareSecrets, type SquareStrings } from '@maple/firebase/square';
 import {
   type GiftCardState,
@@ -190,6 +190,27 @@ export async function getPrintableGiftCard(
     kind: record.kind,
     valueCents: record.valueCents,
     ...(record.className ? { className: record.className } : {}),
+    ...(record.recipientName ? { recipientName: record.recipientName } : {}),
+    ...(record.buyerName ? { fromName: record.buyerName } : {}),
+    ...(record.message ? { message: record.message } : {}),
+    ...(await classPicture(record.kind === 'class' ? record.classCategoryId : undefined)),
     code: card.code,
   };
+}
+
+/**
+ * The class type's picture for a class voucher. Only decoration: without one
+ * (or if it cannot be read) the voucher prints with the gift card's artwork.
+ */
+async function classPicture(
+  classCategoryId: string | undefined
+): Promise<Pick<GetPrintableGiftCardResponse, 'imageUrl' | 'imageAlt'>> {
+  if (!classCategoryId) return {};
+  try {
+    const image = (await ClassCategoryRepository.findById(classCategoryId))?.galleryImages?.[0];
+    return image?.url ? { imageUrl: image.url, imageAlt: image.alt } : {};
+  } catch (error) {
+    console.error('[getPrintableGiftCard] could not read the class type picture', error);
+    return {};
+  }
 }

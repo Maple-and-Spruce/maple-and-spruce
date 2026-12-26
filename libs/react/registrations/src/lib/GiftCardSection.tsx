@@ -64,7 +64,7 @@ export function GiftCardSection({
           disabled={disabled}
           style={link}
         >
-          Have a gift card?
+          Have a gift card or class voucher?
         </button>
       </div>
     );
@@ -87,7 +87,7 @@ export function GiftCardSection({
       }}
     >
       <div style={{ fontFamily: fonts.heading, fontSize: 18, marginBottom: 8 }}>
-        Gift card
+        Gift card or class voucher
       </div>
 
       {/* Square draws its gift card number field in here. */}
@@ -151,7 +151,7 @@ export function GiftCardBreakdown({
           {/* The cover comes off before tax, so the total above changes too:
               show the new total so the lines add up. */}
           <Line
-            label="Class certificate covers"
+            label="Class voucher covers"
             value={`−${formatCentsAsDollars(preview.classCertificateCoverCents)}`}
           />
           <Line

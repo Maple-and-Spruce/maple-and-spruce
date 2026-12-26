@@ -198,6 +198,13 @@ export interface GetPrintableGiftCardResponse {
   valueCents: number;
   /** For a class card, the class type's name. */
   className?: string;
+  /** Who it is for, who it is from and the note, as the buyer wrote them. */
+  recipientName?: string;
+  fromName?: string;
+  message?: string;
+  /** For a class voucher, a picture of that kind of class, if it has one. */
+  imageUrl?: string;
+  imageAlt?: string;
   /** The full code. */
   code: string;
 }

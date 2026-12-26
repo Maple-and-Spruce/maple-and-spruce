@@ -46,7 +46,7 @@ function shiftFields(input: WorkShiftInput) {
 }
 
 /** Why a change was refused; the caller words it for the person. */
-export type WorkShiftRefusal = 'not-found' | 'locked' | 'changed';
+export type WorkShiftRefusal = 'not-found' | 'locked' | 'changed' | 'no-rate';
 
 export type WorkShiftChange =
   | { ok: true; shift: WorkShift }
@@ -136,10 +136,12 @@ export const WorkShiftRepository = {
         return { ok: false, reason: 'changed' };
       }
       if (shift.status === 'approving') return { ok: true, shift };
+      const hourlyRateCents = pay.rateCents[shift.kind];
+      if (hourlyRateCents === undefined) return { ok: false, reason: 'no-rate' };
       const fields = {
         status: 'approving' as const,
         teamMemberId: pay.teamMemberId,
-        hourlyRateCents: pay.rateCents[shift.kind],
+        hourlyRateCents,
       };
       tx.update(ref, fields);
       return { ok: true, shift: { ...shift, ...fields } };

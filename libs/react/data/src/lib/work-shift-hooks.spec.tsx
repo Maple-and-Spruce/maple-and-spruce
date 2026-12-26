@@ -105,7 +105,7 @@ describe('useWorkShifts', () => {
 
 describe('useWorkShiftSettings', () => {
   it('shows what was saved without losing the team list', async () => {
-    const settings = { teamMemberId: 'TM1', rateCents: { shop: 1100, handyman: 1700 } };
+    const settings = { teamMemberId: 'TM1', rateCents: { shop: 1100, handyman: 1700, lessons: 2300 } };
     route('getWorkShiftSettings', { hasPin: false, teamMembers: [{ id: 'TM1', name: 'Alder' }] });
     route('saveWorkShiftSettings', { hasPin: true, settings });
     const { result } = renderHook(() => useWorkShiftSettings(), {
