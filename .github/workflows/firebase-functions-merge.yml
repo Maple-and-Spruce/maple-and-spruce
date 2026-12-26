@@ -6,6 +6,8 @@ name: Deploy on merge
 #     ├── deploy_scope       (which merges to deploy: all since the last fully
 #     │                       successful run; every job below works from it)
 #     ├── prepare_and_build  (compute affected, build artifacts)
+#     ├── check_secrets      (every secret the deploy needs has a value; a missing
+#     │                       prod one stops prod_gate, #44)
 #     ├── deploy_functions_dev   (deploy affected functions → maple-and-spruce-dev)
 #     ├── deploy_harness_dev     (build + deploy harness → maple-spruce-registration-test)
 #     ├── deploy_vercel_dev      (build + deploy admin app → dev Vercel project / business-dev)
@@ -512,6 +514,89 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
+  check_secrets:
+    # A declared secret with no value fails `firebase deploy` for its whole
+    # codebase, and in prod that shows up last, after dev and both E2E suites
+    # (#44). This says so within a minute, naming the secret and the command.
+    #
+    # Built so that it can only ever stop a deploy that was going to fail:
+    #   * It asks what firebase-tools itself asks (does the secret exist, is its
+    #     latest version enabled), for the codebases being deployed, as the same
+    #     service account. Metadata only, never a value.
+    #   * Anything but a definite "missing" is a warning. That includes a failed
+    #     auth step, hence the `continue-on-error`s.
+    #   * prod_gate reads the `prod_missing` output, not this job's result, so
+    #     the job breaking for some other reason doesn't hold up prod.
+    # A secret missing in dev needs no gate: deploy_functions_dev fails on it,
+    # which already stops the promotion.
+    #
+    # To recover: set the secret, then "Re-run failed jobs" on the run.
+    needs: prepare_and_build
+    if: needs.prepare_and_build.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      prod_missing: ${{ steps.prod.outputs.missing }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Restore node_modules cache
+        id: restore-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: node_modules
+          key: ${{ needs.prepare_and_build.outputs.cache_key }}
+
+      - name: Install dependencies (fallback)
+        if: steps.restore-cache.outputs.cache-hit != 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Authenticate to Google Cloud (Prod)
+        id: auth_prod
+        continue-on-error: true
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: 'projects/138840458966/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
+          service_account: 'github-deployer@maple-and-spruce.iam.gserviceaccount.com'
+          create_credentials_file: false
+          token_format: 'access_token'
+
+      - name: Check prod secrets
+        id: prod
+        env:
+          SECRET_CHECK_TOKEN: ${{ steps.auth_prod.outputs.access_token }}
+          MATRIX: ${{ needs.prepare_and_build.outputs.matrix }}
+        run: npx tsx tools/check-firebase-secrets.ts --project maple-and-spruce --matrix "$MATRIX"
+
+      - name: Authenticate to Google Cloud (Dev)
+        id: auth_dev
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: 'projects/1062803455357/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
+          service_account: 'github-deployer@maple-and-spruce-dev.iam.gserviceaccount.com'
+          create_credentials_file: false
+          token_format: 'access_token'
+
+      - name: Check dev secrets
+        if: ${{ !cancelled() }}
+        env:
+          SECRET_CHECK_TOKEN: ${{ steps.auth_dev.outputs.access_token }}
+          MATRIX: ${{ needs.prepare_and_build.outputs.dev_matrix }}
+        run: npx tsx tools/check-firebase-secrets.ts --project maple-and-spruce-dev --matrix "$MATRIX"
+
   deploy_functions_dev:
     needs: prepare_and_build
     # dev_matrix, not matrix: scheduled functions are prod-only (see
@@ -783,7 +868,9 @@ jobs:
         env:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID_DEV }}
-        run: vercel deploy --prebuilt --prod --archive=tgz --token=${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        # Retries when the network drops, and only then (#50).
+        run: ./tools/vercel-deploy.sh --prebuilt --prod --archive=tgz
 
   e2e_dev:
     # The gate: run the registration E2E suite against the deployed dev
@@ -1002,9 +1089,13 @@ jobs:
     #
     # mt_e2e_dev mirrors e2e_dev (Music Together enrollment) and gates prod the
     # same way: it must pass, or be skipped for the same web-app-only reason.
-    needs: [prepare_and_build, e2e_dev, mt_e2e_dev, deploy_vercel_dev]
+    #
+    # check_secrets blocks only when it is sure prod lacks a secret this deploy
+    # declares. Its result is deliberately not read (see that job).
+    needs: [prepare_and_build, check_secrets, e2e_dev, mt_e2e_dev, deploy_vercel_dev]
     if: >-
       always() &&
+      needs.check_secrets.outputs.prod_missing != 'true' &&
       needs.deploy_vercel_dev.result == 'success' &&
       (needs.e2e_dev.result == 'success' ||
         (needs.e2e_dev.result == 'skipped' &&
@@ -1515,4 +1606,6 @@ jobs:
         env:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: vercel deploy --prebuilt --prod --archive=tgz --token=${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        # Retries when the network drops, and only then (#50).
+        run: ./tools/vercel-deploy.sh --prebuilt --prod --archive=tgz
