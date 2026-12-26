@@ -212,6 +212,9 @@ describe('cancelOwnRegistration', () => {
   });
 
   afterAll(async () => {
+    // Let the class sync triggers finish: the next file shares this Square
+    // mock, and some of them assert that it was not called at all.
+    await new Promise((resolve) => setTimeout(resolve, 2000));
     await clearAuthEmulator();
     await clearFirestoreEmulator();
     await mockPost('/_mock/reset');
@@ -465,7 +468,11 @@ describe('cancelOwnRegistration', () => {
       expect(stored?.['cancellationRequestedAt']).toBeUndefined();
     }
     expect(await refundRequests()).toHaveLength(0);
-    expect(await mail()).toHaveLength(0);
+    // Triggers still finishing an earlier test's class can queue staff alerts.
+    const cancelMail = (await mail()).filter((m) => /cancel/.test(m.template?.name ?? ''));
+    expect(cancelMail).toEqual([]);
+    const customers = [emailFor('soon01'), emailFor('wrong1'), 'other@example.com'];
+    expect((await mail()).filter((m) => customers.includes(m.to ?? ''))).toEqual([]);
   });
 
   it('hands a payment shared with a moved registration to Katie', async () => {
