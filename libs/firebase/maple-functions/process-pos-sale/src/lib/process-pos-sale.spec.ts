@@ -47,9 +47,15 @@ const mocks = vi.hoisted(() => ({
   mailAdd: vi.fn(),
   // The buyer's confirmation email (shared helper)
   queueRegistrationConfirmation: vi.fn(),
+  isDev: false,
 }));
 
 vi.mock('@maple/firebase/functions', () => ({
+  FirebaseProject: {
+    get isDev() {
+      return mocks.isDev;
+    },
+  },
   queueRegistrationConfirmation: mocks.queueRegistrationConfirmation,
   generateConfirmationNumber: () => 'MS-POS001',
 }));
@@ -763,11 +769,39 @@ describe('processPosSale — registration creation', () => {
     // Recipient now comes from the ADMIN_ALERT_EMAIL param; the params mock
     // returns `mock-<NAME>`, proving the alert reads the env-configured value.
     expect(mailDoc.to).toBe('mock-ADMIN_ALERT_EMAIL');
-    expect(mailDoc.message.subject).toMatch(/needs an attendee email/i);
+    expect(mailDoc.message.subject).toMatch(
+      /^POS class sale needs an attendee email/
+    );
     expect(mailDoc.message.text).toContain('ORDER-1');
     // Nobody to confirm to.
     expect(mocks.queueRegistrationConfirmation).not.toHaveBeenCalled();
     expect(mocks.markProcessed).toHaveBeenCalledWith('PAY-1');
+  });
+
+  it('marks the no-email alert as [dev] when it comes from the dev project', async () => {
+    mocks.isDev = true;
+    try {
+      mocks.getPayment.mockResolvedValue({
+        paymentId: 'PAY-1',
+        status: 'COMPLETED',
+        orderId: 'ORDER-1',
+        customerId: undefined,
+      });
+      mocks.getOrder.mockResolvedValue({
+        orderId: 'ORDER-1',
+        lineItems: [
+          { catalogObjectId: 'VAR_A', name: 'Pottery 101', quantity: 1 },
+        ],
+      });
+
+      await handler(makeEvent({ orderId: 'ORDER-1' }));
+
+      expect(mocks.mailAdd.mock.calls[0][0].message.subject).toMatch(
+        /^\[dev\] POS class sale needs an attendee email/
+      );
+    } finally {
+      mocks.isDev = false;
+    }
   });
 
   it('creates no registration for a line item that maps to no class', async () => {

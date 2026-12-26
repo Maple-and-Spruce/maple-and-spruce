@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 /**
  * Tests for reportSyncFailure: the email it queues, the per-record throttle,
@@ -65,6 +65,7 @@ function timestamp(date: Date) {
 describe('reportSyncFailure', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('FUNCTIONS_EMULATOR', undefined);
     mocks.isDev = false;
     mocks.throttleDoc = undefined;
     mocks.runTransaction.mockImplementation(async (fn) =>
@@ -77,6 +78,38 @@ describe('reportSyncFailure', () => {
         create: mocks.txCreate,
       })
     );
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('logs instead of emailing on the deployed dev project', async () => {
+    mocks.isDev = true;
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const queued = await reportSyncFailure(failure, NOW);
+
+    expect(queued).toBe(false);
+    expect(mocks.runTransaction).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('Webflow sync failed in dev'),
+      expect.objectContaining({
+        source: 'syncClassToWebflow',
+        entityId: 'class-123',
+        error: 'Webflow 429: rate limited',
+      })
+    );
+    warnSpy.mockRestore();
+  });
+
+  it('still queues the email in the emulator, which runs as dev', async () => {
+    mocks.isDev = true;
+    vi.stubEnv('FUNCTIONS_EMULATOR', 'true');
+
+    expect(await reportSyncFailure(failure, NOW)).toBe(true);
+    const [, mail] = mocks.txCreate.mock.calls[0];
+    expect(mail.message.subject).toMatch(/^\[dev\] Webflow sync failed/);
   });
 
   it('queues an email to the alert address on the first failure', async () => {

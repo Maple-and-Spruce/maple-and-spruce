@@ -47,6 +47,7 @@ import {
   SQUARE_STRING_NAMES,
 } from '@maple/firebase/square';
 import {
+  FirebaseProject,
   generateConfirmationNumber,
   queueRegistrationConfirmation,
 } from '@maple/firebase/functions';
@@ -519,7 +520,7 @@ export const processPosSale = onDocumentWritten(
           await db.collection('mail').add({
             to: adminAlertEmail.value(),
             message: {
-              subject: `POS class sale needs an attendee email — ${classEntity.name}`,
+              subject: `${FirebaseProject.isDev ? '[dev] ' : ''}POS class sale needs an attendee email — ${classEntity.name}`,
               text: [
                 'An in-person POS class sale was registered without a customer email.',
                 '',

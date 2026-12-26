@@ -7,9 +7,13 @@
  * sync was a console line nobody read, and the public site quietly kept stale
  * data (a class card with the old price, a demo with the wrong spot count).
  *
- * Each failure now queues a plain-text email to `ADMIN_ALERT_EMAIL` (Katie in
- * prod, `katie+dev@` in dev) through the `mail` collection, the same path the
- * POS-sale alerts use.
+ * Each failure in prod now queues a plain-text email to `ADMIN_ALERT_EMAIL`
+ * through the `mail` collection, the same path the POS-sale alerts use.
+ *
+ * **The deployed dev project logs instead of emailing.** Dev syncs fail
+ * routinely during development and nobody acts on those emails, so they only
+ * hid the prod ones. The emulator still queues the email (into its own
+ * Firestore), so the integration suites cover the real path.
  *
  * **Throttled per sync and per record.** An outage would otherwise send one
  * email per edit or registration. The first failure for a given
@@ -25,8 +29,8 @@ import { getDb } from '@maple/firebase/database';
 import { FirebaseProject } from '@maple/firebase/functions';
 
 /**
- * Where alerts go. `.env.prod` (katie@…) and `.env.dev` (katie+dev@…). The
- * default is the prod inbox, so a missing value still reaches someone.
+ * Where alerts go. The default is the prod inbox, so a missing value still
+ * reaches someone.
  */
 const adminAlertEmail = defineString('ADMIN_ALERT_EMAIL', {
   default: 'katie@mapleandsprucefolkarts.com',
@@ -65,6 +69,11 @@ function errorMessage(error: unknown): string {
   } catch {
     return String(error);
   }
+}
+
+/** True on the deployed dev project, false in the emulator and in prod. */
+function isDeployedDev(): boolean {
+  return FirebaseProject.isDev && process.env['FUNCTIONS_EMULATOR'] !== 'true';
 }
 
 /** Firestore doc ids can't contain `/`. */
@@ -111,6 +120,7 @@ export function buildSyncFailureEmail(
 
 /**
  * Queue an alert email for a failed sync, subject to the per-record throttle.
+ * On the deployed dev project, log the failure and queue nothing.
  *
  * Returns whether an email was queued. Never throws.
  */
@@ -119,6 +129,19 @@ export async function reportSyncFailure(
   now: Date = new Date()
 ): Promise<boolean> {
   try {
+    if (isDeployedDev()) {
+      console.warn(
+        `[reportSyncFailure] ${failure.destination} sync failed in dev, not emailing:`,
+        {
+          source: failure.source,
+          entityType: failure.entityType,
+          entityId: failure.entityId,
+          error: errorMessage(failure.error),
+        }
+      );
+      return false;
+    }
+
     const db = getDb();
     const throttleRef = db
       .collection(SYNC_ALERTS_COLLECTION)
