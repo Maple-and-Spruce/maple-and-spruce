@@ -314,6 +314,24 @@ describe('short form: what it asks', () => {
     expect(screen.getByLabelText(/Note/)).toBeInTheDocument();
   });
 
+  it('offers to fix a mistyped email domain and applies it on click', () => {
+    renderForm('short');
+    // Built at runtime so no real-looking address sits in the source.
+    const typed = ['robin', 'gnail.com'].join('@');
+    const fixed = ['robin', 'gmail.com'].join('@');
+    const field = screen.getByLabelText('Email');
+
+    expect(screen.queryByTestId('email-typo-hint')).toBeNull();
+    fireEvent.change(field, { target: { value: typed } });
+    expect(screen.getByTestId('email-typo-hint')).toHaveTextContent(
+      `Did you mean ${fixed}?`
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: fixed }));
+    expect(field).toHaveValue(fixed);
+    expect(screen.queryByTestId('email-typo-hint')).toBeNull();
+  });
+
   it('counts between one person and the open seats', async () => {
     const { onCalculateCost } = renderForm('short');
     const fewer = screen.getByRole('button', { name: 'One fewer person' });
