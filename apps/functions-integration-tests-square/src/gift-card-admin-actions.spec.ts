@@ -11,7 +11,7 @@
  * What only this level proves: a free card really ends up loaded in Square
  * with no order and no payment; the record lands in Firestore with the reason
  * and no code; a retried request makes one card; and a register card can be
- * made a class certificate once, at what was loaded, not what is left.
+ * made a class voucher once, at what was loaded, not what is left.
  */
 import {
   ADMIN_USER,
@@ -226,7 +226,7 @@ describe('giftCards admin actions (#310)', () => {
       expect(JSON.stringify(record)).not.toContain(cards[0]['gan'] as string);
     });
 
-    it('a class certificate is loaded with the value entered and remembers the class type', async () => {
+    it('a class voucher is loaded with the value entered and remembers the class type', async () => {
       const result = await issue({
         kind: 'class',
         classCategoryId: CATEGORY_ID,
@@ -356,7 +356,7 @@ describe('giftCards admin actions (#310)', () => {
 
       const second = await mark({ giftCardId, classCategoryId: CATEGORY_ID });
       expect(second.status).toBe(400);
-      expect(errorMessage(second)).toContain('already a $65 class certificate for Pottery');
+      expect(errorMessage(second)).toContain('already a $65 class voucher for Pottery');
     });
 
     it('refuses a card given free by the studio', async () => {

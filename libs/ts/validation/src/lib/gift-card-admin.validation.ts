@@ -1,6 +1,6 @@
 /**
  * Validation for the admin gift card actions (#310): giving a free card and
- * marking a register card as a class certificate.
+ * marking a register card as a class voucher.
  *
  * Run in the admin dialogs and again in the routes, before any Square call or
  * Firestore write.

@@ -50,7 +50,7 @@ export const DollarCertificates: Story = {
   },
 };
 
-/** A class certificate says which class, not an amount. */
+/** A class voucher says which class, not an amount. */
 export const ClassCertificate: Story = {
   args: {
     batchState: {
@@ -67,6 +67,8 @@ export const ClassCertificate: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('One Stained Glass class')).toBeVisible();
+    await expect(canvas.getByText('Class Voucher')).toBeVisible();
+    await expect(canvas.queryByText('Gift Card')).toBeNull();
     await expect(canvas.queryByText('$85')).toBeNull();
   },
 };

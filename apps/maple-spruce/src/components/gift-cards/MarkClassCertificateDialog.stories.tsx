@@ -50,13 +50,13 @@ type Story = StoryObj<typeof MarkClassCertificateDialog>;
 export const MarksIt: Story = {
   play: async ({ args }) => {
     const canvas = await openDialog();
-    await expect(canvas.getByText('Make card ending 4821 a class certificate')).toBeVisible();
+    await expect(canvas.getByText('Make card ending 4821 a class voucher')).toBeVisible();
     await expect(canvas.getByText(/Nothing changes in Square/)).toBeVisible();
 
     await userEvent.click(canvas.getByRole('combobox', { name: /Class type/ }));
     await userEvent.click(await canvas.findByRole('option', { name: 'Pottery & Ceramics' }));
     await userEvent.type(canvas.getByRole('textbox', { name: 'To (optional)' }), 'Olive Thompson');
-    await userEvent.click(canvas.getByRole('button', { name: 'Make it a class certificate' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Make it a class voucher' }));
 
     await waitFor(() =>
       expect(args.onSubmit).toHaveBeenCalledWith({
@@ -74,7 +74,7 @@ export const MarksIt: Story = {
 export const NeedsAClassType: Story = {
   play: async ({ args }) => {
     const canvas = await openDialog();
-    await userEvent.click(canvas.getByRole('button', { name: 'Make it a class certificate' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Make it a class voucher' }));
     await expect(await canvas.findByText('Choose a class type')).toBeVisible();
     await expect(args.onSubmit).not.toHaveBeenCalled();
   },
@@ -91,9 +91,9 @@ export const AlreadyRecorded: Story = {
     const canvas = await openDialog();
     await userEvent.click(canvas.getByRole('combobox', { name: /Class type/ }));
     await userEvent.click(await canvas.findByRole('option', { name: 'Fiber Arts' }));
-    await userEvent.click(canvas.getByRole('button', { name: 'Make it a class certificate' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Make it a class voucher' }));
     await expect(
-      await canvas.findByText(/Couldn.t make it a class certificate: .*bought online as a \$50/)
+      await canvas.findByText(/Couldn.t make it a class voucher: .*bought online as a \$50/)
     ).toBeVisible();
     await expect(args.onDone).not.toHaveBeenCalled();
   },
@@ -105,7 +105,7 @@ export const Saving: Story = {
     const canvas = await openDialog();
     await userEvent.click(canvas.getByRole('combobox', { name: /Class type/ }));
     await userEvent.click(await canvas.findByRole('option', { name: 'Fiber Arts' }));
-    await userEvent.click(canvas.getByRole('button', { name: 'Make it a class certificate' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Make it a class voucher' }));
     await expect(await canvas.findByRole('button', { name: 'Saving…' })).toBeDisabled();
     await expect(canvas.getByRole('button', { name: 'Cancel' })).toBeDisabled();
   },

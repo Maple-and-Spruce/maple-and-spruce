@@ -250,7 +250,7 @@ export const EverythingOpen: Story = {
       '3 people, $60.00 each'
     );
     await canvas.findByRole('button', { name: 'Pay $171.72' });
-    await userEvent.click(canvas.getByRole('button', { name: 'Have a gift card?' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Have a gift card or class voucher?' }));
     await canvas.findByLabelText('Gift card number');
     await expectFits(canvasElement, canvas.getByTestId('column'));
   },
@@ -274,7 +274,7 @@ export const GiftCard: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(
-      await canvas.findByRole('button', { name: 'Have a gift card?' })
+      await canvas.findByRole('button', { name: 'Have a gift card or class voucher?' })
     );
     await canvas.findByLabelText('Gift card number');
     await userEvent.click(canvas.getByRole('button', { name: 'Apply gift card' }));

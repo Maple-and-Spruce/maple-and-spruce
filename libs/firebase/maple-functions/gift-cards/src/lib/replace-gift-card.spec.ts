@@ -306,15 +306,16 @@ describe('replaceGiftCard', () => {
     expect([...logs, ...errors].join('\n')).not.toMatch(/7783320000/);
   });
 
-  it('keeps a class certificate a class certificate', async () => {
-    store.records.set('gftc-lost', {
-      giftCardId: 'gftc-lost',
-      kind: 'class',
-      source: 'register',
-      classCategoryId: 'cat-glass',
-      className: 'Stained Glass',
-      valueCents: 8500,
-    });
+  const lostVoucher = {
+    giftCardId: 'gftc-lost',
+    kind: 'class',
+    source: 'register',
+    classCategoryId: 'cat-glass',
+    className: 'Stained Glass',
+  };
+
+  it('keeps a whole class voucher a class voucher', async () => {
+    store.records.set('gftc-lost', { ...lostVoucher, valueCents: 1800 });
     await replace();
     expect(store.records.get('gftc-new-1')).toMatchObject({
       kind: 'class',
@@ -322,6 +323,15 @@ describe('replaceGiftCard', () => {
       className: 'Stained Glass',
       valueCents: 1800,
     });
+  });
+
+  it('makes a partly spent class voucher a dollar card, so it cannot buy a whole class', async () => {
+    store.records.set('gftc-lost', { ...lostVoucher, valueCents: 8500 });
+    await replace();
+    const record = store.records.get('gftc-new-1');
+    expect(record).toMatchObject({ kind: 'amount', valueCents: 1800 });
+    expect(record).not.toHaveProperty('classCategoryId');
+    expect(record).not.toHaveProperty('className');
   });
 
   it('a second click after it finished changes nothing and answers the same', async () => {

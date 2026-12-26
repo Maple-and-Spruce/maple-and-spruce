@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GlobalStyles, Paper, Stack } from '@mui/material';
 import { GiftCertificatePage } from './GiftCertificatePage';
+import { PersonalGiftPage, type PersonalGiftDetails } from './PersonalGiftPage';
 import type { GiftCertificateDesign } from './certificate-designs';
 
 const PRINT_ROOT = 'gift-certificate-print-root';
@@ -18,6 +19,11 @@ export interface CertificateToPrint {
   headline: string;
   /** The full code. */
   code: string;
+  /**
+   * Set for a gift a buyer prints themselves: the names, note and picture that
+   * go on it. Without it the page is the shop's own printed stock.
+   */
+  personal?: PersonalGiftDetails;
 }
 
 /**
@@ -46,6 +52,17 @@ const printStyles = (
 );
 
 function Page({ certificate }: { certificate: CertificateToPrint }) {
+  if (certificate.personal) {
+    return (
+      <PersonalGiftPage
+        {...certificate.personal}
+        design={certificate.design}
+        kind={certificate.kind}
+        headline={certificate.headline}
+        code={certificate.code}
+      />
+    );
+  }
   return (
     <GiftCertificatePage
       design={certificate.design}

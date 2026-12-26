@@ -111,7 +111,7 @@ describe('markClassCertificate', () => {
     ]);
   });
 
-  it('records a register card as a class certificate at what was loaded, not the balance', async () => {
+  it('records a register card as a class voucher at what was loaded, not the balance', async () => {
     const result = await markClassCertificate(request, context, secrets, strings);
 
     expect(giftCardsService.listCardHistory).toHaveBeenCalledWith('gc-1', '2026-11-02T15:00:00Z');
@@ -156,7 +156,7 @@ describe('markClassCertificate', () => {
   it.each([
     [
       { kind: 'class', valueCents: 6500, source: 'register', className: 'Pottery' },
-      'This card is already a $65 class certificate for Pottery.',
+      'This card is already a $65 class voucher for Pottery.',
     ],
     [
       { kind: 'amount', valueCents: 5000 },
@@ -164,7 +164,7 @@ describe('markClassCertificate', () => {
     ],
     [
       { kind: 'class', valueCents: 6500, source: 'online', className: 'Beginner Wheel' },
-      "This card was bought online as a $65 class certificate for Beginner Wheel. It can't be changed.",
+      "This card was bought online as a $65 class voucher for Beginner Wheel. It can't be changed.",
     ],
     [
       { kind: 'amount', valueCents: 2500, source: 'issued' },
@@ -235,7 +235,7 @@ describe('markClassCertificate', () => {
 
     await expect(markClassCertificate(request, context, secrets, strings)).rejects.toMatchObject({
       code: 'failed-precondition',
-      message: expect.stringContaining('already a $65 class certificate'),
+      message: expect.stringContaining('already a $65 class voucher'),
     });
   });
 
@@ -355,7 +355,7 @@ describe('issueGiftCard', () => {
     expect([...logs, ...errors].join('\n')).not.toContain(FULL_CODE);
   });
 
-  it('a class certificate uses the value Katie entered and the class type', async () => {
+  it('a class voucher uses the value Katie entered and the class type', async () => {
     const result = await issueGiftCard(
       {
         kind: 'class',

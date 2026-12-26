@@ -493,18 +493,21 @@ export function isRefundableOnline(
   );
 }
 
-/** The studio covers up to this share of a class certificate's value. */
-export const CLASS_CERTIFICATE_CUSHION_RATE = 0.1;
-
 /**
- * How much the studio covers when a class certificate pays for a class.
+ * How much the studio covers when a class voucher pays for a class.
  *
- * A class certificate is a normal Square gift card that was bought "for a
- * class". When it pays for a class of the same type (category), it should pay
- * for the whole class, sales tax included. When what is on the card falls
- * short of the class plus its tax, the studio covers the difference, up to
- * 10% of the certificate's value. Beyond that the customer pays the rest. A
- * cheaper class leaves money on the card, which spends like any gift card.
+ * A class voucher ("class certificate" in the code) is a normal Square gift
+ * card that was bought "for a class". While everything it was sold with is
+ * still on it, it pays for one class of its type (category) in full, sales tax
+ * included, whatever the class costs by then: the studio covers any
+ * difference. A cheaper class leaves money on the card, which spends like any
+ * gift card.
+ *
+ * Once part of it has been spent (in the shop, or on another class) it is
+ * ordinary gift card money and the studio covers nothing. Without that rule a
+ * voucher could be spent in the shop first and still buy a whole class.
+ * Cancelling a class puts the money back on the card, which makes it a whole
+ * voucher again.
  *
  * The cover is a discount taken before tax (that is how Square applies an
  * order discount), so it is sized to bring the class *and its tax* down to
@@ -531,11 +534,10 @@ export function classCertificateCushionCents(input: {
     return 0;
   }
   const balanceCents = Math.max(0, input.balanceCents);
+  if (balanceCents === 0 || balanceCents < purchase.valueCents) return 0;
   const rate = Math.max(0, input.taxRatePercent ?? 0) / 100;
   const coveredPriceCents = largestPriceThatFits(classPriceCents, balanceCents, rate);
-  const shortfall = Math.max(0, classPriceCents - coveredPriceCents);
-  const cap = Math.floor(purchase.valueCents * CLASS_CERTIFICATE_CUSHION_RATE);
-  return Math.min(shortfall, cap);
+  return Math.max(0, classPriceCents - coveredPriceCents);
 }
 
 /**

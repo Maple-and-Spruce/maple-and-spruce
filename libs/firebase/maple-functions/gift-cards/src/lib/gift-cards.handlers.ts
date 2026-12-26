@@ -83,7 +83,7 @@ export async function getGiftCards(
 
 /**
  * The record of a card bought on our own buy page, with the class type's name
- * for a class certificate. Undefined for a card sold any other way. A failed
+ * for a class voucher. Undefined for a card sold any other way. A failed
  * read leaves it off rather than failing the whole dialog.
  */
 async function readPurchase(

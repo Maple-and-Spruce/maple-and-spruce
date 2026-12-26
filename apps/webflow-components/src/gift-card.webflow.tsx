@@ -21,7 +21,7 @@ import {
 export default declareComponent(GiftCardWidget, {
   name: 'Gift Card',
   description:
-    'Buy a Maple & Spruce gift card: a dollar amount or a class gift certificate, emailed to the recipient or to the buyer to print. Amounts and class types are set in the admin. Pays with Square.',
+    'Buy a Maple & Spruce gift card: a dollar amount or a class voucher, emailed to the recipient or to the buyer to print. Amounts and class types are set in the admin. Pays with Square.',
   decorators: [shadowDomEmotionDecorator],
   props: {
     squareAppId: props.Text({

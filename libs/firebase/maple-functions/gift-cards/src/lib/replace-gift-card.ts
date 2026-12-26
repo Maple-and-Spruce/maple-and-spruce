@@ -264,16 +264,22 @@ async function startReplacement(
     );
   }
 
-  // A class certificate stays one: the new card covers the same class type.
+  // A whole class voucher stays one: the new card covers the same class type.
+  // One already partly spent is ordinary money (`classCertificateCushionCents`),
+  // so its replacement is a dollar card. Recorded as a voucher worth what was
+  // left, it would look whole again and buy a full class.
+  const isWholeVoucher =
+    oldRecord?.kind === 'class' && oldCard.balanceCents >= oldRecord.valueCents;
   const record: Omit<GiftCardPurchase, 'createdAt'> = {
     giftCardId: created.id,
     last4: created.last4,
-    kind: oldRecord?.kind ?? 'amount',
+    kind: isWholeVoucher ? 'class' : 'amount',
     valueCents: oldCard.balanceCents,
     source: 'replacement',
     replacesGiftCardId: oldId,
-    classCategoryId: oldRecord?.classCategoryId,
-    className: oldRecord?.className,
+    ...(isWholeVoucher
+      ? { classCategoryId: oldRecord.classCategoryId, className: oldRecord.className }
+      : {}),
     recordedByUid: context.uid,
   };
   try {

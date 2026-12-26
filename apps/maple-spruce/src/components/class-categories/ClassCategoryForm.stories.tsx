@@ -6,7 +6,7 @@ import { ClassCategoryForm } from './ClassCategoryForm';
 /**
  * The Class Categories add/edit dialog. These stories cover the gift
  * certificate switch (#309): a class type is sold on the gift card page only
- * while it is on, at the certificate price.
+ * while it is on, at the voucher price.
  */
 const meta = {
   component: ClassCategoryForm,
@@ -36,9 +36,9 @@ async function openDialog() {
 export const NewTypeIsOff: Story = {
   play: async ({ args }) => {
     const canvas = await openDialog();
-    const toggle = canvas.getByRole('switch', { name: 'Sell as a gift certificate' });
+    const toggle = canvas.getByRole('switch', { name: 'Sell as a class voucher' });
     await expect(toggle).not.toBeChecked();
-    await expect(canvas.queryByLabelText(/Certificate price/)).toBeNull();
+    await expect(canvas.queryByLabelText(/Voucher price/)).toBeNull();
 
     await userEvent.type(canvas.getByLabelText(/Category Name/), 'Weaving');
     await userEvent.click(canvas.getByRole('button', { name: 'Add' }));
@@ -55,16 +55,16 @@ export const SwitchOnWithPrice: Story = {
   play: async ({ args }) => {
     const canvas = await openDialog();
     await userEvent.type(canvas.getByLabelText(/Category Name/), 'Weaving');
-    await userEvent.click(canvas.getByRole('switch', { name: 'Sell as a gift certificate' }));
+    await userEvent.click(canvas.getByRole('switch', { name: 'Sell as a class voucher' }));
 
     // No price yet: refused, with the reason.
     await userEvent.click(canvas.getByRole('button', { name: 'Add' }));
     await expect(
-      await canvas.findByText('Enter a certificate price to sell this type as a gift certificate')
+      await canvas.findByText('Enter a voucher price to sell this type as a class voucher')
     ).toBeInTheDocument();
     await expect(args.onSubmit).not.toHaveBeenCalled();
 
-    await userEvent.type(canvas.getByLabelText(/Certificate price/), '45');
+    await userEvent.type(canvas.getByLabelText(/Voucher price/), '45');
     await userEvent.click(canvas.getByRole('button', { name: 'Add' }));
     await waitFor(() =>
       expect(args.onSubmit).toHaveBeenCalledWith(
@@ -83,11 +83,11 @@ export const RefusesZeroPrice: Story = {
   play: async ({ args }) => {
     const canvas = await openDialog();
     await userEvent.type(canvas.getByLabelText(/Category Name/), 'Weaving');
-    await userEvent.click(canvas.getByRole('switch', { name: 'Sell as a gift certificate' }));
-    await userEvent.type(canvas.getByLabelText(/Certificate price/), '0');
+    await userEvent.click(canvas.getByRole('switch', { name: 'Sell as a class voucher' }));
+    await userEvent.type(canvas.getByLabelText(/Voucher price/), '0');
     await userEvent.click(canvas.getByRole('button', { name: 'Add' }));
     await expect(
-      await canvas.findByText('The certificate price must be more than $0')
+      await canvas.findByText('The voucher price must be more than $0')
     ).toBeInTheDocument();
     await expect(args.onSubmit).not.toHaveBeenCalled();
   },
@@ -104,12 +104,12 @@ export const EditSwitchedOnType: Story = {
   },
   play: async ({ args }) => {
     const canvas = await openDialog();
-    const toggle = canvas.getByRole('switch', { name: 'Sell as a gift certificate' });
+    const toggle = canvas.getByRole('switch', { name: 'Sell as a class voucher' });
     await expect(toggle).toBeChecked();
-    await expect(canvas.getByLabelText(/Certificate price/)).toHaveValue('65');
+    await expect(canvas.getByLabelText(/Voucher price/)).toHaveValue('65');
 
     await userEvent.click(toggle);
-    await expect(canvas.queryByLabelText(/Certificate price/)).toBeNull();
+    await expect(canvas.queryByLabelText(/Voucher price/)).toBeNull();
     await userEvent.click(canvas.getByRole('button', { name: 'Update' }));
     await waitFor(() =>
       expect(args.onSubmit).toHaveBeenCalledWith(

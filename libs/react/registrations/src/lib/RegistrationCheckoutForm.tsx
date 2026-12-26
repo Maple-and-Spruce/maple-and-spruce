@@ -267,7 +267,7 @@ interface RegistrationCheckoutFormProps {
     registerAgain?: boolean;
   }) => Promise<CreateRegistrationResponse>;
   /**
-   * Offer "Have a gift card?" (#301). When omitted, no gift card field is
+   * Offer "Have a gift card or class voucher?" (#301). When omitted, no gift card field is
    * created and the form is exactly as it was. Reads the card on the server
    * and returns what it would pay.
    */

@@ -221,7 +221,7 @@ describe('giftCards/purchaseGiftCard', () => {
     expect(JSON.stringify(confirmation)).not.toContain(`MAPLE ${gan.slice(5, 9)}`);
   });
 
-  it("sells a class certificate for a class type at the type's certificate price (#309)", async () => {
+  it("sells a class voucher for a class type at the type's voucher price (#309)", async () => {
     const result = await callFunction<PurchaseGiftCardRequest, PurchaseGiftCardResponse>({
       functionName: ROUTE,
       data: {
@@ -242,7 +242,7 @@ describe('giftCards/purchaseGiftCard', () => {
     const order = (await squareRequests()).find((r) => r.method === 'POST' && r.path === '/v2/orders');
     expect((order?.body['order'] as Record<string, unknown> | undefined)?.['line_items']).toEqual([
       expect.objectContaining({
-        name: 'Gift certificate: Pottery class',
+        name: 'Class voucher: Pottery',
         item_type: 'GIFT_CARD',
         base_price_money: { amount: 7000, currency: 'USD' },
       }),
@@ -283,7 +283,7 @@ describe('giftCards/purchaseGiftCard', () => {
     });
 
     expect(result.status).toBe(200);
-    // The type's certificate price, not the class's $65.
+    // The type's voucher price, not the class's $65.
     expect(result.data).toMatchObject({ kind: 'class', valueCents: 7000, className: 'Pottery' });
     const record = await getFirestoreDoc('giftCardPurchases', result.data!.giftCardId);
     expect(record).toMatchObject({

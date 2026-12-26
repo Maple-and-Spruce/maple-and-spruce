@@ -88,7 +88,7 @@ describe('useGiftCards', () => {
     expect(code).toBe('7783320000001111');
   });
 
-  it('marks a class certificate and issues a free card through the giftCards router', async () => {
+  it('marks a class voucher and issues a free card through the giftCards router', async () => {
     const { result } = renderHook(() => useGiftCards(), { wrapper: queryWrapper().wrapper });
     await waitFor(() => expect(result.current.giftCardsState.status).toBe('success'));
 

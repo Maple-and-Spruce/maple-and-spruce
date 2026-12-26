@@ -49,7 +49,7 @@ export interface GiftCardDetail {
   activities: GiftCardActivityEntry[];
   /**
    * Set when we know more about the card than Square does: bought on our own
-   * buy page (#300), made a class certificate, or given free (#310).
+   * buy page (#300), made a class voucher, or given free (#310).
    */
   purchase?: GiftCardPurchaseDetails;
 }
@@ -64,7 +64,7 @@ interface GiftCardDetailDialogProps {
   /** Defaults to the browser clipboard; stories pass a spy. */
   copyToClipboard?: (text: string) => Promise<void>;
   /**
-   * Opens the "Make it a class certificate" form (#310). The button only shows
+   * Opens the "Make it a class voucher" form (#310). The button only shows
    * for an active card we have no record of yet.
    */
   onMakeClassCertificate?: (card: GiftCardSummary) => void;
@@ -127,7 +127,7 @@ export function closeOptionFor(
 
 /**
  * Whether a register sale may name the card's buyer: a card we have no record
- * of (sold in Square), a register class certificate, or a printed certificate.
+ * of (sold in Square), a register class voucher, or a printed certificate.
  * Not one bought online (we know that buyer), given free or a replacement.
  */
 function mayHaveRegisterBuyer(purchase: GiftCardPurchaseDetails | undefined): boolean {
@@ -245,7 +245,7 @@ export function GiftCardDetailDialog({
         {canMakeCertificate && (
           <Box
             component="section"
-            aria-label="Class certificate"
+            aria-label="Class voucher"
             sx={{ p: 2, mb: 2, border: 1, borderColor: 'divider', borderRadius: 1 }}
           >
             <Typography variant="body2" sx={{ mb: 1.5 }}>
@@ -257,7 +257,7 @@ export function GiftCardDetailDialog({
               startIcon={<SchoolOutlinedIcon />}
               onClick={() => onMakeClassCertificate(detailState.data.card)}
             >
-              Make it a class certificate
+              Make it a class voucher
             </Button>
           </Box>
         )}
@@ -399,7 +399,7 @@ function History({ detailState }: { detailState: RequestState<GiftCardDetail> })
 
 const RECORD_LABELS = {
   online: 'Bought online',
-  register: 'Class certificate',
+  register: 'Class voucher',
   issued: 'Given free by the studio',
   stock: 'Printed certificate',
   replacement: 'Replacement card',
@@ -407,7 +407,7 @@ const RECORD_LABELS = {
 
 const RECORD_HEADINGS = {
   online: 'Bought online',
-  register: 'Made a class certificate',
+  register: 'Made a class voucher',
   issued: 'Given free by the studio',
   stock: 'Printed',
   replacement: 'Replacement card made',
@@ -499,12 +499,12 @@ function CardRecord({
         {purchase.kind === 'class' &&
           (source === 'online' ? (
             <Typography variant="body2">
-              Class certificate: {purchase.className ?? 'a class'}
+              Class voucher: {purchase.className ?? 'a class'}
               {purchase.classCategoryName ? ` (${purchase.classCategoryName})` : ''}
             </Typography>
           ) : (
             <Typography variant="body2">
-              Class certificate for one {classType ?? ''} class, worth{' '}
+              Class voucher for one {classType ?? ''} class, worth{' '}
               {formatGiftCardMoney(purchase.valueCents)}
               {source === 'register' ? ' (sold at the register)' : ''}
               {source === 'stock' ? ' (printed)' : ''}

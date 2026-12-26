@@ -7,22 +7,12 @@ import {
   CERTIFICATE_LOGO_SRC,
   CERTIFICATE_SMALL_PRINT,
   CERTIFICATE_SPRIG_SRC,
+  CLASS_VOUCHER_COPY,
   type GiftCertificateDesign,
 } from './certificate-designs';
+import { CERTIFICATE_COLORS, CERTIFICATE_SERIF } from './certificate-style';
 import { Code128Barcode } from './Code128Barcode';
 import { formatGiftCardCode } from './format';
-
-/**
- * Katie's certificate colours, read from her design (#314). Printed, not
- * themed: a certificate looks the same whatever the admin app's theme is.
- */
-export const CERTIFICATE_COLORS = {
-  paper: '#E5E7DF',
-  brown: '#413023',
-  sage: '#546346',
-} as const;
-
-const SERIF = 'Georgia, Times, "Times New Roman", serif';
 
 interface GiftCertificatePageProps {
   design: GiftCertificateDesign;
@@ -58,7 +48,7 @@ export function GiftCertificatePage({
         overflow: 'hidden',
         bgcolor: CERTIFICATE_COLORS.paper,
         color: CERTIFICATE_COLORS.brown,
-        fontFamily: SERIF,
+        fontFamily: CERTIFICATE_SERIF,
         printColorAdjust: 'exact',
         WebkitPrintColorAdjust: 'exact',
         breakInside: 'avoid',
@@ -108,9 +98,9 @@ export function GiftCertificatePage({
         </Box>
         <Box
           component="p"
-          sx={{ fontWeight: 700, fontSize: '54pt', lineHeight: 1.15, mt: '4pt' }}
+          sx={{ fontWeight: 700, fontSize: isClass ? '36pt' : '54pt', lineHeight: 1.15, mt: isClass ? '16pt' : '4pt' }}
         >
-          Gift Card
+          {isClass ? 'Class Voucher' : 'Gift Card'}
         </Box>
         <Box
           component="p"
@@ -122,7 +112,7 @@ export function GiftCertificatePage({
             textWrap: 'balance',
           }}
         >
-          {design.copy}
+          {isClass ? CLASS_VOUCHER_COPY : design.copy}
         </Box>
       </Box>
 
