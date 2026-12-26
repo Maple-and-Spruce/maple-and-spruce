@@ -203,6 +203,27 @@ describe('rule presets', () => {
   });
 });
 
+describe('codeLookupThrottles with a field', () => {
+  const { limit } = THROTTLE_LIMITS.codeLookup.perIp;
+  const visitor = { clientIp: '192.0.2.10' };
+
+  it('counts only requests that carry the field', async () => {
+    const hit = memoryHit();
+    const rules = codeLookupThrottles('discountCode');
+    for (const data of [{}, { discountCode: '' }, { discountCode: '  ' }, null]) {
+      await checkThrottles('fn', rules, data, visitor, hit);
+    }
+    expect(hit.buckets.size).toBe(0);
+
+    const data = { discountCode: 'SAVE10' };
+    for (let i = 0; i < limit; i++) {
+      expect((await checkThrottles('fn', rules, data, visitor, hit)).allowed).toBe(true);
+    }
+    expect((await checkThrottles('fn', rules, data, visitor, hit)).allowed).toBe(false);
+    expect((await checkThrottles('fn', rules, {}, visitor, hit)).allowed).toBe(true);
+  });
+});
+
 describe('GiftCardWrongCodeLockout', () => {
   const { perIp, perAccount, everyone } = THROTTLE_LIMITS.giftCardWrongCode;
   const visitor = { clientIp: '192.0.2.10', email: 'robin@example.com' };
