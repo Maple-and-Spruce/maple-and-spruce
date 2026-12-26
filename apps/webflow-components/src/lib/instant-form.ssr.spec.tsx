@@ -34,6 +34,10 @@ describe('the class page HTML', () => {
     expect(page).toMatch(/<input[^>]*type="tel"[^>]*name="customerPhone"|<input[^>]*name="customerPhone"[^>]*type="tel"/);
     expect(page).toContain('name="textReminders"');
     expect(page).toContain('name="textReview"');
+    // Twilio's reviewers look for the consent wording beside the phone box.
+    expect(page).toContain('Message and data');
+    expect(page).toContain('/text-message-terms');
+    expect(page).toContain('/privacy-policy');
     expect(page).toContain('3 spots available');
   });
 

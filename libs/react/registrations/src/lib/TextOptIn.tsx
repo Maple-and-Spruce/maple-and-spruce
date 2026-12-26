@@ -15,8 +15,10 @@ export const NO_TEXTS: TextChoices = { reminders: false, review: false };
  * Consent to class texts at checkout. Both boxes start unticked, and there are
  * two because the carriers want service texts and promotional ones agreed to
  * separately. The fine print is what they require at the point of sign-up: who
- * is texting, how often, cost, STOP and HELP, and both policies. Change it only
- * together with the site's Text Message Terms and the registered campaign.
+ * is texting, how often, cost, STOP and HELP, and both policies. It always
+ * shows, so people read it before they tick, and so do Twilio's reviewers, who
+ * never tick anything. Change it only together with the site's Text Message
+ * Terms and the registered campaign.
  */
 export function TextOptIn({
   value,
@@ -42,26 +44,33 @@ export function TextOptIn({
   );
   return (
     <Box role="group" aria-labelledby={headingId}>
-      <Box id={headingId} sx={{ color: 'text.primary' }}>
+      <Box
+        id={headingId}
+        sx={{ fontFamily: 'fontFamily', color: 'text.primary' }}
+      >
         Text me (optional)
       </Box>
       {box('reminders', 'Class reminders')}
       {box('review', 'Ask me for a review of my class')}
-      {(value.reminders || value.review) && (
-        <Box
-          sx={{ mt: 0.5, fontSize: 14, lineHeight: 1.45, color: 'text.secondary' }}
-        >
-          Maple &amp; Spruce sends up to 2 texts per class. Message and data
-          rates may apply. Reply STOP to end or HELP for help.{' '}
-          <Link href={`${SITE}/text-message-terms`} target="_blank" rel="noopener">
-            Terms
-          </Link>{' '}
-          &middot;{' '}
-          <Link href={`${SITE}/privacy-policy`} target="_blank" rel="noopener">
-            Privacy
-          </Link>
-        </Box>
-      )}
+      <Box
+        sx={{
+          mt: 0.5,
+          fontFamily: 'fontFamily',
+          fontSize: 14,
+          lineHeight: 1.45,
+          color: 'text.secondary',
+        }}
+      >
+        Maple &amp; Spruce sends up to 2 texts per class. Message and data
+        rates may apply. Reply STOP to end or HELP for help.{' '}
+        <Link href={`${SITE}/text-message-terms`} target="_blank" rel="noopener">
+          Terms
+        </Link>{' '}
+        &middot;{' '}
+        <Link href={`${SITE}/privacy-policy`} target="_blank" rel="noopener">
+          Privacy
+        </Link>
+      </Box>
     </Box>
   );
 }
