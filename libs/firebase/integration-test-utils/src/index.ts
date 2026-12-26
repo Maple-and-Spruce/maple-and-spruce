@@ -17,7 +17,11 @@ export {
   FirestoreRef,
   FirestoreTimestamp,
 } from './lib/utils/firestore-helper.js';
-export { callFunction } from './lib/utils/http-client.js';
+export {
+  callFunction,
+  callFunctionOrThrow,
+} from './lib/utils/http-client.js';
+export { fetchStoredFile } from './lib/utils/storage-helper.js';
 export type { FunctionResponse } from './lib/utils/http-client.js';
 export {
   TRIGGER_WAIT_TIMEOUT_MS,
