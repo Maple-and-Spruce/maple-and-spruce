@@ -1,6 +1,7 @@
 /**
  * Class page template — the redesign script adds `cpx` to <body> and rebuilds
- * the hero, facts, buy box, materials cards and a phone booking bar.
+ * the hero, buy box, materials cards and a phone booking bar. A second script
+ * (`cn`) restyles that and shows date, time and seats as day tiles.
  *
  * READ-ONLY: the registration widget is only waited for, never filled. No
  * button inside it is clicked.
@@ -18,7 +19,8 @@ import {
   type ListedClasses,
 } from './site';
 
-const CTA_TEXT = /^(Save my seat|Reserve my seat|Join the waitlist)$/;
+const CTA_TEXT = /^(Save my seat|Reserve your slot|Join the waitlist)$/;
+const BAR_CTA_TEXT = /^(Save my seat|Reserve|Join waitlist)$/;
 // The checkout form for an open class, the waitlist form for a full one.
 const WIDGET_READY = /Your Information|Join waitlist|first-come, first-served/i;
 // Cold-starting callables make the widget slow on the first hit of the day.
@@ -61,23 +63,42 @@ for (const { kind, pick } of KINDS) {
         await skipUnlessRedesigned(page, baseURL);
       });
 
-      test('hero facts and register CTA', async ({ page }) => {
+      test('hero facts and register CTA', async ({ page }, testInfo) => {
         await expect(page.locator('body')).toHaveClass(/(^|\s)cpx(\s|$)/);
 
-        const facts = page.locator('.cpx-facts');
+        // The highlighted day tile is the class this page is for.
+        const facts = page.locator('.cn-day.on');
         await expect(facts).toBeVisible();
-        // Date: a weekday or month name, or "N sessions"; time: "6:00" or
-        // the "Times vary" wording.
+        // Date: a weekday or month name, or "N sessions"; time: "6 to 9 PM"
+        // or the "Times vary" wording.
         await expect(facts).toContainText(
           /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)|sessions/,
         );
-        await expect(facts).toContainText(/\d{1,2}:\d{2}|Times vary/);
+        await expect(facts).toContainText(/\d{1,2}(:\d{2})? [AP]M|Times vary/);
+        await expect(facts).toContainText(
+          /seats? (left|open)|slots? open|Full/,
+        );
+        await expect(page.locator('.cn-line').first()).toContainText(
+          /\$\d|free/i,
+        );
 
         const cta = page.locator('.cls-register-btn');
         await expect(cta).toHaveAttribute('href', '#register');
         await expect(cta).toHaveText(CTA_TEXT);
         if (kind === 'full class') {
+          await expect(facts).toContainText('Full');
           await expect(cta).toHaveText('Join the waitlist');
+        }
+
+        // Phones hide the hero button and show it in the booking bar instead.
+        if (isMobile(testInfo.project.name)) {
+          const barCta = page.locator('.cpx-mbar a');
+          await expect(barCta).toBeVisible();
+          await expect(barCta).toHaveText(
+            kind === 'full class' ? 'Join waitlist' : BAR_CTA_TEXT,
+          );
+        } else {
+          await expect(cta).toBeVisible();
         }
       });
 

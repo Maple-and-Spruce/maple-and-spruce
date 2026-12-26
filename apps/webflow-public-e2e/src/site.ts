@@ -41,6 +41,20 @@ export async function openListing(page: Page): Promise<void> {
 }
 
 /**
+ * The listing opens on the photo wall ("What to make"); the dated list is one
+ * tap away. There is no switch when every listed class has started, because
+ * then there is no wall and the list shows by itself.
+ */
+export async function openByDate(page: Page): Promise<void> {
+  await openListing(page);
+  const byDate = page.locator('.msg-view button', { hasText: 'By date' });
+  if ((await byDate.count()) > 0) {
+    await byDate.click();
+    await expect(byDate).toHaveAttribute('aria-pressed', 'true');
+  }
+}
+
+/**
  * Discover class URLs from the live listing instead of hard-coding a slug —
  * the calendar changes every week.
  */

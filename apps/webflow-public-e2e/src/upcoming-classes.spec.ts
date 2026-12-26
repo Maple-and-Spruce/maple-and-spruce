@@ -1,21 +1,91 @@
 /**
- * /upcoming-classes — the redesigned listing (page-level script adds the
- * `msx` layer: month headings, date blocks, filter chips, CTAs, phone bar).
+ * /upcoming-classes — the redesigned listing. It opens on a photo wall
+ * (`msg`: one tile per class, its dates open in place, picking one shows a
+ * booking bar). "By date" shows the dated list (`msx`: month headings, date
+ * blocks, filter chips, CTAs).
  *
- * READ-ONLY: clicks filter chips and follows a link; never registers.
+ * READ-ONLY: clicks tiles, dates and filter chips and follows links; never
+ * registers.
  * Written against whatever is on the live calendar, so counts are relative.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { expectNoHorizontalOverflow, isMobile, openListing } from './site';
+import {
+  expectNoHorizontalOverflow,
+  isMobile,
+  openByDate,
+  openListing,
+} from './site';
 
 const CRAFT_IDS = ['glass', 'jewelry', 'pottery', 'fiber', 'other'];
 
 const rows = (page: Page) => page.locator('.cls-card-grid.msx .cls-card');
 const visibleRows = (page: Page) => rows(page).filter({ visible: true });
 
-test.describe('/upcoming-classes', () => {
+test.describe('/upcoming-classes photo wall', () => {
   test.beforeEach(async ({ page }) => {
     await openListing(page);
+    test.skip(
+      (await page
+        .locator('.cls-card-grid.msx .cls-card:not(.msx-closed)')
+        .count()) === 0,
+      'No class is taking sign-ups, so there is no wall',
+    );
+  });
+
+  test('opens on the wall, with every upcoming date on it', async ({
+    page,
+  }) => {
+    await expect(
+      page.locator('.msg-view button', { hasText: 'What to make' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.msg-tile').first()).toBeVisible();
+    await expect(page.locator('.cls-card-grid.msx')).toBeHidden();
+
+    // Dates of one class share a tile; none may go missing in the grouping.
+    const upcoming = await page
+      .locator('.cls-card-grid.msx .cls-card:not(.msx-closed)')
+      .count();
+    await expect(page.locator('.msg-date')).toHaveCount(upcoming);
+    await expectNoHorizontalOverflow(page);
+  });
+
+  for (const { kind, date, cta } of [
+    { kind: 'open', date: '.msg-date:not(.is-full)', cta: /^Save my seat$/ },
+    { kind: 'full', date: '.msg-date.is-full', cta: /^Join waitlist$/ },
+  ]) {
+    test(`picking a date (${kind}) leads to its registration form`, async ({
+      page,
+    }) => {
+      const panel = page
+        .locator('.msg-panel')
+        .filter({ has: page.locator(date) })
+        .first();
+      test.skip((await panel.count()) === 0, `No ${kind} date right now`);
+      const id = await panel.getAttribute('id');
+      const tile = page.locator(`.msg-tile[aria-controls="${id}"]`);
+      await expect(page.locator('.msg-bar')).toHaveCount(0);
+
+      await tile.click();
+      await expect(tile).toHaveAttribute('aria-expanded', 'true');
+      const opened = page.locator(`#${id}`);
+      await expect(opened).toBeVisible();
+      const button = opened.locator(date).first();
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+
+      const link = page.locator('.msg-bar a');
+      await expect(link).toBeVisible();
+      await expect(link).toHaveText(cta);
+      await expectNoHorizontalOverflow(page);
+      await link.click();
+      await expect(page).toHaveURL(/\/classes\/[^/#?]+#register$/);
+    });
+  }
+});
+
+test.describe('/upcoming-classes by date', () => {
+  test.beforeEach(async ({ page }) => {
+    await openByDate(page);
     test.skip(
       (await rows(page).count()) === 0,
       'No classes are listed right now',
@@ -89,7 +159,7 @@ test.describe('/upcoming-classes', () => {
   }, testInfo) => {
     test.skip(
       isMobile(testInfo.project.name),
-      'The row CTA is hidden on phones; the sticky bar covers it',
+      'The row CTA is hidden on phones; tapping the row covers it',
     );
     // A class that has started stays listed for the day with a "View class"
     // link instead, covered below.
@@ -108,7 +178,7 @@ test.describe('/upcoming-classes', () => {
   }, testInfo) => {
     test.skip(
       isMobile(testInfo.project.name),
-      'The row CTA is hidden on phones; the sticky bar covers it',
+      'The row CTA is hidden on phones; tapping the row covers it',
     );
     const row = visibleRows(page).and(page.locator('.msx-closed')).first();
     test.skip(
@@ -122,20 +192,13 @@ test.describe('/upcoming-classes', () => {
     await expect(page).toHaveURL(/\/classes\/[^/#?]+$/);
   });
 
-  test('phone: sticky bar links to registration, no sideways scroll', async ({
+  test('phone: tapping a row opens the class page, no sideways scroll', async ({
     page,
   }, testInfo) => {
     test.skip(!isMobile(testInfo.project.name), 'Phone layout only');
-    const openRows = await page
-      .locator('.cls-card-grid.msx .cls-card:not(.msx-full)')
-      .count();
-    // The bar advertises the next class with seats; none open means no bar.
-    if (openRows > 0) {
-      await expect(page.locator('.msx-bar a')).toHaveAttribute(
-        'href',
-        /#register$/,
-      );
-    }
     await expectNoHorizontalOverflow(page);
+    // Phones have no row CTA here, so the row itself is the way in.
+    await visibleRows(page).first().locator('.cls-card-name').click();
+    await expect(page).toHaveURL(/\/classes\/[^/#?]+(#register)?$/);
   });
 });
