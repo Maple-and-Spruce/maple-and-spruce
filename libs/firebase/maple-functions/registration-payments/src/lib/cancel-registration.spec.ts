@@ -9,6 +9,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   findById: vi.fn(),
+  claim: vi.fn(),
+  release: vi.fn(),
   update: vi.fn(),
   refundPayment: vi.fn(),
   markRefundedInSquare: vi.fn(),
@@ -30,6 +32,8 @@ vi.mock('@maple/firebase/functions', () => {
 vi.mock('@maple/firebase/database', () => ({
   RegistrationRepository: {
     findById: mocks.findById,
+    claimCancellation: mocks.claim,
+    releaseCancellation: mocks.release,
     update: mocks.update,
     markRefundedInSquare: mocks.markRefundedInSquare,
     findAllBySquarePaymentId: mocks.findAllBySquarePaymentId,
@@ -60,6 +64,8 @@ describe('cancelRegistration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.findById.mockResolvedValue(registration);
+    // Held by nobody else: the registration as findById has it.
+    mocks.claim.mockImplementation((id) => mocks.findById(id));
     mocks.update.mockImplementation(async (input) => ({ ...registration, ...input }));
     mocks.refundPayment.mockResolvedValue({ refundId: 'refund-1', status: 'PENDING', amountCents: 5300 });
   });
@@ -125,6 +131,68 @@ describe('cancelRegistration', () => {
   it('refuses to refund a registration whose status cannot be refunded', async () => {
     mocks.findById.mockResolvedValue({ ...registration, status: 'pending' });
     await expect(call({ id: 'reg-1', refund: true })).rejects.toThrow("status 'pending'");
+  });
+
+  describe('one cancellation at a time (#130)', () => {
+    it('refuses while someone else is cancelling, and moves no money', async () => {
+      mocks.claim.mockResolvedValue(undefined);
+      await expect(call({ id: 'reg-1', refund: true })).rejects.toThrow(
+        'cancelling this registration right now'
+      );
+      expect(mocks.refundPayment).not.toHaveBeenCalled();
+      expect(mocks.update).not.toHaveBeenCalled();
+      expect(mocks.release).not.toHaveBeenCalled();
+    });
+
+    it('goes by the registration as it is once held', async () => {
+      mocks.claim.mockResolvedValue({ ...registration, status: 'refunded' });
+      await expect(call({ id: 'reg-1' })).rejects.toThrow('already refunded');
+      expect(mocks.update).not.toHaveBeenCalled();
+      expect(mocks.release).toHaveBeenCalledWith('reg-1');
+    });
+
+    it('gives the hold back after success and after a failure', async () => {
+      await call({ id: 'reg-1', refund: true });
+      expect(mocks.release).toHaveBeenCalledTimes(1);
+      mocks.refundPayment.mockRejectedValue(new Error('boom'));
+      await expect(call({ id: 'reg-1', refund: true })).rejects.toThrow('boom');
+      expect(mocks.release).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('after a customer tried to cancel online (#130)', () => {
+    const asked = { ...registration, cancellationRequestedAt: new Date() };
+    const keys = () => mocks.refundPayment.mock.calls.map(([r]) => r.idempotencyKey);
+    beforeEach(() => mocks.findById.mockResolvedValue(asked));
+
+    it('picks up the refund that try may have made', async () => {
+      await call({ id: 'reg-1', refund: true });
+      expect(keys()).toEqual(['refund-reg-1-card']);
+    });
+
+    it('makes a new refund only when Square plainly refused that one', async () => {
+      mocks.refundPayment.mockRejectedValueOnce(
+        Object.assign(new Error('REFUND_DECLINED'), { statusCode: 400 })
+      );
+      await call({ id: 'reg-1', refund: true });
+      expect(keys()).toEqual([
+        'refund-reg-1-card',
+        expect.stringMatching(/^refund-reg-1-\d+$/),
+      ]);
+      expect(mocks.update.mock.calls[0][0].status).toBe('refunded');
+    });
+
+    it('does not try again when Square did not answer', async () => {
+      mocks.refundPayment.mockRejectedValue(new Error('timed out'));
+      await expect(call({ id: 'reg-1', refund: true })).rejects.toThrow('timed out');
+      expect(mocks.refundPayment).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it.each(['REJECTED', 'FAILED'])('does not record a refund Square answers %s', async (status) => {
+    mocks.refundPayment.mockResolvedValue({ refundId: 'rf-x', status, amountCents: 5300 });
+    await expect(call({ id: 'reg-1', refund: true })).rejects.toThrow(status);
+    expect(mocks.update).not.toHaveBeenCalled();
   });
 
   describe('refundedInSquare (#144)', () => {
@@ -317,6 +385,10 @@ describe('cancelRegistration', () => {
         2,
         expect.objectContaining({ paymentId: 'gc-pay', amountCents: 700 })
       );
+      // Square refuses a key over 45 characters; a real document id is 20.
+      for (const [refund] of mocks.refundPayment.mock.calls) {
+        expect(refund.idempotencyKey.length - 'reg-1'.length + 20).toBeLessThanOrEqual(45);
+      }
       expect(mocks.update).toHaveBeenCalledWith(
         expect.objectContaining({
           status: 'cancelled',
@@ -414,13 +486,13 @@ describe('cancelRegistration', () => {
         paymentId: 'card-pay',
         amountCents: 3300,
         idempotencyKey: 'refund-reg-1-card',
-        reason: 'Registration cancelled by admin',
+        reason: 'Class registration cancelled',
       });
       expect(mocks.refundPayment).toHaveBeenNthCalledWith(2, {
         paymentId: 'gc-pay',
         amountCents: 2000,
         idempotencyKey: 'refund-reg-1-gift-card',
-        reason: 'Registration cancelled by admin',
+        reason: 'Class registration cancelled',
       });
       // 5300 in all: the 500 certificate cover is never refunded as cash.
       expect(mocks.update).toHaveBeenCalledWith(

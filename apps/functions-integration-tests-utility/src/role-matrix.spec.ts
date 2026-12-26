@@ -50,6 +50,9 @@ const CASES: MatrixCase[] = [
     data: ROOM_SCHEDULE_REQ,
     expect: 200,
   },
+  // Everyone books rooms, so everyone reads them; only admins change them.
+  { as: 'stephanie', functionName: 'calendar/getRooms', expect: 200 },
+  { as: 'stephanie', functionName: 'calendar/createRoom', data: { name: 'X' }, expect: 403 },
   { as: 'stephanie', functionName: 'products/getProducts', expect: 403 },
   { as: 'stephanie', functionName: 'classes/getClasses', expect: 403 },
   { as: 'stephanie', functionName: 'registrations/getRegistrations', expect: 403 },
@@ -108,6 +111,13 @@ const CASES: MatrixCase[] = [
   { as: 'nathan', functionName: 'people/getStudents', expect: 200 },
   { as: 'nathan', functionName: 'invoices/getInvoices', expect: 200 },
   { as: 'nathan', functionName: 'calendar/getCalendarEvents', expect: 200 },
+  { as: 'nathan', functionName: 'calendar/getRooms', expect: 200 },
+  {
+    as: 'nathan',
+    functionName: 'calendar/updateRoom',
+    data: { id: 'spruce', name: 'X' },
+    expect: 403,
+  },
   { as: 'nathan', functionName: 'musicTogether/getMusicTogetherSections', expect: 403 },
   { as: 'nathan', functionName: 'musicTogether/getMusicTogetherRoster', expect: 403 },
   // Waiving an installment forgives money on Stephanie's Square account —

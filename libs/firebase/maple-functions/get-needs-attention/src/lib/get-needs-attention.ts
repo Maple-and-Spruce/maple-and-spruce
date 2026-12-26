@@ -211,8 +211,8 @@ export async function collectNeedsAttention(
   const groups: NeedsAttentionGroup[] = [
     {
       kind: 'invoice-sync-failed',
-      title: 'Invoices that never reached Square',
-      because: 'The family was never asked to pay.',
+      title: 'Invoices with a Square problem',
+      because: 'The family may never have been asked to pay, or may pay twice.',
       rows: syncFailed,
     },
     {

@@ -18,6 +18,9 @@ vi.mock('@maple/firebase/database', () => ({
   CalendarEventRepository: {
     findByRoomInRange: mocks.findByRoomInRange,
   },
+  RoomRepository: {
+    findById: async (id: string) => (id === 'spruce' ? { id } : undefined),
+  },
 }));
 
 // Unwrap createAdminFunction so we can invoke the handler directly

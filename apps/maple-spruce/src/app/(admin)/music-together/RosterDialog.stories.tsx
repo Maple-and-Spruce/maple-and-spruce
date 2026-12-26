@@ -589,3 +589,54 @@ export const OpensCancelAndPrefillsThePolicyRefund: Story = {
     );
   },
 };
+
+/**
+ * A refund that spanned two payments and stopped after the first. The roster
+ * says how much went back, and trying again starts from the original amount.
+ */
+export const FinishesAnUnfinishedRefund: Story = {
+  args: {
+    rosterState: {
+      status: 'success',
+      data: {
+        section: withFamilies.section,
+        waitlist: [],
+        entries: [
+          {
+            registration: reg({
+              refund: {
+                requestedCents: 20000,
+                accepted: [
+                  { squarePaymentId: 'pay-1', squareRefundId: 'ref-1', amountCents: 13200 },
+                ],
+                error: 'The refund was declined',
+              },
+            }),
+            charges: [{ ...charge('paid'), squarePaymentId: 'pay-2' }],
+            pastDue: false,
+          },
+        ],
+      },
+    },
+    onCancelRegistration: fn(async () => ({
+      registrationId: 'reg-1',
+      status: 'refunded' as const,
+      refundCents: 20000,
+      cancelledChargeCount: 0,
+    })),
+  },
+  play: async ({ args }) => {
+    const canvas = body();
+    await canvas.findByText('Refund unfinished: $132.00 of $200.00 sent');
+    await userEvent.click(
+      canvas.getByRole('button', { name: /cancel registration for Jamie Rivera/i })
+    );
+    await canvas.findByText(/An earlier refund did not finish \(The refund was declined\)/);
+    await expect(canvas.getByLabelText(/refund amount/i)).toHaveValue(200);
+    await userEvent.click(canvas.getByRole('button', { name: /confirm cancel/i }));
+    await waitFor(() =>
+      expect(args.onCancelRegistration).toHaveBeenCalledWith('reg-1', 20000)
+    );
+    await canvas.findByText(/\$200\.00 refunded/);
+  },
+};

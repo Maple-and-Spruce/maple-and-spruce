@@ -42,6 +42,8 @@ export interface FailedChargePanelProps {
   lessonDates: Date[];
   /** The linked card, described; undefined when there is none. */
   cardLabel?: string;
+  /** Why the server would refuse a card charge, such as an inactive student. */
+  chargeBlocked?: string;
   /** What an invoice for the same lessons would come to; 0 when it cannot be sent. */
   invoiceCents: number;
   busy: boolean;
@@ -76,6 +78,7 @@ export function FailedChargePanel({
   charge,
   lessonDates,
   cardLabel,
+  chargeBlocked,
   invoiceCents,
   busy,
   error,
@@ -138,11 +141,12 @@ export function FailedChargePanel({
       )}
 
       <Stack spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+        {cardLabel && chargeBlocked && <Typography>{chargeBlocked}</Typography>}
         {cardLabel ? (
           <Button
             variant="contained"
             size="large"
-            disabled={busy}
+            disabled={busy || Boolean(chargeBlocked)}
             onClick={() => setConfirming('card')}
           >
             {`Try again on ${cardLabel}`}

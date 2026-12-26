@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import {
   mkdtempSync,
   mkdirSync,
@@ -8,7 +8,11 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { evaluate, countFunctionLibs } from './check-function-count';
+import {
+  evaluate,
+  countDeployedFunctions,
+  countFunctionLibs,
+} from './check-function-count';
 
 describe('evaluate', () => {
   it('passes when the count sits exactly on the baseline', () => {
@@ -51,6 +55,48 @@ describe('evaluate', () => {
   });
 });
 
+describe('countDeployedFunctions', () => {
+  const LIB = '@maple/firebase/maple-functions';
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'fn-deployed-'));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const entry = (name: string, source: string): string => {
+    const file = join(dir, name);
+    writeFileSync(file, source);
+    return file;
+  };
+
+  it('counts a second export of an existing library as a second function', () => {
+    // #89: counting directories read this as one.
+    const file = entry(
+      'index.ts',
+      `export { runLessonBilling, chargeLessonsNow } from '${LIB}/run-lesson-billing';`,
+    );
+    expect(countDeployedFunctions([file])).toBe(2);
+  });
+
+  it('adds up the entry points, counts inline functions and skips types', () => {
+    const a = entry(
+      'a.ts',
+      `import './global-options';\nexport { artists } from '${LIB}/artists';\nexport type { Foo } from '${LIB}/artists';`,
+    );
+    const b = entry(
+      'b.ts',
+      `export { classes } from '${LIB}/classes';\nexport const healthCheck = onRequest(() => {});`,
+    );
+    expect(countDeployedFunctions([a, b])).toBe(3);
+  });
+
+  it('refuses `export *`, which would hide functions from the count', () => {
+    const file = entry('index.ts', `export * from '${LIB}/artists';`);
+    expect(() => countDeployedFunctions([file])).toThrow('export *');
+  });
+});
+
 describe('countFunctionLibs', () => {
   it('counts directories and ignores loose files', () => {
     const dir = mkdtempSync(join(tmpdir(), 'fn-count-'));
@@ -78,13 +124,13 @@ describe('countFunctionLibs', () => {
 });
 
 describe('the committed baseline', () => {
-  it('matches the real function-library count in this repo', () => {
+  it('matches the real number of deployed functions in this repo', () => {
     // The guard is worthless if the checked-in baseline has drifted from
     // reality — this spec fails the moment they diverge.
     const baseline = JSON.parse(
       readFileSync(join(__dirname, '../function-count-baseline.json'), 'utf8'),
     ) as { maxFunctions: number };
 
-    expect(countFunctionLibs()).toBe(baseline.maxFunctions);
+    expect(countDeployedFunctions()).toBe(baseline.maxFunctions);
   });
 });

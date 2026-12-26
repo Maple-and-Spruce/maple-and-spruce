@@ -4,6 +4,7 @@ import { Functions } from '@maple/firebase/functions';
 const mocks = vi.hoisted(() => ({
   findByConfirmationNumber: vi.fn(),
   markCancellationRequested: vi.fn(),
+  findAllBySquarePaymentId: vi.fn(),
   findClass: vi.fn(),
   queueMail: vi.fn(),
 }));
@@ -41,11 +42,15 @@ vi.mock('@maple/firebase/database', () => ({
   RegistrationRepository: {
     findByConfirmationNumber: mocks.findByConfirmationNumber,
     markCancellationRequested: mocks.markCancellationRequested,
+    findAllBySquarePaymentId: mocks.findAllBySquarePaymentId,
   },
   ClassRepository: { findById: mocks.findClass },
 }));
 
-import { handleRequestRegistrationCancellation } from './request-registration-cancellation';
+import {
+  handleRequestRegistrationCancellation,
+  recordCancellationRequest,
+} from './request-registration-cancellation';
 import { lookupRegistrationForCancellationAt as lookupRegistrationForCancellation } from './find-registration-for-cancellation';
 
 const STRINGS = {
@@ -71,6 +76,8 @@ const registration = (overrides: Record<string, unknown> = {}) => ({
   confirmationNumber: 'MS-ABC234',
   quantity: 2,
   pricePaidCents: 12720,
+  squarePaymentId: 'pay-1',
+  createdAt: new Date('2026-10-01T12:00:00.000Z'),
   status: 'confirmed',
   source: 'web',
   ...overrides,
@@ -82,6 +89,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.findByConfirmationNumber.mockResolvedValue([registration()]);
   mocks.findClass.mockResolvedValue(CLASS);
+  mocks.findAllBySquarePaymentId.mockResolvedValue([registration()]);
   mocks.markCancellationRequested.mockResolvedValue(true);
   mocks.queueMail.mockResolvedValue(true);
 });
@@ -96,6 +104,45 @@ describe('lookupRegistrationForCancellation', () => {
       startsAt: '2026-12-05T15:00:00.000Z',
       freeCancellationUntil: '2026-11-21T15:00:00.000Z',
       cancellationRequested: false,
+      status: 'confirmed',
+      amountPaidCents: 12720,
+      refundedCents: 0,
+      cancelledBy: 'online',
+    });
+  });
+
+  it('says Katie finishes it when another registration shares the payment', async () => {
+    mocks.findAllBySquarePaymentId.mockResolvedValue([
+      registration(),
+      registration({ id: 'reg-0', status: 'cancelled' }),
+    ]);
+    expect(await lookupRegistrationForCancellation(ASK, BEFORE)).toMatchObject({
+      cancelledBy: 'katie',
+    });
+  });
+
+  it('shows one already cancelled or refunded, with nothing to cancel', async () => {
+    mocks.findByConfirmationNumber.mockResolvedValue([
+      registration({ status: 'refunded', refundedAmountCents: 12720, cancellationRequestedAt: new Date() }),
+    ]);
+    const result = await lookupRegistrationForCancellation(ASK, BEFORE);
+    expect(result).toMatchObject({
+      status: 'refunded',
+      refundedCents: 12720,
+      cancellationRequested: false,
+      freeCancellationUntil: undefined,
+    });
+    expect(result).not.toHaveProperty('cancelledBy');
+  });
+
+  it('shows the active one of a moved registration, not its cancelled original', async () => {
+    mocks.findByConfirmationNumber.mockResolvedValue([
+      registration({ id: 'old', status: 'cancelled', pricePaidCents: 1 }),
+      registration({ id: 'new' }),
+    ]);
+    expect(await lookupRegistrationForCancellation(ASK, BEFORE)).toMatchObject({
+      status: 'confirmed',
+      amountPaidCents: 12720,
     });
   });
 
@@ -116,9 +163,8 @@ describe('lookupRegistrationForCancellation', () => {
 
   it.each([
     ['a different email', registration({ customerEmail: 'someone@example.com' })],
-    ['a cancelled registration', registration({ status: 'cancelled' })],
-    ['a refunded registration', registration({ status: 'refunded' })],
-    ['a register sale', registration({ source: 'pos' })],
+    ['a checkout never finished', registration({ status: 'pending' })],
+    ['no email on it', registration({ customerEmail: '' })],
   ])('is not found for %s', async (_label, reg) => {
     mocks.findByConfirmationNumber.mockResolvedValue([reg]);
     expect(await lookupRegistrationForCancellation(ASK, BEFORE)).toEqual({ found: false });
@@ -192,6 +238,32 @@ describe('requestRegistrationCancellation', () => {
     ).rejects.toThrow(/failed-precondition/);
     expect(mocks.markCancellationRequested).not.toHaveBeenCalled();
     expect(mocks.queueMail).not.toHaveBeenCalled();
+  });
+
+  it('refuses one already cancelled', async () => {
+    mocks.findByConfirmationNumber.mockResolvedValue([registration({ status: 'cancelled' })]);
+    await expect(
+      handleRequestRegistrationCancellation(ASK, STRINGS, BEFORE)
+    ).rejects.toThrow(/failed-precondition/);
+    expect(mocks.markCancellationRequested).not.toHaveBeenCalled();
+  });
+
+  it('tells Katie why it needs her and what already went back', async () => {
+    await recordCancellationRequest(
+      {
+        registration: registration() as never,
+        classEntity: CLASS as never,
+        freeCancellationUntil: new Date('2026-11-21T15:00:00.000Z'),
+        reason: 'refund-failed',
+        refundedCents: 3300,
+      },
+      STRINGS,
+      BEFORE
+    );
+    expect(mocks.queueMail.mock.calls[0][0].data).toMatchObject({
+      reason: 'The refund did not go through in Square.',
+      refundedSoFar: '$33.00',
+    });
   });
 
   it('refuses a booking that does not match, the same way', async () => {

@@ -1,12 +1,13 @@
 /**
- * Shared by the cancel page's two calls: `publicSite/lookupRegistrationForCancellation`
- * (what to show) and `requestRegistrationCancellation` (the ask).
+ * Shared by the cancel page's calls: `publicSite/lookupRegistrationForCancellation`
+ * (what to show), `registrationPayments/cancelOwnRegistration` (cancel and
+ * refund) and `requestRegistrationCancellation` (the older ask).
  *
  * A registration is found only by its confirmation number AND the email it
- * was booked with, and only while it is confirmed. Confirmation numbers are
- * six characters, so the email is what stops a stranger guessing a booking.
- * Anything else (wrong email, cancelled, refunded, no such number) is the
- * same "not found", so the answer reveals nothing.
+ * was booked with. Confirmation numbers are six characters, so the email is
+ * what stops a stranger guessing a booking. Anything else (wrong email, no
+ * such number, a checkout never finished) is the same "not found", so the
+ * answer reveals nothing.
  */
 import {
   ClassRepository,
@@ -15,19 +16,34 @@ import {
 import {
   cancellationAnchor,
   freeCancellationUntil,
+  hasOpenCancellationRequest,
+  isPrivateHoursClass,
   normalizeConfirmationNumber,
+  onlineCancellationBlocker,
+  type CancellationHandOffReason,
   type Class,
   type Registration,
 } from '@maple/ts/domain';
 import type { LookupRegistrationForCancellationResponse } from '@maple/ts/firebase/api-types';
 
 export interface RegistrationForCancellation {
-  registration: Registration;
+  registration: Registration & { status: ShownStatus };
   classEntity: Class | undefined;
   /** When the two weeks count back from (first session or booked hour). */
   startsAt: Date | undefined;
-  /** The deadline, only while it is still ahead. */
+  /** The deadline, only while it is confirmed and the date is still ahead. */
   freeCancellationUntil: Date | undefined;
+}
+
+type ShownStatus = Extract<
+  LookupRegistrationForCancellationResponse,
+  { found: true }
+>['status'];
+
+function isShown(
+  registration: Registration
+): registration is Registration & { status: ShownStatus } {
+  return ['confirmed', 'cancelled', 'refunded'].includes(registration.status);
 }
 
 function sameEmail(a: string, b: string): boolean {
@@ -43,13 +59,16 @@ export async function findRegistrationForCancellation(
   if (!number || !email?.trim()) return undefined;
 
   const candidates = await RegistrationRepository.findByConfirmationNumber(number);
-  const registration = candidates.find(
-    (r) =>
-      r.status === 'confirmed' &&
-      // Class registrations only. POS sales have no web confirmation email.
-      r.source !== 'pos' &&
-      sameEmail(r.customerEmail, email)
-  );
+  // A registration moved to another class leaves a cancelled original with the
+  // same number and email, so the active one comes first.
+  const registration = candidates
+    .filter(isShown)
+    .filter((r) => sameEmail(r.customerEmail, email))
+    .sort(
+      (a, b) =>
+        Number(b.status === 'confirmed') - Number(a.status === 'confirmed') ||
+        b.createdAt.getTime() - a.createdAt.getTime()
+    )[0];
   if (!registration) return undefined;
 
   const classEntity = await ClassRepository.findById(registration.classId);
@@ -58,11 +77,33 @@ export async function findRegistrationForCancellation(
     registration,
     classEntity,
     startsAt: cancellationAnchor(sessions, registration.slotStart),
-    freeCancellationUntil: freeCancellationUntil(
-      { sessions, slotStart: registration.slotStart },
-      now
-    ),
+    freeCancellationUntil:
+      registration.status === 'confirmed'
+        ? freeCancellationUntil(
+            { sessions, slotStart: registration.slotStart },
+            now
+          )
+        : undefined,
   };
+}
+
+/**
+ * Why this cancellation has to go to Katie, or undefined when it can be
+ * cancelled and refunded online. See `onlineCancellationBlocker`.
+ */
+export async function findCancellationBlocker(
+  registration: Registration,
+  classEntity: Class | undefined
+): Promise<CancellationHandOffReason | undefined> {
+  const onPayment = registration.squarePaymentId
+    ? await RegistrationRepository.findAllBySquarePaymentId(
+        registration.squarePaymentId
+      )
+    : [];
+  return onlineCancellationBlocker(registration, {
+    privateHours: classEntity !== undefined && isPrivateHoursClass(classEntity),
+    sharesPayment: onPayment.some((r) => r.id !== registration.id),
+  });
 }
 
 /**
@@ -87,11 +128,22 @@ export async function lookupRegistrationForCancellationAt(
     now
   );
   if (!found) return { found: false };
+  const { registration, classEntity } = found;
+  const requested = hasOpenCancellationRequest(registration);
   return {
     found: true,
-    className: found.classEntity?.name ?? 'your class',
+    className: classEntity?.name ?? 'your class',
     startsAt: found.startsAt?.toISOString(),
     freeCancellationUntil: found.freeCancellationUntil?.toISOString(),
-    cancellationRequested: found.registration.cancellationRequestedAt !== undefined,
+    cancellationRequested: requested,
+    status: registration.status,
+    amountPaidCents: registration.pricePaidCents,
+    refundedCents: registration.refundedAmountCents ?? 0,
+    ...(found.freeCancellationUntil &&
+      !requested && {
+        cancelledBy: (await findCancellationBlocker(registration, classEntity))
+          ? ('katie' as const)
+          : ('online' as const),
+      }),
   };
 }

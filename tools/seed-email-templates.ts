@@ -213,7 +213,7 @@ const registrationConfirmationHtml = `<!DOCTYPE html>
     {{#if freeCancellationUntil}}
     <p style="font-size: 14px; color: #7A7A6E;">
       <strong style="color: #4A3728;">Free cancellation until {{freeCancellationUntil}}.</strong>
-      If your plans change before then, <a href="{{cancelUrl}}" style="color: #6B7B5E;">request a cancellation</a>
+      If your plans change before then, <a href="{{cancelUrl}}" style="color: #6B7B5E;">cancel online</a>
       or email Katie with your confirmation number, and we will refund you in full.
     </p>
     {{/if}}
@@ -230,6 +230,9 @@ const registrationConfirmationHtml = `<!DOCTYPE html>
 
 // ---------------------------------------------------------------------------
 // Template: registration-cancelled
+//
+// Sent when a customer cancels on the website's cancel page and it is done:
+// refunded in full, or nothing was paid (then there is no refundAmount).
 // ---------------------------------------------------------------------------
 
 const registrationCancelledSubject =
@@ -268,10 +271,13 @@ const registrationCancelledHtml = `<!DOCTYPE html>
       </tr>
     </table>
 
+    {{#if refundAmount}}
     <div class="highlight-box">
       <strong style="color: #4A3728;">Refund: {{refundAmount}}</strong><br>
-      Your refund has been initiated and will appear on your original payment method within 5–10 business days.
+      {{#if cardRefund}}{{cardRefund}} is on its way back to the card you paid with. It usually takes 5 to 10 business days to show.{{/if}}
+      {{#if giftCardRefund}}{{giftCardRefund}} is going back on your gift card.{{/if}}
     </div>
+    {{/if}}
 
     {{#if receiptUrl}}
     <p><a href="{{receiptUrl}}" style="color: #6B7B5E;">View Original Payment Receipt</a></p>
@@ -296,9 +302,9 @@ const registrationCancelledHtml = `<!DOCTYPE html>
 // ---------------------------------------------------------------------------
 // Template: registration-cancellation-requested
 //
-// Sent to the customer when they ask to cancel on the website's cancel page,
-// before the free cancellation date. Nothing has been cancelled yet: Katie
-// cancels and refunds by hand, and the registration-cancelled email follows.
+// Sent to the customer when they cancel on the website's cancel page, before
+// the free cancellation date, but it has to be finished by hand. Nothing has
+// been cancelled yet: Katie cancels and refunds it on the roster.
 // ---------------------------------------------------------------------------
 
 const registrationCancellationRequestedSubject =
@@ -379,6 +385,12 @@ const registrationCancellationRequestStaffHtml = `<!DOCTYPE html>
     <h2>Someone asked to cancel</h2>
     <p>{{customerName}} asked to cancel on the website before the free cancellation
       date ({{freeCancellationUntil}}), so they are owed a full refund.</p>
+    {{#if reason}}
+    <p><strong>Why it needs you:</strong> {{reason}}</p>
+    {{/if}}
+    {{#if refundedSoFar}}
+    <p>{{refundedSoFar}} already went back. Only the rest is left to refund.</p>
+    {{/if}}
 
     <table class="detail-table">
       <tr>
@@ -414,6 +426,65 @@ const registrationCancellationRequestStaffHtml = `<!DOCTYPE html>
     {{/if}}
     <p style="font-size: 14px; color: #7A7A6E;">Cancel the registration on the roster to refund it.
       They have already been told the request reached us.</p>
+  </div>
+</div>
+</body>
+</html>`;
+
+// ---------------------------------------------------------------------------
+// Template: registration-cancelled-online-staff
+//
+// To ADMIN_ALERT_EMAIL (Katie) after a customer cancelled online and it is
+// done. For information only.
+// ---------------------------------------------------------------------------
+
+const registrationCancelledOnlineStaffSubject =
+  'Cancelled online: {{className}} ({{confirmationNumber}})';
+
+const registrationCancelledOnlineStaffHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Registration cancelled online</title>
+<style>${styles}</style>
+</head>
+<body>
+<div class="wrapper">
+  <div class="content">
+    <h2>A customer cancelled online</h2>
+    <p>{{customerName}} cancelled on the website before the free cancellation date.
+      {{#if refundAmount}}{{refundAmount}} was refunded automatically.{{else}}Nothing was paid, so there was nothing to refund.{{/if}}</p>
+    <p><strong>Nothing for you to do.</strong> The seat is open again.</p>
+
+    <table class="detail-table">
+      <tr>
+        <td class="label">Class</td>
+        <td>{{className}}</td>
+      </tr>
+      {{#if classDate}}
+      <tr>
+        <td class="label">Date</td>
+        <td>{{classDate}}</td>
+      </tr>
+      {{/if}}
+      <tr>
+        <td class="label">Confirmation #</td>
+        <td>{{confirmationNumber}}</td>
+      </tr>
+      <tr>
+        <td class="label">Email</td>
+        <td>{{customerEmail}}</td>
+      </tr>
+      <tr>
+        <td class="label">Spots</td>
+        <td>{{quantity}}</td>
+      </tr>
+    </table>
+
+    {{#if rosterUrl}}
+    <p><a href="{{rosterUrl}}" style="display: inline-block; background-color: #6B7B5E; color: #ffffff; padding: 12px 32px; text-decoration: none; border-radius: 4px; font-weight: bold;">Open the class roster</a></p>
+    {{/if}}
   </div>
 </div>
 </body>
@@ -1818,6 +1889,10 @@ const templates: Record<string, EmailTemplate> = {
   'registration-cancellation-request-staff': {
     subject: registrationCancellationRequestStaffSubject,
     html: registrationCancellationRequestStaffHtml,
+  },
+  'registration-cancelled-online-staff': {
+    subject: registrationCancelledOnlineStaffSubject,
+    html: registrationCancelledOnlineStaffHtml,
   },
   'registration-cancelled': {
     subject: registrationCancelledSubject,
