@@ -28,6 +28,7 @@ export {
   useEmailOptOut,
   useWaitlistFollowUps,
   useCalendarEvents,
+  useRooms,
   useArtistPayouts,
   useAgreementTemplates,
   useAgreementRequests,

@@ -3,6 +3,8 @@ import type {
   AssignRegisterCodesResponse,
   CreateProductRequest,
   CreateProductResponse,
+  GetSalesSummaryRequest,
+  GetSalesSummaryResponse,
   MakeProductSellableRequest,
   MakeProductSellableResponse,
   MakeProductsSellableRequest,
@@ -20,7 +22,7 @@ import type {
 } from '@maple/ts/firebase/api-types';
 import { defineApi, route } from './contract';
 
-/** Shop product writes that go through Square. */
+/** Shop product writes that go through Square, and the sales Square took. */
 export const productCatalogApi = defineApi('productCatalog', {
   createProduct: route<CreateProductRequest, CreateProductResponse>(),
   updateProduct: route<UpdateProductRequest, UpdateProductResponse>(),
@@ -37,4 +39,5 @@ export const productCatalogApi = defineApi('productCatalog', {
   uploadProductImage: route<UploadProductImageRequest, UploadProductImageResponse>(),
   uploadProductPhoto: route<UploadProductPhotoRequest, UploadProductPhotoResponse>(),
   removeProductPhoto: route<RemoveProductPhotoRequest, RemoveProductPhotoResponse>(),
+  getSalesSummary: route<GetSalesSummaryRequest, GetSalesSummaryResponse>(),
 });

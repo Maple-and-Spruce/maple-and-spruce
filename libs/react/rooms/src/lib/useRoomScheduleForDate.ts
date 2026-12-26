@@ -1,6 +1,6 @@
 'use client';
 
-import type { Room } from '@maple/ts/domain';
+import type { RoomId } from '@maple/ts/domain';
 import { localDayKey, useRoomWindows } from '@maple/react/data/room-schedule';
 
 /**
@@ -13,7 +13,7 @@ import { localDayKey, useRoomWindows } from '@maple/react/data/room-schedule';
  * When `date` is null the hook stays idle and issues no request — so a form
  * can mount it before a date is chosen.
  */
-export function useRoomScheduleForDate(room: Room, date: Date | null) {
+export function useRoomScheduleForDate(room: RoomId, date: Date | null) {
   return useRoomWindows({
     room,
     // By day, so nudging the picked time does not ask again.

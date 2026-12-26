@@ -53,7 +53,7 @@ vi.mock('@maple/firebase/functions', () => {
         runtime,
       }),
     },
-    codeLookupThrottles: () => ['per-ip'],
+    codeLookupThrottles: (field?: string) => [field ? `per-ip:${field}` : 'per-ip'],
   };
 });
 
@@ -164,9 +164,17 @@ describe('publicSite router', () => {
         });
       } else {
         expect(route.appCheck, name).toBeUndefined();
+        if (name === 'calculateRegistrationCost') continue;
         expect(route.throttle, name).toBeUndefined();
       }
     }
+  });
+
+  it('throttles pricing only when it carries a discount code', () => {
+    expect(router.routes['calculateRegistrationCost'].throttle).toEqual({
+      scope: 'calculateRegistrationCost',
+      rules: ['per-ip:discountCode'],
+    });
   });
 
   it('serves each route from its own handler', () => {

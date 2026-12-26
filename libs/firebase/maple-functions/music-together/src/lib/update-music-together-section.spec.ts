@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@maple/firebase/functions', () => ({
+  assertRoomCanBeBooked: vi.fn(),
   throwNotFound: (entity: string, id: string) => {
     throw new Error(`${entity} not found: ${id}`);
   },

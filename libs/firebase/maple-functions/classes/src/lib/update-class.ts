@@ -3,7 +3,11 @@
  *
  * Updates an existing class/workshop.
  */
-import { throwInvalidArgument, throwNotFound } from '@maple/firebase/functions';
+import {
+  assertRoomCanBeBooked,
+  throwInvalidArgument,
+  throwNotFound,
+} from '@maple/firebase/functions';
 import { ClassRepository, RegistrationRepository } from '@maple/firebase/database';
 import { formatPrivateHour, isPrivateHoursClass } from '@maple/ts/domain';
 import { classValidation } from '@maple/ts/validation';
@@ -31,6 +35,8 @@ export async function updateClass(
       .join('; ');
     throw new Error(`Validation failed: ${errorMessages}`);
   }
+
+  await assertRoomCanBeBooked(data.room, existing.room);
 
   // A private hour someone holds or has booked can't be taken away by an
   // edit: their registration points at that hour. The form locks dates once

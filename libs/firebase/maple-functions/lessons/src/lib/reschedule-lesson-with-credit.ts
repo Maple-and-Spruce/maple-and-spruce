@@ -33,6 +33,7 @@
  */
 import {
   assertCanManageLesson,
+  assertRoomCanBeBooked,
   assertRoomIsFree,
   type FunctionContext,
   resolveLessonBlock,
@@ -136,6 +137,7 @@ async function bookReplacement(
     context,
   });
 
+  await assertRoomCanBeBooked(room);
   await assertRoomIsFree([{ room, scheduledAt, durationMinutes }]);
 
   const created = await LessonRepository.createWithId(

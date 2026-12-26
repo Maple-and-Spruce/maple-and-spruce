@@ -28,10 +28,10 @@ import {
   type MusicTogetherSection,
   type MusicTogetherSemester,
   type CreateMusicTogetherSectionInput,
-  ROOMS,
-  getRoomLabel,
+  DEFAULT_LESSON_ROOM,
   errorMessageFor,
 } from '@maple/ts/domain';
+import { RoomSelect } from '@maple/react/rooms';
 
 /** Date <-> <input type="datetime-local"> string (local time). */
 function toLocalInput(date: Date): string {
@@ -79,7 +79,7 @@ export function SectionFormDialog({
   // room=='spruce' and surface on the /room-schedule. Constrained to a
   // dropdown (ROOMS) — a free-text value that isn't exactly a Room string
   // resolves to null and silently drops off the room schedule.
-  const [room, setRoom] = useState<string>('spruce');
+  const [room, setRoom] = useState<string>(DEFAULT_LESSON_ROOM);
   const [sessions, setSessions] = useState<string[]>([]);
   const [installments, setInstallments] = useState<
     { amount: string; dueAt: string }[]
@@ -128,7 +128,7 @@ export function SectionFormDialog({
       setCapacity(String(MT_DEFAULT_CAPACITY_FAMILIES));
       setPriceFull(dollars(MT_PRICE_FULL_CENTS));
       setLocation('');
-      setRoom('spruce');
+      setRoom(DEFAULT_LESSON_ROOM);
       setSessions([]);
       setInstallments([]);
     }
@@ -341,20 +341,12 @@ export function SectionFormDialog({
               onChange={(e) => setLocation(e.target.value)}
               sx={{ flex: 1 }}
             />
-            <TextField
-              label="Room"
-              select
-              value={room}
-              onChange={(e) => setRoom(e.target.value)}
+            <RoomSelect
+              value={room || null}
+              onChange={(next) => setRoom(next ?? '')}
+              noneLabel="None"
               sx={{ flex: 1 }}
-            >
-              <MenuItem value="">None</MenuItem>
-              {ROOMS.map((r) => (
-                <MenuItem key={r} value={r}>
-                  {getRoomLabel(r)}
-                </MenuItem>
-              ))}
-            </TextField>
+            />
           </Box>
 
           <Divider />

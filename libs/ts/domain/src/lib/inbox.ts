@@ -109,7 +109,7 @@ export const INBOX_KIND_LABELS: Record<InboxItemKind, string> = {
   'waitlist-follow-up': 'Waitlist',
   'lesson-unbilled': 'Not billed',
   'invoice-overdue': 'Overdue',
-  'invoice-sync-failed': 'Not sent',
+  'invoice-sync-failed': 'Check Square',
   'hope-unsubmitted': 'Hope claim',
   'lesson-unattributed': 'No block',
 };
@@ -567,7 +567,7 @@ function needsAttentionItems(sources: InboxSources): InboxItem[] {
         href: row.href ?? '/',
         actionLabel: NEEDS_ATTENTION_ACTIONS[row.kind],
         occurredAt: at.toISOString(),
-        // An invoice that never reached Square means nobody was asked to pay.
+        // Nobody was asked to pay, or the family can pay (or has paid) twice.
         urgent: row.kind === 'invoice-sync-failed',
       });
     }

@@ -1964,6 +1964,16 @@ Then the class widget stopped waiting for pay to find out:
 
 If that alert fires often, drop the affected endpoint to `monitor` rather than lose families.
 
+### Counting visitors (2026-12)
+- **An IPv6 visitor is a /64.** A connection gets a whole /64, so `extractTrustedClientIp` shortens an
+  IPv6 address to its network (`visitorAddress`). Everything that counts per visitor uses it.
+- **Pricing with a code counts like a code lookup.** `publicSite/calculateRegistrationCost` is counted
+  only when the request carries a `discountCode`; plain price changes are never counted.
+- **Open hosted checkouts.** A visitor can start 3 in 15 minutes, the life of a seat hold. A start that
+  fails is not counted. It fails open (`open-checkout-limit.ts`).
+- Prod alert **"PIN or gift card lockout (ADR-037)"** (`tools/monitoring/lockout-alert.json`) emails the
+  same channel as the others.
+
 ### Consequences
 - Adding `.withAppCheck()` / `.throttling()` to an endpoint breaks its spec's hand-rolled builder
   mock until those two methods are added to it.

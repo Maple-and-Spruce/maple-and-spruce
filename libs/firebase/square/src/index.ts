@@ -64,6 +64,7 @@ export {
 // Invoices service
 export {
   InvoicesService,
+  type CancelInvoiceOutcome,
   type SendInvoiceInput,
   type SendInvoiceResult,
   type InvoiceCustomerInput,

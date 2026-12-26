@@ -32,7 +32,7 @@
  */
 
 import { lessonRoom } from './room';
-import type { Room } from './room';
+import type { RoomId } from './room';
 
 export type LessonStatus =
   | 'scheduled'
@@ -119,7 +119,7 @@ export type LessonCancelReason = 'weather';
  */
 export function lessonOccupiedRoom(
   lesson: Pick<Lesson, 'room' | 'virtual'>
-): Room | null {
+): RoomId | null {
   return lesson.virtual ? null : lessonRoom(lesson.room);
 }
 
@@ -167,7 +167,7 @@ export interface Lesson {
    * through `lessonRoom()`, never directly: the calendar trigger and the
    * room-conflict check must agree that "no room" means Spruce (#156).
    */
-  room?: Room;
+  room?: RoomId;
   status: LessonStatus;
   notes?: string;
   /**
@@ -239,7 +239,7 @@ export interface CreateLessonSeriesInput {
   scheduledAts: Date[];
   notes?: string;
   /** Bookable room applied to every lesson in the series. */
-  room?: Room;
+  room?: RoomId;
   /** Snapshot stamp applied to every lesson in the series; set server-side. */
   primaryTeacherAtCreateId?: string;
   /** Weekly block every lesson in the series is attributed to (legacy #686). */

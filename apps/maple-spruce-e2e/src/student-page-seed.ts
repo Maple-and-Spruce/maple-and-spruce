@@ -149,6 +149,7 @@ export async function seedStudentPage(now: Date = new Date()): Promise<void> {
     squareInvoiceId: 'SQ-INVOICE-e2e',
     ...stamps,
   });
+  // Paid by hand and never in Square, so there is no Square invoice to close.
   await setFirestoreDoc('invoices', 'inv-e2e-paid', {
     studentId: STUDENT_ID,
     status: 'paid',
@@ -157,8 +158,6 @@ export async function seedStudentPage(now: Date = new Date()): Promise<void> {
     issuedAt: at(-25),
     paidAt: at(-24),
     paymentRecord: { source: 'admin-manual', recordedAt: at(-24) },
-    squareOrderId: 'SQ-ORDER-e2e-paid',
-    squareInvoiceId: 'SQ-INVOICE-e2e-paid',
     ...stamps,
   });
 }

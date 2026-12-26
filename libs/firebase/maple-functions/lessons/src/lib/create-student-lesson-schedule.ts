@@ -11,6 +11,7 @@
  */
 import {
   assertCanManageLesson,
+  assertRoomCanBeBooked,
   type FunctionContext,
   resolveLessonBlock,
   throwInvalidArgument,
@@ -53,6 +54,8 @@ export async function createStudentLessonSchedule(
     startsOn: coerceDate(data.startsOn),
     endsOn: data.endsOn ? coerceDate(data.endsOn) : undefined,
   };
+
+  await assertRoomCanBeBooked(input.room);
 
   if (input.endsOn && input.endsOn < input.startsOn) {
     throwInvalidArgument('The end date is before the start date');
