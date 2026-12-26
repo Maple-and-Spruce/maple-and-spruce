@@ -311,7 +311,6 @@ export function RegistrationDetailDialog({
           {cancelSuccess && (
             <Alert severity="success">{cancelSuccess}</Alert>
           )}
-          {moveSuccess && <Alert severity="success">{moveSuccess}</Alert>}
           {reviewPending && !cancelSuccess && (
             <Alert severity="warning">
               Square refunded{' '}
@@ -557,7 +556,8 @@ export function RegistrationDetailDialog({
             status={registration.status}
           />
 
-          {/* Move to another class */}
+          {/* Move to another class. The result shows where the button was. */}
+          {moveSuccess && <Alert severity="success">{moveSuccess}</Alert>}
           {canMove && !cancelSuccess && !showCancelConfirm && (
             <>
               <Divider />
