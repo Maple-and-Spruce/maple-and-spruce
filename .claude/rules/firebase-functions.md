@@ -633,6 +633,23 @@ if (result.webflowItemId && doc.webflowItemId !== result.webflowItemId) {
 
 This guard is required on `syncClassToWebflow`, `syncArtistToWebflow`, and `syncInstructorToWebflow`.
 
+### Square idempotency key limits
+
+Square refuses a key that is too long, and the limit differs by endpoint (checked against its API
+reference on 2026-12-25):
+
+| Endpoint | Max characters |
+|---|---|
+| payments, refunds, cards on file, cancel payment by key | **45** |
+| catalog, inventory, gift cards, gift card activities, invoices, timecards | 128 |
+| orders, pay order, payment links | 192 |
+| customers, subscriptions | none documented |
+
+A Firestore id is 20 characters and a Square payment id is about 28, so a key spelling out both never
+fits in 45. Hash the parts (`fnv1a64Hex` in `@maple/ts/domain`, as `lessonChargeIdempotencyKey` does).
+The mock enforces 45 on payments, refunds and cards, but only a test with **real-length ids** trips it:
+`reg-1` and `pay-2` hid this twice.
+
 ### Mock server routes
 
 Each external service has its own mock server library under `libs/firebase/{service}-test-mock-server/`. When adding a new endpoint, add a matching route to the appropriate server's `src/lib/routes/` directory. Current routes:

@@ -12,6 +12,7 @@ import {
   setFirestoreDoc,
   getFirestoreDoc,
   callFunction,
+  EMULATOR_CONFIG,
   ADMIN_USER,
   NON_ADMIN_USER,
 } from '@maple/firebase/integration-test-utils';
@@ -240,41 +241,112 @@ describe('cancelMusicTogetherRegistration', () => {
     expect(result.data?.refundCents).toBe(13200);
   });
 
-  it('installment-aware: a partial refund spans a paid installment payment', async () => {
-    // Registration payment (13200) + a paid installment 2 (12000) captured.
-    await setFirestoreDoc(
-      'musicTogetherRegistrations',
-      'reg-span',
-      reg({ email: 'span@test.com' })
-    );
-    await setFirestoreDoc('musicTogetherScheduledCharges', 'chg-span-paid', {
-      registrationId: 'reg-span',
-      sectionId: 'sec-future',
-      installmentNumber: 2,
-      amountCents: 12000,
-      dueAt: pastDate,
-      status: 'paid',
-      squarePaymentId: 'mock-payment-installment2',
-      idempotencyKey: 'mt-charge-span',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+  describe('a refund that spans the registration charge and a paid installment', () => {
+    // Real lengths. `mock-payment-2` style ids hid a key Square refuses.
+    const FIRST = 'bP9mAsEYZUGjjGThc5ndfJKzvLQY';
+    const SECOND = 'xR4kTnWQ2VHccLMzr7pdgXNbsYZY';
+
+    async function seed(id: string) {
+      await setFirestoreDoc(
+        'musicTogetherRegistrations',
+        id,
+        reg({ email: 'span@test.com', squarePaymentId: `${FIRST}${id.slice(-2)}` })
+      );
+      const charge = {
+        registrationId: id,
+        sectionId: 'sec-future',
+        amountCents: 13200,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      await setFirestoreDoc('musicTogetherScheduledCharges', `${id}-paid`, {
+        ...charge,
+        installmentNumber: 2,
+        dueAt: pastDate,
+        status: 'paid',
+        squarePaymentId: `${SECOND}${id.slice(-2)}`,
+        idempotencyKey: `mt-charge-${id}-paid`,
+      });
+      await setFirestoreDoc('musicTogetherScheduledCharges', `${id}-next`, {
+        ...charge,
+        installmentNumber: 3,
+        dueAt: future,
+        status: 'scheduled',
+        idempotencyKey: `mt-charge-${id}-next`,
+      });
+    }
+
+    const cancel = (registrationId: string, refundCents: number) =>
+      callFunction<
+        CancelMusicTogetherRegistrationRequest,
+        CancelMusicTogetherRegistrationResponse
+      >({
+        functionName: 'musicTogetherPayments/cancelMusicTogetherRegistration',
+        data: { registrationId, refundCents },
+        idToken: admin.idToken,
+      });
+
+    const failRefunds = async (paymentIds: string[]) => {
+      const res = await fetch(`${EMULATOR_CONFIG.squareMockServerUrl}/_mock/fail-refunds`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paymentIds }),
+      });
+      expect(res.status).toBe(200);
+    };
+
+    afterEach(() => failRefunds([]));
+
+    it('refunds both, under keys Square accepts', async () => {
+      const id = 'AbCdEfGhIjKlMnOpQr01';
+      await seed(id);
+      const result = await cancel(id, 20000);
+
+      expect(result.status).toBe(200);
+      expect(result.data?.status).toBe('refunded');
+      expect(result.data?.refundCents).toBe(20000);
+      expect(new Set(result.data?.refundIds).size).toBe(2);
     });
 
-    const result = await callFunction<
-      CancelMusicTogetherRegistrationRequest,
-      CancelMusicTogetherRegistrationResponse
-    >({
-      functionName: 'musicTogetherPayments/cancelMusicTogetherRegistration',
-      // 20000 = 13200 (reg payment) + 6800 (installment 2)
-      data: { registrationId: 'reg-span', refundCents: 20000 },
-      idToken: admin.idToken,
+    it('shows what went back when the second is refused, and a retry finishes it once', async () => {
+      const id = 'AbCdEfGhIjKlMnOpQr02';
+      await seed(id);
+      await failRefunds([`${SECOND}02`]);
+
+      const failed = await cancel(id, 20000);
+      expect(failed.status).not.toBe(200);
+      expect(JSON.stringify(failed)).toContain('$132.00 has been refunded so far');
+
+      const partial = await getFirestoreDoc('musicTogetherRegistrations', id);
+      expect(partial?.status).toBe('confirmed');
+      expect(partial?.refund).toMatchObject({ requestedCents: 20000 });
+      const refund = partial?.refund as { accepted: { squareRefundId: string }[] } | undefined;
+      const accepted = refund?.accepted ?? [];
+      expect(accepted).toHaveLength(1);
+      // The family has money back, so the next installment must never run.
+      const next = await getFirestoreDoc('musicTogetherScheduledCharges', `${id}-next`);
+      expect(next?.status).toBe('cancelled');
+
+      await failRefunds([]);
+      const retry = await cancel(id, 20000);
+      expect(retry.status).toBe(200);
+      expect(retry.data?.refundCents).toBe(20000);
+      expect(retry.data?.refundIds?.[0]).toBe(accepted[0]?.squareRefundId);
+      expect(retry.data?.refundIds).toHaveLength(2);
+      const done = await getFirestoreDoc('musicTogetherRegistrations', id);
+      expect(done?.status).toBe('refunded');
     });
 
-    expect(result.status).toBe(200);
-    expect(result.data?.status).toBe('refunded');
-    expect(result.data?.refundCents).toBe(20000);
-    // Two refunds issued — one per captured payment.
-    expect(result.data?.refundIds).toHaveLength(2);
+    it('picks up a first refund that was never recorded, without a second one', async () => {
+      const id = 'AbCdEfGhIjKlMnOpQr03';
+      await seed(id);
+      const first = await cancel(id, 20000);
+      // As if we had crashed after Square answered and before saving.
+      await seed(id);
+      const again = await cancel(id, 20000);
+      expect(again.status).toBe(200);
+      expect(again.data?.refundIds).toEqual(first.data?.refundIds);
+    });
   });
 
   it('rejects an over-refund above the captured amount (no state change)', async () => {

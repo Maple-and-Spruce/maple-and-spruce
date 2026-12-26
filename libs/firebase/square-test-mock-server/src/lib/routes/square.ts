@@ -858,6 +858,22 @@ function registerCraftClubRoutes(server: SquareMockServer): void {
   // real-Square e2e (legacy #622) could surface.
   server.post('/v2/cards', (req) => {
     const body = req.body as Record<string, unknown>;
+    const cardKey = String(body['idempotency_key'] ?? '');
+    if (!cardKey || cardKey.length > 45) {
+      return {
+        status: 400,
+        body: {
+          errors: [
+            {
+              category: 'INVALID_REQUEST_ERROR',
+              code: 'VALUE_TOO_LONG',
+              detail: 'Field must not be greater than 45 length',
+              field: 'idempotency_key',
+            },
+          ],
+        },
+      };
+    }
     const verificationToken = body['verification_token'];
     if (typeof verificationToken !== 'string' || verificationToken.length === 0) {
       return {

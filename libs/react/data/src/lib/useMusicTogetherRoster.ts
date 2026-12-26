@@ -48,10 +48,17 @@ export function useMusicTogetherRoster(sectionId: string | undefined) {
       registrationId: string,
       refundCents?: number
     ): Promise<CancelMusicTogetherRegistrationResponse> => {
-      const result = await payments.cancelMusicTogetherRegistration({
-        registrationId,
-        ...(refundCents !== undefined ? { refundCents } : {}),
-      });
+      let result: CancelMusicTogetherRegistrationResponse;
+      try {
+        result = await payments.cancelMusicTogetherRegistration({
+          registrationId,
+          ...(refundCents !== undefined ? { refundCents } : {}),
+        });
+      } catch (error) {
+        // Part of the refund may have gone through, and the roster shows it.
+        void queryClient.invalidateQueries({ queryKey: MT_ROSTER_KEY });
+        throw error;
+      }
       // The section list counts enrolled families.
       void queryClient.invalidateQueries({ queryKey: MT_SECTIONS_KEY });
       await queryClient.invalidateQueries({ queryKey: MT_ROSTER_KEY });

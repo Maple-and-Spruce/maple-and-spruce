@@ -191,7 +191,12 @@ describe('useMusicTogetherRoster', () => {
       ).rejects.toThrow('unavailable');
     });
     expect(fails).toHaveBeenCalledTimes(1);
-    expect(mocks.calls['musicTogether/getMusicTogetherRoster']).toHaveBeenCalledTimes(1);
+    // A failed cancel may have refunded part of it, so the roster reloads.
+    await waitFor(() =>
+      expect(mocks.calls['musicTogether/getMusicTogetherRoster']).toHaveBeenCalledTimes(
+        which === 'cancel' ? 2 : 1
+      )
+    );
   });
 
   it('waives one charge with its reason', async () => {
