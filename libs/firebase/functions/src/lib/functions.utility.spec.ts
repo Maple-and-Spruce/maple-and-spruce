@@ -1371,6 +1371,16 @@ describe('extractTrustedClientIp', () => {
     ).toBe('198.51.100.2');
   });
 
+  it('counts every address in one IPv6 network as one visitor', () => {
+    const from = (ip: string) =>
+      extractTrustedClientIp({ headers: { 'x-forwarded-for': ip } });
+    expect(from('2001:db8:1:2::1')).toBe(from('2001:db8:1:2:a:b:c:d'));
+    expect(from('2001:db8:1:2::1')).not.toBe(from('2001:db8:1:3::1'));
+    expect(extractTrustedClientIp({ headers: {}, ip: '2001:db8:1:2::1' })).toBe(
+      from('2001:db8:1:2::1')
+    );
+  });
+
   it('falls back to req.ip, then undefined', () => {
     expect(extractTrustedClientIp({ headers: {}, ip: '192.0.2.4' })).toBe(
       '192.0.2.4'

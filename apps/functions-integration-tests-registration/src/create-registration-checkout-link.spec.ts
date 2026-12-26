@@ -87,6 +87,34 @@ describe('createRegistrationCheckoutLink', () => {
     expect(second.status).not.toBe(200);
   });
 
+  it('limits how many checkouts one visitor can have open, counting only real holds', async () => {
+    // Two addresses in one IPv6 network are one visitor.
+    const from = (i: number) => ({ 'x-forwarded-for': `2001:db8:7:7::${i}` });
+    const start = (email: string, i: number, classId = CLASS_ID) =>
+      callFunction<CreateRegistrationCheckoutLinkRequest>({
+        functionName: 'createRegistrationCheckoutLink',
+        data: { ...validRequest(), customerEmail: email, classId },
+        headers: from(i),
+      });
+
+    // A failed start is not counted.
+    expect((await start('open-0@example.com', 1, 'no-such-class')).status).not.toBe(200);
+    for (let i = 1; i <= 3; i++) {
+      expect((await start(`open-${i}@example.com`, i)).status).toBe(200);
+    }
+    const refused = await start('open-4@example.com', 4);
+    expect(refused.status).not.toBe(200);
+    expect(JSON.stringify(refused.raw)).toContain('several checkouts');
+
+    // Someone else is not affected.
+    const other = await callFunction<CreateRegistrationCheckoutLinkRequest>({
+      functionName: 'createRegistrationCheckoutLink',
+      data: { ...validRequest(), customerEmail: 'open-5@example.com' },
+      headers: { 'x-forwarded-for': '2001:db8:7:8::1' },
+    });
+    expect(other.status).toBe(200);
+  });
+
   it('rejects when the class is already full (shared capacity guard)', async () => {
     // Capacity 1, already taken by a confirmed registration.
     await setFirestoreDoc('classes', CLASS_ID, {

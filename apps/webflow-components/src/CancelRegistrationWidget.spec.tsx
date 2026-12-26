@@ -10,9 +10,6 @@ vi.mock('./firebase-init', () => ({
   getWidgetFunctions: () => ({ __mock: true }),
   routeCallable: () => () => Promise.resolve({ data: { found: false } }),
 }));
-vi.mock('firebase/functions', () => ({
-  httpsCallable: () => () => Promise.resolve({ data: {} }),
-}));
 
 function setUrl(search: string): void {
   window.history.replaceState(null, '', `/cancel${search}`);

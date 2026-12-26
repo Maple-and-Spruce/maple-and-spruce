@@ -278,6 +278,12 @@ export type {
   DeleteCalendarEventResponse,
   GetRoomScheduleRequest,
   GetRoomScheduleResponse,
+  GetRoomsRequest,
+  GetRoomsResponse,
+  CreateRoomRequest,
+  CreateRoomResponse,
+  UpdateRoomRequest,
+  UpdateRoomResponse,
 } from './calendar-event.types';
 
 // Meta ad-attribution payload (shared by class + Music Together checkout)
@@ -318,6 +324,8 @@ export type {
   GetRegistrationStatusResponse,
   LookupRegistrationForCancellationRequest,
   LookupRegistrationForCancellationResponse,
+  CancelOwnRegistrationRequest,
+  CancelOwnRegistrationResponse,
   RequestRegistrationCancellationRequest,
   RequestRegistrationCancellationResponse,
 } from './registration.types';
@@ -404,6 +412,12 @@ export type {
   GetStudioDayRequest,
   GetStudioDayResponse,
 } from './studio-day.types';
+
+// Admin Home dashboard: Square sales by period (#235)
+export type {
+  GetSalesSummaryRequest,
+  GetSalesSummaryResponse,
+} from './sales-summary.types';
 
 // Admin Home dashboard: the studio-wide inbox and "Mark done" (#235)
 export type {

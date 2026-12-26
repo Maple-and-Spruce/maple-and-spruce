@@ -35,9 +35,11 @@ export interface RegistrationActivity {
   id: string;
   type: RegistrationActivityType;
   at: Date;
-  /** Who did it. Absent when Square reported it. */
+  /** Who did it. Absent when Square reported it, or the customer did it. */
   actorUid?: string;
   actorEmail?: string;
+  /** The customer did it themselves on the website's cancel page. */
+  byCustomer?: boolean;
   /** The registration's status before and after. */
   fromStatus?: RegistrationStatus;
   toStatus?: RegistrationStatus;
@@ -112,6 +114,18 @@ export function describeRegistrationActivity(
 ): string {
   const amount =
     activity.amountCents !== undefined ? ` ${dollars(activity.amountCents)}` : '';
+  if (activity.byCustomer) {
+    switch (activity.type) {
+      case 'cancelled':
+        return 'Cancelled online by the customer, nothing to refund';
+      case 'refunded':
+        return `Cancelled online by the customer and refunded${amount}`;
+      case 'refund-failed':
+        return activity.amountCents
+          ? `Customer cancelled online, but the refund failed after${amount} went back`
+          : 'Customer cancelled online, but the refund failed';
+    }
+  }
   switch (activity.type) {
     case 'cancelled':
       return 'Cancelled without a refund';

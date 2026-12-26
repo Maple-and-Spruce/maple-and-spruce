@@ -201,7 +201,7 @@ export const Confirmed: Story = {
       canvas.getByText(/Free cancellation until Tue, Apr 30 at 6:00 PM/)
     ).toBeInTheDocument();
     await expect(
-      canvas.getByRole('link', { name: 'request a cancellation' })
+      canvas.getByRole('link', { name: 'cancel online' })
     ).toHaveAttribute(
       'href',
       'https://mapleandsprucefolkarts.com/cancel?confirmation=MS-HOSTED1'

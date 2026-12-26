@@ -107,6 +107,13 @@ export async function moveRegistration(
     ) {
       return { newId: original.movedToRegistrationId as string, emailed: false };
     }
+    const now = new Date();
+    // A customer cancelling online may be getting their money back right now.
+    if (await RegistrationRepository.isCancellationHeld(tx, data.id, now)) {
+      throwFailedPrecondition(
+        'Someone is cancelling this registration right now. Wait a minute, then open it again.'
+      );
+    }
     const seated = await tx.get(
       RegistrationRepository.getCollectionRef()
         .where('classId', '==', data.targetClassId)
@@ -114,7 +121,6 @@ export async function moveRegistration(
     );
 
     // === Checks ===
-    const now = new Date();
     const taken = seated.docs.reduce(
       (sum, doc) => sum + (Number(doc.data()['quantity']) || 1),
       0

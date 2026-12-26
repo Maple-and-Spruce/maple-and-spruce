@@ -20,12 +20,11 @@ import {
   type Change,
   type DocumentSnapshot,
 } from 'firebase-functions/v2/firestore';
-import { CalendarEventRepository } from '@maple/firebase/database';
-import type { MusicTogetherSession, Room } from '@maple/ts/domain';
+import { CalendarEventRepository, RoomRepository } from '@maple/firebase/database';
+import type { MusicTogetherSession, RoomId } from '@maple/ts/domain';
 import {
   DEFAULT_EVENT_LOCATION,
   MT_CLASS_DURATION_MINUTES,
-  ROOMS,
 } from '@maple/ts/domain';
 
 /** Minimal shape we read off the section snapshot. */
@@ -101,9 +100,9 @@ function sessionEventId(
   return `mt-${sectionId}-${session.dateTime.getTime()}`;
 }
 
-/** Map a section's free-text room to a bookable Room, or null. */
-function resolveRoom(room: string | undefined): Room | null {
-  return room && (ROOMS as string[]).includes(room) ? (room as Room) : null;
+/** The section's room, or null for free text saved before it was a picker. */
+async function resolveRoom(room: string | undefined): Promise<RoomId | null> {
+  return room ? ((await RoomRepository.findById(room))?.id ?? null) : null;
 }
 
 
@@ -135,7 +134,7 @@ export const onMusicTogetherSectionWrite = onDocumentWritten(
         return;
       }
 
-      const room = resolveRoom(after.room);
+      const room = await resolveRoom(after.room);
       const desiredIds = new Set(
         after.sessions.map((s) => sessionEventId(sectionId, s))
       );

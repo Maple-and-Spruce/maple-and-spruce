@@ -68,6 +68,7 @@ export {
   type UseCalendarEventsFilters,
 } from './lib/useCalendarEvents';
 export { useCalendarEmbedConfig } from './lib/useCalendarEmbedConfig';
+export { useRooms } from './lib/useRooms';
 export { useRoomSchedule } from './lib/useRoomSchedule';
 
 // Phase 5: Etsy Integration
@@ -82,6 +83,7 @@ export { useEtsyTemplateIndex } from './lib/useEtsyTemplateIndex';
 
 // Phase 5: Sales
 export { useSales, type UseSalesOptions } from './lib/useSales';
+export { useSalesSummary } from './lib/useSalesSummary';
 
 // Phase 5: Artist Payouts
 export {

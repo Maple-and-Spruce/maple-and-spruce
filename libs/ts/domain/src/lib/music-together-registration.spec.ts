@@ -5,6 +5,8 @@ import {
   mtRefundCents,
   mtTotalCapturedCents,
   mtAllocateRefund,
+  mtInstallmentRefundIdempotencyKey,
+  mtRefundedCents,
   MT_CANCELLATION_FEE_CENTS,
   MT_CAPACITY_STATUSES,
 } from './music-together-registration';
@@ -118,5 +120,35 @@ describe('mtRegistrationHasScheduledCharges', () => {
     expect(
       mtRegistrationHasScheduledCharges({ scheduledChargeCount: undefined })
     ).toBe(false);
+  });
+});
+
+describe('mtInstallmentRefundIdempotencyKey', () => {
+  const REG = 'AbCdEfGhIjKlMnOpQrSt';
+  const PAYMENT = 'bP9mAsEYZUGjjGThc5ndfJKzvLQY';
+
+  it('fits the 45 characters Square allows, with real-length ids', () => {
+    expect(mtInstallmentRefundIdempotencyKey(REG, PAYMENT).length).toBeLessThanOrEqual(45);
+  });
+
+  it('is the same every time, and differs by payment and by registration', () => {
+    const key = mtInstallmentRefundIdempotencyKey(REG, PAYMENT);
+    expect(mtInstallmentRefundIdempotencyKey(REG, PAYMENT)).toBe(key);
+    expect(mtInstallmentRefundIdempotencyKey(REG, `${PAYMENT}2`)).not.toBe(key);
+    expect(mtInstallmentRefundIdempotencyKey(`${REG}2`, PAYMENT)).not.toBe(key);
+  });
+});
+
+describe('mtRefundedCents', () => {
+  it('adds up what Square accepted, and is 0 with no refund', () => {
+    expect(mtRefundedCents(undefined)).toBe(0);
+    expect(
+      mtRefundedCents({
+        accepted: [
+          { squarePaymentId: 'a', squareRefundId: 'r1', amountCents: 13200 },
+          { squarePaymentId: 'b', squareRefundId: 'r2', amountCents: 6800 },
+        ],
+      })
+    ).toBe(20000);
   });
 });

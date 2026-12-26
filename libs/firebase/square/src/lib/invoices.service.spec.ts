@@ -285,6 +285,51 @@ describe('InvoicesService.cancelInvoice', () => {
     expect(client.invoices.cancel).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['CANCELED', 'closed'],
+    ['REFUNDED', 'closed'],
+    ['FAILED', 'closed'],
+    ['PAID', 'paid'],
+    ['PARTIALLY_REFUNDED', 'paid'],
+  ])('leaves a %s invoice alone and reports it %s', async (status, outcome) => {
+    client.invoices.get.mockResolvedValue({
+      invoice: { id: 'SQ-1', version: 3, status },
+    });
+
+    await expect(service.cancelInvoice('SQ-1')).resolves.toBe(outcome);
+    expect(client.invoices.cancel).not.toHaveBeenCalled();
+  });
+
+  it('cancels a part-paid invoice and says Square kept money', async () => {
+    client.invoices.get.mockResolvedValue({
+      invoice: { id: 'SQ-1', version: 3, status: 'PARTIALLY_PAID' },
+    });
+    client.invoices.cancel.mockResolvedValue({ errors: [] });
+
+    await expect(service.cancelInvoice('SQ-1')).resolves.toBe('part-paid');
+  });
+
+  it.each([
+    ['cancelled by a second trigger', 'CANCELED', 'closed', 1],
+    ['paid by the family', 'PAID', 'paid', 1],
+    ['changed but still open', 'UNPAID', 'closed', 2],
+  ])(
+    'reads again when it was %s in between',
+    async (_why, status, outcome, cancels) => {
+      client.invoices.get
+        .mockResolvedValueOnce({
+          invoice: { id: 'SQ-1', version: 1, status: 'UNPAID' },
+        })
+        .mockResolvedValueOnce({ invoice: { id: 'SQ-1', version: 2, status } });
+      client.invoices.cancel
+        .mockRejectedValueOnce(new Error('VERSION_MISMATCH'))
+        .mockResolvedValueOnce({ errors: [] });
+
+      await expect(service.cancelInvoice('SQ-1')).resolves.toBe(outcome);
+      expect(client.invoices.cancel).toHaveBeenCalledTimes(cancels);
+    }
+  );
+
   it('throws if Square returns errors on cancel', async () => {
     client.invoices.get.mockResolvedValue({
       invoice: { id: 'SQ-1', version: 1 },

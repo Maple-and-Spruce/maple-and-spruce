@@ -48,6 +48,7 @@ const PAGE_ROLES: Record<string, string[]> = {
   '/events': ['mt-teacher', 'clerk'],
   '/room-schedule': ALL,
   '/book-room': ALL,
+  '/rooms': [],
   '/calendar-embed': [],
   '/calendar-links': [],
   '/users': [],
@@ -108,18 +109,18 @@ describe('nav areas', () => {
     expect(labels(['mt-teacher'])).toEqual({
       Home: ['Home'],
       'Music Together': ['Sections', 'Discounts'],
-      Calendar: ['Events', 'Spruce Room Schedule', 'Book the Spruce Room'],
+      Calendar: ['Events', 'Room Schedule', 'Book a Room'],
     });
     expect(labels(['lesson-teacher'])).toEqual({
       Home: ['Home'],
       Lessons: ['My Week', 'Students', 'Teaching Days'],
-      Calendar: ['Spruce Room Schedule', 'Book the Spruce Room'],
+      Calendar: ['Room Schedule', 'Book a Room'],
     });
     expect(labels(['clerk'])).toEqual({
       Home: ['Home'],
       Classes: ['Registrations'],
       Shop: ['Inventory', 'Sales', 'Categories'],
-      Calendar: ['Events', 'Spruce Room Schedule', 'Book the Spruce Room'],
+      Calendar: ['Events', 'Room Schedule', 'Book a Room'],
     });
   });
 
@@ -148,22 +149,22 @@ describe('create actions', () => {
       { label: 'New class', href: '/classes?new=1' },
       { label: 'New event', href: '/events?new=1' },
       { label: 'Add student', href: '/students?new=1' },
-      { label: 'Book the Spruce Room', href: '/book-room' },
+      { label: 'Book a Room', href: '/book-room' },
     ]);
   });
 
   it('scoped roles get only what they can do', () => {
     expect(actionLabels(['mt-teacher'])).toEqual([
       'New event',
-      'Book the Spruce Room',
+      'Book a Room',
     ]);
     expect(actionLabels(['clerk'])).toEqual([
       'New event',
-      'Book the Spruce Room',
+      'Book a Room',
     ]);
     expect(actionLabels(['lesson-teacher'])).toEqual([
       'Add student',
-      'Book the Spruce Room',
+      'Book a Room',
     ]);
     expect(actionLabels([])).toEqual([]);
   });

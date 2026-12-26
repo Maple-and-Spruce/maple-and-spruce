@@ -34,7 +34,7 @@
  * The exception behaviour falls out of the id scheme rather than needing an
  * exceptions table to keep in sync.
  */
-import type { Room } from './room';
+import type { RoomId } from './room';
 import { WEEKDAY_SHORT, zonedDateKey } from './schedule-format';
 
 // Re-exported from its original home so existing importers are unaffected;
@@ -90,7 +90,7 @@ export interface StudentLessonSchedule {
    */
   intervalWeeks?: number;
   durationMinutes: number;
-  room?: Room;
+  room?: RoomId;
   /** First date the arrangement applies, inclusive. */
   startsOn: Date;
   /**

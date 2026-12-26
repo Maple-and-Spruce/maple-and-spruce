@@ -8,6 +8,7 @@ import {
   freeCancellationUntil,
   hasOpenCancellationRequest,
   normalizeConfirmationNumber,
+  onlineCancellationBlocker,
 } from './free-cancellation';
 
 describe('cancellationAnchor', () => {
@@ -130,5 +131,55 @@ describe('cancelPageUrl', () => {
   it('fills in the confirmation number', () => {
     expect(cancelPageUrl('MS-ABC234')).toBe(`${CANCEL_PAGE_URL}?confirmation=MS-ABC234`);
     expect(cancelPageUrl()).toBe(CANCEL_PAGE_URL);
+  });
+});
+
+describe('onlineCancellationBlocker', () => {
+  const paid = {
+    source: 'web' as const,
+    pricePaidCents: 4770,
+    squarePaymentId: 'pay-1',
+  };
+  const plain = { privateHours: false, sharesPayment: false };
+
+  it('lets an ordinary web registration through', () => {
+    expect(onlineCancellationBlocker(paid, plain)).toBeUndefined();
+  });
+
+  it('lets a free one through', () => {
+    expect(
+      onlineCancellationBlocker({ source: 'web', pricePaidCents: 0 }, plain)
+    ).toBeUndefined();
+  });
+
+  it('lets a card and gift card split through', () => {
+    expect(
+      onlineCancellationBlocker(
+        {
+          ...paid,
+          squareGiftCardPaymentId: 'gc-1',
+          giftCardPaidCents: 2000,
+          cardPaidCents: 2770,
+        },
+        plain
+      )
+    ).toBeUndefined();
+  });
+
+  it.each([
+    ['register-sale', { ...paid, source: 'pos' as const }, plain],
+    ['private-group', { ...paid, slotStart: new Date() }, plain],
+    ['private-group', paid, { ...plain, privateHours: true }],
+    ['earlier-refund', { ...paid, refundedAmountCents: 100 }, plain],
+    ['earlier-refund', { ...paid, squareRefundIds: ['rf-1'] }, plain],
+    ['shared-payment', paid, { ...plain, sharesPayment: true }],
+    ['no-payment', { ...paid, squarePaymentId: undefined }, plain],
+    [
+      'no-payment',
+      { ...paid, squareGiftCardPaymentId: 'gc-1', giftCardPaidCents: 1000, cardPaidCents: 1000 },
+      plain,
+    ],
+  ])('hands %s to Katie', (reason, registration, context) => {
+    expect(onlineCancellationBlocker(registration, context)).toBe(reason);
   });
 });

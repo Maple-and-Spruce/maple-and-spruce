@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 
 /**
- * The productCatalog router's wiring. These routes write to the live Square
- * catalog, so the gate and the credentials each route asks for are pinned
+ * The productCatalog router's wiring. All but one of these routes write to the
+ * live Square catalog, so the gate and the credentials each route asks for are pinned
  * exactly: admin and clerk, with the Square access token and strings and
  * nothing else.
  */
@@ -48,6 +48,7 @@ vi.mock('@maple/firebase/square', () => ({
   SQUARE_STRING_NAMES: ['SQUARE_LOCATION_ID', 'SQUARE_ENVIRONMENT'],
 }));
 
+vi.mock('./get-sales-summary', () => ({ getSalesSummary: vi.fn() }));
 vi.mock('./create-product', () => ({ createProduct: vi.fn() }));
 vi.mock('./update-product', () => ({ updateProduct: vi.fn() }));
 vi.mock('./make-product-sellable', () => ({ makeProductSellable: vi.fn() }));
@@ -61,6 +62,7 @@ vi.mock('./product-photos', () => ({
 vi.mock('./assign-register-codes', () => ({ assignRegisterCodesToProducts: vi.fn() }));
 
 import { productCatalog } from './product-catalog.router';
+import { getSalesSummary } from './get-sales-summary';
 import { createProduct } from './create-product';
 import { updateProduct } from './update-product';
 import { makeProductSellable } from './make-product-sellable';
@@ -88,10 +90,11 @@ const handlers: Record<string, unknown> = {
   uploadProductPhoto,
   removeProductPhoto,
   assignRegisterCodes: assignRegisterCodesToProducts,
+  getSalesSummary,
 };
 
 describe('productCatalog router', () => {
-  it('has exactly these nine routes', () => {
+  it('has exactly these ten routes', () => {
     expect(Object.keys(routes).sort()).toEqual(Object.keys(handlers).sort());
   });
 

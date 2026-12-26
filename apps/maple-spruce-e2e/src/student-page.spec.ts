@@ -103,6 +103,7 @@ test.describe('Student page — lessons and billing tables', () => {
     await billingRow(page, AMOUNTS.chargeToCancel)
       .getByRole('button', { name: /cancel charge/i })
       .click();
+    await page.getByRole('button', { name: 'Cancel the charge' }).click();
     await expect(billingRow(page, AMOUNTS.chargeToCancel)).toHaveCount(0);
 
     // Mark a sent invoice paid via Venmo.

@@ -12,6 +12,7 @@ import {
   clearFirestoreEmulator,
   setFirestoreDoc,
   callFunction,
+  callFunctionOrThrow,
 } from '@maple/firebase/integration-test-utils';
 import type { TestUser } from '@maple/firebase/integration-test-utils';
 import {
@@ -85,7 +86,7 @@ describe('duplicateClass', () => {
     });
 
     // Create an instructor so the source class can reference one.
-    const instructorResult = await callFunction<
+    const { instructor } = await callFunctionOrThrow<
       CreateInstructorRequest,
       CreateInstructorResponse
     >({
@@ -101,18 +102,17 @@ describe('duplicateClass', () => {
       },
       idToken: adminUser.idToken,
     });
-    const instructorId = instructorResult.data!.instructor.id;
 
     // Seed a source class to duplicate.
-    const sourceResult = await callFunction<
+    const { class: source } = await callFunctionOrThrow<
       CreateClassRequest,
       CreateClassResponse
     >({
       functionName: 'classes/createClass',
-      data: { ...SOURCE_CLASS, instructorId },
+      data: { ...SOURCE_CLASS, instructorId: instructor.id },
       idToken: adminUser.idToken,
     });
-    sourceClassId = sourceResult.data!.class.id;
+    sourceClassId = source.id;
     createdClassIds.push(sourceClassId);
   });
 

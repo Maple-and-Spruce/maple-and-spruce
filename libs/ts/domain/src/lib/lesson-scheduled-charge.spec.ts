@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_SQUARE_IDEMPOTENCY_KEY_LENGTH,
   chargeCoversItsLessons,
   coveredLessonIds,
   lessonChargeIdempotencyKey,
   releaseLessonFromCharge,
   squareIdempotencyKeyFor,
 } from './lesson-scheduled-charge';
+import { MAX_SQUARE_IDEMPOTENCY_KEY_LENGTH } from './square-idempotency-key';
 
 /** The shape real ids take: a Firestore student id and a materialised lesson id. */
 const REAL_CHARGE_ID =

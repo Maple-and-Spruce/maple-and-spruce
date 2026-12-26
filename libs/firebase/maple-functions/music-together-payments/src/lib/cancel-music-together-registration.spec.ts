@@ -47,6 +47,7 @@ vi.mock('@maple/firebase/database', () => ({
   },
 }));
 
+import { MAX_SQUARE_IDEMPOTENCY_KEY_LENGTH } from '@maple/ts/domain';
 import { cancelMusicTogetherRegistration } from './cancel-music-together-registration';
 
 const handler = cancelMusicTogetherRegistration as unknown as (...args: unknown[]) => Promise<unknown>;
@@ -265,7 +266,7 @@ describe('cancelMusicTogetherRegistration', () => {
       expect.objectContaining({
         paymentId: 'pay-2',
         amountCents: 6800,
-        idempotencyKey: 'mtrefund-reg-1-pay-2', // stable, per-payment
+        idempotencyKey: expect.stringMatching(/^mtrefund-i-[0-9a-f]{16}$/),
       })
     );
     expect(result.refundCents).toBe(20000);
@@ -305,5 +306,121 @@ describe('cancelMusicTogetherRegistration', () => {
     expect(mocks.refundPayment).not.toHaveBeenCalled();
     expect(result.status).toBe('cancelled');
     expect(result.refundCents).toBe(0);
+  });
+
+  describe('when a refund spans two payments', () => {
+    // Real lengths: a 20-character document id and Square payment ids. Short
+    // ids are what hid the over-long key.
+    const REG = 'AbCdEfGhIjKlMnOpQrSt';
+    const FIRST = 'bP9mAsEYZUGjjGThc5ndfJKzvLQY';
+    const SECOND = 'xR4kTnWQ2VHccLMzr7pdgXNbsYZY';
+    let stored: Record<string, unknown>;
+
+    const refused = () =>
+      Object.assign(new Error('Status code: 400\nBody: {}'), {
+        statusCode: 400,
+        errors: [{ code: 'REFUND_DECLINED', detail: 'The refund was declined.' }],
+      });
+    const cancel = (refundCents?: number) => run({ registrationId: REG, refundCents });
+    const refundsAsked = () => mocks.refundPayment.mock.calls.map(([input]) => input);
+
+    beforeEach(() => {
+      stored = { ...installmentReg, id: REG, squarePaymentId: FIRST };
+      mocks.regFindById.mockImplementation(async () => ({ ...stored }));
+      mocks.regUpdate.mockImplementation(async (update) => Object.assign(stored, update));
+      mocks.chargesByReg.mockResolvedValue([
+        { id: 'chg-2', status: 'paid', squarePaymentId: SECOND, amountCents: 13200, installmentNumber: 2 },
+        { id: 'chg-3', status: 'scheduled', installmentNumber: 3 },
+      ]);
+      mocks.refundPayment.mockImplementation(async (input: { paymentId: string }) => ({
+        refundId: `ref-${input.paymentId}`,
+        status: 'PENDING',
+      }));
+    });
+
+    it('sends keys Square accepts, different per payment, the first one unchanged', async () => {
+      await cancel(26400);
+      const keys = refundsAsked().map((r) => r.idempotencyKey);
+      expect(keys[0]).toBe(`mtrefund-${REG}`);
+      expect(new Set(keys).size).toBe(2);
+      for (const key of keys) {
+        expect(key.length).toBeLessThanOrEqual(MAX_SQUARE_IDEMPOTENCY_KEY_LENGTH);
+      }
+    });
+
+    it('records what went back and stops future charges when the second is refused', async () => {
+      mocks.refundPayment
+        .mockResolvedValueOnce({ refundId: 'ref-1', status: 'PENDING' })
+        .mockRejectedValueOnce(refused());
+
+      await expect(cancel(20000)).rejects.toThrow(
+        '$132.00 has been refunded so far. The $68.00 refund failed (The refund was declined).'
+      );
+      expect(stored).toMatchObject({
+        status: 'confirmed',
+        refund: {
+          requestedCents: 20000,
+          accepted: [{ squarePaymentId: FIRST, squareRefundId: 'ref-1', amountCents: 13200 }],
+          error: 'The refund was declined',
+        },
+      });
+      expect(mocks.chargeUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'chg-3', status: 'cancelled' })
+      );
+    });
+
+    it.each([20000, undefined])('a retry (%s) sends only what is left, under the same key', async (amount) => {
+      mocks.refundPayment
+        .mockResolvedValueOnce({ refundId: 'ref-1', status: 'PENDING' })
+        .mockRejectedValueOnce(refused());
+      await expect(cancel(20000)).rejects.toThrow();
+
+      const result = await cancel(amount);
+
+      const asked = refundsAsked();
+      expect(asked.map((r) => r.paymentId)).toEqual([FIRST, SECOND, SECOND]);
+      expect(asked[2]).toEqual(asked[1]);
+      expect(result).toMatchObject({
+        status: 'refunded',
+        refundCents: 20000,
+        refundIds: ['ref-1', `ref-${SECOND}`],
+      });
+      expect(stored['status']).toBe('refunded');
+      expect(stored['refund']).not.toHaveProperty('error');
+    });
+
+    it('after a partial refund, refuses less than went back and accepts exactly that', async () => {
+      mocks.refundPayment
+        .mockResolvedValueOnce({ refundId: 'ref-1', status: 'PENDING' })
+        .mockRejectedValueOnce(refused());
+      await expect(cancel(20000)).rejects.toThrow();
+
+      await expect(cancel(0)).rejects.toThrow('$132.00 has already been refunded');
+      await expect(cancel(13200)).resolves.toMatchObject({ status: 'refunded', refundCents: 13200 });
+      expect(mocks.refundPayment).toHaveBeenCalledTimes(2);
+    });
+
+    it('changes nothing when the first refund is plainly refused', async () => {
+      mocks.refundPayment.mockRejectedValueOnce(refused());
+      await expect(cancel(20000)).rejects.toThrow('The $132.00 refund failed');
+      expect(mocks.regUpdate).not.toHaveBeenCalled();
+      expect(mocks.chargeUpdate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a timeout', new Error('Request timed out')],
+      ['a reused key', Object.assign(new Error('x'), { statusCode: 400, errors: [{ code: 'IDEMPOTENCY_KEY_REUSED' }] })],
+    ])('treats %s as money that may have moved', async (_name, error) => {
+      mocks.refundPayment.mockRejectedValueOnce(error);
+      await expect(cancel(20000)).rejects.toThrow('may or may not have gone through');
+      expect(stored).toMatchObject({ status: 'confirmed', refund: { requestedCents: 20000, accepted: [] } });
+      expect(mocks.chargeUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not count a refund Square answers as FAILED', async () => {
+      mocks.refundPayment.mockResolvedValueOnce({ refundId: 'ref-1', status: 'FAILED' });
+      await expect(cancel(5000)).rejects.toThrow('Square answered FAILED');
+      expect(mocks.regUpdate).not.toHaveBeenCalled();
+    });
   });
 });

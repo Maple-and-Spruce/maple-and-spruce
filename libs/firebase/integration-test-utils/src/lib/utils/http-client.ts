@@ -19,6 +19,27 @@ export interface FunctionResponse<R> {
   raw: unknown;
 }
 
+/**
+ * `callFunction` for setup steps: returns the data, or throws saying which call
+ * failed, with what status and error.
+ *
+ * `(await callFunction(...)).data!` in a `beforeAll` turns every failure into
+ * "Cannot read properties of undefined", which hides whether the call was
+ * refused, invalid or crashed (#47).
+ */
+export async function callFunctionOrThrow<
+  RequestData = void,
+  ResponseData = unknown,
+>(options: CallFunctionOptions<RequestData>): Promise<ResponseData> {
+  const result = await callFunction<RequestData, ResponseData>(options);
+  if (result.status !== 200 || result.data === undefined) {
+    throw new Error(
+      `${options.functionName} failed with HTTP ${result.status}: ${JSON.stringify(result.raw)}`
+    );
+  }
+  return result.data;
+}
+
 export async function callFunction<
   RequestData = void,
   ResponseData = unknown,

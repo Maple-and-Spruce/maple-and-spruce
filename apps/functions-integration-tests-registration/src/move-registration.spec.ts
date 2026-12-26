@@ -106,6 +106,20 @@ describe('moveRegistration', () => {
     await clearFirestoreEmulator();
   });
 
+  it('waits while a customer is cancelling it online, then goes through', async () => {
+    const hold = (heldUntil: Date) =>
+      setFirestoreDoc('registrations/reg-1/locks', 'cancellation', { heldUntil });
+    await hold(new Date(Date.now() + 60_000));
+    const refused = await move({});
+    expect(refused.status).toBe(400);
+    expect(message(refused)).toContain('cancelling this registration right now');
+    expect(await holding('new')).toHaveLength(0);
+
+    await hold(new Date(Date.now() - 1000));
+    expect((await move({})).status).toBe(200);
+    expect(await holding('new')).toHaveLength(1);
+  });
+
   it('is for admins and clerks', async () => {
     expect((await move({}, null)).status).toBe(401);
     expect((await move({}, nonAdmin)).status).toBe(403);

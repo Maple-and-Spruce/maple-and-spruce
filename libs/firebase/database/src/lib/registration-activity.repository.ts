@@ -30,6 +30,7 @@ function docToActivity(
     at: toDate(data.at),
     actorUid: data.actorUid,
     actorEmail: data.actorEmail,
+    byCustomer: data.byCustomer,
     fromStatus: data.fromStatus,
     toStatus: data.toStatus,
     amountCents: data.amountCents,

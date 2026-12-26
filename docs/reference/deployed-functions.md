@@ -14,7 +14,8 @@
 > `createMusicTogetherRegistration`, `craftClubSubscriptions/createCraftClubSubscription`,
 > `craftClubSubscriptions/updateCraftClubPaymentMethod`, `updateMusicTogetherPaymentMethod`, `publicSite/lookupDiscount`,
 > `craftClub/requestCraftClubAccess`, `craftClub/requestCraftClubManageLink`, `requestMusicTogetherManageLink`,
-> `publicSite/lookupRegistrationForCancellation`, `requestRegistrationCancellation`,
+> `publicSite/lookupRegistrationForCancellation`, `registrationPayments/cancelOwnRegistration`,
+> `requestRegistrationCancellation`,
 > `craftClub/checkCraftClubEligibility`, `addMusicTogetherInterest`, `addMusicTogetherDemoRsvp`,
 > `addToMusicTogetherWaitlist`, `addToClassWaitlist`.
 > Over a limit they answer 429 `RESOURCE_EXHAUSTED`. App Check is enforced in prod (401 without
@@ -284,7 +285,9 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
 - `musicTogetherPayments` — **domain router** in `maple-square` (ADR-029), holding Music Together's own
   Square credentials and not the shop's:
   - `musicTogetherPayments/cancelMusicTogetherRegistration` _(admin + mt-teacher)_ — cancels, refunds
-    the policy amount or the one given, and drops payments still to come
+    the policy amount or the one given, and drops payments still to come. If Square accepts one refund
+    and refuses the next, the registration stays open with what went back in `refund`; cancelling again
+    with the same amount finishes it
 - The sixteen per-endpoint originals, and `uploadArtistImage`, are gone from the codebase. They stay
   **deployed** until deleted by hand; CI does not prune. Only the admin app calls them.
 
@@ -362,11 +365,13 @@ Codes are **globally unique across programs** — a customer types a code withou
 
 ### Calendar Triggers
 - `onClassWrite` — Firestore trigger: auto-generates CalendarEvents from published classes
-- `onLessonWrite` — Firestore trigger: auto-generates a private (`public: false`) Spruce Room CalendarEvent per scheduled lesson; removes it on cancel/delete
+- `onLessonWrite` — Firestore trigger: auto-generates a private (`public: false`) CalendarEvent per scheduled lesson, in the lesson's room (Spruce if it names none); removes it on cancel/delete
 - `onMusicTogetherSectionWrite` — Firestore trigger: auto-generates a public `musictogether` CalendarEvent per session of a `visible` MT section; reconciles on edit and removes when the section is hidden or deleted
 
 ### Room Availability (#39)
-- `calendar/getRoomSchedule` — every staff role: busy windows for a room over a time range (powers the dashboard "Spruce Room" widget and booking conflict checks)
+- `calendar/getRoomSchedule` — every staff role: busy windows for a room over a time range (powers the dashboard room cards and booking conflict checks)
+- `calendar/getRooms` — every staff role: the rooms, retired ones included
+- `calendar/createRoom`, `calendar/updateRoom` _(admin)_ — add, rename, retire or bring back a room; retiring is refused while it has upcoming bookings
 
 ### Calendar Embed Config
 - `calendar/getCalendarEmbedConfig`, `calendar/updateCalendarEmbedConfig`, `calendar/addCalendarEmbedSource`, `calendar/removeCalendarEmbedSource` _(admin)_
@@ -455,7 +460,7 @@ ratchet for no behavioral gain).
   until the Webflow library update is accepted and the site published: `checkCraftClubEligibility`,
   `requestCraftClubAccess`, `requestCraftClubManageLink`, `startCraftClubSession`,
   `createCraftClubSubscription`, `cancelCraftClubSubscription` and `updateCraftClubPaymentMethod`. Deleting those first breaks joining and managing a membership.
-- `requestRegistrationCancellation` _(public)_ — the website's cancel page: before a class's free cancellation date (two weeks before), records a cancellation request on the registration, emails Katie and the customer, and puts it on the Home Inbox. Never cancels or refunds. The page's lookup is `publicSite/lookupRegistrationForCancellation`. See `docs/guides/free-cancellation.md`
+- `requestRegistrationCancellation` _(public)_ — what the website's cancel page sent before online cancelling (#130): records a cancellation request on the registration, emails Katie and the customer, and puts it on the Home Inbox. Never cancels or refunds. Kept until the website runs the new widget, which calls `registrationPayments/cancelOwnRegistration`; delete it by hand after that. See `docs/guides/free-cancellation.md`
 - `requestMusicTogetherManageLink` _(public)_ — emails a single-use magic link to update the card on file for an installment registration; uniform response (no enumeration)
 - `startMusicTogetherManageSession` _(public)_ — exchanges an MT magic-link token (single-use) for a short-lived session token + a customer-safe manage view (section + next installment)
 - _Subscribe + self-service Square mutations live in the `maple-square` codebase; subscription webhooks land in a later phase._
@@ -503,6 +508,10 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   product is in Square, and `makeProductSellable` sends a draft's one on along with the item;
   listing photos never go to Square and are what Etsy gets. `productCatalog/removeProductPhoto`
   takes one off and deletes its file (Square keeps its image).
+  `productCatalog/getSalesSummary` (#235) is the router's one read: Square orders since the 1st
+  of last month, summed for the Home page's Sales card. Net and gross match Square's Sales
+  Summary; the definitions are in `libs/ts/domain/src/lib/sales-summary.ts`. Maple & Spruce's
+  account only.
 
 ### Staff hours
 - `workShifts` — **domain router** in `maple-square` (ADR-029). Hours typed in with a PIN, approved by
@@ -631,6 +640,9 @@ Square SDK integration for payments, catalog management, and sync conflict resol
   - `registrationPayments/cancelRegistration` _(admin + clerk)_ — cancels, with a full or partial
     refund if asked. Also refunds a registration cancelled without one. Records every cancel, refund
     and failed refund in `registrations/{id}/activity`, which `registrations/getRegistration` returns
+  - `registrationPayments/cancelOwnRegistration` _(public)_ — the website's cancel page: a customer
+    cancels their own class registration before its free cancellation date and is refunded in full.
+    Anything unusual, or a refund Square refuses, goes to Katie. See `docs/guides/free-cancellation.md`
 
 ### Sync conflicts (#69)
 - `syncConflicts` — **domain router** (ADR-029, ADR-012) in `maple-square` _(memory: 512MiB,

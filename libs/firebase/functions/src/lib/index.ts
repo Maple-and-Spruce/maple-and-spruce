@@ -98,8 +98,10 @@ export {
 
 // Lesson ↔ block enforcement (legacy #686)
 export {
+  assertRoomCanBeBooked,
   assertRoomIsFree,
   findConflictsForWindow,
+  roomConflictMessage,
 } from './room-conflict.utility';
 export {
   assertLessonsFitBlock,

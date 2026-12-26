@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   classes: {} as Record<string, Record<string, unknown>>,
   seated: [] as number[],
   written: {} as Record<string, Record<string, unknown>>,
+  held: false,
 }));
 
 vi.mock('@maple/firebase/functions', () => {
@@ -56,6 +57,7 @@ vi.mock('@maple/firebase/database', () => {
     },
     RegistrationRepository: {
       findById: async (id: string) => read(id),
+      isCancellationHeld: async () => mocks.held,
       getDocRef: (id = 'reg-new') => ({ id, path: 'registrations' }),
       getCollectionRef: () => query,
       fromSnapshot: (snap: { id: string }) => read(snap.id),
@@ -87,6 +89,7 @@ const move = (overrides: Data = {}) =>
 beforeEach(() => {
   mocks.written = {};
   mocks.seated = [];
+  mocks.held = false;
   // The original class is over: the make-up case.
   mocks.classes = { old: klass('old', -3), new: klass('new', 10) };
   mocks.docs = {
@@ -201,6 +204,12 @@ describe('moveRegistration', () => {
 
     mocks.classes['third'] = klass('third', 12);
     await expect(move({ targetClassId: 'third' })).rejects.toThrow('already moved');
+  });
+
+  it('waits for a cancellation that is under way, which may be refunding it', async () => {
+    mocks.held = true;
+    await expect(move()).rejects.toThrow('cancelling this registration right now');
+    expect(mocks.written).toEqual({});
   });
 
   it('needs room for every spot, and writes nothing without it', async () => {
