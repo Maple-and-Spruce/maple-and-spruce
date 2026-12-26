@@ -29,6 +29,8 @@ Things worth knowing:
   someone who ticked the box can get both.
 - **No texts for a gifted seat.** The number is the buyer's, and someone else is coming. The box goes
   away when the seat is marked as a gift; the reminder email still goes out.
+- **Phone numbers from class bookings never go to Meta**, not even hashed. The privacy policy and the
+  carriers' review both rest on that (`send-registration-conversion.ts`).
 - **STOP is handled by Twilio.** It refuses to text that person again, and we count it as `refused`.
 - **A thank-you that fails is tried again** at the next run, for up to 36 hours. A failed reminder is
   only sent if someone runs `triggerClassReminders` that day. After a timeout neither is tried again,
