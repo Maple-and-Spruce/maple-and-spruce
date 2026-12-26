@@ -7,7 +7,7 @@
  * trackers keeps the Maple & Spruce pixel scoping (`trackSingle`) in one place.
  *
  * The item id is a fixed `gift-card`, not a class id: a gift card is not in
- * the class catalog feed, and a class certificate is still a gift card sale.
+ * the class catalog feed, and a class voucher is still a gift card sale.
  */
 import { trackAddClassToCart, trackPurchaseClass } from './class-analytics';
 

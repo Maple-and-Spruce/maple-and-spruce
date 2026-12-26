@@ -37,6 +37,9 @@ export interface GiftCertificateDesign {
 export const DEFAULT_CERTIFICATE_COPY =
   'Good for classes and handmade goods at Maple & Spruce';
 
+/** The line under "Class Voucher" on a class certificate from the shop's stock. */
+export const CLASS_VOUCHER_COPY = 'Pick any date you like. Materials are included.';
+
 /** The small print at the foot of every certificate. */
 export const CERTIFICATE_SMALL_PRINT =
   'Never expires. Not redeemable for cash. Not valid for Music Together.';
@@ -62,7 +65,7 @@ export const GIFT_CERTIFICATE_DESIGN_LIST = Object.values(GIFT_CERTIFICATE_DESIG
 
 /**
  * The big line at the top: "$25" for a dollar certificate (cents only when
- * there are some), or "One Stained Glass class" for a class certificate.
+ * there are some), or "One Stained Glass class" for a class voucher.
  */
 export function certificateHeadline(input: {
   kind: 'amount' | 'class';

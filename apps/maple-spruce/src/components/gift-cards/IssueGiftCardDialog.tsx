@@ -173,7 +173,7 @@ export function IssueGiftCardDialog({
           <Typography sx={{ mb: 2 }}>
             {formatGiftCardMoney(issued.valueCents)} is on it
             {issued.kind === 'class' && issued.className
-              ? `, as a class certificate for ${issued.className}`
+              ? `, as a class voucher for ${issued.className}`
               : ''}
             . It is in the list now, marked as given free.
           </Typography>

@@ -47,7 +47,7 @@ type SubmitState =
   | { status: 'error'; error: string };
 
 /**
- * Make a card sold at the register a class certificate: choose the class type
+ * Make a card sold at the register a class voucher: choose the class type
  * it is for. Only our record changes; the card, its balance and its code stay
  * the same in Square.
  */
@@ -110,7 +110,7 @@ export function MarkClassCertificateDialog({
   return (
     <Dialog open={card !== null} onClose={close} fullWidth maxWidth="sm">
       <DialogTitle>
-        Make card{giftCardEndingText(card?.last4)} a class certificate
+        Make card{giftCardEndingText(card?.last4)} a class voucher
       </DialogTitle>
       <DialogContent dividers>
         <Typography variant="body2" sx={{ mb: 2 }}>
@@ -134,7 +134,7 @@ export function MarkClassCertificateDialog({
           />
           {submitState.status === 'error' && (
             <Alert severity="error">
-              Couldn&apos;t make it a class certificate: {submitState.error}
+              Couldn&apos;t make it a class voucher: {submitState.error}
             </Alert>
           )}
         </Stack>
@@ -144,7 +144,7 @@ export function MarkClassCertificateDialog({
           Cancel
         </Button>
         <Button variant="contained" onClick={submit} disabled={busy}>
-          {busy ? 'Saving…' : 'Make it a class certificate'}
+          {busy ? 'Saving…' : 'Make it a class voucher'}
         </Button>
       </DialogActions>
     </Dialog>

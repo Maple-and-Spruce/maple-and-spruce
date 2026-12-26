@@ -5,8 +5,8 @@
  * `gift-card.webflow.tsx`). On mount it loads what Katie sells
  * (`publicSite/getGiftCardOptions`, #309): the one-tap amounts, the lowest and
  * highest "Other amount", and the class types switched on as gift
- * certificates. The buyer picks an amount or a class type, fills in who it is
- * for and who it is from, and pays by card. A class link
+ * certificates. The buyer picks one of two gifts, a gift card (an amount) or a
+ * class (a voucher for a class type), fills in what it says, and pays by card. A class link
  * (`?giftClass=<classId>`, or the `classId` prop) preselects that class's
  * type when the type is on.
  * `giftCards/purchaseGiftCard` charges the card, makes the Square gift card
@@ -79,12 +79,16 @@ export interface GiftCardWidgetProps {
 
 export const GIFT_CARD_DEFAULT_HEADING = 'Give the gift of making';
 export const GIFT_CARD_DEFAULT_INTRO =
-  'A Maple & Spruce gift card is good for handmade goods from local artists and for craft classes. Send it by email, or send it to yourself to print.';
+  'Give a gift card for classes and handmade goods, or choose a class for them. Print it yourself, or we can email it to them.';
 export const GIFT_CARD_DEFAULT_FINE_PRINT =
-  "Gift cards never expire and can't be exchanged for cash. They are good at Maple & Spruce, but not for Music Together, which is a separate business.";
+  "Gift cards and class vouchers never expire and can't be exchanged for cash. They are good at Maple & Spruce, but not for Music Together, which is a separate business.";
 
 /** The amount choices: a preset in cents, or the buyer's own. */
 type AmountChoice = number | 'custom';
+
+/** Page links that open the form on one of its two gifts: `/gift-cards#give-class`. */
+export const GIVE_CLASS_HASH = '#give-class';
+export const GIVE_GIFT_CARD_HASH = '#give-gift-card';
 
 /**
  * The class a link names, resolved to its type. `failed` covers a class that
@@ -154,7 +158,7 @@ export function GiftCardWidget({
   const [buyerName, setBuyerName] = useState('');
   const [buyerEmail, setBuyerEmail] = useState('');
   const [message, setMessage] = useState('');
-  const [deliverTo, setDeliverTo] = useState<'recipient' | 'buyer'>('recipient');
+  const [deliverTo, setDeliverTo] = useState<'recipient' | 'buyer'>('buyer');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>({ status: 'form' });
@@ -244,6 +248,19 @@ export function GiftCardWidget({
     else if (classTypes.length === 1) setClassTypeId(classTypes[0].id);
   }, [giftClassId, options, giftClassState.status, classTypes, linkedTypeIsOn, linkedCategoryId]);
 
+  // The page's own "Give a class" and "Give a gift card" links open the
+  // matching gift. A class link in the URL has already said which.
+  const hasClassTypes = classTypes.length > 0;
+  useEffect(() => {
+    const read = () => {
+      if (window.location.hash === GIVE_CLASS_HASH && hasClassTypes) setKind('class');
+      if (window.location.hash === GIVE_GIFT_CARD_HASH) setKind('amount');
+    };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, [hasClassTypes]);
+
   const presets = amounts?.presetCents ?? [];
   const defaultPreset = presets[Math.min(1, presets.length - 1)];
   const effectiveChoice: AmountChoice | undefined = amountChoice ?? defaultPreset;
@@ -255,7 +272,7 @@ export function GiftCardWidget({
   const valueCents = kind === 'class' ? (classType?.priceCents ?? Number.NaN) : amountCents;
   const description =
     kind === 'class' && classType
-      ? `One ${classType.name} class`
+      ? classType.name
       : Number.isFinite(amountCents)
         ? formatGiftCardDollars(amountCents)
         : 'Gift card';
@@ -267,7 +284,8 @@ export function GiftCardWidget({
       const optional = Object.fromEntries(
         Object.entries({
           recipientName: recipientName.trim(),
-          recipientEmail: recipientEmail.trim(),
+          // Asked for only when we email the gift to them.
+          recipientEmail: deliverTo === 'recipient' ? recipientEmail.trim() : '',
           message: message.trim(),
         }).filter(([, value]) => value !== '')
       ) as { recipientName?: string; recipientEmail?: string; message?: string };
@@ -360,6 +378,7 @@ export function GiftCardWidget({
   if (step.status === 'done') {
     const { result } = step;
     const toThem = result.deliverTo === 'recipient';
+    const gift = result.kind === 'class' ? 'class voucher' : 'gift card';
     return (
       <ThemeProvider theme={theme}>
         <Stack spacing={1.5} sx={{ alignItems: 'center', textAlign: 'center', py: 3, maxWidth: 520, mx: 'auto' }}>
@@ -368,10 +387,10 @@ export function GiftCardWidget({
           </Typography>
           <CheckCircleOutlineIcon color="success" sx={{ fontSize: 48 }} />
           <Typography variant="h5" component="h2">
-            {toThem ? 'Your gift card is on its way' : 'Your gift card is ready'}
+            {toThem ? `Your ${gift} is on its way` : `Your ${gift} is ready to print`}
           </Typography>
           <Typography variant="body1">
-            {step.description} gift card
+            {step.description} {gift}
             {result.last4 ? (
               <>
                 , ending in{' '}
@@ -385,7 +404,7 @@ export function GiftCardWidget({
           <Typography variant="body2" color="textSecondary">
             {toThem
               ? `We emailed it to ${result.sentTo}. You will get a receipt by email too.`
-              : `We emailed it to you at ${result.sentTo}. Print the email or write the code on a card to give it.`}
+              : `We emailed it to you at ${result.sentTo}. Open that email to print it.`}
           </Typography>
           <Typography variant="body2" color="textSecondary">
             Questions? Email katie@mapleandsprucefolkarts.com or call 304-314-4506.
@@ -397,6 +416,7 @@ export function GiftCardWidget({
 
   const paying = step.status === 'paying';
   const payDisabled = paying || !cardReady || !Number.isFinite(valueCents);
+  const giftNoun = kind === 'class' ? 'voucher' : 'card';
   const messageLeft = GIFT_CARD_MESSAGE_MAX_LENGTH - message.length;
   const optionsLoading =
     optionsState.status === 'idle' ||
@@ -465,42 +485,60 @@ export function GiftCardWidget({
                 </Stack>
               </Box>
             ) : (
-              <ToggleButtonGroup
-                exclusive
-                value={kind === 'class' ? 'class' : effectiveChoice}
-                onChange={(_e, value: AmountChoice | 'class' | null) => {
-                  if (value === null) return;
-                  if (value === 'class') {
-                    setKind('class');
-                    if (!classTypeId && classTypes.length === 1) setClassTypeId(classTypes[0].id);
-                  } else {
-                    setKind('amount');
-                    setAmountChoice(value);
-                  }
-                }}
-                aria-label="Gift card amount"
-                sx={{ flexWrap: 'wrap', gap: 1, '& .MuiToggleButton-root': { borderRadius: 1, border: 1, borderColor: 'divider' } }}
-              >
-                {presets.map((cents) => (
-                  <ToggleButton key={cents} value={cents} disabled={paying}>
-                    {formatGiftCardDollars(cents)}
-                  </ToggleButton>
-                ))}
-                <ToggleButton value="custom" disabled={paying}>
-                  Other amount
-                </ToggleButton>
-                {classTypes.length > 0 && (
-                  <ToggleButton value="class" disabled={paying}>
-                    A class
-                  </ToggleButton>
+              <Stack spacing={2.5}>
+                {hasClassTypes && (
+                  <ToggleButtonGroup
+                    exclusive
+                    fullWidth
+                    value={kind}
+                    onChange={(_e, value: 'amount' | 'class' | null) => {
+                      if (value === null) return;
+                      setKind(value);
+                      if (value === 'class' && !classTypeId && classTypes.length === 1) {
+                        setClassTypeId(classTypes[0].id);
+                      }
+                    }}
+                    aria-label="Kind of gift"
+                  >
+                    <ToggleButton value="amount" disabled={paying}>
+                      A gift card
+                    </ToggleButton>
+                    <ToggleButton value="class" disabled={paying}>
+                      A class
+                    </ToggleButton>
+                  </ToggleButtonGroup>
                 )}
-              </ToggleButtonGroup>
+                <Typography variant="body1" color="textSecondary">
+                  {kind === 'class'
+                    ? 'You choose the class and they choose the date. We make a voucher that covers one class, with materials and tax included. It never expires.'
+                    : 'You choose the amount. They spend it on classes or on handmade goods in our shop. It never expires.'}
+                </Typography>
+                {kind === 'amount' && (
+                  <ToggleButtonGroup
+                    exclusive
+                    value={effectiveChoice}
+                    onChange={(_e, value: AmountChoice | null) => {
+                      if (value !== null) setAmountChoice(value);
+                    }}
+                    aria-label="Gift card amount"
+                    sx={{ flexWrap: 'wrap', gap: 1, '& .MuiToggleButton-root': { borderRadius: 1, border: 1, borderColor: 'divider' } }}
+                  >
+                    {presets.map((cents) => (
+                      <ToggleButton key={cents} value={cents} disabled={paying}>
+                        {formatGiftCardDollars(cents)}
+                      </ToggleButton>
+                    ))}
+                    <ToggleButton value="custom" disabled={paying}>
+                      Other amount
+                    </ToggleButton>
+                  </ToggleButtonGroup>
+                )}
+              </Stack>
             )}
 
             {!optionsLoading && linkedTypeOff && classTypes.length === 0 && (
               <Alert severity="info" sx={{ mt: 1.5 }}>
-                That class cannot be given as a gift certificate. You can give a dollar amount
-                instead.
+                We do not have a voucher for that class. You can give a gift card instead.
               </Alert>
             )}
 
@@ -524,7 +562,7 @@ export function GiftCardWidget({
               <Box sx={{ mt: 2 }}>
                 {linkedTypeOff && (
                   <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
-                    That class is not sold as a gift certificate, but these are.
+                    We do not have a voucher for that class, but we do for these.
                   </Typography>
                 )}
                 <RadioGroup
@@ -561,7 +599,7 @@ export function GiftCardWidget({
                                 {type.name}
                               </Typography>
                               <Typography variant="body2" color="textSecondary">
-                                {formatGiftCardDollars(type.priceCents)}
+                                {formatGiftCardDollars(type.priceCents)}, tax included
                               </Typography>
                             </Box>
                           </Stack>
@@ -575,23 +613,21 @@ export function GiftCardWidget({
                     {fieldErrors['classCategoryId']}
                   </Typography>
                 )}
-                {classType && (
-                  <Typography variant="body2" color="textSecondary" sx={{ mt: 1.5 }}>
-                    Good for one {classType.name} class. Any money left over spends like a
-                    regular gift card.
-                  </Typography>
-                )}
+                <Typography variant="body2" color="textSecondary" sx={{ mt: 1.5 }}>
+                  <strong>What if they want something else?</strong> The amount you paid can go
+                  toward another class or anything in the shop.
+                </Typography>
               </Box>
             )}
           </FormControl>
 
-          {/* Who it is for */}
+          {/* What the card or voucher says */}
           <Stack spacing={2}>
             <Typography variant="h6" component="h3">
-              Who is it for?
+              What the {giftNoun} says
             </Typography>
             <TextField
-              label="Their name"
+              label="To"
               value={recipientName}
               onChange={(e) => setRecipientName(e.target.value)}
               disabled={paying}
@@ -600,42 +636,13 @@ export function GiftCardWidget({
               fullWidth
             />
             <TextField
-              label={deliverTo === 'recipient' ? 'Their email' : 'Their email (optional)'}
-              type="email"
-              value={recipientEmail}
-              onChange={(e) => setRecipientEmail(e.target.value)}
-              disabled={paying}
-              required={deliverTo === 'recipient'}
-              error={Boolean(fieldErrors['recipientEmail'])}
-              helperText={fieldErrors['recipientEmail']}
-              fullWidth
-            />
-          </Stack>
-
-          {/* Who it is from */}
-          <Stack spacing={2}>
-            <Typography variant="h6" component="h3">
-              From
-            </Typography>
-            <TextField
-              label="Your name"
+              label="From"
               value={buyerName}
               onChange={(e) => setBuyerName(e.target.value)}
               disabled={paying}
               required
               error={Boolean(fieldErrors['buyerName'])}
               helperText={fieldErrors['buyerName']}
-              fullWidth
-            />
-            <TextField
-              label="Your email"
-              type="email"
-              value={buyerEmail}
-              onChange={(e) => setBuyerEmail(e.target.value)}
-              disabled={paying}
-              required
-              error={Boolean(fieldErrors['buyerEmail'])}
-              helperText={fieldErrors['buyerEmail'] ?? 'For your receipt'}
               fullWidth
             />
             <TextField
@@ -656,26 +663,55 @@ export function GiftCardWidget({
             />
           </Stack>
 
-          <FormControl component="fieldset">
-            <FormLabel component="legend">Send it to</FormLabel>
-            <RadioGroup
-              value={deliverTo}
-              onChange={(e) => setDeliverTo(e.target.value as 'recipient' | 'buyer')}
-            >
-              <FormControlLabel
-                value="recipient"
-                control={<Radio />}
-                label="Them, by email"
-                disabled={paying}
-              />
-              <FormControlLabel
-                value="buyer"
-                control={<Radio />}
-                label="Me, so I can print it"
-                disabled={paying}
-              />
-            </RadioGroup>
-          </FormControl>
+          <Stack spacing={2}>
+            <FormControl component="fieldset">
+              <FormLabel component="legend">How will they get it?</FormLabel>
+              <RadioGroup
+                value={deliverTo}
+                onChange={(e) => setDeliverTo(e.target.value as 'recipient' | 'buyer')}
+              >
+                <FormControlLabel
+                  value="buyer"
+                  control={<Radio />}
+                  label={`I will give it to them. Email me the ${giftNoun} to print.`}
+                  disabled={paying}
+                />
+                <FormControlLabel
+                  value="recipient"
+                  control={<Radio />}
+                  label="Email it to them now"
+                  disabled={paying}
+                />
+              </RadioGroup>
+            </FormControl>
+            {deliverTo === 'recipient' && (
+            <TextField
+              label="Their email"
+              value={recipientEmail}
+              onChange={(e) => setRecipientEmail(e.target.value)}
+              disabled={paying}
+              type="email"
+              required
+              error={Boolean(fieldErrors['recipientEmail'])}
+              helperText={fieldErrors['recipientEmail']}
+              fullWidth
+            />
+            )}
+            <TextField
+              label="Your email"
+              value={buyerEmail}
+              onChange={(e) => setBuyerEmail(e.target.value)}
+              disabled={paying}
+              type="email"
+              required
+              error={Boolean(fieldErrors['buyerEmail'])}
+              helperText={fieldErrors['buyerEmail'] ??
+                (deliverTo === 'buyer'
+                  ? `For your receipt and the ${giftNoun} to print`
+                  : 'For your receipt')}
+              fullWidth
+            />
+          </Stack>
 
           {submitError && <Alert severity="error">{submitError}</Alert>}
 
@@ -718,10 +754,12 @@ export function GiftCardWidget({
                   }}
                 >
                   {paying
-                    ? 'Buying your gift card…'
-                    : Number.isFinite(valueCents)
-                      ? `Buy gift card: ${formatGiftCardDollars(valueCents)}`
-                      : 'Buy gift card'}
+                    ? kind === 'class'
+                      ? 'Buying your class voucher…'
+                      : 'Buying your gift card…'
+                    : `${kind === 'class' ? 'Give this class' : 'Buy gift card'}${
+                        Number.isFinite(valueCents) ? `: ${formatGiftCardDollars(valueCents)}` : ''
+                      }`}
                 </button>
               }
             />

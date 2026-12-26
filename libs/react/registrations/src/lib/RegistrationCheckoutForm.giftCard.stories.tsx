@@ -67,7 +67,7 @@ const coversAll: PreviewGiftCardForClassResponse = {
   leftToPayCents: 0,
 };
 
-/** A $45 class certificate for pottery against this $50 class. */
+/** A $45 class voucher for pottery against this $50 class. */
 const certificate: PreviewGiftCardForClassResponse = {
   last4: '1907',
   balanceCents: 4500,
@@ -115,7 +115,7 @@ type Story = StoryObj<typeof RegistrationCheckoutForm>;
 async function openAndApply(canvasElement: HTMLElement) {
   const canvas = within(canvasElement);
   await userEvent.click(
-    await canvas.findByRole('button', { name: 'Have a gift card?' })
+    await canvas.findByRole('button', { name: 'Have a gift card or class voucher?' })
   );
   await canvas.findByLabelText('Gift card number');
   await userEvent.click(canvas.getByRole('button', { name: 'Apply gift card' }));
@@ -137,7 +137,7 @@ export const NotOffered: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole('button', { name: /Register & Pay \$53\.00/ });
-    await expect(canvas.queryByText('Have a gift card?')).toBeNull();
+    await expect(canvas.queryByText('Have a gift card or class voucher?')).toBeNull();
   },
 };
 
@@ -146,7 +146,7 @@ export const Offered: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(
-      await canvas.findByRole('button', { name: 'Have a gift card?' })
+      await canvas.findByRole('button', { name: 'Have a gift card or class voucher?' })
     ).toBeInTheDocument();
   },
 };
@@ -208,7 +208,7 @@ export const FullyCovered: Story = {
   },
 };
 
-/** A class certificate bought for pottery, used on a slightly dearer pottery class. */
+/** A class voucher bought for pottery, used on a slightly dearer pottery class. */
 export const ClassCertificate: Story = {
   args: { onPreviewGiftCard: fn(async () => certificate) },
   play: async ({ canvasElement }) => {
@@ -216,14 +216,14 @@ export const ClassCertificate: Story = {
     await expect(
       await canvas.findByText('Gift card ending 1907:')
     ).toBeInTheDocument();
-    await expect(canvas.getByText('Class certificate covers:')).toBeInTheDocument();
+    await expect(canvas.getByText('Class voucher covers:')).toBeInTheDocument();
     await expect(canvas.getByText('−$4.50')).toBeInTheDocument();
     await expect(canvas.getByText('$3.23')).toBeInTheDocument();
   },
 };
 
 /**
- * A class certificate holding exactly the class price: it pays the class and
+ * A class voucher holding exactly the class price: it pays the class and
  * its sales tax, so nothing is left to pay (the studio covers the tax).
  */
 export const CertificateCoversTax: Story = {
@@ -242,7 +242,7 @@ export const CertificateCoversTax: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await openAndApply(canvasElement);
     await expect(await canvas.findByText('Nothing left to pay')).toBeInTheDocument();
-    await expect(canvas.getByText('Class certificate covers:')).toBeInTheDocument();
+    await expect(canvas.getByText('Class voucher covers:')).toBeInTheDocument();
     await expect(canvas.getByText('−$2.83')).toBeInTheDocument();
     await expect(
       canvas.getByRole('button', { name: 'Register with gift card' })
@@ -294,7 +294,7 @@ export const Remove: Story = {
       await canvas.findByRole('button', { name: 'Remove gift card' })
     );
     await expect(
-      await canvas.findByRole('button', { name: 'Have a gift card?' })
+      await canvas.findByRole('button', { name: 'Have a gift card or class voucher?' })
     ).toBeInTheDocument();
     await expect(
       canvas.getByRole('button', { name: 'Register & Pay $53.00' })

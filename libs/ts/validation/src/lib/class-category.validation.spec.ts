@@ -9,7 +9,7 @@ describe('classCategoryValidation', () => {
     it('needs a price while switched on', () => {
       const result = classCategoryValidation({ ...base, giftCertificateEnabled: true });
       expect(result.getErrors('giftCertificatePriceCents')).toEqual([
-        'Enter a certificate price to sell this type as a gift certificate',
+        'Enter a voucher price to sell this type as a class voucher',
       ]);
     });
 
@@ -35,7 +35,7 @@ describe('classCategoryValidation', () => {
         giftCertificatePriceCents,
       });
       expect(result.getErrors('giftCertificatePriceCents')).toEqual([
-        'The certificate price must be more than $0',
+        'The voucher price must be more than $0',
       ]);
     });
   });

@@ -247,15 +247,15 @@ export function ClassCategoryForm({
                   onChange={(e) => (giftCertificateEnabled.value = e.target.checked)}
                 />
               }
-              label="Sell as a gift certificate"
+              label="Sell as a class voucher"
             />
             <Typography variant="body2" color="textSecondary">
-              Buyers can choose this class type on the gift card page. The certificate loads
-              its price onto a gift card that pays for one class of this type.
+              Buyers can choose this class type on the gift page. The voucher pays for one class
+              of this type in full. If the class costs more by then, the studio covers the rest.
             </Typography>
             {giftCertificateEnabled.value && (
               <TextField
-                label="Certificate price"
+                label="Voucher price"
                 value={giftCertificatePrice.value}
                 onChange={(e) => (giftCertificatePrice.value = e.target.value)}
                 error={!!getFieldError('giftCertificatePriceCents')}

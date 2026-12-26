@@ -11,6 +11,7 @@ vi.mock('@maple/firebase/square', () => ({
 
 const repos = vi.hoisted(() => ({
   GiftCardPurchaseRepository: { findByGiftCardId: vi.fn() },
+  ClassCategoryRepository: { findById: vi.fn() },
 }));
 vi.mock('@maple/firebase/database', () => repos);
 
@@ -134,6 +135,42 @@ describe('getPrintableGiftCard', () => {
     );
     const result = await getPrintableGiftCard({ token }, {}, secrets, strings);
     expect(result).toMatchObject({ kind: 'class', className: 'Pottery', valueCents: 7000 });
+  });
+
+  it('carries the names and note, and a picture of the kind of class', async () => {
+    const { token, hash } = makeGiftCardPrintToken('gc-3');
+    repos.GiftCardPurchaseRepository.findByGiftCardId.mockResolvedValue(
+      recordFor('gc-3', hash, {
+        kind: 'class',
+        className: 'Pottery',
+        classCategoryId: 'cat-pottery',
+        recipientName: 'Olive Thompson',
+        buyerName: 'Robin Ashfield',
+        message: 'Have fun!',
+      })
+    );
+    repos.ClassCategoryRepository.findById.mockResolvedValue({
+      galleryImages: [{ url: 'https://img.example.com/bowl.jpg', alt: 'A bowl' }],
+    });
+    const result = await getPrintableGiftCard({ token }, {}, secrets, strings);
+    expect(result).toMatchObject({
+      recipientName: 'Olive Thompson',
+      fromName: 'Robin Ashfield',
+      message: 'Have fun!',
+      imageUrl: 'https://img.example.com/bowl.jpg',
+      imageAlt: 'A bowl',
+    });
+  });
+
+  it('still prints a voucher when the picture cannot be read', async () => {
+    const { token, hash } = makeGiftCardPrintToken('gc-4');
+    repos.GiftCardPurchaseRepository.findByGiftCardId.mockResolvedValue(
+      recordFor('gc-4', hash, { kind: 'class', className: 'Pottery', classCategoryId: 'cat-pottery' })
+    );
+    repos.ClassCategoryRepository.findById.mockRejectedValue(new Error('offline'));
+    const result = await getPrintableGiftCard({ token }, {}, secrets, strings);
+    expect(result).toMatchObject({ className: 'Pottery', code: CODE });
+    expect(result).not.toHaveProperty('imageUrl');
   });
 
   it('gives every bad link the same answer and never asks Square', async () => {

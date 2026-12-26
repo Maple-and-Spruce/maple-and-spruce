@@ -29,7 +29,7 @@ import { useClassCategories, useGiftCard, useGiftCards } from '../../../hooks';
 /**
  * Gift Cards (#297): balances, history and codes, read live from Square.
  * Selling and loading cards happen in Square. Here Katie can give a free card
- * and mark a register card as a class certificate (#310), print a batch of
+ * and mark a register card as a class voucher (#310), print a batch of
  * certificates with no money on them, which the register loads when it sells
  * one (#314, #332), see who bought a card at the register, find cards by the
  * customer, and replace a lost card (#332). A card bought online can be

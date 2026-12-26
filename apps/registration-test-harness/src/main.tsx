@@ -9,7 +9,7 @@
  *
  * Selecting which class to load:
  *   ?classId=<id>       — required (seeded ahead of time)
- *   ?giftCards=show     — turn on "Have a gift card?" in class checkout
+ *   ?giftCards=show     — turn on "Have a gift card or class voucher?" in class checkout
  *                         (the Webflow `giftCardsEnabled` switch)
  *   ?formLayout=short   — the short registration form (the Webflow `formLayout`
  *                         setting). `?design=new` shows it too, as on the site.

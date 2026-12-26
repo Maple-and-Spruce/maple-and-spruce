@@ -56,7 +56,7 @@ const HOW_TOS: HowTo[] = [
       </>,
       <>
         A gift for a class? Open the card here and click{' '}
-        <strong>Make it a class certificate</strong>.
+        <strong>Make it a class voucher</strong>.
       </>,
     ],
   },

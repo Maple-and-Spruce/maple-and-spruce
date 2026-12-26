@@ -260,7 +260,7 @@ describe('createRegistration with a gift card (#301)', () => {
     expect(held).toEqual([]);
   });
 
-  describe('class certificates', () => {
+  describe('class vouchers', () => {
     beforeAll(async () => {
       // A $40 certificate for a pottery class.
       await setFirestoreDoc('giftCardPurchases', 'gc-cert', {
@@ -303,34 +303,49 @@ describe('createRegistration with a gift card (#301)', () => {
       expect(registration.cardPaidCents).toBe(0);
     });
 
-    it('covers up to 10% of the certificate when the class costs more', async () => {
+    it('covers the whole difference when the class costs more', async () => {
       await seedGiftCard({ nonce: 'gftok:cert', id: 'gc-cert', balanceCents: 4000 });
 
       const result = await register({
         giftCardNonce: 'gftok:cert',
-        paymentNonce: 'cnon:card-nonce-ok',
       });
 
       expect(result.status).toBe(200);
       const registration = result.data!.registration;
-      // $45 class, $40 on the card: $5 short, capped at 10% of $40 = $4.
-      expect(registration.classCertificateCoverCents).toBe(400);
-      // $41 after the cover, + $2.46 tax.
-      expect(registration.pricePaidCents).toBe(4346);
-      expect(registration.taxAmountCents).toBe(246);
+      // $45 class, $40 on the card, which pays $37.74 + $2.26 tax. The studio
+      // covers the other $7.26 and the family pays nothing.
+      expect(registration.classCertificateCoverCents).toBe(726);
+      expect(registration.pricePaidCents).toBe(4000);
+      expect(registration.taxAmountCents).toBe(226);
       expect(registration.subtotalCents).toBe(4500);
       expect(registration.giftCardPaidCents).toBe(4000);
-      expect(registration.cardPaidCents).toBe(346);
+      expect(registration.cardPaidCents).toBe(0);
 
       const [order] = await squareRequests('/v2/orders');
       const discounts = (order.body['order'] as Record<string, unknown>)['discounts'];
       expect(discounts).toEqual([
         expect.objectContaining({
-          name: 'Class certificate',
-          amount_money: { amount: 400, currency: 'USD' },
+          name: 'Class voucher',
+          amount_money: { amount: 726, currency: 'USD' },
           scope: 'ORDER',
         }),
       ]);
+    });
+
+    it('is ordinary gift money once part of it is spent', async () => {
+      await seedGiftCard({ nonce: 'gftok:cert-part', id: 'gc-cert', balanceCents: 1000 });
+
+      const result = await register({
+        giftCardNonce: 'gftok:cert-part',
+        paymentNonce: 'cnon:card-nonce-ok',
+      });
+
+      expect(result.status).toBe(200);
+      const registration = result.data!.registration;
+      expect(registration.classCertificateCoverCents).toBeUndefined();
+      // $45 + $2.70 tax, $10 from the card.
+      expect(registration.pricePaidCents).toBe(4770);
+      expect(registration.cardPaidCents).toBe(3770);
     });
 
     it('covers nothing for another kind of class', async () => {
@@ -364,12 +379,12 @@ describe('createRegistration with a gift card (#301)', () => {
       expect(result.data).toEqual({
         last4: '4821',
         balanceCents: 4000,
-        classCertificateCoverCents: 400,
+        classCertificateCoverCents: 726,
         subtotalCents: 4500,
-        taxAmountCents: 246,
-        totalCents: 4346,
+        taxAmountCents: 226,
+        totalCents: 4000,
         giftCardAmountCents: 4000,
-        leftToPayCents: 346,
+        leftToPayCents: 0,
       });
       // A preview charges nothing.
       expect(await squareRequests('/v2/payments')).toEqual([]);

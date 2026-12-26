@@ -166,7 +166,7 @@ describe('classCertificateCoverCents', () => {
     } as UsableGiftCard['purchase'],
   });
 
-  it('covers the shortfall up to 10% for a class of the same kind', () => {
+  it('covers the whole shortfall for a class of the same kind', () => {
     expect(
       classCertificateCoverCents({
         giftCard: certificate(5000),
@@ -182,7 +182,18 @@ describe('classCertificateCoverCents', () => {
         subtotalCents: 6500,
         taxRatePercent: 0,
       })
-    ).toBe(500);
+    ).toBe(1500);
+  });
+
+  it('covers nothing toward a private hour, which is priced for a group', () => {
+    expect(
+      classCertificateCoverCents({
+        giftCard: certificate(5000),
+        classEntity: { categoryId: 'pottery', priceCents: 20000, format: 'privateHours' },
+        subtotalCents: 20000,
+        taxRatePercent: 0,
+      })
+    ).toBe(0);
   });
 
   it('covers nothing for another kind of class', () => {
