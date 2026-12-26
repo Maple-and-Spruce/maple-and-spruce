@@ -6,6 +6,7 @@ import type { CalendarEvent, CreateCalendarEventInput } from '@maple/ts/domain';
 // RoomAvailability fetches via Firebase; stub it so the form renders offline.
 vi.mock('@maple/react/rooms', () => ({
   RoomAvailability: () => null,
+  RoomSelect: () => null,
 }));
 
 import { CalendarEventForm } from './CalendarEventForm';

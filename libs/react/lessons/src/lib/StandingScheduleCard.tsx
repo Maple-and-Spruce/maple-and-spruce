@@ -34,6 +34,7 @@ import type {
   StudentLessonSchedule,
 } from '@maple/ts/domain';
 import { SCHEDULE_TIME_ZONE, WEEKDAY_LONG, cadenceLabel } from '@maple/ts/domain';
+import { RoomName } from '@maple/react/rooms';
 import { formatMinutes } from './block-format';
 
 export interface StandingScheduleCardProps {
@@ -184,7 +185,12 @@ export function StandingScheduleCard({
                 <Typography variant="caption" color="textSecondary">
                   Since {formatDate(schedule.startsOn)}
                   {schedule.endsOn && ` · until ${formatDate(schedule.endsOn)}`}
-                  {schedule.room && ` · ${schedule.room}`}
+                  {schedule.room && (
+                    <>
+                      {' · '}
+                      <RoomName room={schedule.room} />
+                    </>
+                  )}
                 </Typography>
               </Box>
               <Stack direction="row" spacing={1}>

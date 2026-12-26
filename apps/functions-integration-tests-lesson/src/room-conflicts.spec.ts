@@ -189,6 +189,31 @@ describe('Room conflicts (legacy #841)', () => {
     expect(JSON.stringify(other.error)).toMatch(/already taken/i);
   }, 60000);
 
+  it('lets two teachers teach at once in different rooms', async () => {
+    await setFirestoreDoc('rooms', 'room-guard-loft', {
+      name: 'Test Loft',
+      active: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const at = tuesdayAt(8);
+    expect((await createLesson('room-stu-a', at)).status).toBe(200);
+    const elsewhere = { teacherId: OTHER_TEACHER, blockId: OTHER_BLOCK_ID, room: 'room-guard-loft' };
+    expect((await createLesson('room-stu-b', at, elsewhere)).status).toBe(200);
+    await waitForTrigger();
+
+    // The second room is guarded like the first, and named in the refusal.
+    const again = await createLesson('room-stu-a', at, elsewhere);
+    expect(again.status).toBe(400);
+    expect(JSON.stringify(again.error)).toMatch(/Test Loft is already taken/);
+  }, 60000);
+
+  it('refuses a room that does not exist', async () => {
+    const lost = await createLesson('room-stu-a', tuesdayAt(12), { room: 'nowhere' });
+    expect(lost.status).toBe(400);
+    expect(JSON.stringify(lost.error)).toMatch(/does not exist/);
+  }, 60000);
+
   it('refuses a lesson with no room when Spruce is taken', async () => {
     // A lesson that names no room is mirrored into Spruce by onLessonWrite, so
     // it occupies Spruce on the calendar. It used to skip the check entirely

@@ -17,6 +17,8 @@ vi.mock('./useRoomScheduleForDate', () => ({
   }),
 }));
 
+vi.mock('./useRoomName', () => ({ useRoomName: () => 'Spruce Room' }));
+
 import { RoomAvailability } from './RoomAvailability';
 
 function win(

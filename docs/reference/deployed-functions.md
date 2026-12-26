@@ -355,11 +355,13 @@ Codes are **globally unique across programs** — a customer types a code withou
 
 ### Calendar Triggers
 - `onClassWrite` — Firestore trigger: auto-generates CalendarEvents from published classes
-- `onLessonWrite` — Firestore trigger: auto-generates a private (`public: false`) Spruce Room CalendarEvent per scheduled lesson; removes it on cancel/delete
+- `onLessonWrite` — Firestore trigger: auto-generates a private (`public: false`) CalendarEvent per scheduled lesson, in the lesson's room (Spruce if it names none); removes it on cancel/delete
 - `onMusicTogetherSectionWrite` — Firestore trigger: auto-generates a public `musictogether` CalendarEvent per session of a `visible` MT section; reconciles on edit and removes when the section is hidden or deleted
 
 ### Room Availability (#39)
-- `calendar/getRoomSchedule` — every staff role: busy windows for a room over a time range (powers the dashboard "Spruce Room" widget and booking conflict checks)
+- `calendar/getRoomSchedule` — every staff role: busy windows for a room over a time range (powers the dashboard room cards and booking conflict checks)
+- `calendar/getRooms` — every staff role: the rooms, retired ones included
+- `calendar/createRoom`, `calendar/updateRoom` _(admin)_ — add, rename, retire or bring back a room; retiring is refused while it has upcoming bookings
 
 ### Calendar Embed Config
 - `calendar/getCalendarEmbedConfig`, `calendar/updateCalendarEmbedConfig`, `calendar/addCalendarEmbedSource`, `calendar/removeCalendarEmbedSource` _(admin)_
