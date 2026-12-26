@@ -82,6 +82,9 @@ Two things dev testing caught that the suites did not:
   Money > Staff Hours, which makes the Square timecard. Waiting shifts show in the Home inbox.
 - **Before first use:** set the PIN, team member and rates in Settings > Staff hours, then approve one
   real shift and check it in Square. That is the first use of the live token's timecard permission.
+- **Lessons (2026-12-26):** a third kind of work, entered as hours with no student. Set the Lessons rate
+  in Settings first; until then lesson hours can be entered but not approved. Payroll prep used to add
+  teaching hours from the Hope records, so it must stop doing that once these are in use.
 
 ### Studio photo tool (2026-12-22)
 

@@ -91,6 +91,31 @@ export const NoAnswerFromSquare: Story = {
   },
 };
 
+/** Lessons have no rate yet: the other shifts can still be approved. */
+export const LessonsRateMissing: Story = {
+  args: {
+    workShiftsState: {
+      status: 'success',
+      data: {
+        shifts: [
+          ...waiting,
+          shift({ id: 'd', date: '2026-12-17', startTime: '12:00', endTime: '14:00', kind: 'lessons' }),
+        ],
+        rateCents,
+      },
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/Set the Lessons rate in/)).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Approve Thu, Dec 17, 12:00 PM to 2:00 PM' })
+    ).toBeDisabled();
+    await userEvent.click(canvas.getByRole('button', { name: 'Approve all 2 (6 h 30 min)' }));
+    await waitFor(() => expect(args.onApprove).toHaveBeenCalledTimes(2));
+  },
+};
+
 export const NotSetUp: Story = {
   args: { workShiftsState: { status: 'success', data: { shifts: waiting } } },
   play: async ({ canvasElement }) => {

@@ -20,6 +20,7 @@ import {
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import {
+  WORK_SHIFT_KINDS,
   WORK_SHIFT_KIND_LABELS,
   errorMessageFor,
   formatPayPeriod,
@@ -28,6 +29,7 @@ import {
   groupWorkShiftsByPayPeriod,
   totalWorkShiftMinutes,
   workShiftDuration,
+  workShiftRateCents,
   type RequestState,
   type WorkShift,
   type WorkShiftInput,
@@ -75,6 +77,13 @@ export function StaffHoursView({
   const shifts = ready ? workShiftsState.data.shifts : [];
   const rateCents = ready ? workShiftsState.data.rateCents : undefined;
   const open = shifts.filter((shift) => shift.status !== 'approved');
+  const payable = open.filter((shift) => workShiftRateCents(shift, rateCents) !== undefined);
+  /** Kinds waiting for approval that have no rate, when the others do. */
+  const unpriced = rateCents
+    ? WORK_SHIFT_KINDS.filter((kind) =>
+        open.some((shift) => shift.kind === kind && !payable.includes(shift))
+      )
+    : [];
   const busy = approvingId !== null;
 
   return (
@@ -92,15 +101,15 @@ export function StaffHoursView({
             <Button onClick={() => setIsAdding(true)} disabled={busy}>
               Add a shift
             </Button>
-            {open.length > 1 && (
+            {payable.length > 1 && (
               <Button
                 variant="contained"
                 disabled={busy || !rateCents}
-                onClick={() => void approve(open)}
+                onClick={() => void approve(payable)}
               >
                 {busy
                   ? 'Approving…'
-                  : `Approve all ${open.length} (${formatWorkMinutes(totalWorkShiftMinutes(open))})`}
+                  : `Approve all ${payable.length} (${formatWorkMinutes(totalWorkShiftMinutes(payable))})`}
               </Button>
             )}
           </Stack>
@@ -111,13 +120,19 @@ export function StaffHoursView({
         timecard, ready for payroll. After that, change it in Square.
       </Typography>
 
-      <Stack spacing={2} sx={{ mb: errors.length > 0 || (ready && !rateCents) ? 3 : 0 }}>
+      <Stack spacing={2} sx={{ mb: errors.length > 0 || unpriced.length > 0 || (ready && !rateCents) ? 3 : 0 }}>
         {ready && !rateCents && (
           <Alert severity="warning">
             Set the PIN and pay rates in <Link href="/settings#staff-hours">Settings</Link> before
             approving hours.
           </Alert>
         )}
+        {unpriced.map((kind) => (
+          <Alert key={kind} severity="warning">
+            Set the {WORK_SHIFT_KIND_LABELS[kind]} rate in{' '}
+            <Link href="/settings#staff-hours">Settings</Link> before approving those hours.
+          </Alert>
+        ))}
         {errors.map((error) => (
           <Alert key={error} severity="error">
             {error}
@@ -156,9 +171,8 @@ export function StaffHoursView({
                   <ShiftRow
                     key={shift.id}
                     shift={shift}
-                    // A shift keeps the rate it was approved at.
-                    rateCents={shift.hourlyRateCents ?? rateCents?.[shift.kind]}
-                    canApprove={!busy && Boolean(rateCents)}
+                    rateCents={workShiftRateCents(shift, rateCents)}
+                    canApprove={!busy && Boolean(rateCents) && payable.includes(shift)}
                     canChange={!busy}
                     isApproving={approvingId === shift.id}
                     onApprove={() => void approve([shift])}

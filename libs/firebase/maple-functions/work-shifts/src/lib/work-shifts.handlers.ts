@@ -84,6 +84,10 @@ function refuse(reason: WorkShiftRefusal, id: string): never {
       return throwFailedPrecondition(
         'This shift changed after you opened the page. Check it and approve it again.'
       );
+    case 'no-rate':
+      return throwFailedPrecondition(
+        'This kind of work has no pay rate yet. Set it in Settings, under Staff hours.'
+      );
   }
 }
 
