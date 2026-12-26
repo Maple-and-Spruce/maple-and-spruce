@@ -327,7 +327,7 @@ Uses Square Invoices API rather than a custom Webflow payment page — Square se
 |---------|--------|----------|
 | Invoice extended with `paymentRecord` / `squareOrderId` / `squareInvoiceId` / `squareSyncError` | **Complete** | `libs/ts/domain/src/lib/invoice.ts` |
 | `InvoicesService` wrapper (Square Customers + Orders + Invoices APIs) | **Complete** | `libs/firebase/square/src/lib/invoices.service.ts` |
-| `syncInvoiceToSquare` Firestore trigger (draft → sent → Square; sent → void → cancel) | **Complete** | `libs/firebase/maple-functions/sync-invoice-to-square/` |
+| `syncInvoiceToSquare` Firestore trigger (draft → sent → Square; void, or paid any way but on the Square invoice → cancel, #104) | **Complete** | `libs/firebase/maple-functions/sync-invoice-to-square/` |
 | `square-webhook` extended to handle `invoice.payment_made` | **Complete** | `libs/firebase/maple-functions/square-webhook/src/lib/square-webhook.ts` |
 | `InvoiceRepository.markPaidBySquareWebhook` + `findBySquareInvoiceId` | **Complete** | `libs/firebase/database/src/lib/invoice.repository.ts` |
 | Payment attribution — manual mark-paid stamps `source: 'admin-manual'` | **Complete** | `InvoiceRepository.update` stamp on paid transition |
@@ -693,7 +693,7 @@ one card at the end of a lesson that carries the whole conversation.
 | Invoicing is explicit (#101) | **Complete** | Auto-invoice trigger and the per-student toggle removed; a taught lesson raises one notice offering **Send invoice**, and an invoice counts as billed on both charge paths |
 | Commit and charge, one card (#113) | **Complete** | Commit to the next N lessons, move or skip a date in place, then charge the card or send an invoice for the block; `lessonInvoiceLines` is the one description of a lesson line |
 | Admin UI for rules, rule assignment, running the job | **Complete** | #107 — rules CRUD on `/lesson-billing`, a `billingRuleId` picker on the student form, and Preview / Run with the counters |
-| Manual / voided invoices stay payable in Square | **Not Started** | #104 |
+| Manual / voided invoices close in Square | **Complete** | #104: `syncInvoiceToSquare` cancels the Square invoice (Square emails the family). If Square already took money, the invoice is flagged on the Home Inbox. Older invoices: `tools/close-settled-square-invoices.ts` |
 | Billing UI correctness batch | **Partly done** | #106 — the empty-picker charge, honest dialog verbs, a confirmation before stopping a charge, and biweekly reading as biweekly are fixed; the $0 lesson line, stale-data refreshes and the lost paid caption remain |
 | Every lesson picker knows what is already billed | **Complete** | #110 — the commit card excludes invoiced lessons, and the invoice builder's "Add from lesson" disables a billed row and says what bills it |
 | Needs attention answers through `lessonBillingState` | **Complete** | #111 — charges count, and a voided invoice releases its lesson again |
