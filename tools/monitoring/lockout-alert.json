@@ -1,0 +1,29 @@
+{
+  "displayName": "PIN or gift card lockout (ADR-037)",
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "lockout log line",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"cloud_run_revision\" AND (jsonPayload.event=\"work_shift_pin_locked\" OR jsonPayload.event=\"gift_card_wrong_code_locked\")",
+        "labelExtractors": {
+          "event": "EXTRACT(jsonPayload.event)",
+          "bucket": "EXTRACT(jsonPayload.bucket)"
+        }
+      }
+    }
+  ],
+  "notificationChannels": [
+    "projects/maple-and-spruce/notificationChannels/6096087174048717625"
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "3600s"
+    },
+    "autoClose": "86400s"
+  },
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "Someone reached the limit on wrong PINs (/hours) or wrong gift card numbers. `bucket=ip` or `email` is one visitor, often just a person mistyping. `bucket=all` means it is paused for everyone: gift cards until the hour ends, /hours until the day ends (UTC). Staff can give their hours to an admin meanwhile, who can enter them on the staff hours page. If nobody at the studio mistyped, change the PIN in Settings."
+  }
+}

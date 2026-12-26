@@ -30,6 +30,7 @@ import {
   type AppCheckMode,
 } from './app-check.utility';
 import { checkThrottles, type ThrottleRule } from './throttle.utility';
+import { visitorAddress } from './visitor-address';
 import type {
   ApiContract,
   RequestOf,
@@ -335,6 +336,9 @@ function extractClientIp(req: Request): string | undefined {
  * to its left arrived with the request. `extractClientIp` keeps the left-most
  * entry because attribution wants the original client; counting wants the
  * entry the front end wrote.
+ *
+ * An IPv6 address is shortened to its network, which is one visitor (see
+ * `visitorAddress`).
  */
 export function extractTrustedClientIp(req: {
   headers: Record<string, string | string[] | undefined>;
@@ -346,8 +350,8 @@ export function extractTrustedClientIp(req: {
     .split(',')
     .map((entry) => entry.trim())
     .filter(Boolean);
-  if (entries.length > 0) return entries[entries.length - 1];
-  return typeof req.ip === 'string' && req.ip ? req.ip : undefined;
+  if (entries.length > 0) return visitorAddress(entries[entries.length - 1]);
+  return typeof req.ip === 'string' && req.ip ? visitorAddress(req.ip) : undefined;
 }
 
 /**
