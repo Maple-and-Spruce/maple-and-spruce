@@ -118,6 +118,8 @@ export const EnterAShift: Story = {
 export const EnterLessons: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
+    // The page used to say lessons are added by someone else.
+    await expect(canvas.queryByText(/added for you/)).toBeNull();
     await userEvent.click(canvas.getByRole('button', { name: 'Lessons' }));
     await userEvent.click(canvas.getByRole('button', { name: 'Different day' }));
     fireEvent.change(canvas.getByLabelText('Date'), { target: { value: yesterday } });
