@@ -78,6 +78,9 @@ async function pickRoom(page: Page): Promise<void> {
 }
 
 test.describe('Rooms', () => {
+  // The studio's clock, as staff have it. On CI's UTC the evening class runs past
+  // midnight, and the schedule rightly lists it under both days.
+  test.use({ timezoneId: SCHEDULE_TIME_ZONE });
   test.beforeEach(seed);
 
   test('an event, a lesson and a class can each be booked in a new room', async ({
