@@ -44,6 +44,8 @@ export interface NoteAlertRegistrationData {
   quantity?: number;
   notes?: string | null;
   noteAlertSentAt?: unknown;
+  /** Set when staff moved the registration here; they have seen its note. */
+  movedFromRegistrationId?: string | null;
 }
 
 /**
@@ -56,7 +58,7 @@ export function shouldAlertNote(
 ): boolean {
   if (!after || after.status !== 'confirmed') return false;
   if (before?.status === 'confirmed') return false;
-  if (after.noteAlertSentAt) return false;
+  if (after.noteAlertSentAt || after.movedFromRegistrationId) return false;
   return Boolean(after.notes?.trim()) && Boolean(after.classId);
 }
 

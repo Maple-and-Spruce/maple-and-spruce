@@ -109,6 +109,8 @@ export interface RegistrationConversionData {
   /** GA4 `_ga` client id and current session id, captured by the widget. */
   gaClientId?: string | null;
   gaSessionId?: string | null;
+  /** Set when staff moved the registration here from another class. */
+  movedFromRegistrationId?: string | null;
 }
 
 // `splitName` now lives in @maple/firebase/meta-capi; re-exported so existing
@@ -131,6 +133,8 @@ export function shouldEmitPurchase(
   // (refund, reminder timestamp, etc.) must not re-fire.
   if (after.status !== 'confirmed') return false;
   if (before?.status === 'confirmed') return false;
+  // Moved from another class: the original already reported this sale.
+  if (after.movedFromRegistrationId) return false;
   // In-person POS registrations aren't web-ad conversions.
   if (after.source && after.source !== 'web') return false;
   if (!after.pricePaidCents || after.pricePaidCents <= 0) return false;
@@ -371,8 +375,7 @@ export interface MailerLiteSale {
  * The product URL is the class's own page, not `eventSourceUrl`. The product is
  * keyed by class id, so its URL must describe that class. `eventSourceUrl` is
  * only the page the buyer happened to be on, and it is copied unchanged when
- * staff transfer a registration to another run of the class
- * (`tools/transfer-registration.ts`), so it can name a different run.
+ * staff move a registration to another run of the class, so it can name a different run.
  *
  * Quantity is the seats on the registration when it is confirmed, the seats
  * this payment bought. A seat staff add afterwards is billed separately (a

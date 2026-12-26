@@ -54,6 +54,7 @@ describe('classSeatBreakdown', () => {
       reg('comp', { subtotalCents: 0, squarePaymentId: undefined }),
       reg('refunded', { status: 'refunded', quantity: 2 }),
       reg('cancelled-refunded', { status: 'cancelled', refundedAt: SESSION }),
+      reg('moved-away', { status: 'cancelled', movedToRegistrationId: 'other' }),
       reg('declined', { status: 'cancelled', squarePaymentId: undefined }),
       reg('checking-out', { status: 'pending', squarePaymentId: undefined }),
       reg('earlier'),
@@ -70,6 +71,7 @@ describe('classSeatBreakdown', () => {
       cancelledKept: 1,
       refunded: 3,
       neverPaid: 2,
+      moved: 1,
       cancelled: 1,
       onAnotherStatement: 1,
     });
@@ -113,6 +115,17 @@ describe('payoutMemo', () => {
       })
     ).toBe('Evergreen Wreaths (Nov 8); less refund, Clay');
   });
+
+  it('says a seat moved to another class was moved, not refunded', () => {
+    expect(
+      payoutMemo({
+        classes: [],
+        adjustments: [
+          { kind: 'moved', registrationId: 'r', classId: 'c', className: 'Clay', shareCents: -4000 },
+        ],
+      })
+    ).toBe('less moved registration, Clay');
+  });
 });
 
 describe('instructorPayoutEmail', () => {
@@ -135,7 +148,7 @@ describe('instructorPayoutEmail', () => {
         { className: 'Evergreen Wreaths', dates: 'Nov 8', seats: 3, oneSeat: false, share: '$146.25' },
         { className: 'Felting', dates: 'Nov 8', seats: 1, oneSeat: true, share: '$1,234.50' },
       ],
-      adjustments: [{ className: 'Clay', amount: '-$40.00' }],
+      adjustments: [{ className: 'Clay', amount: '-$40.00', moved: false }],
       total: '$1,340.75',
       paidOn: 'November 11, 2026',
       paymentMethod: 'Square Payroll',

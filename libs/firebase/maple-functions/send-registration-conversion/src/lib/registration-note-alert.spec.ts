@@ -68,6 +68,8 @@ describe('shouldAlertNote', () => {
     expect(shouldAlertNote({ status: 'pending' }, confirmed({ status: 'cancelled' }))).toBe(false);
     expect(shouldAlertNote({ status: 'pending' }, confirmed({ noteAlertSentAt: NOW }))).toBe(false);
     expect(shouldAlertNote({ status: 'pending' }, undefined)).toBe(false);
+    // Staff read the note when they moved the registration.
+    expect(shouldAlertNote(undefined, confirmed({ movedFromRegistrationId: 'reg-0' }))).toBe(false);
   });
 });
 

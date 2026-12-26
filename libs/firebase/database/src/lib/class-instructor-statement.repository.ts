@@ -72,11 +72,12 @@ function toClassLine(raw: Record<string, unknown>): StatementClassLine {
 
 function toAdjustment(raw: Record<string, unknown>): StatementAdjustment {
   return {
-    kind: 'refund',
+    kind: raw['kind'] === 'moved' ? 'moved' : 'refund',
     registrationId: raw['registrationId'] as string,
     classId: raw['classId'] as string,
     className: raw['className'] as string,
     refundedAt: raw['refundedAt'] ? toDate(raw['refundedAt']) : undefined,
+    movedAt: raw['movedAt'] ? toDate(raw['movedAt']) : undefined,
     shareCents: raw['shareCents'] as number,
   };
 }

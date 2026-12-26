@@ -16,6 +16,7 @@ import {
   type StatementClassLine,
 } from './class-instructor-payout';
 import type { Registration } from './registration';
+import { isMovedAway } from './registration-move';
 
 const STUDIO_TIME_ZONE = 'America/New_York';
 
@@ -34,6 +35,8 @@ export interface ClassSeatBreakdown {
   refunded: number;
   /** Left out: checkout never took a payment. */
   neverPaid: number;
+  /** Left out: moved to another class, which has the payment now. */
+  moved: number;
   /** Left out for any other reason (cancelled, and not earning a share). */
   cancelled: number;
   /** Earns a share, but it is on another statement already. */
@@ -51,6 +54,7 @@ export function classSeatBreakdown(
     cancelledKept: 0,
     refunded: 0,
     neverPaid: 0,
+    moved: 0,
     cancelled: 0,
     onAnotherStatement: 0,
   };
@@ -73,6 +77,8 @@ export function classSeatBreakdown(
     if (counted.has(registration.id)) {
       if (registration.subtotalCents === 0) breakdown.free += seats;
       if (registration.status === 'cancelled') breakdown.cancelledKept += seats;
+    } else if (isMovedAway(registration)) {
+      breakdown.moved += seats;
     } else if (registrationEarnsInstructorShare(registration)) {
       breakdown.onAnotherStatement += seats;
     } else if (registration.status === 'refunded' || registration.refundedAt) {
@@ -115,7 +121,7 @@ export function payoutMemo(statement: {
 }): string {
   return [
     ...statement.classes.map((line) => `${line.className} (${sessionDates(line)})`),
-    ...statement.adjustments.map((a) => `less refund, ${a.className}`),
+    ...statement.adjustments.map((a) => `less ${a.kind === 'moved' ? 'moved registration' : 'refund'}, ${a.className}`),
   ].join('; ');
 }
 
@@ -130,7 +136,12 @@ export interface InstructorPayoutEmail extends Record<string, unknown> {
     oneSeat: boolean;
     share: string;
   }[];
-  adjustments: { className: string; amount: string }[];
+  adjustments: {
+    className: string;
+    amount: string;
+    /** Moved to another class rather than refunded. */
+    moved: boolean;
+  }[];
   total: string;
   paidOn: string;
   paymentMethod: string;
@@ -152,6 +163,7 @@ export function instructorPayoutEmail(
     adjustments: statement.adjustments.map((a) => ({
       className: a.className,
       amount: dollars(a.shareCents),
+      moved: a.kind === 'moved',
     })),
     total: dollars(statement.totalOwedCents),
     // A calendar day, so it is read back in UTC with no timezone shift.

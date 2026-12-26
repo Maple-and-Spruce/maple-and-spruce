@@ -17,6 +17,7 @@ import {
   cancellationAnchor,
   freeCancellationUntil,
   hasOpenCancellationRequest,
+  isMovedAway,
   isPrivateHoursClass,
   normalizeConfirmationNumber,
   onlineCancellationBlocker,
@@ -60,8 +61,10 @@ export async function findRegistrationForCancellation(
 
   const candidates = await RegistrationRepository.findByConfirmationNumber(number);
   // A registration moved to another class leaves a cancelled original with the
-  // same number and email, so the active one comes first.
+  // same number and email. It is never the one meant. (Moves from before the
+  // two were linked are told apart by status, so the active one comes first.)
   const registration = candidates
+    .filter((r) => !isMovedAway(r))
     .filter(isShown)
     .filter((r) => sameEmail(r.customerEmail, email))
     .sort(

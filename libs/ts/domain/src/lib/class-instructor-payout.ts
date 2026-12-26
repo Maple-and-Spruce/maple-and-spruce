@@ -18,6 +18,10 @@
  *   `no-show`, or `cancelled` after a payment that was not refunded. A
  *   `cancelled` registration with no `squarePaymentId` never paid (a declined
  *   card, an abandoned hosted-checkout hold) and earns nothing.
+ * - A registration moved to another class earns nothing here: its payment went
+ *   with it, so the new registration earns on the new class. If the original
+ *   class was already paid out, the share comes off that instructor's next
+ *   statement, the same as a refund.
  * - A refund before the statement is marked paid means void and regenerate
  *   (the statement reads as stale). A refund after it is paid comes off the
  *   next statement as a negative adjustment.
@@ -34,6 +38,7 @@ import type { Class } from './class';
 import { getSessionEndTime, getSortedSessions, isPrivateHoursClass } from './class';
 import type { Instructor } from './instructor';
 import type { Registration } from './registration';
+import { isMovedAway } from './registration-move';
 import { zonedDateKey } from './schedule-format';
 
 /**
@@ -115,11 +120,14 @@ export interface StatementClassLine {
 }
 
 export interface StatementAdjustment {
-  kind: 'refund';
+  /** `moved`: the registration went to another class after this one was paid out. */
+  kind: 'refund' | 'moved';
   registrationId: string;
   classId: string;
   className: string;
   refundedAt?: Date;
+  /** When it was moved. `moved` only. */
+  movedAt?: Date;
   /** Negative: the share already paid for this registration. */
   shareCents: number;
 }
@@ -209,8 +217,12 @@ export function isPayoutDay(value: unknown): value is string {
  * nothing was collected for those. Every path that takes a payment (card, gift
  * card, hosted checkout, POS) records `squarePaymentId`, so its absence is
  * what marks a cancellation that never paid.
+ *
+ * A registration moved to another class keeps its `squarePaymentId`, but the
+ * new registration carries the same one and earns for it.
  */
 export function registrationEarnsInstructorShare(registration: Registration): boolean {
+  if (isMovedAway(registration)) return false;
   switch (registration.status) {
     case 'confirmed':
     case 'no-show':
@@ -479,7 +491,7 @@ function buildClassLine(
 }
 
 /**
- * A refunded registration whose sessions were paid on a statement that has
+ * A refunded (or moved away) registration whose sessions were paid on a statement that has
  * since been marked paid, and that has no refund adjustment yet. It gives
  * back exactly what was paid for it.
  */
@@ -491,7 +503,8 @@ function refundAdjustment(
   existingIds: Set<string>
 ): StatementAdjustment | undefined {
   if (registrationEarnsInstructorShare(registration)) return undefined;
-  if (registration.status !== 'refunded' && !registration.refundedAt) return undefined;
+  const moved = isMovedAway(registration);
+  if (!moved && registration.status !== 'refunded' && !registration.refundedAt) return undefined;
   if (existingIds.has(classRefundEntryId(registration.id))) return undefined;
 
   const paidShare = sum(
@@ -507,11 +520,12 @@ function refundAdjustment(
   if (paidShare === 0) return undefined;
 
   return {
-    kind: 'refund',
+    kind: moved ? 'moved' : 'refund',
     registrationId: registration.id,
     classId: classEntity.id,
     className: classEntity.name,
     refundedAt: registration.refundedAt,
+    ...(moved && { movedAt: registration.movedAt }),
     shareCents: -paidShare,
   };
 }
@@ -565,12 +579,12 @@ export function statementCoverage(
 // ── Stale check ───────────────────────────────────────────────────────
 
 export type StatementStaleReason =
-  | { kind: 'registration-no-longer-earns'; classId: string; registrationId: string; status: Registration['status'] }
+  | { kind: 'registration-no-longer-earns'; classId: string; registrationId: string; status: Registration['status']; moved?: boolean }
   | { kind: 'sessions-changed'; classId: string; was: number; now: number };
 
 /**
  * Why a pending statement no longer matches the data — a registration on it
- * was refunded, or a class's sessions were edited. The fix is to void and
+ * was refunded or moved, or a class's sessions were edited. The fix is to void and
  * regenerate. Paid and void statements are never stale: refunds after
  * payment are handled as the next statement's adjustment.
  */
@@ -602,6 +616,7 @@ export function statementStaleReasons(
           classId: line.classId,
           registrationId,
           status: registration.status,
+          ...(isMovedAway(registration) && { moved: true }),
         });
       }
     }

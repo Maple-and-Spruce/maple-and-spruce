@@ -107,7 +107,12 @@ async function confirmHostedRegistration(
   const data = fresh.data();
   if (!data) return 'gone';
   // Idempotent: a prior worker run already resolved it.
-  if (data.status === 'confirmed' || data.status === 'refunded') {
+  // Or staff have since moved it to another class, which has the payment now.
+  if (
+    data.status === 'confirmed' ||
+    data.status === 'refunded' ||
+    data.movedToRegistrationId
+  ) {
     return 'already';
   }
 

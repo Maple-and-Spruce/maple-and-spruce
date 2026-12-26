@@ -135,6 +135,32 @@ describe('lookupRegistrationForCancellation', () => {
     expect(result).not.toHaveProperty('cancelledBy');
   });
 
+  it('never shows a moved-away original, even once the new one is refunded', async () => {
+    const original = registration({
+      id: 'reg-old',
+      status: 'cancelled',
+      movedToRegistrationId: 'reg-1',
+    });
+    mocks.findByConfirmationNumber.mockResolvedValue([
+      original,
+      registration({ status: 'refunded', refundedAmountCents: 4500 }),
+    ]);
+    expect(
+      await lookupRegistrationForCancellation(
+        { confirmationNumber: 'MS-ABC234', email: 'robin@example.com' },
+        BEFORE
+      )
+    ).toMatchObject({ found: true, status: 'refunded', refundedCents: 4500 });
+
+    mocks.findByConfirmationNumber.mockResolvedValue([original]);
+    expect(
+      await lookupRegistrationForCancellation(
+        { confirmationNumber: 'MS-ABC234', email: 'robin@example.com' },
+        BEFORE
+      )
+    ).toEqual({ found: false });
+  });
+
   it('shows the active one of a moved registration, not its cancelled original', async () => {
     mocks.findByConfirmationNumber.mockResolvedValue([
       registration({ id: 'old', status: 'cancelled', pricePaidCents: 1 }),

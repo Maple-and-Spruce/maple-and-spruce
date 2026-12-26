@@ -46,6 +46,7 @@ const allSeatsPaid = {
   cancelledKept: 0,
   refunded: 0,
   neverPaid: 0,
+  moved: 0,
   cancelled: 0,
   onAnotherStatement: 0,
 };

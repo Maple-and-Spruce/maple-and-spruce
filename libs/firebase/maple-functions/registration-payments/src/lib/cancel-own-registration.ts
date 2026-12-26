@@ -38,6 +38,7 @@ import { Square, type SquareSecrets, type SquareStrings } from '@maple/firebase/
 import {
   formatCentsAsDollars,
   hasOpenCancellationRequest,
+  isMovedAway,
   registrationRefundParts,
   type CancellationHandOffReason,
   type Class,
@@ -86,6 +87,9 @@ export async function cancelOwnRegistrationAt(
   if (!registration) return { outcome: 'in-progress' };
 
   try {
+    // Staff moved it to another class while we were looking. It is not
+    // cancelled: trying again finds the registration on the new class.
+    if (isMovedAway(registration)) return { outcome: 'in-progress' };
     // The other tab, or staff, may have finished while we were looking.
     const already = settledOutcome(registration);
     if (already) return already;

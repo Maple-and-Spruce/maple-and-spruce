@@ -47,6 +47,7 @@ function SeatNotes({
   const leftOut = [
     breakdown.refunded > 0 && `${breakdown.refunded} refunded`,
     breakdown.neverPaid > 0 && `${breakdown.neverPaid} never paid`,
+    breakdown.moved > 0 && `${breakdown.moved} moved to another class`,
     breakdown.cancelled > 0 && `${breakdown.cancelled} cancelled`,
     breakdown.onAnotherStatement > 0 &&
       `${breakdown.onAnotherStatement} on another statement`,
@@ -127,9 +128,11 @@ export function StatementLinesTable({
             <TableRow key={adjustment.registrationId}>
               <TableCell colSpan={4}>
                 <Typography variant="body2">
-                  Refund after payout: {adjustment.className}
+                  {adjustment.kind === 'moved' ? 'Moved to another class' : 'Refund'} after payout:{' '}
+                  {adjustment.className}
                   {adjustment.refundedAt &&
                     ` (refunded ${formatSessionDate(adjustment.refundedAt)})`}
+                  {adjustment.movedAt && ` (moved ${formatSessionDate(adjustment.movedAt)})`}
                 </Typography>
               </TableCell>
               <TableCell align="right">{formatMoney(adjustment.shareCents)}</TableCell>

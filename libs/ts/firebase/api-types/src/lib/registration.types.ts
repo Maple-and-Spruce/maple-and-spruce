@@ -92,6 +92,50 @@ export interface CancelRegistrationResponse {
 }
 
 // ============================================================================
+// Move Registration to another class (Admin)
+// ============================================================================
+
+export interface GetRegistrationMoveTargetsRequest {
+  /** The registration to move. */
+  id: string;
+}
+
+/** A class the registration could move to: published, ahead, with room for it. */
+export interface RegistrationMoveTarget {
+  classId: string;
+  name: string;
+  /** The first session. */
+  startsAt: Date;
+  sessionCount: number;
+  /** Per spot, before tax. */
+  priceCents: number;
+  openSpots: number;
+}
+
+export interface GetRegistrationMoveTargetsResponse {
+  /** Soonest first. */
+  targets: RegistrationMoveTarget[];
+}
+
+export interface MoveRegistrationRequest {
+  id: string;
+  targetClassId: string;
+  /** Email the customer that their spot on the new class is reserved. */
+  emailCustomer: boolean;
+  /** Added to the staff notes on both registrations, e.g. how a price difference is settled. */
+  note?: string;
+}
+
+export interface MoveRegistrationResponse {
+  /** The original, now cancelled without a refund. */
+  original: Registration;
+  /** The new one, holding the seat and the payment. */
+  registration: Registration;
+  /** Whether an email to the customer was queued. */
+  emailed: boolean;
+}
+
+// ============================================================================
 // Calculate Registration Cost (Public - for checkout form)
 // ============================================================================
 

@@ -15,7 +15,7 @@ vi.mock('@maple/ts/firebase/firebase-config', () => ({
 }));
 
 import { queryWrapper } from './testing/query-wrapper';
-import { useRegistrations } from './useRegistrations';
+import { useRegistrationMoveTargets, useRegistrations } from './useRegistrations';
 
 type Row = { id: string; status: string; refundedAmountCents?: number };
 let stored: Row[];
@@ -131,5 +131,64 @@ describe('useRegistrations', () => {
     expect(rows(result.current.counts.registrationsState)).toHaveLength(2);
     // Both use one request.
     await waitFor(() => expect(mocks.calls['registrations/getRegistrations']).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('moving a registration to another class', () => {
+  const original = { id: 'a', status: 'cancelled', classId: 'old', movedToRegistrationId: 'c' };
+  const registration = { id: 'c', status: 'confirmed', classId: 'new' };
+  const move = { id: 'a', targetClassId: 'new', emailCustomer: true };
+
+  it('shows both sides of the move without reloading the list on screen', async () => {
+    const { result } = await open();
+    mocks.calls['registrations/moveRegistration'] = vi.fn(async () => ({
+      data: { original, registration, emailed: true },
+    }));
+    await act(async () => {
+      expect((await result.current.moveRegistration(move)).emailed).toBe(true);
+    });
+    await waitFor(() =>
+      expect(rows(result.current.registrationsState)).toEqual([
+        'c:confirmed', 'a:cancelled', 'b:confirmed',
+      ])
+    );
+    expect(mocks.calls['registrations/getRegistrations']).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the new one off a roster it is not on, and refreshes the one it is', async () => {
+    const { wrapper } = queryWrapper();
+    const { result } = renderHook(
+      () => ({
+        from: useRegistrations({ classId: 'old' }),
+        to: useRegistrations({ classId: 'new' }),
+      }),
+      { wrapper }
+    );
+    await waitFor(() => expect(rows(result.current.to.registrationsState)).toHaveLength(2));
+    const list = mocks.calls['registrations/getRegistrations'];
+    list.mockClear();
+    mocks.calls['registrations/moveRegistration'] = vi.fn(async () => ({
+      data: { original, registration, emailed: false },
+    }));
+    await act(() => result.current.from.moveRegistration(move));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    expect(list.mock.calls[0][0]).toMatchObject({ classId: 'new' });
+    expect(rows(result.current.from.registrationsState)).toEqual(['a:cancelled', 'b:confirmed']);
+  });
+
+  it('loads the classes only once a registration is being moved', async () => {
+    const targets = vi.fn(async () => ({ data: { targets: [{ classId: 'new' }] } }));
+    mocks.calls['registrations/getRegistrationMoveTargets'] = targets;
+    const { wrapper } = queryWrapper();
+    const { result, rerender } = renderHook(
+      ({ id }: { id: string | null }) => useRegistrationMoveTargets(id),
+      { wrapper, initialProps: { id: null as string | null } }
+    );
+    expect(result.current.status).toBe('idle');
+    expect(targets).not.toHaveBeenCalled();
+    rerender({ id: 'a' });
+    await waitFor(() =>
+      expect(result.current).toEqual({ status: 'success', data: [{ classId: 'new' }] })
+    );
   });
 });

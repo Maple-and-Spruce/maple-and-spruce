@@ -24,6 +24,7 @@ import type {
 } from '@maple/ts/domain';
 import { formatPrivateHourStart } from '@maple/ts/domain';
 import { RegistrationNoteLine } from './RegistrationNoteLine';
+import { registrationStatusChip } from './registration-status';
 
 interface RegistrationListProps {
   registrationsState: RequestState<Registration[]>;
@@ -45,27 +46,19 @@ function formatDate(date: Date | string): string {
   });
 }
 
-function getStatusColor(
-  status: string
-): 'success' | 'warning' | 'error' | 'default' | 'info' {
-  switch (status) {
-    case 'confirmed':
-      return 'success';
-    case 'pending':
-      return 'warning';
-    case 'cancelled':
-      return 'error';
-    case 'refunded':
-      return 'info';
-    case 'no-show':
-      return 'default';
-    default:
-      return 'default';
-  }
-}
-
 function getSourceLabel(source: RegistrationSource): string {
   return source === 'pos' ? 'POS' : 'Web';
+}
+
+/** "to Wheel Pottery" for one moved away, "moved from …" for the one it became. */
+function moveCaption(
+  registration: Registration,
+  classNames: ReadonlyMap<string, string>
+): string {
+  const { movedToClassId, movedFromClassId } = registration;
+  return movedToClassId
+    ? `to ${classNames.get(movedToClassId) ?? 'another class'}`
+    : `moved from ${classNames.get(movedFromClassId ?? '') ?? 'another class'}`;
 }
 
 export function RegistrationList({
@@ -153,11 +146,17 @@ export function RegistrationList({
               </TableCell>
               <TableCell>{formatCents(registration.pricePaidCents)}</TableCell>
               <TableCell>
-                <Chip
-                  label={registration.status}
-                  size="small"
-                  color={getStatusColor(registration.status)}
-                />
+                <Chip size="small" {...registrationStatusChip(registration)} />
+                {(registration.movedToClassId ||
+                  registration.movedFromClassId) && (
+                  <Typography
+                    variant="caption"
+                    color="textSecondary"
+                    component="div"
+                  >
+                    {moveCaption(registration, classMap)}
+                  </Typography>
+                )}
               </TableCell>
               <TableCell>
                 <Chip

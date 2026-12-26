@@ -1835,7 +1835,7 @@ const instructorPayoutPaidHtml = `<!DOCTYPE html>
       {{/each}}
       {{#each adjustments}}
       <tr>
-        <td>Refund after an earlier payment: {{className}}</td>
+        <td>{{#if moved}}Student moved to another class{{else}}Refund{{/if}} after an earlier payment: {{className}}</td>
         <td style="text-align: right; white-space: nowrap;">{{amount}}</td>
       </tr>
       {{/each}}

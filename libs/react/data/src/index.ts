@@ -118,6 +118,7 @@ export { useFeatureFlags } from './lib/useFeatureFlags';
 export { useDiscounts, type UseDiscountsFilters } from './lib/useDiscounts';
 export {
   useRegistrations,
+  useRegistrationMoveTargets,
   type UseRegistrationsFilters,
 } from './lib/useRegistrations';
 export { useRegistrationHistory } from './lib/useRegistrationHistory';

@@ -22,6 +22,7 @@ export {
   useClassCategories,
   useDiscounts,
   useRegistrations,
+  useRegistrationMoveTargets,
   useRegistrationHistory,
   useClassWaitlist,
   useClassWaitlistCounts,

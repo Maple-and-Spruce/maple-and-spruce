@@ -3,11 +3,17 @@
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  RequestState,
   Registration,
   UpdateRegistrationInput,
   RegistrationStatus,
   RegistrationSource,
 } from '@maple/ts/domain';
+import type {
+  MoveRegistrationRequest,
+  MoveRegistrationResponse,
+  RegistrationMoveTarget,
+} from '@maple/ts/firebase/api-types';
 import {
   createClient,
   registrationPaymentsApi,
@@ -21,6 +27,7 @@ const api = createClient(registrationsApi, callRoute);
 const payments = createClient(registrationPaymentsApi, callRoute);
 
 const REGISTRATIONS_KEY = ['registrations'];
+const MOVE_TARGETS_KEY = ['registrationMoveTargets'];
 
 /**
  * Filters for fetching registrations
@@ -97,10 +104,56 @@ export function useRegistrations(
         void queryClient.invalidateQueries({ queryKey: WAITLIST_KEY });
         return { registration, refundId };
       },
+
+      /** Move it to another class. The new registration joins this list if it belongs on it. */
+      moveRegistration: async (
+        request: MoveRegistrationRequest
+      ): Promise<MoveRegistrationResponse> => {
+        const moved = await api.moveRegistration(request);
+        await saved(moved.original);
+        const { registration } = moved;
+        const belongs =
+          (!classId || classId === registration.classId) &&
+          (!status || status === registration.status) &&
+          (!customerEmail || customerEmail === registration.customerEmail) &&
+          (!source || source === registration.source);
+        if (belongs) {
+          queryClient.setQueryData<Registration[]>(key, (registrations) =>
+            registrations?.some((r) => r.id === registration.id)
+              ? registrations
+              : registrations && [registration, ...registrations]
+          );
+        }
+        // Every other list, the other class's roster among them.
+        void queryClient.invalidateQueries({
+          queryKey: REGISTRATIONS_KEY,
+          predicate: (other) => JSON.stringify(other.queryKey) !== JSON.stringify(key),
+        });
+        void queryClient.invalidateQueries({ queryKey: MOVE_TARGETS_KEY });
+        void queryClient.invalidateQueries({ queryKey: WAITLIST_KEY });
+        return moved;
+      },
     };
   }, [queryClient, classId, status, customerEmail, source]);
 
   const remembered = useRequestState(query, 'Failed to fetch registrations');
   const fresh = useConfirmedRequestState(query, 'Failed to fetch registrations');
   return { registrationsState: confirmed ? fresh : remembered, ...writes };
+}
+
+/**
+ * The classes a registration could move to, soonest first. `null` fetches
+ * nothing. Confirmed: open spots remembered from earlier may be gone.
+ */
+export function useRegistrationMoveTargets(
+  registrationId: string | null
+): RequestState<RegistrationMoveTarget[]> {
+  const query = useQuery({
+    queryKey: [...MOVE_TARGETS_KEY, registrationId],
+    queryFn: async () =>
+      (await api.getRegistrationMoveTargets({ id: registrationId as string })).targets,
+    enabled: registrationId !== null,
+    staleTime: 0,
+  });
+  return useConfirmedRequestState(query, 'Failed to load the classes');
 }

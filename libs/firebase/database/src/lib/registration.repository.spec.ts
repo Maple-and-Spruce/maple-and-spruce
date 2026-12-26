@@ -777,6 +777,35 @@ describe('RegistrationRepository', () => {
     });
   });
 
+  describe('moves between classes', () => {
+    it('reads the links back, on either side', () => {
+      const movedAt = new Date('2026-12-20T15:00:00Z');
+      const read = (overrides: Record<string, unknown>) =>
+        RegistrationRepository.fromSnapshot(
+          mockDocSnapshot('reg-1', firestoreRegData(overrides)) as never
+        );
+      expect(
+        read({ movedToRegistrationId: 'reg-2', movedToClassId: 'class-2', movedAt })
+      ).toMatchObject({ movedToRegistrationId: 'reg-2', movedToClassId: 'class-2', movedAt });
+      expect(
+        read({ movedFromRegistrationId: 'reg-0', movedFromClassId: 'class-0' })
+      ).toMatchObject({ movedFromRegistrationId: 'reg-0', movedFromClassId: 'class-0' });
+      expect(read({})?.movedToRegistrationId).toBeUndefined();
+    });
+
+    it('finds the ones moved away with a single-field query', async () => {
+      const where = vi.fn().mockReturnValue({
+        get: vi.fn().mockResolvedValue({
+          docs: [mockDocSnapshot('reg-1', firestoreRegData({ movedToRegistrationId: 'reg-2' }))],
+        }),
+      });
+      vi.mocked(db.collection).mockReturnValue({ where } as never);
+      const found = await RegistrationRepository.findMovedAway();
+      expect(where).toHaveBeenCalledWith('movedToRegistrationId', '>', '');
+      expect(found.map((r) => r.id)).toEqual(['reg-1']);
+    });
+  });
+
   describe('note alert claim (#327)', () => {
     const at = new Date('2026-11-08T15:00:00Z');
 

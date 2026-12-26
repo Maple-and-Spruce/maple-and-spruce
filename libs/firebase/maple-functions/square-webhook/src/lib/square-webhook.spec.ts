@@ -1194,6 +1194,22 @@ describe('handleRefundEvent (#144)', () => {
     expect(result.details).toContain('vanished');
   });
 
+  it('refunds the registration that holds the payment after a move, not the original', async () => {
+    const original = confirmedRegistration({
+      id: 'reg-0',
+      status: 'cancelled',
+      movedToRegistrationId: 'reg-1',
+    });
+    mocks.findAllBySquarePaymentId.mockResolvedValue([original, stored]);
+
+    const result = await handleRefundEvent(completed('rf-1', 6360));
+
+    expect(result.action).toBe('refunded');
+    expect(mocks.applySquareRefund).toHaveBeenCalledTimes(1);
+    expect(mocks.applySquareRefund).toHaveBeenCalledWith('reg-1', expect.anything());
+    expect(mocks.flagSquareRefundForReview).not.toHaveBeenCalled();
+  });
+
   it('flags a single POS registration instead of applying the refund', async () => {
     stored = confirmedRegistration({ source: 'pos' });
     const result = await handleRefundEvent(completed('rf-1', 6360));

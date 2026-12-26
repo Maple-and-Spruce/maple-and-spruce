@@ -97,6 +97,11 @@ function docToRegistration(
     cancellationRequestedAt: data.cancellationRequestedAt
       ? toDate(data.cancellationRequestedAt)
       : undefined,
+    movedToRegistrationId: data.movedToRegistrationId ?? undefined,
+    movedToClassId: data.movedToClassId ?? undefined,
+    movedAt: data.movedAt ? toDate(data.movedAt) : undefined,
+    movedFromRegistrationId: data.movedFromRegistrationId ?? undefined,
+    movedFromClassId: data.movedFromClassId ?? undefined,
     confirmationNumber: data.confirmationNumber,
     // Default to 'web' so registrations created before the source field
     // existed (all of which were web checkouts) read back with a usable value.
@@ -414,15 +419,26 @@ export const RegistrationRepository = {
         await tx.get(db.collection(COLLECTION).doc(id))
       );
       if (!current) return undefined;
-      const heldUntil = (await tx.get(lockRef)).data()?.['heldUntil'];
-      if (heldUntil && toDate(heldUntil).getTime() > now.getTime()) {
-        return undefined;
-      }
+      if (await this.isCancellationHeld(tx, id, now)) return undefined;
       tx.set(lockRef, {
         heldUntil: new Date(now.getTime() + CANCELLATION_LEASE_MS),
       });
       return current;
     });
+  },
+
+  /**
+   * Whether a cancellation holds this registration, read inside a caller's
+   * transaction. Taking the hold writes the document read here, so one taken
+   * while that transaction runs makes it start over and see it.
+   */
+  async isCancellationHeld(
+    tx: FirebaseFirestore.Transaction,
+    id: string,
+    now: Date
+  ): Promise<boolean> {
+    const heldUntil = (await tx.get(cancellationLockRef(id))).data()?.['heldUntil'];
+    return Boolean(heldUntil) && toDate(heldUntil).getTime() > now.getTime();
   },
 
   /** Give the hold back. Never throws: it runs out on its own anyway. */
@@ -546,6 +562,21 @@ export const RegistrationRepository = {
     const snapshot = await db
       .collection(COLLECTION)
       .where('refundedAmountCents', '>', 0)
+      .get();
+    return snapshot.docs
+      .map((doc) => docToRegistration(doc))
+      .filter((r): r is Registration => r !== undefined);
+  },
+
+  /**
+   * Every registration moved to another class. Payouts look for ones whose
+   * original class was already paid out. A single range filter → automatic
+   * single-field index.
+   */
+  async findMovedAway(): Promise<Registration[]> {
+    const snapshot = await db
+      .collection(COLLECTION)
+      .where('movedToRegistrationId', '>', '')
       .get();
     return snapshot.docs
       .map((doc) => docToRegistration(doc))
@@ -690,6 +721,13 @@ export const RegistrationRepository = {
       'updatedAt',
       now
     );
+  },
+
+  /** A registration read inside a caller's own transaction. */
+  fromSnapshot(
+    snapshot: FirebaseFirestore.DocumentSnapshot
+  ): Registration | undefined {
+    return docToRegistration(snapshot);
   },
 
   /**

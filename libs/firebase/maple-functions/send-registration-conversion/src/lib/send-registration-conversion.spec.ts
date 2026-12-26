@@ -49,6 +49,15 @@ describe('shouldEmitPurchase', () => {
     expect(shouldEmitPurchase(confirmed, { ...confirmed })).toBe(false);
   });
 
+  it('does not count a registration moved from another class as a second sale', () => {
+    expect(
+      shouldEmitPurchase(undefined, {
+        ...confirmed,
+        movedFromRegistrationId: 'reg-original',
+      }),
+    ).toBe(false);
+  });
+
   it('does not fire while still pending', () => {
     expect(
       shouldEmitPurchase(undefined, { ...confirmed, status: 'pending' }),

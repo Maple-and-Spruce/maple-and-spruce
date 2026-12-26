@@ -14,19 +14,30 @@ import type {
   RegistrationSource,
   RegistrationStatus,
 } from '@maple/ts/domain';
+import { describeClassForMove } from '@maple/ts/domain';
 import {
   RegistrationList,
   RegistrationDetailDialog,
 } from '@maple/react/registrations';
-import { useRegistrations, useRegistrationHistory, useClasses } from '../../../hooks';
+import {
+  useRegistrations,
+  useRegistrationMoveTargets,
+  useRegistrationHistory,
+  useClasses,
+} from '../../../hooks';
+import type { MoveChoice } from '@maple/react/registrations';
 import type { UseRegistrationsFilters } from '@maple/react/data';
 
 export default function RegistrationsPage() {
   // Filters
   const [filters, setFilters] = useState<UseRegistrationsFilters>({});
 
-  const { registrationsState, cancelRegistration, updateRegistration } =
-    useRegistrations(filters, { confirmed: true }); // refunds are made here
+  const {
+    registrationsState,
+    cancelRegistration,
+    updateRegistration,
+    moveRegistration,
+  } = useRegistrations(filters, { confirmed: true }); // refunds are made here
 
   // Fetch all classes for name lookup
   const { classesState } = useClasses();
@@ -78,6 +89,19 @@ export default function RegistrationsPage() {
     [cancelRegistration, refetchHistory]
   );
 
+  const [isPickingMove, setIsPickingMove] = useState(false);
+  const moveTargetsState = useRegistrationMoveTargets(
+    isPickingMove ? selectedId : null
+  );
+  const handleMove = useCallback(
+    async (id: string, choice: MoveChoice) => {
+      const moved = await moveRegistration({ id, ...choice });
+      void refetchHistory();
+      return moved;
+    },
+    [moveRegistration, refetchHistory]
+  );
+
   const handleUpdateStaffNotes = useCallback(
     async (id: string, staffNotes: string) => {
       await updateRegistration({ id, staffNotes });
@@ -87,6 +111,13 @@ export default function RegistrationsPage() {
 
   const classMap = useMemo(
     () => new Map(classes.map((c) => [c.id, c.name])),
+    [classes]
+  );
+  const classLabel = useCallback(
+    (id: string) => {
+      const found = classes.find((c) => c.id === id);
+      return found && describeClassForMove(found);
+    },
     [classes]
   );
 
@@ -192,6 +223,10 @@ export default function RegistrationsPage() {
         historyState={historyState}
         onCancel={handleCancel}
         onUpdateStaffNotes={handleUpdateStaffNotes}
+        classLabel={classLabel}
+        moveTargetsState={moveTargetsState}
+        onMovePickerOpen={setIsPickingMove}
+        onMove={handleMove}
       />
     </>
   );

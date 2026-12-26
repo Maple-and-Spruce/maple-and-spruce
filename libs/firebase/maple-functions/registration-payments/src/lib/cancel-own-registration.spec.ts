@@ -257,6 +257,15 @@ describe('cancelOwnRegistration', () => {
     expect(mocks.releaseCancellation).not.toHaveBeenCalled();
   });
 
+  it('does not say cancelled when staff moved it to another class meanwhile', async () => {
+    mocks.claimCancellation.mockResolvedValue(
+      registration({ status: 'cancelled', movedToRegistrationId: 'reg-2' })
+    );
+    expect(await cancel()).toEqual({ outcome: 'in-progress' });
+    expect(mocks.refundPayment).not.toHaveBeenCalled();
+    expect(mocks.releaseCancellation).toHaveBeenCalled();
+  });
+
   it('goes by the registration as it is once held', async () => {
     mocks.claimCancellation.mockResolvedValue(
       registration({ status: 'refunded', refundedAmountCents: 5300 })
