@@ -89,14 +89,16 @@ function clockLabel(minutes: number): string {
  * availability Katie should know she now has. Widening an existing block is
  * never done from here: it changes every future week on that weekday, which is
  * the scheduling form's question to ask, not a one-click default.
+ *
+ * Online lessons need no block, so there is nothing to plan.
  */
 export function planFillBlock(
   blocks: LessonBlock[],
   instructors: Instructor[],
-  like: Pick<Lesson, 'teacherId' | 'durationMinutes'>,
+  like: Pick<Lesson, 'teacherId' | 'durationMinutes' | 'virtual'>,
   scheduledAts: Date[]
 ): { blockStrategy?: BlockStrategy; note?: string; blocked?: string } {
-  if (scheduledAts.length === 0) return {};
+  if (like.virtual || scheduledAts.length === 0) return {};
   const plan = planBlockAttribution(blocks, {
     teacherId: like.teacherId,
     scheduledAt: scheduledAts[0],

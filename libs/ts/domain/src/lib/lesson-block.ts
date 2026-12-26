@@ -99,16 +99,17 @@ export function lessonFitsBlock(
  * Is a lesson "unattributed" — i.e. needs a block? True when it has no
  * `blockId`, or its block no longer exists / belongs to another teacher / no
  * longer covers the lesson's weekday+time. Powers the UI flag Katie uses to
- * migrate grandfathered (pre-block) lessons.
+ * migrate grandfathered (pre-block) lessons. An online lesson never needs one.
  */
 export function isLessonUnattributed(
   lesson: Pick<
     Lesson,
-    'blockId' | 'teacherId' | 'scheduledAt' | 'durationMinutes'
+    'blockId' | 'teacherId' | 'scheduledAt' | 'durationMinutes' | 'virtual'
   >,
   blocks: LessonBlock[],
   timeZone: string = DEFAULT_LESSON_TIME_ZONE
 ): boolean {
+  if (lesson.virtual) return false;
   if (!lesson.blockId) return true;
   const block = blocks.find((b) => b.id === lesson.blockId);
   if (!block) return true;

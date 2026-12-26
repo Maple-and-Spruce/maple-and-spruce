@@ -393,7 +393,7 @@ export const LessonNotes: Story = {
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 
     await openMenu(rowOf(canvasElement, 'Oct 13'));
-    await pick('In person');
+    await pick('Make in person');
     await expect(args.actions.onInPerson).toHaveBeenCalled();
   },
 };

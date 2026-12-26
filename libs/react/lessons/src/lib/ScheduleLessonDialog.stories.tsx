@@ -448,3 +448,55 @@ export const MoveButtonPutsAnOutsideTimeBackInTheBlock: Story = {
     expect(input.blockId).toBe(mockLessonBlockTuesday.id);
   },
 };
+
+/** Online: any time saves, with no block or room to pick and none sent. */
+export const OnlineLessonNeedsNoRoomOrBlock: Story = {
+  args: {
+    open: true,
+    isSubmitting: false,
+    now: SATURDAY_NOON,
+    // No blocks at all, which an in-person lesson could not be saved with.
+    blocks: [],
+  },
+  play: async ({ args }) => {
+    const canvas = await waitForDialog();
+    const dialog = within(canvas.getByRole('dialog'));
+    await expect(dialog.getByLabelText(/^room/i)).toBeInTheDocument();
+
+    await userEvent.click(dialog.getByRole('switch', { name: 'Online lesson' }));
+
+    await expect(dialog.queryByLabelText(/^room/i)).not.toBeInTheDocument();
+    await expect(dialog.queryByText(/no lesson blocks/i)).not.toBeInTheDocument();
+    await expect(dialog.queryByText(/no block covers/i)).not.toBeInTheDocument();
+
+    await userEvent.click(
+      canvas.getByRole('button', { name: /schedule lesson/i }),
+    );
+    await waitFor(() => expect(args.onCreateSingle).toHaveBeenCalledTimes(1));
+    const input = lastSingleCall(args);
+    await expect(input).toMatchObject({ virtual: true, blockId: null });
+    await expect(input.room).toBeUndefined();
+    await expect(input.blockStrategy).toBeUndefined();
+  },
+};
+
+/** Lessons go online one at a time, so a series has no switch. */
+export const SeriesHasNoOnlineSwitch: Story = {
+  args: { open: true, isSubmitting: false },
+  play: async ({ args }) => {
+    const canvas = await waitForDialog();
+    const dialog = within(canvas.getByRole('dialog'));
+    await userEvent.click(dialog.getByRole('switch', { name: 'Online lesson' }));
+    await userEvent.click(
+      canvas.getByRole('button', { name: /recurring series/i }),
+    );
+    await expect(dialog.queryByRole('switch')).not.toBeInTheDocument();
+    await expect(dialog.getByLabelText(/^room/i)).toBeInTheDocument();
+
+    await userEvent.click(canvas.getByRole('button', { name: /schedule 8 lessons/i }));
+    await waitFor(() => expect(args.onCreateSeries).toHaveBeenCalledTimes(1));
+    await expect(args.onCreateSeries).toHaveBeenCalledWith(
+      expect.objectContaining({ room: 'spruce', blockId: mockLessonBlock.id }),
+    );
+  },
+};

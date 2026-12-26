@@ -9,8 +9,9 @@
  * week along with every later one, cancel (optionally rescheduling with a
  * credit, #209), weather, or delete.
  * A lesson rescheduled with a credit says **Credit**. **Weather** (#210)
- * reschedules a lesson with a credit or holds it online; a lesson held online
- * says **Online** and offers to bring it back **In person**.
+ * reschedules a lesson with a credit or holds it online. **Make online** holds
+ * one online for any other reason; it then says **Online** and offers **Make in
+ * person**.
  */
 import {
   Alert,

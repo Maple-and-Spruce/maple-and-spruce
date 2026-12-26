@@ -575,7 +575,8 @@ export default function StudentDetailPage() {
     } catch (err) {
       const message =
         errorMessageFor(err, 'Could not update the lesson');
-      if (virtual) setCancelError(message);
+      // The weather dialog shows its own error; the ⋮ menu has only the page.
+      if (cancellingLesson) setCancelError(message);
       else setActivityError(message);
     } finally {
       setPendingLessonId(null);
@@ -778,6 +779,7 @@ export default function StudentDetailPage() {
     onRestore: (lesson) => setLessonStatus(lesson, 'scheduled'),
     onReschedule: openCancel,
     onWeather: openWeather,
+    onOnline: (lesson) => setVirtual(lesson, true),
     onInPerson: (lesson) => setVirtual(lesson, false),
     onDelete: (lesson) => setDeletingLesson(lesson),
   };
@@ -884,7 +886,7 @@ export default function StudentDetailPage() {
           cardLabel={cardLabel}
           chargeBlocked={chargeBlocked}
           busy={paying}
-          error={payError}
+          error={payError ?? activityError}
           notice={payNotice}
           onMove={handleMoveNext}
           onPushBack={handlePushBackNext}
