@@ -157,6 +157,8 @@ export interface ClassInstructorStatement
   paidOn?: string;
   paymentMethod?: ClassInstructorPaymentMethod;
   paymentReference?: string;
+  /** When the paid summary was emailed to the instructor. Set once, so it is never sent twice. */
+  summaryEmailedAt?: Date;
   voidedAt?: Date;
   createdAt: Date;
   updatedAt: Date;

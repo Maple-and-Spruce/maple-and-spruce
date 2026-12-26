@@ -1,11 +1,16 @@
 'use client';
 
 import { useCallback, useMemo } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ClassInstructorStatement } from '@maple/ts/domain';
-import type { MarkClassInstructorStatementPaidRequest } from '@maple/ts/firebase/api-types';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { ClassInstructorStatement, PayoutEmailOutcome } from '@maple/ts/domain';
+import type {
+  MarkClassInstructorStatementPaidRequest,
+  RecordClassInstructorPaymentRequest,
+  RecordClassInstructorPaymentResponse,
+} from '@maple/ts/firebase/api-types';
 import { createClient, payoutsApi } from '@maple/ts/firebase/api-contract';
 import { callRoute } from './call-route';
+import { INBOX_KEY } from './lesson-keys';
 import { useLiveRequestState } from './use-request-state';
 
 const api = createClient(payoutsApi, callRoute);
@@ -16,6 +21,14 @@ const STATEMENTS_KEY = ['classInstructorPayouts'];
 /** Records a payment made in Square. Moves no money. */
 const recordStatementPaid = (input: MarkClassInstructorStatementPaidRequest) =>
   api.markClassInstructorStatementPaid(input);
+
+/** The Home Inbox lists who is waiting to be paid, so it moves with these. */
+const refreshPayouts = async (queryClient: QueryClient): Promise<void> => {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: STATEMENTS_KEY }),
+    queryClient.invalidateQueries({ queryKey: INBOX_KEY }),
+  ]);
+};
 
 /**
  * Class-instructor payouts: where each instructor stands (finished sessions
@@ -43,7 +56,7 @@ export function useClassInstructorPayouts({ throughDate }: { throughDate?: strin
   });
 
   const writes = useMemo(() => {
-    const refresh = () => queryClient.invalidateQueries({ queryKey: STATEMENTS_KEY });
+    const refresh = () => refreshPayouts(queryClient);
     return {
       generateStatement: async (instructorId: string): Promise<ClassInstructorStatement> => {
         const { statement } = await api.generateClassInstructorStatement({
@@ -55,9 +68,24 @@ export function useClassInstructorPayouts({ throughDate }: { throughDate?: strin
       },
       markStatementPaid: async (
         input: MarkClassInstructorStatementPaidRequest
-      ): Promise<void> => {
-        await recordStatementPaid(input);
+      ): Promise<PayoutEmailOutcome> => {
+        const { email } = await recordStatementPaid(input);
         await refresh();
+        return email;
+      },
+      /**
+       * "I paid this": one statement, generated and marked paid together.
+       * Refreshes whatever happens: a refusal means the page was out of date,
+       * and a lost reply may still have been recorded.
+       */
+      recordPayment: async (
+        input: RecordClassInstructorPaymentRequest
+      ): Promise<RecordClassInstructorPaymentResponse> => {
+        try {
+          return await api.recordClassInstructorPayment(input);
+        } finally {
+          void refresh();
+        }
       },
       voidStatement: async (id: string): Promise<void> => {
         await api.voidClassInstructorStatement({ id });
@@ -83,9 +111,10 @@ export function useClassInstructorStatement(id: string) {
   });
 
   const markStatementPaid = useCallback(
-    async (input: MarkClassInstructorStatementPaidRequest): Promise<void> => {
-      await recordStatementPaid(input);
-      await queryClient.invalidateQueries({ queryKey: STATEMENTS_KEY });
+    async (input: MarkClassInstructorStatementPaidRequest): Promise<PayoutEmailOutcome> => {
+      const { email } = await recordStatementPaid(input);
+      await refreshPayouts(queryClient);
+      return email;
     },
     [queryClient]
   );

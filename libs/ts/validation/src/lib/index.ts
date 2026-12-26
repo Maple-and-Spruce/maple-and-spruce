@@ -22,8 +22,10 @@ export { payoutValidation } from './payout.validation';
 export {
   generateClassInstructorStatementValidation,
   markClassInstructorStatementPaidValidation,
+  recordClassInstructorPaymentValidation,
   type GenerateClassInstructorStatementInput,
   type MarkClassInstructorStatementPaidInput,
+  type RecordClassInstructorPaymentInput,
 } from './class-instructor-statement.validation';
 export { inventoryMovementValidation } from './inventory-movement.validation';
 export { syncConflictResolutionValidation } from './sync-conflict.validation';
