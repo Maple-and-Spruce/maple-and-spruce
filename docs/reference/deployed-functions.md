@@ -213,6 +213,9 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
   `payouts/markClassInstructorStatementPaid`, `payouts/voidClassInstructorStatement`.
   Preview and generate take an optional `throughDate` instead of a month (#344): a statement
   can be made any time for the finished sessions no statement has claimed.
+  `payouts/recordClassInstructorPayment` generates and marks paid in one transaction, for the
+  exact amount the page showed. Both ways of marking paid can email the instructor a summary
+  (`instructor-payout-paid` template).
   It computes and records; it never moves money.
   - Artist consignment payouts (legacy #313), formerly `getPayouts` / `generatePayout` /
     `markPayoutPaid`: `payouts/getArtistPayouts` (filters: artistId, status),

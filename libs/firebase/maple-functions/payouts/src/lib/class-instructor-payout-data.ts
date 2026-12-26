@@ -1,6 +1,6 @@
 /**
  * Loads what `buildOnDemandStatementDraft` needs: instructors, the classes
- * with a session up to the current month (back to the payout start month)
+ * with a session that has ended (back to the payout start month)
  * and their registrations, any refunded or moved-away
  * registration's class, the ledger entries already claimed for those
  * registrations, and which of those entries' statements are paid.
@@ -17,6 +17,9 @@ import {
 } from '@maple/firebase/database';
 import {
   buildOnDemandStatementDraft,
+  classSeatBreakdown,
+  getSessionEndTime,
+  instructorPayoutDue,
   instructorReadiness,
   isInStatementWindow,
   monthKeyInStudioZone,
@@ -24,10 +27,13 @@ import {
   statementCoverage,
   zonedDateKey,
   type Class,
+  type ClassSeatBreakdown,
   type ClassInstructorStatement,
   type ClassInstructorStatementDraft,
   type Instructor,
+  type InstructorPayoutDue,
   type Registration,
+  type StatementClassLine,
 } from '@maple/ts/domain';
 import type { ClassInstructorPayoutPreview } from '@maple/ts/firebase/api-types';
 
@@ -37,18 +43,30 @@ export interface PayoutMonthData {
   registrationsByClass: Record<string, Registration[]>;
 }
 
-/** Whether any of a class's sessions could land on `month`'s statement. */
-function taughtInWindow(classEntity: Class, month: string): boolean {
-  return classEntity.sessions.some((s) =>
-    isInStatementWindow(monthKeyInStudioZone(new Date(s.dateTime)), month)
+/**
+ * Whether any of a class's sessions could land on a statement made now. One
+ * that hasn't ended can't, so its registrations aren't read.
+ */
+function taughtInWindow(classEntity: Class, now: Date): boolean {
+  const month = monthKeyInStudioZone(now);
+  return classEntity.sessions.some(
+    (s) =>
+      isInStatementWindow(monthKeyInStudioZone(new Date(s.dateTime)), month) &&
+      getSessionEndTime(s, classEntity.durationMinutes) <= now
   );
 }
 
+export interface LoadPayoutOptions {
+  instructorId?: string;
+  /** Skip everyone who isn't a contract instructor, and their registrations. */
+  contractorsOnly?: boolean;
+}
+
 export async function loadPayoutMonthData(
-  month: string,
-  instructorId?: string
+  now: Date,
+  { instructorId, contractorsOnly = false }: LoadPayoutOptions = {}
 ): Promise<PayoutMonthData> {
-  const [allInstructors, allClasses, refunded, movedAway] = await Promise.all([
+  const [everyInstructor, allClasses, refunded, movedAway] = await Promise.all([
     instructorId
       ? InstructorRepository.findById(instructorId).then((i) => (i ? [i] : []))
       : InstructorRepository.findAll(),
@@ -57,8 +75,14 @@ export async function loadPayoutMonthData(
     RegistrationRepository.findMovedAway(),
   ]);
 
-  const taught = allClasses.filter((c) => c.instructorId);
-  const inWindow = taught.filter((c) => taughtInWindow(c, month));
+  const allInstructors = contractorsOnly
+    ? everyInstructor.filter((i) => i.isContractor === true)
+    : everyInstructor;
+  const payable = new Set(allInstructors.map((i) => i.id));
+  const taught = allClasses.filter(
+    (c) => c.instructorId && (!contractorsOnly || payable.has(c.instructorId))
+  );
+  const inWindow = taught.filter((c) => taughtInWindow(c, now));
   const registrations = await Promise.all(
     inWindow.map((c) => RegistrationRepository.findByClassId(c.id))
   );
@@ -136,9 +160,10 @@ export async function buildDrafts(
 export function buildPreviews(
   drafts: ClassInstructorStatementDraft[],
   statements: ClassInstructorStatement[],
-  instructors: Instructor[],
+  data: PayoutMonthData,
   now: Date
 ): ClassInstructorPayoutPreview[] {
+  const { instructors } = data;
   const year = Number(zonedDateKey(now).slice(0, 4));
   const instructorById = new Map(instructors.map((i) => [i.id, i]));
   const draftById = new Map(drafts.map((d) => [d.instructorId, d]));
@@ -175,11 +200,64 @@ export function buildPreviews(
         owedCents:
           draft.totalOwedCents + pendingStatements.reduce((t, s) => t + s.totalOwedCents, 0),
         paidThisYearCents: paidTotalForYear(own, instructorId, year),
+        seatsByClass: seatsByClass(draft.classes, data),
+        instructorEmail: instructor?.email?.trim() || null,
         // A warning only: generating a statement is unaffected.
         ...(readiness?.kind === 'not-ready' && { readinessMissing: readiness.missing }),
       };
     })
     .sort((a, b) => a.instructorName.localeCompare(b.instructorName));
+}
+
+function seatsByClass(
+  lines: StatementClassLine[],
+  data: PayoutMonthData
+): Record<string, ClassSeatBreakdown> {
+  const classById = new Map(data.classes.map((c) => [c.id, c]));
+  const seats: Record<string, ClassSeatBreakdown> = {};
+  for (const line of lines) {
+    const classEntity = classById.get(line.classId);
+    if (!classEntity) continue;
+    seats[line.classId] = classSeatBreakdown(
+      classEntity,
+      line,
+      data.registrationsByClass[line.classId] ?? []
+    );
+  }
+  return seats;
+}
+
+/**
+ * The contract instructors to pay, for the Home Inbox. The amount is the
+ * payouts page's own "Owed", built from the same previews, so the two always
+ * agree. Nobody is listed for a missing rate (nothing can be worked out) or
+ * when nothing is owed.
+ */
+export async function loadInstructorPayoutsDue(now: Date): Promise<InstructorPayoutDue[]> {
+  const [data, pending] = await Promise.all([
+    loadPayoutMonthData(now, { contractorsOnly: true }),
+    ClassInstructorStatementRepository.findAll({ status: 'pending' }),
+  ]);
+  const contractorIds = new Set(data.instructors.map((i) => i.id));
+  const drafts = await buildDrafts(data, now);
+
+  return buildPreviews(drafts, pending, data, now)
+    .filter((preview) => contractorIds.has(preview.instructorId))
+    .map((preview) =>
+      instructorPayoutDue({
+        instructorId: preview.instructorId,
+        instructorName: preview.instructorName,
+        owedCents: preview.owedCents,
+        lines: [
+          ...pending
+            .filter((s) => s.instructorId === preview.instructorId)
+            .flatMap((s) => s.classes),
+          // Without a rate these add nothing to the amount.
+          ...(preview.missingRateConfig ? [] : preview.classes),
+        ],
+      })
+    )
+    .filter((due): due is InstructorPayoutDue => due !== undefined);
 }
 
 /** An instructor with statements but nothing in the window to draft from. */

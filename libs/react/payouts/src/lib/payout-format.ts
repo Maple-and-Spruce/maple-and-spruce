@@ -2,6 +2,7 @@ import {
   monthKeyInStudioZone,
   statementCoverage,
   type ClassInstructorStatementDraft,
+  type PayoutEmailOutcome,
 } from '@maple/ts/domain';
 
 /** "$1,234.50", or "−$40.00" for a negative amount (a refund clawback). */
@@ -99,4 +100,30 @@ export function todayKey(now: Date = new Date()): string {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+export interface PaymentNotice {
+  severity: 'success' | 'warning';
+  text: string;
+}
+
+/** What to say once a payment is recorded, including what became of the email. */
+export function recordedPaymentNotice(email: PayoutEmailOutcome | undefined): PaymentNotice {
+  switch (email) {
+    case 'queued':
+    case 'already-queued':
+      return { severity: 'success', text: 'Payment recorded. The instructor is being emailed a summary.' };
+    case 'no-address':
+      return {
+        severity: 'warning',
+        text: 'Payment recorded. No summary was emailed: the instructor has no email address.',
+      };
+    case 'failed':
+      return {
+        severity: 'warning',
+        text: 'Payment recorded, but the summary email could not be sent. You can print the statement and send it yourself.',
+      };
+    default:
+      return { severity: 'success', text: 'Payment recorded.' };
+  }
 }

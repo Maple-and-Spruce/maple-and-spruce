@@ -25,10 +25,15 @@ const mocks = vi.hoisted(() => ({
   findMtCreatedSince: vi.fn(),
   findSection: vi.fn(),
   loadWaitlistFollowUps: vi.fn(),
+  loadInstructorPayoutsDue: vi.fn(),
 }));
 
 vi.mock('@maple/firebase/maple-functions/class-waitlist', () => ({
   loadWaitlistFollowUps: mocks.loadWaitlistFollowUps,
+}));
+
+vi.mock('@maple/firebase/maple-functions/payouts', () => ({
+  loadInstructorPayoutsDue: mocks.loadInstructorPayoutsDue,
 }));
 
 vi.mock('@maple/firebase/database', () => ({
@@ -151,6 +156,7 @@ beforeEach(() => {
   mocks.findMtCreatedSince.mockResolvedValue([]);
   mocks.findSection.mockResolvedValue(undefined);
   mocks.loadWaitlistFollowUps.mockResolvedValue([]);
+  mocks.loadInstructorPayoutsDue.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -492,6 +498,24 @@ describe('getInbox', () => {
         href: '/classes/cls-pottery/roster',
         actionLabel: 'Cancel & refund',
       }),
+    ]);
+  });
+
+  it('lists an instructor who is ready to be paid', async () => {
+    mocks.loadInstructorPayoutsDue.mockResolvedValue([
+      {
+        instructorId: 'inst-1',
+        instructorName: 'Fern Alder',
+        owedCents: 39000,
+        classNames: ['Evergreen Wreaths'],
+        firstSessionAt: NOW,
+        lastSessionAt: NOW,
+      },
+    ]);
+    const { items } = await getInbox();
+    expect(mocks.loadInstructorPayoutsDue).toHaveBeenCalledWith(NOW);
+    expect(items.filter((i) => i.kind === 'instructor-payout')).toEqual([
+      expect.objectContaining({ title: 'Fern Alder · $390.00', href: '/payouts?tab=classes' }),
     ]);
   });
 

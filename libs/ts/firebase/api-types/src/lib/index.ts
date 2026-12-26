@@ -464,6 +464,8 @@ export type {
   GetClassInstructorStatementResponse,
   MarkClassInstructorStatementPaidRequest,
   MarkClassInstructorStatementPaidResponse,
+  RecordClassInstructorPaymentRequest,
+  RecordClassInstructorPaymentResponse,
   VoidClassInstructorStatementRequest,
   VoidClassInstructorStatementResponse,
 } from './class-instructor-payout.types';

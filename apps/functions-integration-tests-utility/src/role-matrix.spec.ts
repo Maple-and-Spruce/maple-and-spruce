@@ -210,6 +210,18 @@ const CASES: MatrixCase[] = [
     data: { id: 'irrelevant', paidOn: '2026-01-05', paymentMethod: 'payroll' },
     expect: 403,
   },
+  {
+    as: 'nathan',
+    functionName: 'payouts/recordClassInstructorPayment',
+    data: {
+      requestId: 'request-0000-0000-0001',
+      instructorId: 'irrelevant',
+      expectedTotalCents: 100,
+      paidOn: '2026-01-05',
+      paymentMethod: 'payroll',
+    },
+    expect: 403,
+  },
   { as: 'nathan', functionName: 'payouts/voidClassInstructorStatement', data: { id: 'irrelevant' }, expect: 403 },
   // Artist consignment payouts and the lesson-teacher report moved onto the
   // same router; a lesson teacher must not read what other teachers are owed.

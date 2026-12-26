@@ -1,11 +1,16 @@
 'use client';
 
 import { use, useState } from 'react';
-import { Box, Button, GlobalStyles, Stack } from '@mui/material';
+import { Alert, Box, Button, GlobalStyles, Stack } from '@mui/material';
 import PrintIcon from '@mui/icons-material/Print';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import Link from 'next/link';
-import { ClassInstructorStatementView, MarkStatementPaidDialog } from '@maple/react/payouts';
+import {
+  ClassInstructorStatementView,
+  MarkStatementPaidDialog,
+  recordedPaymentNotice,
+  type PaymentNotice,
+} from '@maple/react/payouts';
 import { useClassInstructorStatement } from '@maple/react/data';
 
 /**
@@ -20,7 +25,9 @@ export default function InstructorStatementPage({
   const { id } = use(params);
   const { statementState, markStatementPaid } = useClassInstructorStatement(id);
   const [paying, setPaying] = useState(false);
-  const statement = statementState.status === 'success' ? statementState.data.statement : null;
+  const [notice, setNotice] = useState<PaymentNotice | null>(null);
+  const loaded = statementState.status === 'success' ? statementState.data : null;
+  const statement = loaded?.statement ?? null;
 
   return (
     <>
@@ -54,14 +61,26 @@ export default function InstructorStatementPage({
         </Button>
       </Stack>
 
+      {notice && (
+        <Alert
+          severity={notice.severity}
+          onClose={() => setNotice(null)}
+          sx={{ mb: 2, maxWidth: 880 }}
+          data-print-hide
+        >
+          {notice.text}
+        </Alert>
+      )}
+
       <Box sx={{ maxWidth: 880 }}>
         <ClassInstructorStatementView statementState={statementState} />
       </Box>
 
       <MarkStatementPaidDialog
         statement={paying ? statement : null}
+        instructorEmail={loaded?.instructorEmail}
         onClose={() => setPaying(false)}
-        onSubmit={markStatementPaid}
+        onSubmit={async (input) => setNotice(recordedPaymentNotice(await markStatementPaid(input)))}
       />
     </>
   );
