@@ -572,7 +572,9 @@ describe('class-instructor payouts: recorded in one step', () => {
     );
     return result.data!.previews.find((p) => p.instructorId === 'inst-hazel')!;
   };
-  const record = (overrides: Partial<RecordClassInstructorPaymentRequest> = {}) =>
+  const record = (
+    overrides: Partial<Record<keyof RecordClassInstructorPaymentRequest, unknown>> = {}
+  ) =>
     call<RecordClassInstructorPaymentResponse>(route('recordClassInstructorPayment'), {
       requestId: 'request-0000-0000-0001',
       instructorId: 'inst-hazel',
@@ -654,8 +656,8 @@ describe('class-instructor payouts: recorded in one step', () => {
     });
     expect(await readyToPay()).toEqual([
       expect.objectContaining({
-        title: 'Hazel Marsh · $97.50',
-        detail: 'Willow Baskets',
+        title: 'Hazel Marsh',
+        detail: '$97.50 · Willow Baskets',
         href: '/payouts?tab=classes',
       }),
     ]);
@@ -670,7 +672,9 @@ describe('class-instructor payouts: recorded in one step', () => {
   });
 
   it('records one payment and one email for a double submit', async () => {
-    const results = await Promise.all([record(), record()]);
+    // The admin app sends the boxes nobody filled in as null.
+    const empty = { paymentReference: null, throughDate: null };
+    const results = await Promise.all([record(empty), record(empty)]);
     for (const result of results) {
       expect(result.status).toBe(200);
       expect(result.data).toMatchObject({
@@ -715,11 +719,16 @@ describe('class-instructor payouts: recorded in one step', () => {
       { instructorId: 'inst-hazel' }
     );
     expect(generated.status).toBe(200);
-    expect((await readyToPay()).map((i) => i.title)).toEqual(['Hazel Marsh · $48.75']);
+    expect((await readyToPay()).map((i) => i.detail)).toEqual(['$48.75 · Willow Baskets']);
 
     const paid = await call<MarkClassInstructorStatementPaidResponse>(
       route('markClassInstructorStatementPaid'),
-      { id: generated.data!.statement.id, paidOn: PAID_TODAY, paymentMethod: 'other' }
+      {
+        id: generated.data!.statement.id,
+        paidOn: PAID_TODAY,
+        paymentMethod: 'other',
+        paymentReference: null,
+      }
     );
     // Not asked for, so not sent.
     expect(paid.data).toMatchObject({ statement: { status: 'paid' }, email: 'not-requested' });
