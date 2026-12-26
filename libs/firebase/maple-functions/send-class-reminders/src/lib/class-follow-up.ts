@@ -109,6 +109,8 @@ export async function runClassFollowUps(
       (r) =>
         r.status === 'confirmed' &&
         !!r.customerEmail &&
+        // A gift's buyer was not there, and who was never gave us their email.
+        !r.gift &&
         !isE2ETestEmail(r.customerEmail) &&
         wasYesterday(lastSessionStart(classEntity, r))
     );

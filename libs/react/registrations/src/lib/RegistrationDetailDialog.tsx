@@ -372,9 +372,27 @@ export function RegistrationDetailDialog({
 
           <Divider />
 
+          {registration.gift && (
+            <Box component="section" aria-label="Gift">
+              <Typography variant="subtitle2" color="textSecondary">
+                Gift for
+              </Typography>
+              <Box sx={{ pl: 1 }}>
+                <Typography variant="body1" sx={{ fontWeight: 500 }}>
+                  {registration.gift.recipientName}
+                </Typography>
+                <Typography variant="body2" color="textSecondary">
+                  {registration.gift.sendTo === 'recipient'
+                    ? `We emailed them at ${registration.gift.recipientEmail}`
+                    : 'It may be a surprise. We only emailed the buyer.'}
+                </Typography>
+              </Box>
+            </Box>
+          )}
+
           {/* Customer Info */}
           <Typography variant="subtitle2" color="textSecondary">
-            Customer
+            {registration.gift ? 'Bought by' : 'Customer'}
           </Typography>
           <Box sx={{ pl: 1 }}>
             <Typography variant="body1" sx={{

@@ -34,6 +34,7 @@ import { GiftCardSection, type GiftCardStatus } from './GiftCardSection';
 import { CostSummary } from './CostSummary';
 import { MarketingOptIn } from './MarketingOptIn';
 import { TextOptIn } from './TextOptIn';
+import { GiftSeatFields, NO_GIFT, type GiftSeatValues } from './GiftSeatFields';
 import { ShortRegistrationFields } from './ShortRegistrationFields';
 import { ShortCostLines } from './ShortCostLines';
 import {
@@ -52,6 +53,7 @@ import type {
 import { APPLE_PAY_MESSAGE, parseApplePayWindowMessage } from '@maple/ts/domain';
 import type {
   CalculateRegistrationCostResponse,
+  RegistrationGiftInput,
   CreateRegistrationResponse,
   InlineAgreementSigningData,
   PreviewGiftCardForClassRequest,
@@ -255,6 +257,8 @@ interface RegistrationCheckoutFormProps {
     textOptIn?: boolean;
     quantity: number;
     additionalAttendees?: Attendee[];
+    /** The first seat is a gift for someone else. */
+    gift?: RegistrationGiftInput;
     slotStart?: string;
     groupSize?: number;
     discountCode?: string;
@@ -294,6 +298,8 @@ interface RegistrationCheckoutFormProps {
     textOptIn?: boolean;
     quantity: number;
     additionalAttendees?: Attendee[];
+    /** The first seat is a gift for someone else. */
+    gift?: RegistrationGiftInput;
     slotStart?: string;
     groupSize?: number;
     discountCode?: string;
@@ -310,6 +316,8 @@ interface RegistrationCheckoutFormProps {
     agreementsSigned?: boolean;
     /** Private hours: ISO start of the hour booked. */
     slotStart?: string;
+    /** Set when the first seat is a gift. */
+    gift?: Pick<RegistrationGiftInput, 'recipientName' | 'sendTo'>;
     /** Gift card payments (#301), only when a gift card paid. Last 4 only. */
     giftCardLast4?: string;
     giftCardPaidCents?: number;
@@ -372,6 +380,7 @@ export function RegistrationCheckoutForm({
   const marketingOptIn = useSignal(false);
   const textOptIn = useSignal(false);
   const additionalAttendees = useSignal<AttendeeRow[]>([]);
+  const giftSeat = useSignal<GiftSeatValues>(NO_GIFT);
   const discountCode = useSignal('');
   const notes = useSignal('');
   // Private-hours classes: the day, the hour, and the group's rough size.
@@ -482,6 +491,22 @@ export function RegistrationCheckoutForm({
   );
   const currentAgreementIndex = useSignal(0);
   const hasRequiredAgreements = requiredAgreements.length > 0;
+  // Not for a private hour (one booking for a group), nor for a class that
+  // needs a signature now: the buyer cannot sign for the person coming.
+  const canGiveSeat = !isPrivateHours && !hasRequiredAgreements;
+  const giftPayload = useComputed<RegistrationGiftInput | undefined>(() => {
+    const seat = giftSeat.value;
+    if (!canGiveSeat || !seat.isGift) return undefined;
+    const message = seat.message.trim();
+    return {
+      recipientName: seat.recipientName.trim(),
+      sendTo: seat.sendTo,
+      ...(message ? { message } : {}),
+      ...(seat.sendTo === 'recipient'
+        ? { recipientEmail: seat.recipientEmail.trim() }
+        : {}),
+    };
+  });
   const allAgreementsSigned = useComputed(
     () =>
       !hasRequiredAgreements ||
@@ -525,16 +550,23 @@ export function RegistrationCheckoutForm({
     })
   );
 
+  // Not for a gift: the number would be the buyer's, and someone else is coming.
+  const textsOffered = offerTexts && !giftPayload.value;
+  const wantsTexts = useComputed(
+    () => offerTexts && textOptIn.value && !giftPayload.value
+  );
+
   const validation = useComputed(() =>
     registrationValidation({
       classId: publicClass.id,
       customerName: customerName.value,
       customerEmail: customerEmail.value,
       customerPhone: customerPhone.value || undefined,
-      textOptIn: textOptIn.value,
+      textOptIn: wantsTexts.value,
       quantity: quantity.value,
       notes: notes.value || undefined,
       additionalAttendees: additionalAttendeesPayload.value,
+      gift: giftPayload.value,
       slotStart: isPrivateHours ? selectedSlot.value ?? undefined : undefined,
       groupSize: isPrivateHours ? groupSize.value ?? undefined : undefined,
     })
@@ -818,12 +850,13 @@ export function RegistrationCheckoutForm({
         customerName: customerName.value.trim(),
         customerPhone: customerPhone.value.trim() || undefined,
         marketingOptIn: marketingOptIn.value,
-        textOptIn: textOptIn.value,
+        textOptIn: wantsTexts.value,
         quantity: quantity.value,
         additionalAttendees:
           additionalAttendeesPayload.value.length > 0
             ? additionalAttendeesPayload.value
             : undefined,
+        ...(giftPayload.value ? { gift: giftPayload.value } : {}),
         ...(isPrivateHours
           ? {
               slotStart: selectedSlot.value ?? undefined,
@@ -848,6 +881,14 @@ export function RegistrationCheckoutForm({
         quantity: quantity.value,
         agreementsSigned: result.agreementsSigned,
         slotStart: isPrivateHours ? selectedSlot.value ?? undefined : undefined,
+        ...(giftPayload.value
+          ? {
+              gift: {
+                recipientName: giftPayload.value.recipientName,
+                sendTo: giftPayload.value.sendTo,
+              },
+            }
+          : {}),
         ...(paid.giftCardLast4 ? { giftCardLast4: paid.giftCardLast4 } : {}),
         ...(paid.giftCardPaidCents ? { giftCardPaidCents: paid.giftCardPaidCents } : {}),
         ...(paid.cardPaidCents ? { cardPaidCents: paid.cardPaidCents } : {}),
@@ -862,9 +903,10 @@ export function RegistrationCheckoutForm({
       customerEmail,
       customerPhone,
       marketingOptIn,
-      textOptIn,
+      wantsTexts,
       quantity,
       additionalAttendeesPayload,
+      giftPayload,
       discountCode,
       notes,
       publicClass.id,
@@ -1052,12 +1094,13 @@ export function RegistrationCheckoutForm({
         customerName: customerName.value.trim(),
         customerPhone: customerPhone.value.trim() || undefined,
         marketingOptIn: marketingOptIn.value,
-        textOptIn: textOptIn.value,
+        textOptIn: wantsTexts.value,
         quantity: quantity.value,
         additionalAttendees:
           additionalAttendeesPayload.value.length > 0
             ? additionalAttendeesPayload.value
             : undefined,
+        ...(giftPayload.value ? { gift: giftPayload.value } : {}),
         ...(isPrivateHours
           ? {
               slotStart: selectedSlot.value ?? undefined,
@@ -1090,9 +1133,10 @@ export function RegistrationCheckoutForm({
     customerEmail,
     customerPhone,
     marketingOptIn,
-    textOptIn,
+    wantsTexts,
     quantity,
     additionalAttendeesPayload,
+    giftPayload,
     discountCode,
     notes,
   ]);
@@ -1247,7 +1291,7 @@ export function RegistrationCheckoutForm({
       if (!isShort) return false;
       const found = validation.value.getErrors();
       batch(() => {
-        if ((found['customerPhone'] && !textOptIn.value) || found['notes']) {
+        if ((found['customerPhone'] && !wantsTexts.value) || found['notes']) {
           moreOpen.value = true;
         }
         if (found['additionalAttendees']) extraPeopleOpen.value = true;
@@ -1563,9 +1607,26 @@ export function RegistrationCheckoutForm({
           )}
         </PrivateHourPicker>
       )}
+      {canGiveSeat && (
+        <GiftSeatFields
+          values={giftSeat.value}
+          onChange={(change) => {
+            giftSeat.value = { ...giftSeat.value, ...change };
+            // "Register again" was about the person named before.
+            registerAgain.value = false;
+          }}
+          errors={{
+            recipientName: getFieldError('giftRecipientName'),
+            recipientEmail: getFieldError('giftRecipientEmail'),
+            message: getFieldError('giftMessage'),
+          }}
+          disabled={isSubmitting.value}
+        />
+      )}
       {isShort ? (
         <>
           <ShortRegistrationFields
+            isGift={!!giftPayload.value}
             name={customerName.value}
             nameError={getFieldError('customerName')}
             onNameChange={(v) => (customerName.value = v)}
@@ -1641,8 +1702,8 @@ export function RegistrationCheckoutForm({
             }
             marketingOptIn={marketingOptIn.value}
             onMarketingOptInChange={(v) => (marketingOptIn.value = v)}
-            offerTexts={offerTexts}
-            textOptIn={textOptIn.value}
+            offerTexts={textsOffered}
+            textOptIn={wantsTexts.value}
             onTextOptInChange={(v) => (textOptIn.value = v)}
             phone={customerPhone.value}
             phoneError={getFieldError('customerPhone')}
@@ -1666,7 +1727,7 @@ export function RegistrationCheckoutForm({
           {/* Customer Info Section */}
           <Box>
             <Typography variant="h6" gutterBottom>
-              Your Information
+              {giftPayload.value ? 'About you' : 'Your Information'}
             </Typography>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <TextField
@@ -1689,7 +1750,9 @@ export function RegistrationCheckoutForm({
                 error={!!getFieldError('customerEmail')}
                 helperText={
                   getFieldError('customerEmail') ||
-                  'Confirmation will be sent to this address'
+                  (giftPayload.value
+                    ? 'For your receipt and the card to print'
+                    : 'Confirmation will be sent to this address')
                 }
                 required
                 fullWidth
@@ -1698,7 +1761,7 @@ export function RegistrationCheckoutForm({
                 checked={marketingOptIn.value}
                 onChange={(v) => (marketingOptIn.value = v)}
               />
-              {offerTexts && (
+              {textsOffered && (
                 <TextOptIn
                   checked={textOptIn.value}
                   onChange={(v) => (textOptIn.value = v)}
@@ -1706,9 +1769,9 @@ export function RegistrationCheckoutForm({
               )}
               <TextField
                 label={
-                  textOptIn.value ? 'Mobile Number' : 'Phone Number (optional)'
+                  wantsTexts.value ? 'Mobile Number' : 'Phone Number (optional)'
                 }
-                required={textOptIn.value}
+                required={wantsTexts.value}
                 type="tel"
                 value={customerPhone.value}
                 onChange={(e) =>
@@ -1757,7 +1820,9 @@ export function RegistrationCheckoutForm({
           {!isPrivateHours && (
           <Box>
             <Typography variant="h6" gutterBottom>
-              Anyone else coming with you?
+              {giftPayload.value
+                ? `Is anyone coming with ${giftPayload.value.recipientName || 'them'}?`
+                : 'Anyone else coming with you?'}
             </Typography>
             <Typography
               variant="body2"

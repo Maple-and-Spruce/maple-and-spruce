@@ -7,7 +7,10 @@
  * @see https://vestjs.dev/
  */
 import { test, enforce, only } from 'vest';
-import { toUsPhoneE164 } from '@maple/ts/domain';
+import {
+  GIFT_CARD_MESSAGE_MAX_LENGTH,
+  toUsPhoneE164,
+} from '@maple/ts/domain';
 import { staticSuite } from './static-suite';
 
 /**
@@ -27,6 +30,13 @@ export interface RegistrationValidationInput {
   notes?: string;
   staffNotes?: string;
   additionalAttendees?: Array<{ name?: string; email?: string }>;
+  /** A seat for someone else. */
+  gift?: {
+    recipientName?: string;
+    recipientEmail?: string;
+    message?: string;
+    sendTo?: string;
+  };
   /** Private-hours classes: start of the hour being booked (ISO or Date). */
   slotStart?: string | Date;
   /** Private-hours classes: roughly how many people are coming. */
@@ -133,6 +143,41 @@ export const registrationValidation = staticSuite(
         enforce(data.staffNotes).shorterThanOrEquals(STAFF_NOTES_MAX_LENGTH);
       }
     });
+
+    // A gift: who it is for, and how they hear about it.
+    test('giftRecipientName', 'Tell us who the seat is for', () => {
+      if (data.gift) enforce(data.gift.recipientName).isNotBlank();
+    });
+
+    test('giftRecipientName', 'Their name must be less than 100 characters', () => {
+      if (data.gift) enforce(data.gift.recipientName ?? '').shorterThan(100);
+    });
+
+    test('giftSendTo', 'Choose how they will find out', () => {
+      if (data.gift) enforce(data.gift.sendTo).inside(['recipient', 'buyer']);
+    });
+
+    test('giftRecipientEmail', 'Enter their email so we can send it', () => {
+      if (data.gift?.sendTo === 'recipient') {
+        enforce(data.gift.recipientEmail).isNotBlank();
+      }
+    });
+
+    test('giftRecipientEmail', 'Enter a valid email address', () => {
+      if (data.gift?.recipientEmail) {
+        enforce(data.gift.recipientEmail).matches(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
+      }
+    });
+
+    test(
+      'giftMessage',
+      `Keep the message to ${GIFT_CARD_MESSAGE_MAX_LENGTH} characters`,
+      () => {
+        if (data.gift) {
+          enforce(data.gift.message ?? '').shorterThanOrEquals(GIFT_CARD_MESSAGE_MAX_LENGTH);
+        }
+      }
+    );
 
     // Additional attendees validation (optional). Both name and email are
     // optional per attendee; we only validate format when something is provided.

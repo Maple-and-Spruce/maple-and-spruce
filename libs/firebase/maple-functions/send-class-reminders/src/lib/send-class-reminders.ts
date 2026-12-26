@@ -364,10 +364,22 @@ export async function runSendClassReminders(
         data['instructorName'] = instructorName;
       }
 
+      // A gift: the person coming is reminded when we were told their email.
+      // Otherwise the buyer is, and passes it on.
+      let to = reg.customerEmail;
+      if (reg.gift) {
+        if (reg.gift.sendTo === 'recipient' && reg.gift.recipientEmail) {
+          to = reg.gift.recipientEmail;
+          data['customerName'] = reg.gift.recipientName;
+        } else {
+          data['giftFor'] = reg.gift.recipientName;
+        }
+      }
+
       // Queue email via firestore-send-email extension. The template body
       // lives in `email-templates/class-reminder`.
       await db.collection('mail').add({
-        to: reg.customerEmail,
+        to,
         template: {
           name: 'class-reminder',
           data,

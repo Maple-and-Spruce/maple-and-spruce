@@ -26,6 +26,7 @@ import {
   outlookCalendarUrl,
   type Attendee,
   type Class,
+  type RegistrationGift,
 } from '@maple/ts/domain';
 import { isE2ETestEmail } from './email.utility';
 
@@ -59,6 +60,13 @@ export interface RegistrationConfirmationInput {
   /** Private hours: the hour booked (ISO string or Date). */
   slotStart?: string | Date;
   additionalAttendees?: Attendee[];
+  /**
+   * The first seat is a gift. The buyer's email says so and links to the
+   * printable card; the recipient is emailed only if the buyer chose that.
+   */
+  gift?: Pick<RegistrationGift, 'recipientName' | 'recipientEmail' | 'message' | 'sendTo'> & {
+    printUrl?: string;
+  };
   subtotalCents: number;
   taxRatePercent: number;
   taxAmountCents: number;
@@ -211,10 +219,16 @@ export async function queueRegistrationConfirmation(
       additionalAttendees.length - attendeesWithEmail.length;
 
     const customerName = input.customerName?.trim() || undefined;
+    const { gift } = input;
+    const giftEmail =
+      gift?.sendTo === 'recipient' ? gift.recipientEmail?.trim() || undefined : undefined;
 
-    // Full roster: the purchaser first, then each attendee they entered.
+    // Full roster: whoever has the first seat (the purchaser, or who a gift is
+    // for), then each attendee they entered.
     const attendees = [
-      { name: customerName, email },
+      gift
+        ? { name: gift.recipientName, email: giftEmail }
+        : { name: customerName, email },
       ...additionalAttendees
         .map((a) => ({
           name: a.name?.trim() || undefined,
@@ -276,6 +290,11 @@ export async function queueRegistrationConfirmation(
             extrasWithoutEmailNoun:
               extrasWithoutEmailCount === 1 ? 'friend' : 'friends',
             attendees,
+            ...(gift && {
+              giftFor: gift.recipientName,
+              giftPrintUrl: gift.printUrl,
+              giftEmailedTo: giftEmail,
+            }),
           },
         },
       }
@@ -283,11 +302,30 @@ export async function queueRegistrationConfirmation(
     if (!sent) return { queued: 0 };
     queued++;
 
-    // Per-attendee confirmation emails (class details only, no payment).
-    for (const [index, attendee] of attendeesWithEmail.entries()) {
+    // Per-attendee confirmation emails (class details only, no payment). A
+    // gift's recipient gets the same one, with the buyer's note, when the buyer
+    // asked us to tell them.
+    const classDetails = [
+      ...attendeesWithEmail.map((attendee, index) => ({
+        ...attendee,
+        id: `attendee-${index}`,
+        extra: {},
+      })),
+      ...(gift && giftEmail
+        ? [
+            {
+              name: gift.recipientName,
+              email: giftEmail,
+              id: 'gift',
+              extra: { isGift: true, giftMessage: gift.message, waiverUrl: input.waiverUrl },
+            },
+          ]
+        : []),
+    ];
+    for (const attendee of classDetails) {
       try {
         const attendeeSent = await createMailOnce(
-          `registration-confirmation-${input.idempotencyKey}-attendee-${index}`,
+          `registration-confirmation-${input.idempotencyKey}-${attendee.id}`,
           {
             to: attendee.email?.trim(),
                 template: {
@@ -302,6 +340,7 @@ export async function queueRegistrationConfirmation(
                 calendarLinks,
                 materialsIncluded: classEntity.materialsIncluded,
                 whatToBring: classEntity.whatToBring,
+                ...attendee.extra,
               },
             },
           }
@@ -309,7 +348,7 @@ export async function queueRegistrationConfirmation(
         if (attendeeSent) queued++;
       } catch (attendeeEmailError) {
         console.error(
-          `Failed to queue attendee confirmation email ${index}:`,
+          `Failed to queue attendee confirmation email ${attendee.id}:`,
           attendeeEmailError
         );
       }

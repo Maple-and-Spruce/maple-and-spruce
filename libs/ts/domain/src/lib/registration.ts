@@ -66,6 +66,34 @@ export interface Attendee {
 }
 
 /**
+ * A seat booked for someone else as a gift.
+ *
+ * The buyer stays the `customer`: they paid, get the receipt and can cancel.
+ * The recipient is who comes to class, so staff lists show their name.
+ */
+export interface RegistrationGift {
+  recipientName: string;
+  /** Only when we email the gift to them. */
+  recipientEmail?: string;
+  /** Printed on the card. */
+  message?: string;
+  /** `buyer`: only the buyer is emailed, so it can stay a surprise. */
+  sendTo: 'recipient' | 'buyer';
+  /**
+   * The secret in the buyer's link to the printable card. The card shows no
+   * code and spends nothing, so it is kept as is.
+   */
+  printToken?: string;
+}
+
+/** Who takes the first seat: the gift's recipient, or the customer. */
+export function registrationAttendeeName(
+  registration: Pick<Registration, 'customerName' | 'gift'>
+): string {
+  return registration.gift?.recipientName ?? registration.customerName;
+}
+
+/**
  * Registration entity - customer signed up for a class
  */
 export interface Registration {
@@ -104,6 +132,8 @@ export interface Registration {
    * Attendees with an `email` receive a class-details-only confirmation.
    */
   additionalAttendees?: Attendee[];
+  /** Set when the first seat is a gift for someone else. */
+  gift?: RegistrationGift;
   /**
    * Private-hours classes only: the start of the hour this group booked. It
    * equals one of the class's session `dateTime`s. One active registration

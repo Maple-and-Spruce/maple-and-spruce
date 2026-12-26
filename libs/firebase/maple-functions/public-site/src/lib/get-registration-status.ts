@@ -53,6 +53,14 @@ export async function getRegistrationStatus(
       quantity: registration.quantity,
       pricePaidCents: registration.pricePaidCents,
       slotStart: registration.slotStart?.toISOString(),
+      ...(registration.gift
+        ? {
+            gift: {
+              recipientName: registration.gift.recipientName,
+              sendTo: registration.gift.sendTo,
+            },
+          }
+        : {}),
     },
   };
 }

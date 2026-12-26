@@ -455,3 +455,85 @@ describe('releaseDiscountUsage', () => {
     logged.mockRestore();
   });
 });
+
+describe('reserveClassRegistration: a seat given as a gift', () => {
+  const gift = { recipientName: ' Olive ', message: ' Have fun! ', sendTo: 'buyer' as const };
+  const held = (extra: Record<string, unknown> = {}) =>
+    snapshot([
+      { quantity: 1, status: 'confirmed', customerEmail: 'robin@example.com', ...extra },
+    ]);
+
+  beforeEach(() => {
+    mocks.findClass.mockResolvedValue(seatClass({ capacity: 10 }));
+  });
+
+  it('stores who it is for, with a secret for the printable card', async () => {
+    const result = await reserveClassRegistration(seatRequest({ gift }), 6);
+    const payload = mocks.txnSet.mock.calls[0][1];
+    expect(payload.customerName).toBe('Robin Ashfield');
+    expect(payload.gift).toEqual({
+      recipientName: 'Olive',
+      message: 'Have fun!',
+      sendTo: 'buyer',
+      printToken: expect.stringMatching(/^[A-Za-z0-9_-]{32}$/),
+    });
+    expect(result.gift).toEqual(payload.gift);
+  });
+
+  it('drops their email unless we were asked to write to them', async () => {
+    const recipientEmail = 'olive@example.com';
+    await reserveClassRegistration(seatRequest({ gift: { ...gift, recipientEmail } }), 6);
+    expect(mocks.txnSet.mock.calls[0][1].gift).not.toHaveProperty('recipientEmail');
+    await reserveClassRegistration(
+      seatRequest({ gift: { ...gift, sendTo: 'recipient', recipientEmail } }),
+      6
+    );
+    expect(mocks.txnSet.mock.calls[1][1].gift).toMatchObject({ recipientEmail });
+  });
+
+  it('writes null for an ordinary registration', async () => {
+    await reserveClassRegistration(seatRequest(), 6);
+    expect(mocks.txnSet.mock.calls[0][1].gift).toBeNull();
+  });
+
+  it('refuses a gift with no name, or an email gift with no address', async () => {
+    await expect(
+      reserveClassRegistration(seatRequest({ gift: { ...gift, recipientName: ' ' } }), 6)
+    ).rejects.toThrow('Tell us who the seat is for');
+    await expect(
+      reserveClassRegistration(seatRequest({ gift: { ...gift, sendTo: 'recipient' } }), 6)
+    ).rejects.toThrow('Enter their email so we can send it');
+    expect(mocks.txnSet).not.toHaveBeenCalled();
+  });
+
+  it('refuses a class that needs a signature from the person coming', async () => {
+    mocks.findClass.mockResolvedValue(seatClass({ categoryId: 'cat-1' }));
+    mocks.findRequired.mockResolvedValue([{ id: 't-1', name: 'Waiver' }]);
+    await expect(reserveClassRegistration(seatRequest({ gift }), 6)).rejects.toThrow(
+      'cannot be given as a gift online'
+    );
+    expect(mocks.txnSet).not.toHaveBeenCalled();
+  });
+
+  it('refuses a private hour', async () => {
+    mocks.findClass.mockResolvedValue(privateHoursClass());
+    await expect(reserveClassRegistration(request({ gift }), 6)).rejects.toThrow(
+      'cannot be booked as a gift online'
+    );
+  });
+
+  it('lets a buyer who is coming too, or giving to two people, book each once', async () => {
+    mocks.txnGet.mockResolvedValue(held());
+    await reserveClassRegistration(seatRequest({ gift }), 6);
+    mocks.txnGet.mockResolvedValue(held({ gift: { recipientName: 'Wren' } }));
+    await reserveClassRegistration(seatRequest({ gift }), 6);
+    expect(mocks.txnSet).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops the same gift being bought twice by accident', async () => {
+    mocks.txnGet.mockResolvedValue(held({ gift: { recipientName: 'olive' } }));
+    await expect(reserveClassRegistration(seatRequest({ gift }), 6)).rejects.toThrow(
+      ALREADY_REGISTERED_MESSAGE
+    );
+  });
+});

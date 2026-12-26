@@ -29,6 +29,8 @@ export interface ShortExtraPerson {
 }
 
 interface ShortRegistrationFieldsProps {
+  /** The first seat is for someone else, so the name and email say "your". */
+  isGift?: boolean;
   name: string;
   nameError: string | null;
   onNameChange: (value: string) => void;
@@ -93,7 +95,7 @@ export function ShortRegistrationFields(
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Field
-        label="Name"
+        label={props.isGift ? 'Your name' : 'Name'}
         value={props.name}
         onChange={(e) => props.onNameChange(e.target.value)}
         error={props.nameError}
@@ -101,7 +103,7 @@ export function ShortRegistrationFields(
         required
       />
       <Field
-        label="Email"
+        label={props.isGift ? 'Your email' : 'Email'}
         type="email"
         inputMode="email"
         value={props.email}

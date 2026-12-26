@@ -50,6 +50,7 @@ import {
   FirebaseProject,
   generateConfirmationNumber,
   queueRegistrationConfirmation,
+  giftSeatPrintUrl,
 } from '@maple/firebase/functions';
 import { calculateTax, isGiftCertificateLineItem } from '@maple/ts/domain';
 
@@ -62,6 +63,9 @@ const squareStringParams = SQUARE_STRING_NAMES.map((name) => defineString(name))
  * `.env.prod` (katie@…) and `.env.dev` (katie+dev@…, filterable). Defaults to
  * the prod inbox as a fail-safe if the value is ever missing.
  */
+/** The link to a gift's printable card opens on the admin app. */
+const allowedOrigins = defineString('ALLOWED_ORIGINS');
+
 const adminAlertEmail = defineString('ADMIN_ALERT_EMAIL', {
   default: 'katie@mapleandsprucefolkarts.com',
 });
@@ -289,6 +293,14 @@ export const processPosSale = onDocumentWritten(
                 // A hosted (web) checkout: the cancel page can find it.
                 offerFreeCancellation: true,
                 additionalAttendees: webReg.additionalAttendees,
+                gift: webReg.gift && {
+                  ...webReg.gift,
+                  printUrl: giftSeatPrintUrl(
+                    allowedOrigins.value(),
+                    webReg.id,
+                    webReg.gift.printToken
+                  ),
+                },
                 subtotalCents: webReg.subtotalCents,
                 taxRatePercent: webReg.taxRatePercent,
                 taxAmountCents: webReg.taxAmountCents,

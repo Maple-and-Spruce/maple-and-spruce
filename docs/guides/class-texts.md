@@ -25,6 +25,8 @@ Things worth knowing:
   only, though the reminder email goes out for every session.
 - **One review link in 90 days** per customer, tracked by `textReviewSentAt`. This is separate from the
   day-after email, so someone who asked for texts can get both.
+- **No texts for a gifted seat.** The number is the buyer's, and someone else is coming. The box goes
+  away when the seat is marked as a gift; the reminder email still goes out.
 - **STOP is handled by Twilio.** It refuses to text that person again, and we count it as `refused`.
 - **A thank-you that fails is tried again** at the next run, for up to 36 hours. A failed reminder is
   only sent if someone runs `triggerClassReminders` that day. After a timeout neither is tried again,

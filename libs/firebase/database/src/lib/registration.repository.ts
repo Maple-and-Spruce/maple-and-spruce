@@ -13,6 +13,7 @@ import type {
   RegistrationStatus,
   RegistrationSource,
   Attendee,
+  RegistrationGift,
   SquareRefundInput,
   SquareRefundOutcome,
 } from '@maple/ts/domain';
@@ -63,6 +64,7 @@ function docToRegistration(
     textOptIn: typeof data.textOptIn === 'boolean' ? data.textOptIn : undefined,
     quantity: data.quantity,
     additionalAttendees: parseAdditionalAttendees(data.additionalAttendees),
+    gift: parseGift(data.gift),
     // Private hours only; written as null for seat registrations.
     slotStart: data.slotStart ? toDate(data.slotStart) : undefined,
     groupSize: typeof data.groupSize === 'number' ? data.groupSize : undefined,
@@ -144,6 +146,28 @@ function parseStringArray(raw: unknown): string[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const ids = raw.filter((v): v is string => typeof v === 'string');
   return ids.length > 0 ? ids : undefined;
+}
+
+/** A gift's details, or undefined for a registration that is not a gift. */
+function parseGift(raw: unknown): RegistrationGift | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const gift = raw as Record<string, unknown>;
+  const text = (key: string): string | undefined => {
+    const value = gift[key];
+    return typeof value === 'string' && value ? value : undefined;
+  };
+  const recipientName = text('recipientName');
+  if (!recipientName) return undefined;
+  const optional = Object.fromEntries(
+    ['recipientEmail', 'message', 'printToken']
+      .map((key) => [key, text(key)])
+      .filter(([, value]) => value !== undefined)
+  );
+  return {
+    recipientName,
+    ...optional,
+    sendTo: gift['sendTo'] === 'recipient' ? 'recipient' : 'buyer',
+  };
 }
 
 /**

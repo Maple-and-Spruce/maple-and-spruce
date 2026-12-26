@@ -10,7 +10,10 @@ import type {
   CreateRegistrationResponse,
   PreviewGiftCardForClassResponse,
 } from '@maple/ts/firebase/api-types';
-import { RegistrationCheckoutForm } from './RegistrationCheckoutForm';
+import {
+  RegistrationCheckoutForm,
+  type RequiredAgreementTemplate,
+} from './RegistrationCheckoutForm';
 import { installFakeSquare } from './storybook-fake-square';
 
 /**
@@ -268,6 +271,33 @@ export const AsksForTexts: Story = {
   },
 };
 
+/** A gift is for someone else, whose number we do not have: no texts. */
+export const NoTextsForAGift: Story = {
+  args: { offerTexts: true },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const pay = await canvas.findByRole('button', { name: 'Pay $63.60' });
+    await waitFor(() => expect(pay).toBeEnabled());
+    await userEvent.click(canvas.getByRole('checkbox', { name: /Text me/ }));
+    await userEvent.click(
+      canvas.getByRole('radio', { name: 'Someone else, as a gift' })
+    );
+    await userEvent.type(canvas.getByLabelText(/Their name/), 'Olive');
+    await expect(
+      canvas.queryByRole('checkbox', { name: /Text me/ })
+    ).not.toBeInTheDocument();
+    await expect(canvas.queryByLabelText('Mobile number')).toBeNull();
+    await userEvent.type(canvas.getByLabelText('Your name'), 'Robin Ashfield');
+    await userEvent.type(canvas.getByLabelText('Your email'), 'robin@example.com');
+    await userEvent.click(pay);
+    await waitFor(() =>
+      expect(args.onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ textOptIn: false })
+      )
+    );
+  },
+};
+
 /** The narrowest column: a 320px phone. */
 export const SmallestPhone: Story = {
   parameters: { width: 272 },
@@ -302,6 +332,91 @@ export const EverythingOpen: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Have a gift card or class voucher?' }));
     await canvas.findByLabelText('Gift card number');
     await expectFits(canvasElement, canvas.getByTestId('column'));
+  },
+};
+
+/** A seat for someone else: their name goes on the list, and the buyer pays. */
+export const GiftToTell: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const pay = await canvas.findByRole('button', { name: 'Pay $63.60' });
+    await waitFor(() => expect(pay).toBeEnabled());
+    await expect(canvas.getByRole('radio', { name: 'Me' })).toBeChecked();
+    await userEvent.click(canvas.getByRole('radio', { name: 'Someone else, as a gift' }));
+
+    // Nothing is sent until we know who it is for.
+    await userEvent.type(canvas.getByLabelText('Your name'), 'Robin Ashfield');
+    await userEvent.type(canvas.getByLabelText('Your email'), 'robin@example.com');
+    await userEvent.click(pay);
+    await canvas.findByText('Tell us who the seat is for');
+    await expect(args.onSubmit).not.toHaveBeenCalled();
+
+    await userEvent.type(canvas.getByLabelText(/Their name/), 'Olive');
+    await userEvent.type(canvas.getByLabelText(/Your message/), 'Have fun!');
+    // Kept a surprise by default, so we do not ask for their email.
+    await expect(canvas.queryByLabelText(/Their email/)).toBeNull();
+    await expectFits(canvasElement, canvas.getByTestId('column'));
+    await userEvent.click(pay);
+    await waitFor(() => expect(args.onSubmit).toHaveBeenCalledTimes(1));
+    await expect(args.onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customerName: 'Robin Ashfield',
+        quantity: 1,
+        gift: { recipientName: 'Olive', message: 'Have fun!', sendTo: 'buyer' },
+      })
+    );
+    await expect(args.onSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ gift: { recipientName: 'Olive', sendTo: 'buyer' } })
+    );
+  },
+};
+
+/** Changing one's mind back to "Me" sends an ordinary registration. */
+export const GiftEmailedOrNotAtAll: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const pay = await canvas.findByRole('button', { name: 'Pay $63.60' });
+    await waitFor(() => expect(pay).toBeEnabled());
+    await userEvent.click(canvas.getByRole('radio', { name: 'Someone else, as a gift' }));
+    await userEvent.type(canvas.getByLabelText(/Their name/), 'Olive');
+    await userEvent.click(canvas.getByRole('radio', { name: 'Email them now' }));
+    await userEvent.type(canvas.getByLabelText(/Their email/), 'olive@example.com');
+    await userEvent.type(canvas.getByLabelText('Your name'), 'Robin Ashfield');
+    await userEvent.type(canvas.getByLabelText('Your email'), 'robin@example.com');
+    await userEvent.click(pay);
+    await waitFor(() =>
+      expect(args.onSubmit).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          gift: {
+            recipientName: 'Olive',
+            sendTo: 'recipient',
+            recipientEmail: 'olive@example.com',
+          },
+        })
+      )
+    );
+
+    await waitFor(() => expect(pay).toBeEnabled());
+    await userEvent.click(canvas.getByRole('radio', { name: 'Me' }));
+    await userEvent.click(pay);
+    await waitFor(() => expect(args.onSubmit).toHaveBeenCalledTimes(2));
+    await expect(args.onSubmit).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ gift: expect.anything() })
+    );
+  },
+};
+
+/** A class that needs a signature: the buyer cannot sign for someone else. */
+export const NoGiftWhenASignatureIsNeeded: Story = {
+  args: {
+    requiredAgreements: [
+      { templateId: 't-1', templateVersion: 1, name: 'Waiver', sections: [], supportsMinor: false },
+    ] as unknown as RequiredAgreementTemplate[],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText('Name');
+    await expect(canvas.queryByText('Who is this seat for?')).toBeNull();
   },
 };
 

@@ -208,6 +208,8 @@ export async function runClassTexts(
       (r) =>
         r.status === 'confirmed' &&
         r.textOptIn === true &&
+        // The number is the buyer's, and someone else is coming.
+        !r.gift &&
         !isE2ETestEmail(r.customerEmail)
     );
     for (const kind of kinds) {

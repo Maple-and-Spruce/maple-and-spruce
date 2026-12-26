@@ -138,6 +138,7 @@ describe('runClassTexts', () => {
       reg('never-asked', { textOptIn: undefined }),
       reg('said-no', { textOptIn: false }),
       reg('cancelled', { status: 'cancelled' }),
+      reg('gift', { gift: { recipientName: 'Olive', sendTo: 'buyer' } }),
       reg('no-phone', { customerPhone: undefined }),
       reg('foreign', { customerPhone: '+44 20 7946 0958' }),
       reg('e2e', { customerEmail: 'x@maplespruce.test' }),
