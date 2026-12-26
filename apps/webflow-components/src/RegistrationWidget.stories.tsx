@@ -258,6 +258,28 @@ export const ConfirmingThenConfirmed: Story = {
   },
 };
 
+/** A seat given as a gift: the screen is about them, and says who was told. */
+export const GiftConfirmed: Story = {
+  parameters: {
+    reg: 'reg-hosted-gift',
+    statusReplies: [
+      {
+        ...CONFIRMED,
+        confirmation: {
+          ...CONFIRMED.confirmation,
+          gift: { recipientName: 'Olive', sendTo: 'buyer' },
+        },
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText("Olive's seat is saved!");
+    await expect(canvas.getByText(/We have not told Olive/)).toBeInTheDocument();
+    await expect(canvas.queryByText("You're Registered!")).toBeNull();
+  },
+};
+
 /**
  * The lookup itself fails. The param proves nothing, so the buyer gets the
  * normal form rather than a confirmation that may not be true, or a dead end.

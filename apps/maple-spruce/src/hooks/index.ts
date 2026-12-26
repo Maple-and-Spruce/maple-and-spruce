@@ -40,6 +40,7 @@ export {
   useGiftCard,
   useCertificateBatch,
   usePrintableGiftCard,
+  useGiftSeat,
   useUsers,
   useSales,
   useEtsyPush,

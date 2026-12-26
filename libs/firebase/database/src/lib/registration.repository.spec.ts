@@ -247,6 +247,33 @@ describe('RegistrationRepository', () => {
       expect(mockDocFn).toHaveBeenCalledWith('reg-1');
     });
 
+    it('reads back who a gift is for, and nothing for an ordinary one', async () => {
+      const read = async (gift: unknown) => {
+        const mockGet = vi
+          .fn()
+          .mockResolvedValue(mockDocSnapshot('reg-1', firestoreRegData({ gift })));
+        const mockDocFn = vi.fn().mockReturnValue({ get: mockGet });
+        vi.mocked(db.collection).mockImplementation(
+          vi.fn().mockReturnValue({ doc: mockDocFn })
+        );
+        return (await RegistrationRepository.findById('reg-1'))?.gift;
+      };
+      const gift = {
+        recipientName: 'Olive',
+        recipientEmail: 'olive@example.com',
+        message: 'Have fun!',
+        sendTo: 'recipient',
+        printToken: 'secret',
+      };
+      expect(await read(gift)).toEqual(gift);
+      expect(await read({ recipientName: 'Olive', sendTo: 'buyer' })).toEqual({
+        recipientName: 'Olive',
+        sendTo: 'buyer',
+      });
+      expect(await read(null)).toBeUndefined();
+      expect(await read(undefined)).toBeUndefined();
+    });
+
     it('reads back what a gift card paid (#301)', async () => {
       const mockDoc = mockDocSnapshot(
         'reg-1',

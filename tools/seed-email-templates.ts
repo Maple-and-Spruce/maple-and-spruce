@@ -56,7 +56,7 @@ const styles = `
 // ---------------------------------------------------------------------------
 
 const registrationConfirmationSubject =
-  'Your registration for {{className}} is confirmed!';
+  '{{#if giftFor}}{{giftFor}} has a seat in {{className}}{{else}}Your registration for {{className}} is confirmed!{{/if}}';
 
 const registrationConfirmationHtml = `<!DOCTYPE html>
 <html lang="en">
@@ -72,9 +72,19 @@ const registrationConfirmationHtml = `<!DOCTYPE html>
     <h1>Maple &amp; Spruce Folk Arts</h1>
   </div>
   <div class="content">
+    {{#if giftFor}}
+    <h2>{{giftFor}}'s seat is saved</h2>
+    <p>Hi {{customerName}},</p>
+    <p>Thank you for giving a class! {{#if giftEmailedTo}}We emailed {{giftFor}} at {{giftEmailedTo}} to tell them.{{else}}We have not told {{giftFor}}, so it is yours to share.{{/if}}</p>
+    {{#if giftPrintUrl}}
+    <p style="text-align: center; margin: 24px 0 8px;"><a href="{{giftPrintUrl}}" style="display: inline-block; background-color: #56664A; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 999px; font-weight: bold;">Print their card</a></p>
+    <p style="text-align: center; font-size: 14px;">It has your names, your message and the class date.</p>
+    {{/if}}
+    {{else}}
     <h2>You're registered!</h2>
     <p>Hi {{customerName}},</p>
     <p>Thank you for registering. We're excited to have you join us!</p>
+    {{/if}}
 
     <table class="detail-table">
       <tr>
@@ -179,8 +189,8 @@ const registrationConfirmationHtml = `<!DOCTYPE html>
 
     {{#if waiverUrl}}
     <div class="highlight-box">
-      <strong style="color: #4A3728;">Action Required: Sign Your Waiver</strong><br>
-      <p>Please review and sign your class waiver before attending. This is required for participation.</p>
+      <strong style="color: #4A3728;">Action Required: {{#if giftFor}}{{giftFor}} needs to sign a waiver{{else}}Sign Your Waiver{{/if}}</strong><br>
+      <p>{{#if giftFor}}{{giftFor}} needs to sign this before class{{#if giftEmailedTo}}, and we sent it to them too{{else}}. Please send them this link once they know{{/if}}.{{else}}Please review and sign your class waiver before attending. This is required for participation.{{/if}}</p>
       <p style="text-align: center; margin: 12px 0 4px;">
         <a href="{{waiverUrl}}" style="display: inline-block; background-color: #6B7B5E; color: #ffffff; padding: 10px 28px; text-decoration: none; border-radius: 4px; font-weight: bold;">Sign Waiver</a>
       </p>
@@ -501,7 +511,7 @@ const registrationCancelledOnlineStaffHtml = `<!DOCTYPE html>
 // ---------------------------------------------------------------------------
 
 const registrationConfirmationAttendeeSubject =
-  '{{registrantName}} signed you up for {{className}}';
+  '{{#if isGift}}{{registrantName}} saved you a seat in {{className}}{{else}}{{registrantName}} signed you up for {{className}}{{/if}}';
 
 const registrationConfirmationAttendeeHtml = `<!DOCTYPE html>
 <html lang="en">
@@ -517,9 +527,11 @@ const registrationConfirmationAttendeeHtml = `<!DOCTYPE html>
     <h1>Maple &amp; Spruce Folk Arts</h1>
   </div>
   <div class="content">
-    <h2>You're registered!</h2>
+    <h2>{{#if isGift}}{{registrantName}} saved you a seat!{{else}}You're registered!{{/if}}</h2>
     <p>{{#if attendeeName}}Hi {{attendeeName}},{{else}}Hello,{{/if}}</p>
-    <p><strong>{{registrantName}}</strong> signed you up for <strong>{{className}}</strong>. We're excited to have you join us! No action is needed on your end &mdash; they've already taken care of payment.</p>
+    {{#if giftMessage}}<p style="color: #4A3728; font-size: 18px; font-style: italic; white-space: pre-line;">{{giftMessage}}</p>{{/if}}
+    {{#if isGift}}<p><strong>{{registrantName}}</strong> is giving you a class: <strong>{{className}}</strong>. It is all paid for. Just come!</p>{{else}}
+    <p><strong>{{registrantName}}</strong> signed you up for <strong>{{className}}</strong>. We're excited to have you join us! No action is needed on your end &mdash; they've already taken care of payment.</p>{{/if}}
 
     <table class="detail-table">
       <tr>
@@ -548,6 +560,13 @@ const registrationConfirmationAttendeeHtml = `<!DOCTYPE html>
         <a href="{{google}}" style="color: #6B7B5E; font-weight: bold;">Google</a> &middot;
         <a href="{{outlook}}" style="color: #6B7B5E; font-weight: bold;">Outlook</a></p>
       {{/each}}
+    </div>
+    {{/if}}
+
+    {{#if waiverUrl}}
+    <div class="highlight-box">
+      <strong style="color: #4A3728;">Please sign your waiver before class</strong><br>
+      <p style="text-align: center; margin: 12px 0 4px;"><a href="{{waiverUrl}}" style="display: inline-block; background-color: #56664A; color: #ffffff; padding: 10px 28px; text-decoration: none; border-radius: 4px; font-weight: bold;">Sign Waiver</a></p>
     </div>
     {{/if}}
 
@@ -611,9 +630,9 @@ const classReminderHtml = `<!DOCTYPE html>
     <h1>Maple &amp; Spruce Folk Arts</h1>
   </div>
   <div class="content">
-    <h2>See you today!</h2>
+    <h2>{{#if giftFor}}{{giftFor}}'s class is today{{else}}See you today!{{/if}}</h2>
     <p>Hi {{customerName}},</p>
-    <p>Just a friendly reminder that your <strong>{{className}}</strong> class at Maple &amp; Spruce is today.</p>
+    <p>Just a friendly reminder that {{#if giftFor}}{{giftFor}}'s{{else}}your{{/if}} <strong>{{className}}</strong> class at Maple &amp; Spruce is today.{{#if giftFor}} Please make sure they know the time.{{/if}}</p>
 
     <table class="detail-table">
       <tr>

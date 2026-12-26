@@ -16,7 +16,14 @@
 - **After merging:** run the email seed (`--only=gift-card,gift-card-purchase-confirmation,registration-confirmation`,
   dev then `--prod`), install the library update in Webflow, and point the page's two links at
   `#give-gift-card` and `#give-class`.
-- **Next:** a "someone else, as a gift" choice at class checkout, with its own printable.
+
+### Give a class seat as a gift (2026-12-26)
+
+- Class checkout asks "Who is this seat for?". A gift puts the other person on the roster and gives
+  the buyer a printable card (`/gift-seat`). See `docs/guides/giving-a-seat.md`.
+- **After merging:** run the email seed
+  (`--only=registration-confirmation,registration-confirmation-attendee,class-reminder`, dev then
+  `--prod`) and install the library update in Webflow.
 
 ### Online lessons, booked directly (2026-12-26)
 

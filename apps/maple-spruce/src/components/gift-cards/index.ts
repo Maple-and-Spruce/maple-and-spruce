@@ -22,3 +22,4 @@ export {
   type CertificateToPrint,
 } from './GiftCertificatePrintPages';
 export { PrintableGiftCardView } from './PrintableGiftCardView';
+export { PrintableGiftSeatView } from './PrintableGiftSeatView';

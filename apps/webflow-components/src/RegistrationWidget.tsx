@@ -44,6 +44,7 @@ import type {
   AddToClassWaitlistRequest,
   AddToClassWaitlistResponse,
   PreviewGiftCardForClassRequest,
+  RegistrationGiftInput,
   PreviewGiftCardForClassResponse,
 } from '@maple/ts/firebase/api-types';
 import {
@@ -322,6 +323,8 @@ interface ConfirmedState {
   giftCard?: GiftCardPaymentDetails;
   /** ISO free cancellation deadline, only while it is still ahead. */
   freeCancellationUntil?: string;
+  /** Set when the first seat is a gift. */
+  gift?: { recipientName: string; sendTo: 'recipient' | 'buyer' };
   /** Set only while a friend could still book. */
   shareClass?: ShareableClass;
 }
@@ -363,6 +366,7 @@ function buildConfirmedState(
     agreementsSigned?: boolean;
     /** Private hours: the hour booked, which is what the buyer attends. */
     slotStart?: string;
+    gift?: ConfirmedState['gift'];
   } & GiftCardPaymentDetails,
   /** Spots open after this booking; sharing a full class helps nobody. */
   spotsLeft: number
@@ -390,6 +394,7 @@ function buildConfirmedState(
     skillLevel: pc.skillLevel,
     location: pc.location,
     agreementsSigned: details.agreementsSigned,
+    ...(details.gift ? { gift: details.gift } : {}),
     freeCancellationUntil: freeCancellationUntil(
       { sessions: pc.sessions ?? [], slotStart: details.slotStart },
       new Date()
@@ -492,6 +497,7 @@ export function RegistrationWidget({
                 pricePaidCents: res.confirmation.pricePaidCents,
                 quantity: res.confirmation.quantity,
                 slotStart: res.confirmation.slotStart,
+                gift: res.confirmation.gift,
               },
               // Loaded after the booking was held, so it is already counted.
               publicClass.spotsRemaining
@@ -627,6 +633,7 @@ export function RegistrationWidget({
       paymentNonce: string;
       giftCardNonce?: string;
       agreements?: InlineAgreementSigningData[];
+      gift?: RegistrationGiftInput;
       slotStart?: string;
       groupSize?: number;
     }): Promise<CreateRegistrationResponse> => {
@@ -710,6 +717,7 @@ export function RegistrationWidget({
       discountCode?: string;
       notes?: string;
       agreements?: InlineAgreementSigningData[];
+      gift?: RegistrationGiftInput;
       slotStart?: string;
       groupSize?: number;
     }): Promise<{ checkoutUrl: string }> => {
@@ -758,6 +766,7 @@ export function RegistrationWidget({
       quantity: number;
       agreementsSigned?: boolean;
       slotStart?: string;
+      gift?: ConfirmedState['gift'];
     } & GiftCardPaymentDetails) => {
       if (state.status !== 'ready') return;
 
@@ -878,8 +887,17 @@ export function RegistrationWidget({
             <Typography variant="h5" gutterBottom sx={{
               fontWeight: 600
             }}>
-              You're Registered!
+              {state.gift
+                ? `${state.gift.recipientName}'s seat is saved!`
+                : "You're Registered!"}
             </Typography>
+            {state.gift && (
+              <Typography variant="body1" color="textSecondary">
+                {state.gift.sendTo === 'recipient'
+                  ? `We emailed ${state.gift.recipientName} to tell them. Your email has a card to print, too.`
+                  : `We emailed you a card to print. We have not told ${state.gift.recipientName}, so it is yours to share.`}
+              </Typography>
+            )}
 
             <Divider sx={{ my: 2 }} />
 

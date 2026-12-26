@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessageFor, type RequestState } from '@maple/ts/domain';
 import type {
+  GetGiftSeatRequest,
+  GetGiftSeatResponse,
   GetPrintableGiftCardResponse,
   IssueGiftCardRequest,
   MarkClassCertificateRequest,
@@ -127,45 +129,66 @@ export function useCertificateBatch(batchId: string) {
 }
 
 /**
- * The card behind a buyer's printable certificate link (#371), with its code.
- * Public: the token (the part of the link after `#`) is the key. Undefined
- * means not read yet, so nothing is called.
+ * Something behind the secret part of an emailed link, read once. Undefined
+ * means the link is not read yet, so nothing is called.
  *
- * Not in the query cache: this page is outside the admin app, and the answer
- * holds a code that spends like cash.
+ * Not in the query cache: these pages are outside the admin app.
  */
-export function usePrintableGiftCard(token: string | undefined) {
-  const [cardState, setCardState] = useState<
-    RequestState<GetPrintableGiftCardResponse>
-  >({ status: 'idle' });
+function useLinkedItem<T>(
+  token: string | undefined,
+  fetchItem: (token: string) => Promise<T>,
+  messages: { incomplete: string; failed: string }
+): RequestState<T> {
+  const [state, setState] = useState<RequestState<T>>({ status: 'idle' });
+  const { incomplete, failed } = messages;
 
   useEffect(() => {
     if (token === undefined) return;
     if (!token) {
-      setCardState({
-        status: 'error',
-        error:
-          'This gift card link is not complete. Open it again from your email, or copy the whole link.',
-      });
+      setState({ status: 'error', error: incomplete });
       return;
     }
     let cancelled = false;
-    setCardState({ status: 'loading' });
-    api.getPrintableGiftCard({ token })
+    setState({ status: 'loading' });
+    fetchItem(token)
       .then((data) => {
-        if (!cancelled) setCardState({ status: 'success', data });
+        if (!cancelled) setState({ status: 'success', data });
       })
       .catch((error: unknown) => {
-        if (cancelled) return;
-        setCardState({
-          status: 'error',
-          error: errorMessageFor(error, 'We could not load your gift card. Please try again.'),
-        });
+        if (!cancelled) setState({ status: 'error', error: errorMessageFor(error, failed) });
       });
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, fetchItem, incomplete, failed]);
 
+  return state;
+}
+
+const fetchPrintableGiftCard = (token: string) => api.getPrintableGiftCard({ token });
+
+/**
+ * The gift card or class voucher behind a buyer's print link (#371), with its
+ * code. Public: the token (the part of the link after `#`) is the key.
+ */
+export function usePrintableGiftCard(token: string | undefined) {
+  const cardState = useLinkedItem<GetPrintableGiftCardResponse>(token, fetchPrintableGiftCard, {
+    incomplete:
+      'This gift card link is not complete. Open it again from your email, or copy the whole link.',
+    failed: 'We could not load your gift card. Please try again.',
+  });
   return { cardState };
+}
+
+const fetchGiftSeat = (token: string) =>
+  callRoute<GetGiftSeatRequest, GetGiftSeatResponse>('publicSite', 'getGiftSeat', { token });
+
+/** The class seat behind the link in a gift's confirmation email. Public too. */
+export function useGiftSeat(token: string | undefined) {
+  const seatState = useLinkedItem<GetGiftSeatResponse>(token, fetchGiftSeat, {
+    incomplete:
+      'This link is not complete. Open it again from your email, or copy the whole link.',
+    failed: 'We could not load your card. Please try again.',
+  });
+  return { seatState };
 }

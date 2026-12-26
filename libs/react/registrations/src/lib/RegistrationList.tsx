@@ -22,7 +22,7 @@ import type {
   RequestState,
   Class,
 } from '@maple/ts/domain';
-import { formatPrivateHourStart } from '@maple/ts/domain';
+import { formatPrivateHourStart, registrationAttendeeName } from '@maple/ts/domain';
 import { RegistrationNoteLine } from './RegistrationNoteLine';
 import { registrationStatusChip } from './registration-status';
 
@@ -124,8 +124,13 @@ export function RegistrationList({
                 <Typography variant="body2" sx={{
                   fontWeight: 500
                 }}>
-                  {registration.customerName}
+                  {registrationAttendeeName(registration)}
                 </Typography>
+                {registration.gift && (
+                  <Typography variant="caption" color="textSecondary" component="div">
+                    Gift from {registration.customerName}
+                  </Typography>
+                )}
                 <Typography variant="caption" color="textSecondary">
                   {registration.customerEmail}
                 </Typography>
@@ -174,7 +179,7 @@ export function RegistrationList({
               <TableCell align="right">
                 <IconButton
                   size="small"
-                  aria-label={`View ${registration.customerName}`}
+                  aria-label={`View ${registrationAttendeeName(registration)}`}
                   onClick={() => onViewDetail(registration)}
                 >
                   <VisibilityIcon fontSize="small" />

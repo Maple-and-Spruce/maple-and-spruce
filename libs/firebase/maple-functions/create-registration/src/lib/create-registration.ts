@@ -23,6 +23,7 @@ import {
   Functions,
   paymentThrottles,
   queueRegistrationConfirmation,
+  giftSeatPrintUrl,
   reserveClassRegistration,
   releaseDiscountUsage,
   processInlineAgreements,
@@ -146,6 +147,7 @@ export const createRegistration = Functions.endpoint
         discountCode,
         discountAmountCents,
         redeemedDiscountId,
+        gift,
       } = await reserveClassRegistration(data, square.taxRatePercent, {
         // Ad-attribution signal only (Meta CAPI client_ip_address /
         // client_user_agent) — never authorized on.
@@ -419,9 +421,10 @@ export const createRegistration = Functions.endpoint
               await AgreementRequestRepository.create({
                 templateId: template.id,
                 templateVersion: template.version,
-                signerEmail: data.customerEmail,
-                signerName: data.customerName,
-                signerPhone: data.customerPhone,
+                // The person coming signs, not the person paying.
+                signerEmail: gift?.recipientEmail ?? data.customerEmail,
+                signerName: gift?.recipientName ?? data.customerName,
+                signerPhone: gift ? undefined : data.customerPhone,
                 deliveryMethod: 'registration',
                 registrationId: registrationDocRef.id,
                 classId: data.classId,
@@ -507,6 +510,14 @@ export const createRegistration = Functions.endpoint
         slotStart: data.slotStart,
         offerFreeCancellation: true,
         additionalAttendees,
+        gift: gift && {
+          ...gift,
+          printUrl: giftSeatPrintUrl(
+            strings.ALLOWED_ORIGINS,
+            registrationDocRef.id,
+            gift.printToken
+          ),
+        },
         subtotalCents,
         taxRatePercent,
         // What was actually paid, and how (#301).
