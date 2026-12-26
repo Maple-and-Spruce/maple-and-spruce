@@ -7,8 +7,11 @@
  * `products` in `maple-core`; these stay apart because they need the Square
  * SDK and its secrets, and a router is per codebase.
  *
- * Every route already held the same Square access token and strings as its own
- * function, so sharing one widens nothing.
+ * `getSalesSummary` (#235) is the one read. It is here because it needs the same
+ * Square credentials and the same people may see it: whoever can open /sales.
+ *
+ * Every other route already held the same Square access token and strings as its
+ * own function, so sharing one widens nothing.
  *
  * Each route spells its gate and secrets out in full:
  * `tools/check-callable-roles.ts` reads `requiringRole` off the AST and cannot
@@ -22,6 +25,7 @@ import {
 import { productCatalogApi } from '@maple/ts/firebase/api-contract';
 import { assignRegisterCodesToProducts } from './assign-register-codes';
 import { createProduct } from './create-product';
+import { getSalesSummary } from './get-sales-summary';
 import { makeProductSellable } from './make-product-sellable';
 import { makeProductsSellable } from './make-products-sellable';
 import { removeProductPhoto, uploadProductPhoto } from './product-photos';
@@ -108,6 +112,13 @@ export const productCatalog = Functions.router(productCatalogApi,
       .asRoute(
         removeProductPhoto,
       ),
+
+    /** What Square took, by period, for the Sales card on Home. Reads only. */
+    getSalesSummary: Functions.endpoint
+      .requiringRole([Role.Admin, Role.Clerk])
+      .usingSecrets(...SQUARE_SECRET_NAMES)
+      .usingStrings(...SQUARE_STRING_NAMES)
+      .asRoute(getSalesSummary),
   },
   {
     // Making drafts sellable writes them to Square one at a time, ~1.5s each.

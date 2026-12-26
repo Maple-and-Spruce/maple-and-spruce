@@ -406,6 +406,12 @@ export type {
   GetStudioDayResponse,
 } from './studio-day.types';
 
+// Admin Home dashboard: Square sales by period (#235)
+export type {
+  GetSalesSummaryRequest,
+  GetSalesSummaryResponse,
+} from './sales-summary.types';
+
 // Admin Home dashboard: the studio-wide inbox and "Mark done" (#235)
 export type {
   GetInboxRequest,
