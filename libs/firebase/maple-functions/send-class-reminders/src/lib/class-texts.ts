@@ -1,14 +1,16 @@
 /**
  * Texts for customers who ticked "Text me class reminders and a review link":
- * one the morning of the FIRST session, and one the morning after the last
- * with the Google review link. Both are on top of the emails.
+ * one the morning of the FIRST session, and a thank-you with the Google review
+ * link after the last (`thankYouDueAt`). Both are on top of the emails.
  *
  * Two per class is a promise, made on the form, in the site's Text Message
  * Terms and in the campaign the carriers approved. That is why a six-week
  * class gets one reminder text, though it gets six reminder emails.
  *
- * Off until all three Twilio ids are set (`.env.dev` / `.env.prod`). Runs
- * inside the daily 8 AM `sendClassReminders` job; the law allows texts from 8.
+ * Off until all three Twilio ids are set (`.env.dev` / `.env.prod`). Reminders
+ * go out with the daily 8 AM `sendClassReminders` job; the law allows texts
+ * from 8. Thank-yous also run every half hour through the day, from
+ * `sendClassThankYouTexts`.
  */
 import { defineSecret, defineString } from 'firebase-functions/params';
 import {
@@ -109,6 +111,37 @@ function firstSessionStart(
     );
 }
 
+/** A class that ends later than this waits for the morning. */
+const LATEST_SAME_DAY_END = 18 * 60; // 6 PM, in minutes
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * When to thank someone: an hour after their class ends if that is by 6 PM,
+ * otherwise the next morning, so nobody is texted at night.
+ */
+export function thankYouDueAt(start: Date, durationMinutes: number): Date {
+  const end = new Date(start.getTime() + durationMinutes * 60_000);
+  const startDay = getEtDayWindow(start);
+  const [hour, minute] = end
+    .toLocaleTimeString('en-US', {
+      timeZone: TIMEZONE,
+      hourCycle: 'h23',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    .split(':')
+    .map(Number);
+  if (end <= startDay.end && hour * 60 + minute <= LATEST_SAME_DAY_END) {
+    return new Date(end.getTime() + HOUR_MS);
+  }
+  // Seven hours past midnight is 6 to 8 AM whatever the clocks do, so the
+  // 8 AM run, the first of the day, always finds it due.
+  return new Date(getEtDayWindow(start, 1).start.getTime() + 7 * HOUR_MS);
+}
+
+/** Past this, a missed thank-you is too late to be worth sending. */
+const THANK_YOU_WINDOW_MS = 36 * HOUR_MS;
+
 function twilioConfig(): TwilioConfig | undefined {
   const config = {
     baseUrl: baseUrl.value(),
@@ -120,6 +153,11 @@ function twilioConfig(): TwilioConfig | undefined {
     return undefined;
   }
   return { ...config, apiKeySecret: twilioApiKeySecret.value() };
+}
+
+/** False until Twilio is set up. */
+export function classTextsEnabled(): boolean {
+  return !!twilioConfig();
 }
 
 /** Texted a review link in the last 90 days, for any class. */
@@ -137,23 +175,30 @@ async function reviewTextedRecently(
 export async function runClassTexts(
   publishedClasses: Class[],
   reviewUrl: string,
-  now: Date
+  now: Date,
+  kinds: ReadonlyArray<'reminder' | 'review'> = ['reminder', 'review']
 ): Promise<ClassTextsResult> {
   const result = { ...EMPTY_TEXTS_RESULT };
   const config = twilioConfig();
   if (!config) return result;
 
-  const today = getEtDayWindow(now, 0);
-  const yesterday = getEtDayWindow(now, -1);
-  const within = (d: Date | undefined, w: { start: Date; end: Date }): boolean =>
-    !!d && d >= w.start && d <= w.end;
+  const today = getEtDayWindow(now);
+  const isDue = (
+    kind: 'reminder' | 'review',
+    classEntity: Class,
+    start: Date
+  ): boolean => {
+    if (kind === 'reminder') return start >= today.start && start <= today.end;
+    const late =
+      now.getTime() -
+      thankYouDueAt(start, classEntity.durationMinutes).getTime();
+    return late >= 0 && late < THANK_YOU_WINDOW_MS;
+  };
 
-  // Staff may have marked yesterday's class completed already.
+  // Staff may have marked a class completed as soon as it ended.
   const completed = await ClassRepository.findAll({ status: 'completed' });
   const classes = [...publishedClasses, ...completed].filter((c) =>
-    c.sessions.some(
-      (s) => within(s.dateTime, today) || within(s.dateTime, yesterday)
-    )
+    c.sessions.some((s) => kinds.some((kind) => isDue(kind, c, s.dateTime)))
   );
 
   for (const classEntity of classes) {
@@ -165,7 +210,7 @@ export async function runClassTexts(
         r.textOptIn === true &&
         !isE2ETestEmail(r.customerEmail)
     );
-    for (const kind of ['reminder', 'review'] as const) {
+    for (const kind of kinds) {
       const field =
         kind === 'reminder' ? 'textReminderSentAt' : 'textReviewSentAt';
       // By number: someone who registered twice still gets one text.
@@ -181,8 +226,8 @@ export async function runClassTexts(
           kind === 'reminder'
             ? firstSessionStart(classEntity, registration)
             : lastSessionStart(classEntity, registration);
-        const due = within(start, kind === 'reminder' ? today : yesterday);
-        if (!to || !start || !due || reached.has(to)) continue;
+        if (!to || !start || reached.has(to)) continue;
+        if (!isDue(kind, classEntity, start)) continue;
 
         try {
           if (

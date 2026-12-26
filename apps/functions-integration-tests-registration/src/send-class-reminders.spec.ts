@@ -695,7 +695,8 @@ describe('sendClassReminders (via triggerClassReminders)', () => {
       expect(await listTexts()).toHaveLength(1);
     });
 
-    it('sends the review link the day after the last session', async () => {
+    // An afternoon class: due an hour later, so due whenever this suite runs.
+    it('sends the thank-you after the last session', async () => {
       await seed([timeAtOffsetDays(-8, 14), timeAtOffsetDays(-1, 14)], {
         textOptIn: true,
       });

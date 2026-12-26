@@ -44,6 +44,9 @@
       "@maple/firebase/maple-functions/trigger-lesson-inquiry-sync": [
         "libs/firebase/maple-functions/trigger-lesson-inquiry-sync/src/index.ts"
       ],
+      "@maple/firebase/maple-functions/send-class-thank-you-texts": [
+        "libs/firebase/maple-functions/send-class-thank-you-texts/src/index.ts"
+      ],
       "@maple/firebase/maple-functions/trigger-class-reminders": [
         "libs/firebase/maple-functions/trigger-class-reminders/src/index.ts"
       ],

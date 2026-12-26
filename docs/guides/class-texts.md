@@ -1,7 +1,7 @@
 # Class texts
 
-Customers can ask for texts when they register: a reminder on the day, and a link to leave a Google
-review the morning after. Both are on top of the emails.
+Customers can ask for texts when they register: a reminder on the day, and a thank-you with a Google
+review link after class. Both are on top of the emails.
 
 **Status:** built and switched off (December 2026), waiting for the phone carriers to approve us.
 
@@ -12,8 +12,11 @@ review the morning after. Both are on top of the emails.
    number required.
 2. The choice is saved as `textOptIn` on the registration, in the same write that holds the seat. The
    portal shows "Asked for class texts".
-3. The daily 8 AM `sendClassReminders` job sends the texts (`class-texts.ts`) through Twilio
+3. The daily 8 AM `sendClassReminders` job sends the reminders (`class-texts.ts`) through Twilio
    (`@maple/firebase/twilio`).
+4. The thank-you goes out **an hour after class when it ends by 6 PM**, from `sendClassThankYouTexts`,
+   which looks every half hour. A class that ends later is thanked at 8 AM the next morning. For a
+   class of several weeks, that is after the last session.
 
 Things worth knowing:
 
@@ -23,8 +26,9 @@ Things worth knowing:
 - **One review link in 90 days** per customer, tracked by `textReviewSentAt`. This is separate from the
   day-after email, so someone who asked for texts can get both.
 - **STOP is handled by Twilio.** It refuses to text that person again, and we count it as `refused`.
-- **A failed text is tried again** only if the job runs again that day (`triggerClassReminders`). After
-  a timeout it is not, because the text may have gone out.
+- **A thank-you that fails is tried again** at the next run, for up to 36 hours. A failed reminder is
+  only sent if someone runs `triggerClassReminders` that day. After a timeout neither is tried again,
+  because the text may have gone out.
 - Each text is kept to 160 plain characters, so it is billed as one message.
 
 ## Turning it on

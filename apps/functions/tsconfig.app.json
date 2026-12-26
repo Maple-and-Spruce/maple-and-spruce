@@ -26,6 +26,7 @@
     "../../libs/firebase/maple-functions/expire-agreement-requests/**/*.ts",
     "../../libs/firebase/maple-functions/release-stale-registration-holds/**/*.ts",
     "../../libs/firebase/maple-functions/send-class-reminders/**/*.ts",
+    "../../libs/firebase/maple-functions/send-class-thank-you-texts/**/*.ts",
     "../../libs/firebase/maple-functions/send-music-together-reminders/**/*.ts",
     "../../libs/firebase/maple-functions/send-registration-conversion/**/*.ts",
     "../../libs/firebase/maple-functions/send-music-together-conversion/**/*.ts",

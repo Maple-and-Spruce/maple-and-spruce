@@ -104,7 +104,7 @@ const DEFAULT_CLASS_LOCATION = '688 Beulah Rd, Morgantown, WV 26508';
  *   business.google.com → Maple & Spruce profile → "Get more reviews" →
  *   copy the short URL (looks like https://g.page/r/<CID>/review).
  */
-const googleReviewUrl = defineString('GOOGLE_REVIEW_URL', {
+export const googleReviewUrl = defineString('GOOGLE_REVIEW_URL', {
   description:
     'Google Business Profile review shortlink for the day-after class email',
   default: 'https://g.page/r/REPLACE_WITH_GOOGLE_CID/review',

@@ -46,6 +46,7 @@ never fires schedules, and the suites drive the logic through the twins below.
 | Scheduled (prod) | In dev |
 |---|---|
 | `sendClassReminders` | `triggerClassReminders` (admin callable) |
+| `sendClassThankYouTexts` | `triggerClassReminders`, which sends any thank-you texts that are due |
 | `sendMusicTogetherReminders` | `triggerMusicTogetherReminders` (admin callable) |
 | `chargeMusicTogetherInstallments` | `triggerMusicTogetherInstallments` (admin callable, `maple-square`) |
 | `syncLessonInquiries` | `triggerLessonInquirySync` (admin callable) |
@@ -355,6 +356,7 @@ Codes are **globally unique across programs** — a customer types a code withou
     Anything that adds up money by registration must skip `isMovedAway` ones: two registrations share
     one payment.)_
 - `sendClassReminders` _(scheduled, prod only — daily at 8:00 AM ET; queues a day-of reminder email per paid registration whose class has a session today; texts customers who asked for texts, off until Twilio is set up (`docs/guides/class-texts.md`); idempotent via `reminderSentForSessions[sessionIso]`. Also emails staff about classes a week out below their minimum, and emails each class's instructor the customer notes the day before its first session (#325), and emails customers a review link the day after their last session (`docs/guides/class-email-opt-in.md`))_
+- `sendClassThankYouTexts` _(scheduled, prod only — every half hour, 10 AM to 7:30 PM ET; texts a thank-you and review link an hour after a class that ends by 6 PM; later classes are thanked by the 8 AM job. Off until Twilio is set up: `docs/guides/class-texts.md`)_
 
 ### Calendar Events
 - `calendar` — **domain router** in `maple-core` (ADR-029, #73) for the staff side of the calendar:

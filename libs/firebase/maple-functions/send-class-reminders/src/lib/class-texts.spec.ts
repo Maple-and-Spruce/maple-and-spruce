@@ -31,7 +31,12 @@ vi.mock('@maple/firebase/twilio', async (original) => ({
 }));
 
 import { TwilioError } from '@maple/firebase/twilio';
-import { reminderText, reviewText, runClassTexts } from './class-texts';
+import {
+  reminderText,
+  reviewText,
+  runClassTexts,
+  thankYouDueAt,
+} from './class-texts';
 
 // Sunday 2030-06-16, 8 AM Eastern: the scheduled run.
 const NOW = new Date('2030-06-16T12:00:00.000Z');
@@ -46,6 +51,7 @@ const cls = (sessions: Date[], over: Partial<Class> = {}): Class =>
     id: 'class-1',
     name: 'Basket Weaving',
     status: 'published',
+    durationMinutes: 90,
     sessions: sessions.map((dateTime) => ({ dateTime })),
     ...over,
   }) as Class;
@@ -177,6 +183,44 @@ describe('runClassTexts', () => {
     );
     expect((await run(cls([TODAY]))).failed).toBe(3);
     expect(mocks.sendText).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('when a thank-you goes out', () => {
+  // [what, start, minutes, due], all Eastern.
+  it.each([
+    ['an hour after a morning class', '2030-06-16T10:00-04:00', 90, '2030-06-16T12:30-04:00'],
+    ['still the same day when it ends right at 6', '2030-06-16T16:00-04:00', 120, '2030-06-16T19:00-04:00'],
+    ['the next morning when it ends just after 6', '2030-06-16T16:01-04:00', 120, '2030-06-17T07:00-04:00'],
+    ['the next morning for an evening class', '2030-06-16T18:00-04:00', 120, '2030-06-17T07:00-04:00'],
+    ['the next morning when it runs past midnight', '2030-06-16T23:00-04:00', 90, '2030-06-17T07:00-04:00'],
+    ['by Eastern time in winter too', '2030-01-16T16:00-05:00', 120, '2030-01-16T19:00-05:00'],
+    // Clocks change overnight. The 8 AM run must still find it due.
+    ['by 8 AM when the clocks go forward', '2030-03-09T18:00-05:00', 90, '2030-03-10T08:00-04:00'],
+    ['by 8 AM when the clocks go back', '2030-11-02T18:00-04:00', 90, '2030-11-03T06:00-05:00'],
+  ])('%s', (_what, start, minutes, due) => {
+    expect(thankYouDueAt(new Date(start), minutes)).toEqual(new Date(due));
+  });
+
+  // A 10:00 to 11:30 class on the 16th.
+  const morning = cls([new Date('2030-06-16T10:00-04:00')]);
+  const at = (time: string) =>
+    runClassTexts([morning], REVIEW_URL, new Date(time), ['review']);
+
+  it('waits the hour, then sends once at the next half-hourly run', async () => {
+    expect((await at('2030-06-16T12:00-04:00')).reviewsSent).toBe(0);
+    expect((await at('2030-06-16T12:30-04:00')).reviewsSent).toBe(1);
+    mocks.findByClassId.mockResolvedValue([reg('a', { textReviewSentAt: NOW })]);
+    expect((await at('2030-06-16T13:00-04:00')).reviewsSent).toBe(0);
+  });
+
+  it('is picked up the next morning if the day was missed, but not days later', async () => {
+    expect((await at('2030-06-17T08:00-04:00')).reviewsSent).toBe(1);
+    expect((await at('2030-06-18T08:00-04:00')).reviewsSent).toBe(0);
+  });
+
+  it('never sends reminders from the half-hourly run', async () => {
+    expect((await at('2030-06-16T12:30-04:00')).remindersSent).toBe(0);
   });
 });
 

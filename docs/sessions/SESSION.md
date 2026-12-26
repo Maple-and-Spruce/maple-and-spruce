@@ -8,8 +8,8 @@
 
 ### Class texts (2026-12-26)
 
-- "Text me class reminders and a review link" at registration, and the daily job that sends the texts
-  through Twilio. Two texts per class at most. Built and switched off. See `docs/guides/class-texts.md`.
+- "Text me class reminders and a review link" at registration, and the jobs that send them through
+  Twilio: reminder at 8 AM, thank-you an hour after class (next morning if it ends after 6 PM). Two texts per class at most. Built and switched off. See `docs/guides/class-texts.md`.
 - **Before merging:** `TWILIO_API_KEY_SECRET` must exist in Secret Manager in dev and prod (a
   placeholder is fine), or the maple-core deploy fails.
 - **Next:** register the business and campaign with the carriers, then turn it on.
