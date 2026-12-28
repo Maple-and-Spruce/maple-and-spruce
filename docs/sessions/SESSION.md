@@ -6,6 +6,14 @@
 
 ## Current Status
 
+### Cancellation reasons, fewer refund emails, class links (2026-12-28)
+
+- The cancel page asks why, from a list. It shows in the registration's details in the portal.
+- Katie no longer gets an email when a customer cancels and is refunded online. She still gets one
+  when a cancellation needs her to finish it.
+- Class names on the Registrations page open the class roster.
+- **After merging:** install the library update in Webflow and publish, or the page does not ask.
+
 ### Class texts (2026-12-26)
 
 - "Text me class reminders and a review link" at registration, and the jobs that send them through

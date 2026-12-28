@@ -5,9 +5,10 @@
  * (the confirmation page and email link here with `?confirmation=` filled in).
  *
  * - Before the free cancellation date (two weeks before the class): what they
- *   booked and paid, and "Cancel registration". After a confirm step it is
- *   cancelled and refunded in full there and then. Anything unusual (the
- *   server decides) goes to Katie to finish, and the page says so.
+ *   booked and paid, and "Cancel registration". A confirm step asks why
+ *   ("Prefer not to say" is an answer), then it is cancelled and refunded in
+ *   full there and then. Anything unusual (the server decides) goes to Katie
+ *   to finish, and the page says so.
  * - After it: what they booked and how to reach Katie, and not a word about
  *   cancelling. People can still ask her through the usual channels.
  * - Already cancelled or refunded: says so.
@@ -29,6 +30,7 @@ import {
   Button,
   CircularProgress,
   Link,
+  MenuItem,
   Stack,
   TextField,
   ThemeProvider,
@@ -37,7 +39,13 @@ import {
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
 import { theme } from '@maple/react/theme';
 import { FreeCancellationNote } from '@maple/react/registrations';
-import { formatCentsAsDollars, normalizeConfirmationNumber } from '@maple/ts/domain';
+import {
+  CANCELLATION_REASONS,
+  formatCentsAsDollars,
+  normalizeConfirmationNumber,
+  parseCancellationReason,
+  type CancellationReason,
+} from '@maple/ts/domain';
 import type {
   CancelOwnRegistrationRequest,
   CancelOwnRegistrationResponse,
@@ -209,6 +217,8 @@ export function CancelRegistrationWidget({
   const [email, setEmail] = useState('');
   const [view, setView] = useState<View>({ status: 'form' });
   const [error, setError] = useState<string | null>(null);
+  const [reason, setReason] = useState<CancellationReason | ''>('');
+  const [reasonMissing, setReasonMissing] = useState(false);
 
   const canLookUp = confirmation.trim().length > 0 && email.trim().length > 0;
 
@@ -245,6 +255,10 @@ export function CancelRegistrationWidget({
 
   const handleCancel = useCallback(
     async (registration: Found) => {
+      if (!reason) {
+        setReasonMissing(true);
+        return;
+      }
       setError(null);
       setView({ status: 'cancelling', registration });
       try {
@@ -255,6 +269,7 @@ export function CancelRegistrationWidget({
         const { data } = await cancel({
           confirmationNumber: normalizeConfirmationNumber(confirmation),
           email: email.trim(),
+          reason,
         });
         setView({ status: 'done', registration, result: data });
       } catch {
@@ -266,7 +281,7 @@ export function CancelRegistrationWidget({
         setView({ status: 'form' });
       }
     },
-    [confirmation, email, functions]
+    [confirmation, email, functions, reason]
   );
 
   const startOver = () => {
@@ -364,12 +379,14 @@ export function CancelRegistrationWidget({
                   variant="contained"
                   color="primary"
                   fullWidth
-                  onClick={() =>
+                  onClick={() => {
+                    setReason('');
+                    setReasonMissing(false);
                     setView({
                       status: 'confirming',
                       registration: view.registration,
-                    })
-                  }
+                    });
+                  }}
                   sx={{ mb: 2 }}
                 >
                   Cancel registration
@@ -395,6 +412,27 @@ export function CancelRegistrationWidget({
             <Typography variant="body1" sx={{ mb: 2 }}>
               {confirmText(view.registration)}
             </Typography>
+            <TextField
+              select
+              fullWidth
+              required
+              label="Why are you cancelling?"
+              value={reason}
+              onChange={(e) => {
+                setReason(parseCancellationReason(e.target.value) ?? '');
+                setReasonMissing(false);
+              }}
+              disabled={view.status === 'cancelling'}
+              error={reasonMissing}
+              helperText={reasonMissing ? 'Please choose one' : undefined}
+              sx={{ mb: 2 }}
+            >
+              {CANCELLATION_REASONS.map(({ value, label }) => (
+                <MenuItem key={value} value={value}>
+                  {label}
+                </MenuItem>
+              ))}
+            </TextField>
             <Stack spacing={1.5}>
               <Button
                 variant="contained"

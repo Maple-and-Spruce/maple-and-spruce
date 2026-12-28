@@ -39,6 +39,7 @@ import {
   formatCentsAsDollars,
   hasOpenCancellationRequest,
   isMovedAway,
+  parseCancellationReason,
   registrationRefundParts,
   type CancellationHandOffReason,
   type Class,
@@ -75,6 +76,7 @@ export async function cancelOwnRegistrationAt(
 ): Promise<CancelOwnRegistrationResponse> {
   const found = await requireOwnRegistration(data, now);
   const { classEntity, freeCancellationUntil } = found;
+  const customerReason = parseCancellationReason(data.reason);
 
   const settled = settledOutcome(found.registration);
   if (settled) return settled;
@@ -102,7 +104,14 @@ export async function cancelOwnRegistrationAt(
       refundedCents = 0
     ): Promise<CancelOwnRegistrationResponse> => {
       await recordCancellationRequest(
-        { registration, classEntity, freeCancellationUntil, reason, refundedCents },
+        {
+          registration,
+          classEntity,
+          freeCancellationUntil,
+          reason,
+          refundedCents,
+          customerReason,
+        },
         strings,
         now
       );
@@ -131,7 +140,8 @@ export async function cancelOwnRegistrationAt(
       await RegistrationRepository.completeCustomerCancellation(
         registration.id,
         accepted.map((r) => ({ ...r, at: now })),
-        now
+        now,
+        customerReason
       );
     } catch (error) {
       // Square has the refund but it is not on the registration yet. Another
@@ -154,7 +164,7 @@ export async function cancelOwnRegistrationAt(
         squareRefundIds: accepted.map((r) => r.refundId),
       }),
     });
-    await sendCancelledEmails(registration, classEntity, refundedCents, strings);
+    await sendCancelledEmail(registration, classEntity, refundedCents);
     return { outcome: 'cancelled', refundedCents };
   } finally {
     await RegistrationRepository.releaseCancellation(registration.id);
@@ -219,14 +229,14 @@ async function saveFailedRefund(
 }
 
 /**
- * The customer's confirmation, and an FYI to Katie. The cancellation is done,
- * so a mail failure is only logged.
+ * The customer's confirmation. Katie is not emailed: there is nothing for her
+ * to do, and the registration shows it. The cancellation is done, so a mail
+ * failure is only logged.
  */
-async function sendCancelledEmails(
+async function sendCancelledEmail(
   registration: Registration,
   classEntity: Class | undefined,
-  refundedCents: number,
-  strings: Strings
+  refundedCents: number
 ): Promise<void> {
   const giftCardCents =
     refundedCents > 0 && registration.squareGiftCardPaymentId
@@ -234,47 +244,30 @@ async function sendCancelledEmails(
           ?.amountCents ?? 0)
       : 0;
   const cardCents = refundedCents - giftCardCents;
-  const data = {
-    customerName: registration.customerName,
-    className: classEntity?.name ?? 'your class',
-    classDate: classDateText(classEntity, registration),
-    confirmationNumber: registration.confirmationNumber,
-    ...(refundedCents > 0 && { refundAmount: formatCentsAsDollars(refundedCents) }),
-    ...(cardCents > 0 && { cardRefund: formatCentsAsDollars(cardCents) }),
-    ...(giftCardCents > 0 && {
-      giftCardRefund: formatCentsAsDollars(giftCardCents),
-    }),
-  };
-  const send = async (
-    to: string,
-    templateName: string,
-    extra: Record<string, unknown>
-  ): Promise<void> => {
-    try {
-      await queueMail({
-        to,
-        templateName,
-        sender: 'maple-spruce',
-        data: { ...data, ...extra },
-      });
-    } catch (error) {
-      console.error(`[cancelOwnRegistration] ${templateName} not queued`, error);
-    }
-  };
-
-  await send(registration.customerEmail, 'registration-cancelled', {
-    ...(refundedCents > 0 &&
-      registration.squareReceiptUrl && {
-        receiptUrl: registration.squareReceiptUrl,
-      }),
-  });
-  if (strings.ADMIN_ALERT_EMAIL) {
-    await send(strings.ADMIN_ALERT_EMAIL, 'registration-cancelled-online-staff', {
-      customerEmail: registration.customerEmail,
-      quantity: registration.quantity,
-      ...(strings.ADMIN_PORTAL_URL && {
-        rosterUrl: `${strings.ADMIN_PORTAL_URL}/classes/${registration.classId}/roster`,
-      }),
+  try {
+    await queueMail({
+      to: registration.customerEmail,
+      templateName: 'registration-cancelled',
+      sender: 'maple-spruce',
+      data: {
+        customerName: registration.customerName,
+        className: classEntity?.name ?? 'your class',
+        classDate: classDateText(classEntity, registration),
+        confirmationNumber: registration.confirmationNumber,
+        ...(refundedCents > 0 && {
+          refundAmount: formatCentsAsDollars(refundedCents),
+        }),
+        ...(cardCents > 0 && { cardRefund: formatCentsAsDollars(cardCents) }),
+        ...(giftCardCents > 0 && {
+          giftCardRefund: formatCentsAsDollars(giftCardCents),
+        }),
+        ...(refundedCents > 0 &&
+          registration.squareReceiptUrl && {
+            receiptUrl: registration.squareReceiptUrl,
+          }),
+      },
     });
+  } catch (error) {
+    console.error('[cancelOwnRegistration] customer email not queued', error);
   }
 }

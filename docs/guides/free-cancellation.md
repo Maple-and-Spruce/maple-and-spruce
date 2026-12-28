@@ -44,14 +44,16 @@ email link to it with `?confirmation=MS-XXXXXX` filled in.
 1. The customer enters their confirmation number and the email they booked with. Both must
    match. Anything else is the same "couldn't find it". The page then shows the class, date,
    amount paid and status (`publicSite/lookupRegistrationForCancellation`).
-2. Before the date, **Cancel registration** asks once more, then calls
+2. Before the date, **Cancel registration** asks once more, and why (a list in
+   `libs/ts/domain/src/lib/cancellation-reason.ts`, with "Prefer not to say"), then calls
    `registrationPayments/cancelOwnRegistration`. That checks the date again on the server,
    refunds everything to where it was paid from (card, gift card, or each its share), marks the
    registration `refunded` (or `cancelled` if nothing was paid) and records it in its history as
    done by the customer. The seat, Square stock and waitlist emails follow from the same
    triggers as a staff cancellation.
-3. The customer is emailed the refund amount (`registration-cancelled`). Katie gets an FYI
-   (`registration-cancelled-online-staff`); there is nothing for her to do.
+3. The customer is emailed the refund amount (`registration-cancelled`). Katie is not emailed
+   (her choice, 2026-12-28): there is nothing for her to do. The reason is saved as
+   `cancellationReason` and shows in the registration's details.
 
 ### When Katie finishes it
 

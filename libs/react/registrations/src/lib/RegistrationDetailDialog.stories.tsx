@@ -332,6 +332,22 @@ export const History: Story = {
 };
 
 /** Loading is not "nothing happened". */
+/** Cancelled on the website: the reason the customer picked. */
+export const CustomerReason: Story = {
+  args: {
+    registration: {
+      ...cancelledRegistration,
+      status: 'refunded',
+      cancellationReason: 'schedule-conflict',
+    },
+  },
+  play: async () => {
+    await expect(
+      await screen().findByText(/reason: I can't make that date or time/)
+    ).toBeInTheDocument();
+  },
+};
+
 export const HistoryLoading: Story = {
   args: { historyState: { status: 'loading' } },
   play: async () => {

@@ -7,6 +7,7 @@
 import { FieldPath } from 'firebase-admin/firestore';
 import { db, toDate } from './utilities/database.config';
 import type {
+  CancellationReason,
   Registration,
   CreateRegistrationInput,
   UpdateRegistrationInput,
@@ -21,6 +22,7 @@ import {
   applySquareRefundToRegistration,
   flagSquareRefundForReview,
   refundedInSquareAmountCents,
+  parseCancellationReason,
   parseCheckoutPaymentMethod,
 } from '@maple/ts/domain';
 
@@ -110,6 +112,7 @@ function docToRegistration(
     cancellationRequestedAt: data.cancellationRequestedAt
       ? toDate(data.cancellationRequestedAt)
       : undefined,
+    cancellationReason: parseCancellationReason(data.cancellationReason),
     movedToRegistrationId: data.movedToRegistrationId ?? undefined,
     movedToClassId: data.movedToClassId ?? undefined,
     movedAt: data.movedAt ? toDate(data.movedAt) : undefined,
@@ -446,13 +449,21 @@ export const RegistrationRepository = {
    * whether this call recorded it; false when it was already there or the
    * registration is no longer confirmed.
    */
-  async markCancellationRequested(id: string, at: Date): Promise<boolean> {
+  async markCancellationRequested(
+    id: string,
+    at: Date,
+    reason?: CancellationReason
+  ): Promise<boolean> {
     const ref = db.collection(COLLECTION).doc(id);
     return db.runTransaction(async (tx) => {
       const current = docToRegistration(await tx.get(ref));
       if (!current || current.status !== 'confirmed') return false;
       if (current.cancellationRequestedAt) return false;
-      tx.update(ref, { cancellationRequestedAt: at, updatedAt: at });
+      tx.update(ref, {
+        cancellationRequestedAt: at,
+        ...(reason && { cancellationReason: reason }),
+        updatedAt: at,
+      });
       return true;
     });
   },
@@ -513,7 +524,8 @@ export const RegistrationRepository = {
   async completeCustomerCancellation(
     id: string,
     refunds: readonly SquareRefundInput[],
-    at: Date
+    at: Date,
+    reason?: CancellationReason
   ): Promise<Registration> {
     const docRef = db.collection(COLLECTION).doc(id);
     return db.runTransaction(async (tx) => {
@@ -533,6 +545,7 @@ export const RegistrationRepository = {
         updates.status = status;
         if (status === 'refunded') updates.refundedAt = at;
       }
+      if (reason) updates.cancellationReason = reason;
       if (Object.keys(updates).length === 0) return current;
 
       tx.update(docRef, { ...updates, updatedAt: at });

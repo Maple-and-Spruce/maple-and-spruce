@@ -5,6 +5,7 @@
  * These are shared between client and server for type-safe API calls.
  */
 import type {
+  CancellationReason,
   Registration,
   UpdateRegistrationInput,
   RegistrationStatus,
@@ -410,6 +411,11 @@ export type LookupRegistrationForCancellationResponse =
 export interface CancelOwnRegistrationRequest {
   confirmationNumber: string;
   email: string;
+  /**
+   * Why, from the page's list. Absent from pages published before it asked.
+   * An unknown value is ignored: a reason never holds up a refund.
+   */
+  reason?: CancellationReason;
 }
 
 /**

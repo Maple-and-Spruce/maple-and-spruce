@@ -37,6 +37,7 @@ import {
   isPrivateHoursClass,
   formatPrivateHour,
   type CancellationHandOffReason,
+  type CancellationReason,
   type Class,
   type Registration,
 } from '@maple/ts/domain';
@@ -108,6 +109,8 @@ export async function recordCancellationRequest(
     reason?: CancellationHandOffReason;
     /** What Square already accepted before the rest failed. */
     refundedCents?: number;
+    /** The reason the customer picked on the cancel page. */
+    customerReason?: CancellationReason;
   },
   strings: CancellationMailStrings,
   now: Date
@@ -115,7 +118,8 @@ export async function recordCancellationRequest(
   const { registration, classEntity, freeCancellationUntil } = input;
   const recorded = await RegistrationRepository.markCancellationRequested(
     registration.id,
-    now
+    now,
+    input.customerReason
   );
   // Already asked (a second click, a second tab): no new email.
   if (!recorded) return;

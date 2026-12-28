@@ -247,7 +247,7 @@ describe('cancelOwnRegistration', () => {
     expect(named(sent, 'registration-cancelled')).toHaveLength(0);
   }
 
-  it('refunds in full, records it as the customer, emails both, and reopens the seat', async () => {
+  it('refunds in full, records it as the customer with their reason, emails only them, and reopens the seat', async () => {
     await seedReg('full01');
     await setFirestoreDoc(`classes/${FAR_CLASS}/waitlist`, 'wait-1', {
       email: 'waiting@example.com',
@@ -261,7 +261,7 @@ describe('cancelOwnRegistration', () => {
       cancelledBy: 'online',
     });
 
-    const result = await cancelOwn('full01');
+    const result = await cancelOwn('full01', { reason: 'schedule-conflict' });
     expect(result.status).toBe(200);
     expect(result.data).toEqual({ outcome: 'cancelled', refundedCents: 4770 });
 
@@ -295,7 +295,11 @@ describe('cancelOwnRegistration', () => {
     expect(named(sent, 'registration-cancelled')).toMatchObject([
       { to: emailFor('full01'), template: { data: { refundAmount: '$47.70' } } },
     ]);
-    expect(named(sent, 'registration-cancelled-online-staff')).toHaveLength(1);
+    // Katie does not want an email about a refund that is already done.
+    expect(sent.filter((m) => m.template?.name?.endsWith('-staff'))).toEqual([]);
+    expect(await getFirestoreDoc('registrations', 'full01')).toMatchObject({
+      cancellationReason: 'schedule-conflict',
+    });
     expect(named(sent, 'registration-cancellation-request-staff')).toHaveLength(0);
 
     // Square's webhook for the same refund changes nothing.

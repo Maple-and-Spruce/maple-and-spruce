@@ -91,6 +91,16 @@ export const WithNotes: Story = {
   },
 };
 
+/** On the Registrations page each class name opens that class's roster. */
+export const LinkedToClass: Story = {
+  args: { linkClasses: true },
+  play: async ({ canvasElement }) => {
+    const links = within(canvasElement).getAllByRole('link', { name: 'Wreath Making' });
+    await expect(links).toHaveLength(registrations.length);
+    await expect(links[0]).toHaveAttribute('href', '/classes/cls-wreath/roster');
+  },
+};
+
 export const Loading: Story = {
   args: { registrationsState: { status: 'loading' } },
   play: async ({ canvasElement }) => {

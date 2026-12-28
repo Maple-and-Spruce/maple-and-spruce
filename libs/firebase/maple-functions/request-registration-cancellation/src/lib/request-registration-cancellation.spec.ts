@@ -222,7 +222,7 @@ describe('requestRegistrationCancellation', () => {
     const result = await handleRequestRegistrationCancellation(ASK, STRINGS, BEFORE);
 
     expect(result).toEqual({ ok: true, freeCancellationUntil: '2026-11-21T15:00:00.000Z' });
-    expect(mocks.markCancellationRequested).toHaveBeenCalledWith('reg-1', BEFORE);
+    expect(mocks.markCancellationRequested).toHaveBeenCalledWith('reg-1', BEFORE, undefined);
     expect(mocks.queueMail).toHaveBeenCalledTimes(2);
     expect(mocks.queueMail).toHaveBeenCalledWith({
       to: 'staff@example.com',

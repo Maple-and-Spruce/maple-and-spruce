@@ -24,10 +24,15 @@ export function registrationStatusChip(
   };
 }
 
+/** A class's roster page. */
+export function classRosterHref(classId: string): string {
+  return `/classes/${classId}/roster`;
+}
+
 /** The other registration of a move, on its class roster. */
 export function registrationHref(
   classId: string,
   registrationId: string
 ): string {
-  return `/classes/${classId}/roster?registration=${registrationId}`;
+  return `${classRosterHref(classId)}?registration=${registrationId}`;
 }
