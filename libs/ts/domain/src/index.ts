@@ -34,6 +34,7 @@ export * from './lib/apple-pay-handoff';
 export * from './lib/registration-activity';
 export * from './lib/registration-move';
 export * from './lib/free-cancellation';
+export * from './lib/cancellation-reason';
 export * from './lib/pos-sale-request';
 export * from './lib/pos-lesson-attribution';
 export * from './lib/pos-lesson-config';

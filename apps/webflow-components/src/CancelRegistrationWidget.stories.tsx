@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react';
-import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
 import type {
   CancelOwnRegistrationResponse,
   LookupRegistrationForCancellationResponse,
@@ -118,6 +118,15 @@ async function askToCancel(canvasElement: HTMLElement) {
   return canvas;
 }
 
+/** The list opens outside the widget, so it is found on the page. */
+async function sayYes(canvas: ReturnType<typeof within>) {
+  await userEvent.click(canvas.getByLabelText(/Why are you cancelling/));
+  await userEvent.click(
+    await screen.findByRole('option', { name: "I can't make that date or time" })
+  );
+  await userEvent.click(canvas.getByRole('button', { name: 'Yes, cancel it' }));
+}
+
 /** Before the date: what they booked, a confirm step, then cancelled. */
 export const CancelAndRefund: Story = {
   play: async ({ canvasElement }) => {
@@ -140,11 +149,17 @@ export const CancelAndRefund: Story = {
     // Nothing is sent until they say yes.
     await expect(cancelBodies).toHaveLength(0);
 
-    await userEvent.click(canvas.getByRole('button', { name: 'Yes, cancel it' }));
+    await sayYes(canvas);
     await canvas.findByText('Your registration is cancelled');
     await waitFor(() =>
       expect(cancelBodies).toEqual([
-        { data: { confirmationNumber: 'MS-ABC234', email: 'robin@example.com' } },
+        {
+          data: {
+            confirmationNumber: 'MS-ABC234',
+            email: 'robin@example.com',
+            reason: 'schedule-conflict',
+          },
+        },
       ])
     );
     await expect(canvas.getByText(/\$47\.70 for Stained Glass/)).toBeInTheDocument();
@@ -155,6 +170,16 @@ export const CancelAndRefund: Story = {
 export const ConfirmStep: Story = {
   play: async ({ canvasElement }) => {
     await askToCancel(canvasElement);
+  },
+};
+
+/** No reason picked: it asks for one, and nothing is sent. */
+export const ReasonNeeded: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = await askToCancel(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Yes, cancel it' }));
+    await canvas.findByText('Please choose one');
+    await expect(cancelBodies).toHaveLength(0);
   },
 };
 
@@ -175,7 +200,7 @@ export const Cancelling: Story = {
   parameters: { cancelReply: 'hangs' } satisfies Params,
   play: async ({ canvasElement }) => {
     const canvas = await askToCancel(canvasElement);
-    await userEvent.click(canvas.getByRole('button', { name: 'Yes, cancel it' }));
+    await sayYes(canvas);
     await expect(
       await canvas.findByRole('button', { name: 'Cancelling…' })
     ).toBeDisabled();
@@ -195,7 +220,7 @@ export const KatieFinishes: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await askToCancel(canvasElement);
     await expect(canvas.getByText(/needs Katie to finish it/)).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole('button', { name: 'Yes, cancel it' }));
+    await sayYes(canvas);
     await canvas.findByText('Katie will finish this for you');
     await expect(canvas.queryByText(/refunded|is cancelled/)).toBeNull();
   },
@@ -208,7 +233,7 @@ export const PartRefunded: Story = {
   } satisfies Params,
   play: async ({ canvasElement }) => {
     const canvas = await askToCancel(canvasElement);
-    await userEvent.click(canvas.getByRole('button', { name: 'Yes, cancel it' }));
+    await sayYes(canvas);
     await canvas.findByText(/\$27\.70 is on its way back to you, but the rest/);
   },
 };
@@ -218,7 +243,7 @@ export const StillWorking: Story = {
   parameters: { cancelReply: { outcome: 'in-progress' } } satisfies Params,
   play: async ({ canvasElement }) => {
     const canvas = await askToCancel(canvasElement);
-    await userEvent.click(canvas.getByRole('button', { name: 'Yes, cancel it' }));
+    await sayYes(canvas);
     await canvas.findByText('We are still working on it');
     await userEvent.click(canvas.getByRole('button', { name: 'Find it again' }));
     await canvas.findByRole('button', { name: 'Find registration' });
@@ -230,7 +255,7 @@ export const CancelAnswerLost: Story = {
   parameters: { cancelReply: 'fails' } satisfies Params,
   play: async ({ canvasElement }) => {
     const canvas = await askToCancel(canvasElement);
-    await userEvent.click(canvas.getByRole('button', { name: 'Yes, cancel it' }));
+    await sayYes(canvas);
     await canvas.findByText(/We could not tell if that went through/);
     await canvas.findByRole('button', { name: 'Find registration' });
   },
@@ -245,7 +270,7 @@ export const FreeClass: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await askToCancel(canvasElement);
     await expect(canvas.getByText(/nothing to refund/)).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole('button', { name: 'Yes, cancel it' }));
+    await sayYes(canvas);
     await canvas.findByText(/has been released/);
   },
 };

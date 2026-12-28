@@ -209,6 +209,7 @@ export default function RegistrationsPage() {
         registrationsState={registrationsState}
         classes={classes}
         onViewDetail={handleViewDetail}
+        linkClasses
       />
 
       <RegistrationDetailDialog

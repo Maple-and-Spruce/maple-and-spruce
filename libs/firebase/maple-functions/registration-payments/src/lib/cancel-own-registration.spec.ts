@@ -49,6 +49,7 @@ vi.mock('@maple/firebase/square', () => ({
   },
 }));
 
+import type { CancelOwnRegistrationRequest } from '@maple/ts/firebase/api-types';
 import { cancelOwnRegistrationAt } from './cancel-own-registration';
 
 // Class on Sat Dec 5 2026 at 10:00 AM Eastern, free until Sat Nov 21, 10:00 AM.
@@ -93,7 +94,7 @@ function given(overrides: Record<string, unknown> = {}) {
   mocks.findAllBySquarePaymentId.mockResolvedValue([reg]);
   mocks.claimCancellation.mockResolvedValue(reg);
 }
-const cancel = (now = BEFORE, data = ASK) =>
+const cancel = (now = BEFORE, data: CancelOwnRegistrationRequest = ASK) =>
   cancelOwnRegistrationAt(data, {} as never, STRINGS as never, now);
 const mailed = () =>
   mocks.queueMail.mock.calls.map(([m]) => [m.to, m.templateName, m.data]);
@@ -114,7 +115,7 @@ beforeEach(() => {
 });
 
 describe('cancelOwnRegistration', () => {
-  it('refunds in full under a stable key, saves, and tells both', async () => {
+  it('refunds in full under a stable key, saves, and tells only the customer', async () => {
     expect(await cancel()).toEqual({ outcome: 'cancelled', refundedCents: 5300 });
 
     expect(mocks.refundPayment).toHaveBeenCalledTimes(1);
@@ -128,7 +129,8 @@ describe('cancelOwnRegistration', () => {
     expect(mocks.completeCustomerCancellation).toHaveBeenCalledWith(
       'reg-1',
       [{ refundId: 'rf-pay-1', amountCents: 5300, at: BEFORE }],
-      BEFORE
+      BEFORE,
+      undefined
     );
     expect(mocks.record).toHaveBeenCalledWith('reg-1', {
       type: 'refunded',
@@ -145,17 +147,28 @@ describe('cancelOwnRegistration', () => {
         'registration-cancelled',
         expect.objectContaining({ refundAmount: '$53.00', cardRefund: '$53.00' }),
       ],
-      [
-        'staff@example.com',
-        'registration-cancelled-online-staff',
-        expect.objectContaining({
-          refundAmount: '$53.00',
-          rosterUrl: 'https://admin.example.com/classes/cls-1/roster',
-        }),
-      ],
     ]);
     expect(mocks.markCancellationRequested).not.toHaveBeenCalled();
     expect(mocks.releaseCancellation).toHaveBeenCalledWith('reg-1');
+  });
+
+  it('keeps the reason the customer picked, refunded or handed over', async () => {
+    const data = { ...ASK, reason: 'schedule-conflict' as const };
+    await cancel(BEFORE, data);
+    expect(mocks.completeCustomerCancellation.mock.calls[0][3]).toBe('schedule-conflict');
+    given({ source: 'pos' });
+    await cancel(BEFORE, data);
+    expect(mocks.markCancellationRequested).toHaveBeenCalledWith(
+      'reg-1',
+      BEFORE,
+      'schedule-conflict'
+    );
+  });
+
+  it('ignores a reason it does not know, and still refunds', async () => {
+    const data = { ...ASK, reason: 'nonsense' as never };
+    expect(await cancel(BEFORE, data)).toMatchObject({ outcome: 'cancelled' });
+    expect(mocks.completeCustomerCancellation.mock.calls[0][3]).toBeUndefined();
   });
 
   it('splits the refund the way it was paid', async () => {
@@ -174,7 +187,7 @@ describe('cancelOwnRegistration', () => {
     given({ pricePaidCents: 0, squarePaymentId: undefined });
     expect(await cancel()).toEqual({ outcome: 'cancelled', refundedCents: 0 });
     expect(mocks.refundPayment).not.toHaveBeenCalled();
-    expect(mocks.completeCustomerCancellation).toHaveBeenCalledWith('reg-1', [], BEFORE);
+    expect(mocks.completeCustomerCancellation).toHaveBeenCalledWith('reg-1', [], BEFORE, undefined);
     expect(mocks.record.mock.calls[0][1]).toMatchObject({ type: 'cancelled', byCustomer: true });
     expect(mailed()[0][2]).not.toHaveProperty('refundAmount');
   });
@@ -203,7 +216,7 @@ describe('cancelOwnRegistration', () => {
     expect(await cancel()).toMatchObject({ outcome: 'requested' });
     expect(mocks.refundPayment).not.toHaveBeenCalled();
     expect(mocks.completeCustomerCancellation).not.toHaveBeenCalled();
-    expect(mocks.markCancellationRequested).toHaveBeenCalledWith('reg-1', BEFORE);
+    expect(mocks.markCancellationRequested).toHaveBeenCalledWith('reg-1', BEFORE, undefined);
     expect(mailed().map(([, template]) => template)).toEqual([
       'registration-cancellation-request-staff',
       'registration-cancellation-requested',

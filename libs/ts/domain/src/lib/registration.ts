@@ -6,6 +6,7 @@
  *
  * Future payments will use Square (consistent with existing POS integration).
  */
+import type { CancellationReason } from './cancellation-reason';
 
 /**
  * Registration lifecycle status
@@ -237,6 +238,11 @@ export interface Registration {
    */
   cancellationRequestedAt?: Date;
   /**
+   * Why the customer cancelled, as they picked it on the website's cancel page.
+   * Absent when staff cancelled it, or it was cancelled before 2026-12-28.
+   */
+  cancellationReason?: CancellationReason;
+  /**
    * Staff moved this registration to another class (`moveRegistration`): it is
    * `cancelled`, and the registration named here now holds the seat AND the
    * payment. Both share one `squarePaymentId`, so anything counting money must
@@ -331,6 +337,7 @@ export type CreateRegistrationInput = Omit<
   | 'refundReviewAmountCents'
   | 'refundReviewId'
   | 'cancellationRequestedAt'
+  | 'cancellationReason'
   | RegistrationMoveField
 >;
 

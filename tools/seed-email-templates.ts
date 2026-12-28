@@ -442,65 +442,6 @@ const registrationCancellationRequestStaffHtml = `<!DOCTYPE html>
 </html>`;
 
 // ---------------------------------------------------------------------------
-// Template: registration-cancelled-online-staff
-//
-// To ADMIN_ALERT_EMAIL (Katie) after a customer cancelled online and it is
-// done. For information only.
-// ---------------------------------------------------------------------------
-
-const registrationCancelledOnlineStaffSubject =
-  'Cancelled online: {{className}} ({{confirmationNumber}})';
-
-const registrationCancelledOnlineStaffHtml = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Registration cancelled online</title>
-<style>${styles}</style>
-</head>
-<body>
-<div class="wrapper">
-  <div class="content">
-    <h2>A customer cancelled online</h2>
-    <p>{{customerName}} cancelled on the website before the free cancellation date.
-      {{#if refundAmount}}{{refundAmount}} was refunded automatically.{{else}}Nothing was paid, so there was nothing to refund.{{/if}}</p>
-    <p><strong>Nothing for you to do.</strong> The seat is open again.</p>
-
-    <table class="detail-table">
-      <tr>
-        <td class="label">Class</td>
-        <td>{{className}}</td>
-      </tr>
-      {{#if classDate}}
-      <tr>
-        <td class="label">Date</td>
-        <td>{{classDate}}</td>
-      </tr>
-      {{/if}}
-      <tr>
-        <td class="label">Confirmation #</td>
-        <td>{{confirmationNumber}}</td>
-      </tr>
-      <tr>
-        <td class="label">Email</td>
-        <td>{{customerEmail}}</td>
-      </tr>
-      <tr>
-        <td class="label">Spots</td>
-        <td>{{quantity}}</td>
-      </tr>
-    </table>
-
-    {{#if rosterUrl}}
-    <p><a href="{{rosterUrl}}" style="display: inline-block; background-color: #6B7B5E; color: #ffffff; padding: 12px 32px; text-decoration: none; border-radius: 4px; font-weight: bold;">Open the class roster</a></p>
-    {{/if}}
-  </div>
-</div>
-</body>
-</html>`;
-
-// ---------------------------------------------------------------------------
 // Template: registration-confirmation-attendee
 //
 // Sent to additional attendees on a multi-person registration when the
@@ -1952,10 +1893,6 @@ const templates: Record<string, EmailTemplate> = {
   'registration-cancellation-request-staff': {
     subject: registrationCancellationRequestStaffSubject,
     html: registrationCancellationRequestStaffHtml,
-  },
-  'registration-cancelled-online-staff': {
-    subject: registrationCancelledOnlineStaffSubject,
-    html: registrationCancelledOnlineStaffHtml,
   },
   'registration-cancelled': {
     subject: registrationCancelledSubject,

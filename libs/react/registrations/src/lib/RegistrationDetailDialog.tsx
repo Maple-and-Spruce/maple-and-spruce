@@ -20,6 +20,7 @@ import {
   TextField,
 } from '@mui/material';
 import {
+  cancellationReasonLabel,
   formatPrivateHourStart,
   halfRefundCents,
   parseDollarsToCents,
@@ -586,6 +587,12 @@ export function RegistrationDetailDialog({
           <Typography variant="subtitle2" color="textSecondary">
             History
           </Typography>
+          {registration.cancellationReason && (
+            <Typography variant="body2">
+              Customer&apos;s reason:{' '}
+              {cancellationReasonLabel(registration.cancellationReason)}
+            </Typography>
+          )}
           <RegistrationHistory
             historyState={historyState}
             status={registration.status}

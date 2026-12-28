@@ -207,6 +207,7 @@ class, shown only while it is ahead. See `docs/guides/free-cancellation.md`.
 | Confirmation email line | **In Review** | `registration-confirmation` template |
 | Cancel page widget | **In Review** | `apps/webflow-components/src/CancelRegistrationWidget.tsx` |
 | Customer cancels and is refunded online (#130, #21) | **Complete** | `registrationPayments/cancelOwnRegistration` |
+| Cancel page asks why | **In Review** | `libs/ts/domain/src/lib/cancellation-reason.ts` |
 | Handed to Katie when unusual (email + Inbox) | **In Review** | `recordCancellationRequest`, Inbox `cancellation-request` |
 
 ### Studio Photo Widget

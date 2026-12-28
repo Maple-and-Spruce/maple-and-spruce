@@ -12,6 +12,7 @@ import {
   Paper,
   Chip,
   IconButton,
+  Link,
   Skeleton,
   Alert,
 } from '@mui/material';
@@ -24,12 +25,14 @@ import type {
 } from '@maple/ts/domain';
 import { formatPrivateHourStart, registrationAttendeeName } from '@maple/ts/domain';
 import { RegistrationNoteLine } from './RegistrationNoteLine';
-import { registrationStatusChip } from './registration-status';
+import { classRosterHref, registrationStatusChip } from './registration-status';
 
 interface RegistrationListProps {
   registrationsState: RequestState<Registration[]>;
   classes?: Class[];
   onViewDetail: (registration: Registration) => void;
+  /** Link each class name to its roster. Off on the roster itself. */
+  linkClasses?: boolean;
 }
 
 function formatCents(cents: number): string {
@@ -65,6 +68,7 @@ export function RegistrationList({
   registrationsState,
   classes = [],
   onViewDetail,
+  linkClasses = false,
 }: RegistrationListProps) {
   if (
     registrationsState.status === 'loading' ||
@@ -137,7 +141,13 @@ export function RegistrationList({
                 <RegistrationNoteLine notes={registration.notes} />
               </TableCell>
               <TableCell>
-                {classMap.get(registration.classId) || registration.classId}
+                {linkClasses ? (
+                  <Link href={classRosterHref(registration.classId)}>
+                    {classMap.get(registration.classId) || registration.classId}
+                  </Link>
+                ) : (
+                  classMap.get(registration.classId) || registration.classId
+                )}
                 {registration.slotStart && (
                   <Typography variant="caption" color="textSecondary" component="div">
                     {formatPrivateHourStart(registration.slotStart)}
