@@ -5,10 +5,12 @@
  * (`buildInboxItems`); this only turns an item into the words and colours of
  * its row. Everything takes `now`, so stories and tests read the same.
  */
-import { INBOX_KIND_LABELS } from '@maple/ts/domain';
-import type { InboxItem, InboxItemKind } from '@maple/ts/domain';
+import { INBOX_AUTO_CLEAR_DAYS, INBOX_KIND_LABELS } from '@maple/ts/domain';
+import type { InboxDoneItem, InboxItem, InboxItemKind } from '@maple/ts/domain';
 
-/** Rows shown before the footer says how many more there are. */
+/** Every item on one page. */
+export const INBOX_PATH = '/inbox';
+/** Rows (one per kind) the card shows; the rest are on the inbox page. */
 export const INBOX_ROW_CAP = 4;
 
 const MINUTE_MS = 60_000;
@@ -82,17 +84,77 @@ export function inboxDoneLabel(item: Pick<InboxItem, 'kind' | 'title'>): string 
   return `Mark done: ${inboxKindLabel(item.kind)}, ${item.title}`;
 }
 
-/** The rows shown and how many are left over. */
-export function visibleInboxItems<T>(
-  items: ReadonlyArray<T>,
-  cap = INBOX_ROW_CAP
-): { rows: T[]; hidden: number } {
-  return { rows: items.slice(0, cap), hidden: Math.max(0, items.length - cap) };
+/** A group's heading after its count: "5 Hope claims to submit". */
+const GROUP_NAMES: Record<InboxItemKind, string> = {
+  'lesson-inquiry': 'new inquiries',
+  'lesson-inquiries-older': 'older inquiries',
+  'charge-failed': 'failed charges',
+  'craft-club-past-due': 'failed Craft Club payments',
+  'craft-club-requested': 'Craft Club requests',
+  'agreement-unsigned': 'classes with unsigned agreements',
+  'sync-conflicts': 'sync conflicts',
+  'staff-hours': 'shifts to approve',
+  'refund-partial': 'part refunds to check',
+  'refund-review': 'refunds to check',
+  'cancellation-request': 'cancellations to finish',
+  'instructor-not-ready': 'instructors not cleared',
+  'class-under-minimum': 'classes under their minimum',
+  'registration-note': 'customer notes',
+  'waitlist-follow-up': 'waitlists to email',
+  'instructor-payout': 'instructors to pay',
+  'lesson-unbilled': 'lessons to bill',
+  'invoice-overdue': 'overdue invoices',
+  'invoice-sync-failed': 'invoices to check in Square',
+  'hope-unsubmitted': 'Hope claims to submit',
+  'lesson-unattributed': 'lessons in no block',
+};
+
+export interface InboxGroup {
+  kind: InboxItemKind;
+  items: InboxItem[];
 }
 
-/** Footer copy; empty when nothing is hidden. */
-export function inboxFooterText(hidden: number): string {
-  return hidden > 0 ? `${hidden} more in the inbox` : '';
+/** One group per kind, in the order each kind first comes up: most urgent first. */
+export function groupInboxItems(items: ReadonlyArray<InboxItem>): InboxGroup[] {
+  const groups = new Map<InboxItemKind, InboxItem[]>();
+  for (const item of items) {
+    groups.set(item.kind, [...(groups.get(item.kind) ?? []), item]);
+  }
+  return [...groups].map(([kind, grouped]) => ({ kind, items: grouped }));
+}
+
+/** "5 Hope claims to submit" */
+export function inboxGroupTitle(group: InboxGroup): string {
+  return `${group.items.length} ${GROUP_NAMES[group.kind] ?? inboxKindLabel(group.kind)}`;
+}
+
+/** The nearest deadline ("Next: class tomorrow"), else the longest wait ("Oldest: 12 days ago"). */
+export function inboxGroupDetail(group: InboxGroup, now: Date): string {
+  const due = group.items.filter((i) => i.dueAt);
+  const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+  if (due.length > 0) {
+    const next = due.reduce((a, b) => ((a.dueAt ?? '') <= (b.dueAt ?? '') ? a : b));
+    return `Next: ${lower(inboxAgeText(next, now))}`;
+  }
+  const oldest = group.items.reduce((a, b) => (a.occurredAt <= b.occurredAt ? a : b));
+  return `Oldest: ${lower(inboxAgeText(oldest, now))}`;
+}
+
+/** Straight to where the whole group is handled, if that is one page; else the inbox page. */
+export function inboxGroupAction(group: InboxGroup): { href: string; label: string } {
+  const [first, ...rest] = group.items;
+  return rest.every((i) => i.href === first.href)
+    ? { href: first.href, label: first.actionLabel }
+    : { href: INBOX_PATH, label: 'See all' };
+}
+
+/** Why and when an item is on the Done list: "Marked done yesterday". */
+export function inboxDoneText(done: InboxDoneItem, now: Date): string {
+  const ago = inboxAgo(new Date(done.at), now);
+  const when = ago.charAt(0).toLowerCase() + ago.slice(1);
+  return done.reason === 'cleared'
+    ? `Cleared itself after ${INBOX_AUTO_CLEAR_DAYS} days, ${when}`
+    : `Marked done ${when}`;
 }
 
 /** Appended to the page header's one-liner: " · 3 in the inbox". */

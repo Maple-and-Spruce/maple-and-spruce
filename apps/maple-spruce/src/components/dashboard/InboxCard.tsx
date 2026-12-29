@@ -1,33 +1,13 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import NextLink from 'next/link';
-import { Alert, Box, IconButton, Typography } from '@mui/material';
-import CheckIcon from '@mui/icons-material/Check';
-import {
-  borders,
-  colors,
-  fonts,
-  radii,
-  surfaces,
-  text,
-} from '@maple/react/theme';
+import { Alert, Box, Link, Typography } from '@mui/material';
+import { borders, colors, text } from '@maple/react/theme';
 import type { InboxItem, RequestState } from '@maple/ts/domain';
-import {
-  DashboardCard,
-  DashboardCardError,
-  DashboardCardSkeleton,
-  dashboardColors,
-  ellipsis,
-} from './DashboardCard';
-import {
-  inboxAgeText,
-  inboxDoneLabel,
-  inboxFooterText,
-  inboxKindLabel,
-  inboxTone,
-  visibleInboxItems,
-  type InboxTone,
-} from './inbox-view';
+import { DashboardCard, DashboardCardError, DashboardCardSkeleton } from './DashboardCard';
+import { InboxGroupRow, InboxRow } from './InboxRow';
+import { INBOX_PATH, INBOX_ROW_CAP, groupInboxItems } from './inbox-view';
 
 export interface InboxCardProps {
   inboxState: RequestState<InboxItem[]>;
@@ -39,125 +19,8 @@ export interface InboxCardProps {
   onClearDismissError?: () => void;
 }
 
-const TONES: Record<InboxTone, { dot: string; ink: string }> = {
-  inquiry: { dot: colors.sageGreen, ink: colors.sageGreenDark },
-  failure: { dot: dashboardColors.clay, ink: dashboardColors.clayInk },
-  deadline: { dot: dashboardColors.ochre, ink: dashboardColors.ochreInk },
-  quiet: { dot: dashboardColors.quietDot, ink: text.primary },
-};
-
-function InboxRow({
-  item,
-  now,
-  onDismiss,
-}: {
-  item: InboxItem;
-  now: Date;
-  onDismiss: (key: string) => void;
-}) {
-  const tone = TONES[inboxTone(item.kind)];
-  return (
-    <Box
-      component="li"
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 1.25,
-        pl: 2.5,
-        pr: 1.25,
-        py: 1.25,
-        borderTop: `1px solid ${borders.subtle}`,
-      }}
-    >
-      <Box
-        aria-hidden="true"
-        sx={{
-          width: 8,
-          height: 8,
-          borderRadius: '50%',
-          flexShrink: 0,
-          bgcolor: tone.dot,
-        }}
-      />
-      <Box sx={{ flex: 1, minWidth: 0 }}>
-        {/* The age never truncates; a long kind label gives way instead. */}
-        <Box
-          sx={{
-            display: 'flex',
-            minWidth: 0,
-            whiteSpace: 'nowrap',
-            fontFamily: fonts.button,
-            fontSize: 11,
-            fontWeight: 600,
-            letterSpacing: '0.08em',
-            textTransform: 'uppercase',
-            color: tone.ink,
-          }}
-        >
-          <Box component="span" sx={{ ...ellipsis, flex: '0 1 auto' }}>
-            {inboxKindLabel(item.kind)}
-          </Box>
-          <Box
-            component="span"
-            sx={{
-              flexShrink: 0,
-              color: item.urgent ? dashboardColors.clay : text.secondary,
-            }}
-          >
-            <Box component="span" sx={{ color: tone.ink, px: 0.5 }}>
-              ·
-            </Box>
-            {inboxAgeText(item, now)}
-          </Box>
-        </Box>
-        <Typography
-          sx={{ ...ellipsis, fontSize: 16, color: colors.brownDark, mt: 0.25 }}
-        >
-          {item.title}
-        </Typography>
-        {item.detail && (
-          <Typography color="textSecondary" sx={{ ...ellipsis, fontSize: 13 }}>
-            {item.detail}
-          </Typography>
-        )}
-      </Box>
-      <Box
-        component={NextLink}
-        href={item.href}
-        sx={{
-          flexShrink: 0,
-          fontFamily: fonts.button,
-          fontSize: 13,
-          fontWeight: 600,
-          color: colors.sageGreenDark,
-          textDecoration: 'none',
-          whiteSpace: 'nowrap',
-          px: 1.25,
-          py: 0.75,
-          borderRadius: `${radii.sm + 2}px`,
-          border: `1px solid ${colors.creamDark}`,
-          '&:hover': { bgcolor: surfaces.paperMuted, color: colors.brownDark },
-          '&:focus-visible': {
-            outline: `2px solid ${borders.focus}`,
-            outlineOffset: 2,
-          },
-        }}
-      >
-        {item.actionLabel}
-      </Box>
-      <IconButton
-        aria-label={inboxDoneLabel(item)}
-        title="Mark done"
-        onClick={() => onDismiss(item.key)}
-        sx={{ width: 32, height: 32, flexShrink: 0, color: text.secondary }}
-      >
-        <CheckIcon sx={{ fontSize: 18 }} />
-      </IconButton>
-    </Box>
-  );
-}
-
-function AllCaughtUp() {
+/** Nothing to do: shared with the inbox page. */
+export function AllCaughtUp() {
   return (
     <Box
       sx={{
@@ -183,8 +46,8 @@ function AllCaughtUp() {
 
 /**
  * The Home dashboard's Inbox (#235): the studio's to-dos, most urgent first,
- * four at a time. Each row links to where it is resolved, and the check marks
- * it done for everyone.
+ * one row per kind so ten of the same thing cannot push out everything else.
+ * Each row links to where it is resolved; every item is on the inbox page.
  */
 export function InboxCard({
   inboxState,
@@ -195,7 +58,7 @@ export function InboxCard({
 }: InboxCardProps) {
   let body;
   let aside: string | undefined;
-  let footer: string | undefined;
+  let footer: ReactNode;
 
   if (inboxState.status === 'error') {
     body = (
@@ -205,9 +68,18 @@ export function InboxCard({
     body = <DashboardCardSkeleton rows={4} />;
   } else {
     const items = inboxState.data;
-    const { rows, hidden } = visibleInboxItems(items);
+    const groups = groupInboxItems(items).slice(0, INBOX_ROW_CAP);
     aside = `${items.length} to do`;
-    footer = inboxFooterText(hidden) || undefined;
+    footer = (
+      <Link
+        component={NextLink}
+        href={INBOX_PATH}
+        underline="hover"
+        sx={{ fontWeight: 600, color: colors.sageGreenDark }}
+      >
+        {items.length > 0 ? `See all ${items.length}` : 'Open the inbox'}
+      </Link>
+    );
     body = (
       <>
         {dismissError && (
@@ -225,14 +97,18 @@ export function InboxCard({
             aria-label="Inbox items"
             sx={{ listStyle: 'none', m: 0, p: 0 }}
           >
-            {rows.map((item) => (
-              <InboxRow
-                key={item.key}
-                item={item}
-                now={now}
-                onDismiss={onDismiss}
-              />
-            ))}
+            {groups.map((group) =>
+              group.items.length === 1 ? (
+                <InboxRow
+                  key={group.kind}
+                  item={group.items[0]}
+                  now={now}
+                  onDismiss={onDismiss}
+                />
+              ) : (
+                <InboxGroupRow key={group.kind} group={group} now={now} />
+              )
+            )}
           </Box>
         )}
       </>

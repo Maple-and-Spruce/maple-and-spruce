@@ -14,9 +14,9 @@ import {
   nextSessionAt,
   noteExcerpt,
   sortInboxItems,
-  withoutDismissed,
+  sortOutInbox,
 } from './inbox';
-import type { InboxItem, InboxMinimumClass, InboxSources } from './inbox';
+import type { InboxDismissal, InboxItem, InboxMinimumClass, InboxSources } from './inbox';
 import type { NeedsAttentionGroup } from './needs-attention';
 
 /** Wednesday Oct 14 2026, 3:10 PM in New York. All people are invented. */
@@ -25,6 +25,14 @@ const HOUR = 3_600_000;
 const DAY = 86_400_000;
 const ago = (msAgo: number) => new Date(NOW.getTime() - msAgo);
 const ahead = (msAhead: number) => new Date(NOW.getTime() + msAhead);
+
+/** What is left once these keys are marked done. */
+const withoutDismissed = (items: InboxItem[], done: ReadonlySet<string>) =>
+  sortOutInbox(
+    items,
+    [...done].map((key) => ({ key, kind: 'lesson-inquiry', dismissedAt: NOW })),
+    NOW
+  ).items;
 
 function sources(overrides: Partial<InboxSources> = {}): InboxSources {
   return {
@@ -451,6 +459,24 @@ describe('needs-attention rows', () => {
     expect(byKind['lesson-unattributed'].actionLabel).toBe('Review');
   });
 
+  it('lists a lesson to claim that is also in no block once', () => {
+    const items = buildInboxItems(
+      sources({
+        needsAttention: [
+          group('hope-unsubmitted', [{ id: 'les-1', occurredAt: ago(3 * DAY) }]),
+          group('lesson-unattributed', [
+            { id: 'les-1', occurredAt: ago(3 * DAY) },
+            { id: 'les-2', occurredAt: ago(DAY) },
+          ]),
+        ],
+      })
+    );
+    expect(items.map((i) => [i.kind, i.detail])).toEqual([
+      ['hope-unsubmitted', 'detail · in no block'],
+      ['lesson-unattributed', 'detail'],
+    ]);
+  });
+
   it('only chases unbilled and blockless lessons from the last 14 days', () => {
     const items = buildInboxItems(
       sources({
@@ -785,6 +811,92 @@ describe('staff hours', () => {
     const [two] = buildInboxItems(sources({ openWorkShifts: [shift, shift] }));
     expect(two.title).toBe('2 shifts to approve');
     expect(two.key).not.toBe(one.key);
+  });
+});
+
+describe('sorting out what is done', () => {
+  const at = (kind: InboxItem['kind'], days: number, extra: Partial<InboxItem> = {}): InboxItem => ({
+    key: `${kind}:x`,
+    kind,
+    title: 'X',
+    href: '/',
+    actionLabel: 'Review',
+    occurredAt: ago(days * DAY).toISOString(),
+    urgent: false,
+    ...extra,
+  });
+  const record = (item: InboxItem, extra: Partial<InboxDismissal>): InboxDismissal => ({
+    key: item.key,
+    kind: item.kind,
+    ...extra,
+  });
+
+  it('clears an item nobody acted on after 45 days', () => {
+    const waiting = at('waitlist-follow-up', 44);
+    expect(sortOutInbox([waiting], [], NOW)).toEqual({ items: [waiting], done: [] });
+    const old = at('waitlist-follow-up', 45);
+    expect(sortOutInbox([old], [], NOW)).toEqual({
+      items: [],
+      done: [{ item: old, reason: 'cleared', at: NOW.toISOString() }],
+    });
+  });
+
+  it.each([
+    'charge-failed',
+    'hope-unsubmitted',
+    'invoice-overdue',
+    'instructor-payout',
+    'cancellation-request',
+    'staff-hours',
+  ] as const)('never clears %s: it stays until settled', (kind) => {
+    expect(sortOutInbox([at(kind, 200)], [], NOW).items).toHaveLength(1);
+  });
+
+  it('never clears an item with a deadline still ahead', () => {
+    const signing = at('agreement-unsigned', 60, { dueAt: ahead(DAY).toISOString() });
+    expect(sortOutInbox([signing], [], NOW).items).toEqual([signing]);
+  });
+
+  it('puts back an item marked done, until it is marked done again', () => {
+    const item = at('registration-note', 5);
+    const back = record(item, { dismissedAt: ago(2 * DAY), restoredAt: ago(DAY) });
+    expect(sortOutInbox([item], [back], NOW).items).toEqual([item]);
+    const again = { ...back, dismissedAt: ago(HOUR) };
+    expect(sortOutInbox([item], [again], NOW)).toEqual({
+      items: [],
+      done: [{ item, reason: 'marked-done', at: ago(HOUR).toISOString() }],
+    });
+  });
+
+  it('gives an item put back after clearing another 45 days', () => {
+    const item = at('craft-club-requested', 80);
+    expect(
+      sortOutInbox([item], [record(item, { restoredAt: ago(44 * DAY) })], NOW).items
+    ).toHaveLength(1);
+    expect(
+      sortOutInbox([item], [record(item, { restoredAt: ago(46 * DAY) })], NOW).done
+    ).toHaveLength(1);
+  });
+
+  it('lists the last 45 days of done, newest first', () => {
+    const items = [
+      at('waitlist-follow-up', 50),
+      at('sync-conflicts', 91),
+      at('registration-note', 3),
+    ];
+    const { done } = sortOutInbox(
+      items,
+      [record(items[2], { dismissedAt: ago(DAY) })],
+      NOW
+    );
+    expect(done.map((d) => d.item.kind)).toEqual(['registration-note', 'waitlist-follow-up']);
+  });
+
+  it('stops counting a never-contacted inquiry after 45 days', () => {
+    const items = buildInboxItems(
+      sources({ inquiries: [inquiry('a', ago(40 * DAY)), inquiry('b', ago(46 * DAY))] })
+    );
+    expect(items.map((i) => i.title)).toEqual(['1 older inquiry never contacted']);
   });
 });
 

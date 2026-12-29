@@ -428,6 +428,8 @@ export type {
   GetInboxResponse,
   DismissInboxItemRequest,
   DismissInboxItemResponse,
+  RestoreInboxItemRequest,
+  RestoreInboxItemResponse,
 } from './inbox.types';
 
 // Phase 4: Music Lessons - Teacher My Week schedule (#60/#684)

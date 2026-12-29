@@ -36,6 +36,10 @@
  *  - a contract instructor owed for classes they have finished teaching, one
  *    row each with the payouts page's amount; it leaves once they are paid
  *
+ * Anything else still here after `INBOX_AUTO_CLEAR_DAYS` clears itself
+ * (`sortOutInbox`), except money someone owes or is owed, which stays until it
+ * is settled, and items with a deadline, which leave with it.
+ *
  * "Mark done" hides an item for everyone. It is keyed on the item's `key`,
  * which starts with the kind and names the record **and** the state that made
  * it actionable, so a new
@@ -172,6 +176,28 @@ export const INBOX_REFUND_LOOKBACK_DAYS = 90;
  * months out still has its note on the roster.
  */
 export const INBOX_NOTE_LOOKBACK_DAYS = 30;
+/** An item nobody acted on for this long clears itself. */
+export const INBOX_AUTO_CLEAR_DAYS = 45;
+/** The inbox page's Done list goes back this far. */
+export const INBOX_DONE_DAYS = 45;
+/**
+ * Money someone owes or is owed, and customers waiting on a refund. These stay
+ * until settled: clearing one would lose the money, not the clutter. The two
+ * refund checks keep their own `INBOX_REFUND_LOOKBACK_DAYS`.
+ */
+const KEPT_UNTIL_SETTLED: ReadonlySet<InboxItemKind> = new Set<InboxItemKind>([
+  'charge-failed',
+  'craft-club-past-due',
+  'invoice-overdue',
+  'invoice-sync-failed',
+  'lesson-unbilled',
+  'hope-unsubmitted',
+  'instructor-payout',
+  'staff-hours',
+  'cancellation-request',
+  'refund-partial',
+  'refund-review',
+]);
 /** Characters of a note shown on its row; the full text is on the roster. */
 export const INBOX_NOTE_EXCERPT_LENGTH = 90;
 
@@ -393,7 +419,10 @@ function inquiryItems(sources: InboxSources, tz: string): InboxItem[] {
   const cutoff = ms(now) - INBOX_INQUIRY_MAX_AGE_DAYS * DAY_MS;
   const open = sources.inquiries.filter((i) => i.status === 'new');
   const recent = open.filter((i) => ms(i.submittedAt) >= cutoff);
-  const older = open.filter((i) => ms(i.submittedAt) < cutoff);
+  const clearedBefore = ms(now) - INBOX_AUTO_CLEAR_DAYS * DAY_MS;
+  const older = open.filter(
+    (i) => ms(i.submittedAt) < cutoff && ms(i.submittedAt) >= clearedBefore
+  );
 
   const items: InboxItem[] = recent.map((inquiry) => ({
     key: `lesson-inquiry:${inquiry.id}`,
@@ -556,11 +585,25 @@ const LESSON_DATED: ReadonlySet<NeedsAttentionKind> = new Set([
   'lesson-unattributed',
 ]);
 
+/** Kinds that ask someone to be paid for one lesson. Their row id is the lesson's. */
+const BILLED_LESSON: ReadonlySet<NeedsAttentionKind> = new Set([
+  'lesson-unbilled',
+  'hope-unsubmitted',
+]);
+
 function needsAttentionItems(sources: InboxSources): InboxItem[] {
   const lookback = ms(sources.now) - INBOX_LESSON_LOOKBACK_DAYS * DAY_MS;
+  // One lesson, one row: a lesson to claim or bill that also sits in no block
+  // says so on that row instead of being listed twice.
+  const rows = sources.needsAttention.flatMap((g) => g.rows);
+  const toBill = new Set(rows.filter((r) => BILLED_LESSON.has(r.kind)).map((r) => r.id));
+  const noBlock = new Set(
+    rows.filter((r) => r.kind === 'lesson-unattributed').map((r) => r.id)
+  );
   const items: InboxItem[] = [];
   for (const group of sources.needsAttention) {
     for (const row of group.rows) {
+      if (row.kind === 'lesson-unattributed' && toBill.has(row.id)) continue;
       const occurred = row.occurredAt ? new Date(row.occurredAt) : undefined;
       if (LESSON_DATED.has(row.kind) && (!occurred || ms(occurred) < lookback)) {
         continue;
@@ -571,7 +614,10 @@ function needsAttentionItems(sources: InboxSources): InboxItem[] {
         key: `${row.kind}:${row.id}${stamp}`,
         kind: row.kind,
         title: row.label,
-        detail: row.detail,
+        detail:
+          BILLED_LESSON.has(row.kind) && noBlock.has(row.id)
+            ? [row.detail, 'in no block'].filter(Boolean).join(' · ')
+            : row.detail,
         href: row.href ?? '/',
         actionLabel: NEEDS_ATTENTION_ACTIONS[row.kind],
         occurredAt: at.toISOString(),
@@ -975,21 +1021,62 @@ export function buildInboxItems(sources: InboxSources): InboxItem[] {
   ]);
 }
 
-/** Drop what someone has marked done. */
-export function withoutDismissed(
-  items: ReadonlyArray<InboxItem>,
-  dismissedKeys: ReadonlySet<string>
-): InboxItem[] {
-  return items.filter((item) => !dismissedKeys.has(item.key));
-}
-
-/** A dismissal: someone marked an inbox item done. Studio-wide. */
+/** What someone did with an inbox item: marked it done, or put it back. Studio-wide. */
 export interface InboxDismissal {
   /** The item's `key`. */
   key: string;
   kind: InboxItemKind;
-  dismissedAt: Date;
+  /** Unset when an item that cleared itself was put back. */
+  dismissedAt?: Date;
   dismissedByUid?: string;
+  /** Put back after this; whichever of the two is later wins. */
+  restoredAt?: Date;
+}
+
+/** An item no longer in the inbox though the thing itself is still open. */
+export interface InboxDoneItem {
+  item: InboxItem;
+  reason: 'marked-done' | 'cleared';
+  /** ISO: when it was marked done, or cleared itself. */
+  at: string;
+}
+
+/**
+ * Sort every built item into what is still to do and what is done: marked done
+ * by someone, or cleared after `INBOX_AUTO_CLEAR_DAYS`. Putting an item back
+ * restarts its clock. Done goes back `INBOX_DONE_DAYS`, newest first.
+ */
+export function sortOutInbox(
+  items: ReadonlyArray<InboxItem>,
+  dismissals: ReadonlyArray<InboxDismissal>,
+  now: Date
+): { items: InboxItem[]; done: InboxDoneItem[] } {
+  const byKey = new Map(dismissals.map((d) => [d.key, d]));
+  const open: InboxItem[] = [];
+  const done: InboxDoneItem[] = [];
+  for (const item of items) {
+    const record = byKey.get(item.key);
+    const dismissedAt = record?.dismissedAt ? ms(record.dismissedAt) : undefined;
+    const restoredAt = record?.restoredAt ? ms(record.restoredAt) : undefined;
+    if (dismissedAt !== undefined && (restoredAt === undefined || restoredAt < dismissedAt)) {
+      done.push({ item, reason: 'marked-done', at: new Date(dismissedAt).toISOString() });
+      continue;
+    }
+    const since = Math.max(Date.parse(item.occurredAt), restoredAt ?? 0);
+    const clearsAt = since + INBOX_AUTO_CLEAR_DAYS * DAY_MS;
+    if (!item.dueAt && !KEPT_UNTIL_SETTLED.has(item.kind) && clearsAt <= ms(now)) {
+      done.push({ item, reason: 'cleared', at: new Date(clearsAt).toISOString() });
+      continue;
+    }
+    open.push(item);
+  }
+  const oldest = ms(now) - INBOX_DONE_DAYS * DAY_MS;
+  return {
+    items: open,
+    done: done
+      .filter((d) => Date.parse(d.at) >= oldest)
+      .sort((a, b) => b.at.localeCompare(a.at)),
+  };
 }
 
 /** Longest key accepted, comfortably above any key built here. */

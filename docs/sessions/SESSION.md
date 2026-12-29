@@ -6,6 +6,13 @@
 
 ## Current Status
 
+### Inbox: grouped, its own page, clears itself (2026-12-29)
+
+- The Home card shows one row per kind. `/inbox` lists every item, with a Done list to put things back.
+- Items nobody acts on clear after 45 days, except money and refund requests (`KEPT_UNTIL_SETTLED`
+  in `libs/ts/domain/src/lib/inbox.ts`).
+- **Next:** the calmer Home (monthly class planning) adds slow classes and waiting drafts here.
+
 ### Cancellation reasons, fewer refund emails, class links (2026-12-28)
 
 - The cancel page asks why, from a list. It shows in the registration's details in the portal.

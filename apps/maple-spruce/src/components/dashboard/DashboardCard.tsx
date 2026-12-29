@@ -212,6 +212,42 @@ export function DashboardRow({
   );
 }
 
+/** The small outlined link a to-do row ends with: "Reply", "Review". */
+export function DashboardActionLink({
+  href,
+  children,
+}: {
+  href: string;
+  children: ReactNode;
+}) {
+  return (
+    <Box
+      component={NextLink}
+      href={href}
+      sx={{
+        flexShrink: 0,
+        fontFamily: fonts.button,
+        fontSize: 13,
+        fontWeight: 600,
+        color: colors.sageGreenDark,
+        textDecoration: 'none',
+        whiteSpace: 'nowrap',
+        px: 1.25,
+        py: 0.75,
+        borderRadius: `${radii.sm + 2}px`,
+        border: `1px solid ${colors.creamDark}`,
+        '&:hover': { bgcolor: surfaces.paperMuted, color: colors.brownDark },
+        '&:focus-visible': {
+          outline: `2px solid ${borders.focus}`,
+          outlineOffset: 2,
+        },
+      }}
+    >
+      {children}
+    </Box>
+  );
+}
+
 /** Loading body: rows shaped like the content, marked busy. */
 export function DashboardCardSkeleton({ rows = 5 }: { rows?: number }) {
   return (
