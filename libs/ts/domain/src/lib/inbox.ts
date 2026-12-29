@@ -43,6 +43,10 @@
  * (`sortOutInbox`), except money someone owes or is owed, which stays until it
  * is settled, and items with a deadline, which leave with it.
  *
+ * Anything else still here after `INBOX_AUTO_CLEAR_DAYS` clears itself
+ * (`sortOutInbox`), except money someone owes or is owed, which stays until it
+ * is settled, and items with a deadline, which leave with it.
+ *
  * "Mark done" hides an item for everyone. It is keyed on the item's `key`,
  * which starts with the kind and names the record **and** the state that made
  * it actionable, so a new
