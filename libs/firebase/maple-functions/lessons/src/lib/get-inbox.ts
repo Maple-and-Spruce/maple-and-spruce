@@ -15,12 +15,13 @@
  * Customer notes are read as every registration of the last month (classes
  * and Music Together), filtered by the builder to those with a note.
  *
- * Dismissed items are filtered here by reading exactly the keys about to be
- * shown, so "Mark done" holds for everyone at the studio.
+ * Dismissals are read for exactly the keys just built, so "Mark done" holds for
+ * everyone at the studio. Done and self-cleared items come back in `done`.
  */
 import {
   AgreementRequestRepository,
   ClassRepository,
+  ClassWaitlistRepository,
   CraftClubMemberRepository,
   InboxDismissalRepository,
   InstructorRepository,
@@ -43,9 +44,10 @@ import {
   hasOpenRefundReview,
   INBOX_NOTE_LOOKBACK_DAYS,
   INBOX_REFUND_LOOKBACK_DAYS,
+  calendarSeatChecks,
   classesForMinimumCheck,
   instructorsNotReadyToTeach,
-  withoutDismissed,
+  sortOutInbox,
   type InboxClass,
 } from '@maple/ts/domain';
 import type { GetInboxResponse } from '@maple/ts/firebase/api-types';
@@ -86,6 +88,7 @@ export async function getInbox(): Promise<GetInboxResponse> {
     requestedCancellations,
     waitlistFollowUps,
     instructorPayoutsDue,
+    waitlistCountsByClass,
   ] = await Promise.all([
     // The whole studio: the inbox is admin-only.
     collectNeedsAttention(undefined, now),
@@ -119,6 +122,7 @@ export async function getInbox(): Promise<GetInboxResponse> {
     // Pay is finance, admin-only like the inbox itself. Contractors only, so
     // the owner's own classes cost no reads.
     loadInstructorPayoutsDue(now),
+    ClassWaitlistRepository.countsByClass(),
   ]);
   const partialRefunds = refundedRegistrations.filter(hasOpenPartialRefund);
   const refundReviews = flaggedRefunds.filter(hasOpenRefundReview);
@@ -178,6 +182,13 @@ export async function getInbox(): Promise<GetInboxResponse> {
     minimumClasses.map((c, i) => [c.id, seatCounts[i]])
   );
 
+  // Seats for the classes that may be slow, or full with people waiting.
+  const waitlistCounts = new Map(Object.entries(waitlistCountsByClass));
+  const toCount = calendarSeatChecks(upcomingClasses, waitlistCounts, now);
+  const held = await Promise.all(
+    toCount.map((c) => RegistrationRepository.countByClassId(c.id))
+  );
+
   const items = buildInboxItems({
     now,
     inquiries,
@@ -205,12 +216,13 @@ export async function getInbox(): Promise<GetInboxResponse> {
     sectionNames,
     waitlistFollowUps,
     instructorPayoutsDue,
+    calendarClasses: upcomingClasses,
+    heldSeats: new Map(toCount.map((c, i) => [c.id, held[i]])),
+    waitlistCounts,
   });
 
   const dismissals = await InboxDismissalRepository.findByKeys(
     items.map((item) => item.key)
   );
-  return {
-    items: withoutDismissed(items, new Set(dismissals.map((d) => d.key))),
-  };
+  return sortOutInbox(items, dismissals, now);
 }

@@ -6,12 +6,19 @@
 
 ## Current Status
 
-### Class calendar advice on Home (2026-12-29)
+### Class calendar on Home (2026-12-29)
 
-- A strip at the top of Home (admins) says when a month has fewer than 6 classes listed, a draft is
-  waiting, a class is slow, or a full class has enough people waiting for another date.
-- Rules, evidence and the replay of 2026: `docs/guides/class-calendar-advice.md`.
+- Home shows one quiet line, and asks once when a month needs planning. `/classes/plan` makes drafts
+  from classes that filled before. Slow classes and waiting drafts are Inbox items.
+- Rules and evidence: `docs/guides/class-calendar-planning.md`.
+- **Merge the Inbox PR first.** This branch contains it.
 - **Next:** pottery is left out until `POTTERY_ON_HOLD` is set to false (decision January 29, 2027).
+
+### Inbox: grouped, its own page, clears itself (2026-12-29)
+
+- The Home card shows one row per kind. `/inbox` lists every item, with a Done list to put things back.
+- Items nobody acts on clear after 45 days, except money and refund requests (`KEPT_UNTIL_SETTLED`
+  in `libs/ts/domain/src/lib/inbox.ts`).
 
 ### Cancellation reasons, fewer refund emails, class links (2026-12-28)
 

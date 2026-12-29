@@ -191,6 +191,10 @@ export type {
   UploadClassGalleryImageResponse,
   DuplicateClassRequest,
   DuplicateClassResponse,
+  GetClassMonthPlansRequest,
+  GetClassMonthPlansResponse,
+  SetClassMonthPlanRequest,
+  SetClassMonthPlanResponse,
   GetPublicClassRequest,
   GetPublicClassResponse,
 } from './class.types';
@@ -428,6 +432,8 @@ export type {
   GetInboxResponse,
   DismissInboxItemRequest,
   DismissInboxItemResponse,
+  RestoreInboxItemRequest,
+  RestoreInboxItemResponse,
 } from './inbox.types';
 
 // Phase 4: Music Lessons - Teacher My Week schedule (#60/#684)

@@ -42,6 +42,9 @@ describe('useInbox', () => {
       'lessons/dismissInboxItem': vi
         .fn()
         .mockImplementation(async ({ key }) => ({ data: { key } })),
+      'lessons/restoreInboxItem': vi
+        .fn()
+        .mockImplementation(async ({ key }) => ({ data: { key } })),
     };
   });
 
@@ -119,5 +122,33 @@ describe('useInbox', () => {
 
     act(() => result.current.clearDismissError());
     expect(result.current.dismissError).toBeNull();
+  });
+
+  it('lists a dismissed item as done, and puts it back', async () => {
+    const { result } = renderHook(() => useInbox(), { wrapper: queryWrapper().wrapper });
+    await waitFor(() => expect(result.current.inboxState.status).toBe('success'));
+    await act(() => result.current.dismiss('lesson-inquiry:b'));
+    const done = () =>
+      result.current.doneState.status === 'success'
+        ? result.current.doneState.data.map((d) => [d.item.key, d.reason])
+        : null;
+    await waitFor(() => expect(done()).toEqual([['lesson-inquiry:b', 'marked-done']]));
+
+    await act(() => result.current.restore('lesson-inquiry:b'));
+    expect(mocks.routes['lessons/restoreInboxItem']).toHaveBeenCalledWith({
+      key: 'lesson-inquiry:b',
+    });
+    // Reloaded, so it is back in the server's order.
+    await waitFor(() =>
+      expect(keys(result.current.inboxState)).toEqual(ITEMS.map((i) => i.key))
+    );
+  });
+
+  it('says so when an item could not be put back', async () => {
+    mocks.routes['lessons/restoreInboxItem'].mockRejectedValue(new Error('unavailable'));
+    const { result } = renderHook(() => useInbox(), { wrapper: queryWrapper().wrapper });
+    await waitFor(() => expect(result.current.inboxState.status).toBe('success'));
+    await act(() => result.current.restore('lesson-inquiry:a'));
+    expect(result.current.dismissError).toMatch(/Couldn't put that back/);
   });
 });

@@ -102,4 +102,18 @@ describe('InboxDismissalRepository', () => {
     await InboxDismissalRepository.dismiss({ key: 'k:1', kind: 'sync-conflicts' });
     expect(mocks.set.mock.calls[0][0].dismissedByUid).toBeNull();
   });
+
+  it('restores on top of any dismissal, and reads the time back', async () => {
+    await InboxDismissalRepository.restore({ key: 'k:1', kind: 'sync-conflicts' });
+    expect(mocks.set).toHaveBeenCalledWith(
+      { key: 'k:1', kind: 'sync-conflicts', restoredAt: expect.any(Date) },
+      { merge: true }
+    );
+    const at = new Date('2026-10-14T12:00:00Z');
+    mocks.getAll.mockResolvedValue([
+      snap({ key: 'k:1', kind: 'sync-conflicts', restoredAt: at.toISOString() }),
+    ]);
+    const [found] = await InboxDismissalRepository.findByKeys(['k:1']);
+    expect(found).toMatchObject({ restoredAt: at, dismissedAt: undefined });
+  });
 });

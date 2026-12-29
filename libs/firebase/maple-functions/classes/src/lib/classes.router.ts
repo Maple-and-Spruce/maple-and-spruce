@@ -11,8 +11,9 @@
  * `requiringRole` off the AST and cannot see through a helper.
  */
 import { Functions, Role } from '@maple/firebase/functions';
-import { classValidation } from '@maple/ts/validation';
+import { classMonthPlanValidation, classValidation } from '@maple/ts/validation';
 import { classesApi } from '@maple/ts/firebase/api-contract';
+import { getClassMonthPlans, setClassMonthPlan } from './class-month-plans';
 import { createClass } from './create-class';
 import { createClassCategory } from './create-class-category';
 import { deleteClass } from './delete-class';
@@ -57,6 +58,16 @@ export const classes = Functions.router(classesApi, {
   duplicateClass: Functions.endpoint
     .requiringRole(Role.Admin)
     .asRoute(duplicateClass),
+
+  /** When Home may ask about each month's classes again. */
+  getClassMonthPlans: Functions.endpoint
+    .requiringRole(Role.Admin)
+    .asRoute(getClassMonthPlans),
+
+  setClassMonthPlan: Functions.endpoint
+    .requiringRole(Role.Admin)
+    .validating(classMonthPlanValidation)
+    .asRoute(setClassMonthPlan),
 
   /** All categories, in display order. */
   getClassCategories: Functions.endpoint

@@ -1,15 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import {
-  INBOX_ROW_CAP,
+  groupInboxItems,
   inboxAgeText,
   inboxAgo,
   inboxDoneLabel,
-  inboxFooterText,
+  inboxDoneText,
+  inboxGroupAction,
+  inboxGroupDetail,
+  inboxGroupTitle,
   inboxKindLabel,
   inboxSummarySuffix,
   inboxTone,
   inboxUntil,
-  visibleInboxItems,
 } from './inbox-view';
 import { FIXTURE_NOW, fixtureInboxItems } from './dashboard-fixtures';
 
@@ -75,17 +77,49 @@ describe('row text', () => {
   });
 });
 
-describe('capping and counts', () => {
-  it(`shows ${INBOX_ROW_CAP} rows and counts the rest`, () => {
-    const { rows, hidden } = visibleInboxItems(fixtureInboxItems);
-    expect(rows).toHaveLength(4);
-    expect(hidden).toBe(3);
-    expect(visibleInboxItems(fixtureInboxItems.slice(0, 2)).hidden).toBe(0);
+describe('grouping', () => {
+  const groups = groupInboxItems(fixtureInboxItems);
+  const [charges, agreements, inquiries] = groups;
+
+  it('makes one group per kind, most urgent kind first', () => {
+    expect(groups.map((g) => [g.kind, g.items.length])).toEqual([
+      ['charge-failed', 1],
+      ['agreement-unsigned', 1],
+      ['lesson-inquiry', 2],
+      ['craft-club-requested', 1],
+      ['lesson-unbilled', 1],
+      ['sync-conflicts', 1],
+    ]);
   });
 
-  it('says how many more, or nothing', () => {
-    expect(inboxFooterText(3)).toBe('3 more in the inbox');
-    expect(inboxFooterText(0)).toBe('');
+  it('counts the group and says how long the oldest has waited', () => {
+    expect(inboxGroupTitle(inquiries)).toBe('2 new inquiries');
+    expect(inboxGroupDetail(inquiries, NOW)).toBe('Oldest: 4 days ago');
+  });
+
+  it('counts down to the nearest deadline when there is one', () => {
+    const later = { ...agreements.items[0], dueAt: plus(5 * DAY).toISOString() };
+    const group = { ...agreements, items: [later, ...agreements.items] };
+    expect(inboxGroupDetail(group, NOW)).toBe('Next: class in 3 hours');
+  });
+
+  it('links to the page that handles them all, else to the inbox page', () => {
+    expect(inboxGroupAction(inquiries)).toEqual({ href: '/leads', label: 'Reply' });
+    const [charge] = charges.items;
+    const two = { ...charges, items: [charge, { ...charge, href: '/students/stu-other' }] };
+    expect(inboxGroupAction(two)).toEqual({ href: '/inbox', label: 'See all' });
+  });
+});
+
+describe('done and counts', () => {
+  it('says how an item left', () => {
+    const item = fixtureInboxItems[0];
+    expect(
+      inboxDoneText({ item, reason: 'marked-done', at: minus(30 * HOUR).toISOString() }, NOW)
+    ).toBe('Marked done yesterday');
+    expect(
+      inboxDoneText({ item, reason: 'cleared', at: minus(3 * DAY).toISOString() }, NOW)
+    ).toBe('Cleared itself after 45 days, 3 days ago');
   });
 
   it('adds the inbox to the header line only when there is something in it', () => {

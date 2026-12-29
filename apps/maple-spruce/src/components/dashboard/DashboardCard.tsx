@@ -212,7 +212,7 @@ export function DashboardRow({
   );
 }
 
-/** The small outlined link a to-do row ends with: "Reply", "Add a class". */
+/** The small outlined link a to-do row ends with: "Reply", "Review". */
 export function DashboardActionLink({
   href,
   children,

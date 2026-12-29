@@ -14,9 +14,10 @@ import {
   nextSessionAt,
   noteExcerpt,
   sortInboxItems,
-  withoutDismissed,
+  sortOutInbox,
 } from './inbox';
-import type { InboxItem, InboxMinimumClass, InboxSources } from './inbox';
+import type { InboxDismissal, InboxItem, InboxMinimumClass, InboxSources } from './inbox';
+import type { Class } from './class';
 import type { NeedsAttentionGroup } from './needs-attention';
 
 /** Wednesday Oct 14 2026, 3:10 PM in New York. All people are invented. */
@@ -25,6 +26,14 @@ const HOUR = 3_600_000;
 const DAY = 86_400_000;
 const ago = (msAgo: number) => new Date(NOW.getTime() - msAgo);
 const ahead = (msAhead: number) => new Date(NOW.getTime() + msAhead);
+
+/** What is left once these keys are marked done. */
+const withoutDismissed = (items: InboxItem[], done: ReadonlySet<string>) =>
+  sortOutInbox(
+    items,
+    [...done].map((key) => ({ key, kind: 'lesson-inquiry', dismissedAt: NOW })),
+    NOW
+  ).items;
 
 function sources(overrides: Partial<InboxSources> = {}): InboxSources {
   return {
@@ -50,6 +59,9 @@ function sources(overrides: Partial<InboxSources> = {}): InboxSources {
     sectionNames: new Map(),
     waitlistFollowUps: [],
     instructorPayoutsDue: [],
+    calendarClasses: [],
+    heldSeats: new Map(),
+    waitlistCounts: new Map(),
     timeZone: 'America/New_York',
     ...overrides,
   };
@@ -451,6 +463,24 @@ describe('needs-attention rows', () => {
     expect(byKind['lesson-unattributed'].actionLabel).toBe('Review');
   });
 
+  it('lists a lesson to claim that is also in no block once', () => {
+    const items = buildInboxItems(
+      sources({
+        needsAttention: [
+          group('hope-unsubmitted', [{ id: 'les-1', occurredAt: ago(3 * DAY) }]),
+          group('lesson-unattributed', [
+            { id: 'les-1', occurredAt: ago(3 * DAY) },
+            { id: 'les-2', occurredAt: ago(DAY) },
+          ]),
+        ],
+      })
+    );
+    expect(items.map((i) => [i.kind, i.detail])).toEqual([
+      ['hope-unsubmitted', 'detail · in no block'],
+      ['lesson-unattributed', 'detail'],
+    ]);
+  });
+
   it('only chases unbilled and blockless lessons from the last 14 days', () => {
     const items = buildInboxItems(
       sources({
@@ -785,6 +815,92 @@ describe('staff hours', () => {
     const [two] = buildInboxItems(sources({ openWorkShifts: [shift, shift] }));
     expect(two.title).toBe('2 shifts to approve');
     expect(two.key).not.toBe(one.key);
+  });
+});
+
+describe('sorting out what is done', () => {
+  const at = (kind: InboxItem['kind'], days: number, extra: Partial<InboxItem> = {}): InboxItem => ({
+    key: `${kind}:x`,
+    kind,
+    title: 'X',
+    href: '/',
+    actionLabel: 'Review',
+    occurredAt: ago(days * DAY).toISOString(),
+    urgent: false,
+    ...extra,
+  });
+  const record = (item: InboxItem, extra: Partial<InboxDismissal>): InboxDismissal => ({
+    key: item.key,
+    kind: item.kind,
+    ...extra,
+  });
+
+  it('clears an item nobody acted on after 45 days', () => {
+    const waiting = at('waitlist-follow-up', 44);
+    expect(sortOutInbox([waiting], [], NOW)).toEqual({ items: [waiting], done: [] });
+    const old = at('waitlist-follow-up', 45);
+    expect(sortOutInbox([old], [], NOW)).toEqual({
+      items: [],
+      done: [{ item: old, reason: 'cleared', at: NOW.toISOString() }],
+    });
+  });
+
+  it.each([
+    'charge-failed',
+    'hope-unsubmitted',
+    'invoice-overdue',
+    'instructor-payout',
+    'cancellation-request',
+    'staff-hours',
+  ] as const)('never clears %s: it stays until settled', (kind) => {
+    expect(sortOutInbox([at(kind, 200)], [], NOW).items).toHaveLength(1);
+  });
+
+  it('never clears an item with a deadline still ahead', () => {
+    const signing = at('agreement-unsigned', 60, { dueAt: ahead(DAY).toISOString() });
+    expect(sortOutInbox([signing], [], NOW).items).toEqual([signing]);
+  });
+
+  it('puts back an item marked done, until it is marked done again', () => {
+    const item = at('registration-note', 5);
+    const back = record(item, { dismissedAt: ago(2 * DAY), restoredAt: ago(DAY) });
+    expect(sortOutInbox([item], [back], NOW).items).toEqual([item]);
+    const again = { ...back, dismissedAt: ago(HOUR) };
+    expect(sortOutInbox([item], [again], NOW)).toEqual({
+      items: [],
+      done: [{ item, reason: 'marked-done', at: ago(HOUR).toISOString() }],
+    });
+  });
+
+  it('gives an item put back after clearing another 45 days', () => {
+    const item = at('craft-club-requested', 80);
+    expect(
+      sortOutInbox([item], [record(item, { restoredAt: ago(44 * DAY) })], NOW).items
+    ).toHaveLength(1);
+    expect(
+      sortOutInbox([item], [record(item, { restoredAt: ago(46 * DAY) })], NOW).done
+    ).toHaveLength(1);
+  });
+
+  it('lists the last 45 days of done, newest first', () => {
+    const items = [
+      at('waitlist-follow-up', 50),
+      at('sync-conflicts', 91),
+      at('registration-note', 3),
+    ];
+    const { done } = sortOutInbox(
+      items,
+      [record(items[2], { dismissedAt: ago(DAY) })],
+      NOW
+    );
+    expect(done.map((d) => d.item.kind)).toEqual(['registration-note', 'waitlist-follow-up']);
+  });
+
+  it('stops counting a never-contacted inquiry after 45 days', () => {
+    const items = buildInboxItems(
+      sources({ inquiries: [inquiry('a', ago(40 * DAY)), inquiry('b', ago(46 * DAY))] })
+    );
+    expect(items.map((i) => i.title)).toEqual(['1 older inquiry never contacted']);
   });
 });
 
@@ -1171,5 +1287,90 @@ describe('instructors ready to pay', () => {
     expect(
       item({ ...due, lastSessionAt: new Date('2026-10-14T18:00:00Z') }).key
     ).not.toBe(item().key);
+  });
+});
+
+describe('the class calendar', () => {
+  const cls = (id: string, daysAhead: number, extra: Partial<Class> = {}): Class => ({
+    id,
+    name: 'Copper Earrings',
+    description: 'Invented.',
+    sessions: [{ dateTime: ahead(daysAhead * DAY) }],
+    durationMinutes: 90,
+    capacity: 8,
+    priceCents: 4500,
+    skillLevel: 'beginner',
+    status: 'published',
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...extra,
+  });
+
+  it('lists a dated draft, opening its form', () => {
+    const [item] = buildInboxItems(
+      sources({ calendarClasses: [cls('d', 20, { status: 'draft' })] })
+    );
+    expect(item).toMatchObject({
+      key: `class-draft:d:${ahead(20 * DAY).getTime()}`,
+      kind: 'class-draft',
+      title: 'Copper Earrings',
+      detail: 'Tue, Nov 3 · publish it or move the date',
+      href: '/classes?edit=d',
+      actionLabel: 'Open draft',
+      dueAt: ahead(20 * DAY).toISOString(),
+    });
+    expect(isWellFormedInboxKey(item.key)).toBe(true);
+  });
+
+  it('lists a class filling slowly, and points at people who can be emailed', () => {
+    const input = { calendarClasses: [cls('s', 12)], heldSeats: new Map([['s', 2]]) };
+    expect(buildInboxItems(sources(input))[0]).toMatchObject({
+      kind: 'class-slow',
+      detail: '2 of 8 seats · Mon, Oct 26',
+      href: '/classes/s/roster',
+      actionLabel: 'View class',
+    });
+    const offer = { classId: 's', name: 'Copper Earrings', when: '', price: '', url: '' };
+    const withPeople = buildInboxItems(
+      sources({
+        ...input,
+        waitlistFollowUps: [
+          {
+            categoryId: 'copper',
+            categoryName: 'Copper',
+            people: [
+              {
+                email: 'robin@example.com',
+                waitedFor: 'Copper',
+                joinedAt: ago(DAY).toISOString(),
+                offers: [offer],
+                signups: [],
+              },
+            ],
+            openClasses: [offer],
+            latestSignupAt: ago(DAY).toISOString(),
+            latestClassAt: ago(DAY).toISOString(),
+          },
+        ],
+      })
+    ).find((i) => i.kind === 'class-slow');
+    expect(withPeople).toMatchObject({
+      href: '/classes/waitlist-follow-up',
+      actionLabel: 'Email waitlist',
+    });
+  });
+
+  it('lists a full class enough people are waiting for', () => {
+    const [item] = buildInboxItems(
+      sources({
+        calendarClasses: [cls('f', 5)],
+        heldSeats: new Map([['f', 8]]),
+        waitlistCounts: new Map([['f', 7]]),
+      })
+    );
+    expect(item).toMatchObject({
+      kind: 'class-wanted',
+      detail: 'Full, 7 waiting · add another date',
+    });
   });
 });

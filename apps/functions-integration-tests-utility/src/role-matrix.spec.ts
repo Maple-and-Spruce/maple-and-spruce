@@ -108,6 +108,12 @@ const CASES: MatrixCase[] = [
     data: { key: 'lesson-inquiry:role-matrix' },
     expect: 403,
   },
+  {
+    as: 'nathan',
+    functionName: 'lessons/restoreInboxItem',
+    data: { key: 'lesson-inquiry:role-matrix' },
+    expect: 403,
+  },
   { as: 'nathan', functionName: 'people/getStudents', expect: 200 },
   { as: 'nathan', functionName: 'invoices/getInvoices', expect: 200 },
   { as: 'nathan', functionName: 'calendar/getCalendarEvents', expect: 200 },
@@ -130,6 +136,13 @@ const CASES: MatrixCase[] = [
   },
   { as: 'nathan', functionName: 'classes/createClass', expect: 403 },
   { as: 'nathan', functionName: 'classes/updateClass', expect: 403 },
+  { as: 'nathan', functionName: 'classes/getClassMonthPlans', expect: 403 },
+  {
+    as: 'nathan',
+    functionName: 'classes/setClassMonthPlan',
+    data: { month: '2027-02' },
+    expect: 403,
+  },
   // Artists moved onto a domain router (ADR-029). The gate is declared per
   // route, so the matrix has to name routes — a router whose dispatch ran
   // before its gates would show up right here.
@@ -309,10 +322,23 @@ const CASES: MatrixCase[] = [
   { as: 'admin', functionName: 'agreements/getAgreementTemplates', expect: 200 },
   { as: 'admin', functionName: 'lessons/getLessons', expect: 200 },
   { as: 'admin', functionName: 'lessons/getStudioDay', expect: 200 },
+  { as: 'admin', functionName: 'classes/getClassMonthPlans', expect: 200 },
+  {
+    as: 'admin',
+    functionName: 'classes/setClassMonthPlan',
+    data: { month: '2027-02', settled: true },
+    expect: 200,
+  },
   { as: 'admin', functionName: 'lessons/getInbox', expect: 200 },
   {
     as: 'admin',
     functionName: 'lessons/dismissInboxItem',
+    data: { key: 'lesson-inquiry:role-matrix' },
+    expect: 200,
+  },
+  {
+    as: 'admin',
+    functionName: 'lessons/restoreInboxItem',
     data: { key: 'lesson-inquiry:role-matrix' },
     expect: 200,
   },

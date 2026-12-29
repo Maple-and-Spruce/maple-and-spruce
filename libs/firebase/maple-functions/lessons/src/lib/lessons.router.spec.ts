@@ -52,6 +52,7 @@ vi.mock('./get-my-week', () => ({ getMyWeek: vi.fn() }));
 vi.mock('./get-studio-day', () => ({ getStudioDay: vi.fn() }));
 vi.mock('./get-inbox', () => ({ getInbox: vi.fn() }));
 vi.mock('./dismiss-inbox-item', () => ({ dismissInboxItem: vi.fn() }));
+vi.mock('./restore-inbox-item', () => ({ restoreInboxItem: vi.fn() }));
 vi.mock('./create-lesson-block', () => ({ createLessonBlock: vi.fn() }));
 vi.mock('./update-lesson-block', () => ({ updateLessonBlock: vi.fn() }));
 vi.mock('./delete-lesson-block', () => ({ deleteLessonBlock: vi.fn() }));
@@ -93,6 +94,7 @@ import { getMyWeek } from './get-my-week';
 import { getStudioDay } from './get-studio-day';
 import { getInbox } from './get-inbox';
 import { dismissInboxItem } from './dismiss-inbox-item';
+import { restoreInboxItem } from './restore-inbox-item';
 import { createLessonBlock } from './create-lesson-block';
 import { updateLessonBlock } from './update-lesson-block';
 import { deleteLessonBlock } from './delete-lesson-block';
@@ -125,6 +127,7 @@ const handlers: Record<string, unknown> = {
   getStudioDay,
   getInbox,
   dismissInboxItem,
+  restoreInboxItem,
   createLessonBlock,
   updateLessonBlock,
   deleteLessonBlock,
@@ -160,6 +163,7 @@ const ADMIN_ONLY = [
   'getStudioDay',
   'getInbox',
   'dismissInboxItem',
+  'restoreInboxItem',
   'createLessonBlock',
   'updateLessonBlock',
   'deleteLessonBlock',
@@ -201,6 +205,7 @@ describe('lessons router', () => {
     expect(validated.map(([name]) => name).sort()).toEqual([
       'createLessonBlock',
       'dismissInboxItem',
+      'restoreInboxItem',
     ]);
   });
 

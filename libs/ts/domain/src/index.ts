@@ -55,6 +55,7 @@ export * from './lib/lesson-inquiry';
 export * from './lib/inquiry-to-student';
 export * from './lib/hope-submission';
 export * from './lib/needs-attention';
+export * from './lib/class-planning';
 export * from './lib/inbox';
 export * from './lib/student-lesson-schedule';
 export * from './lib/lesson-billing-rule';

@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   findInstructors: vi.fn(),
   findUpcomingClasses: vi.fn(),
   countSeats: vi.fn(),
+  countWaitlists: vi.fn(),
   findCreatedSince: vi.fn(),
   findMtCreatedSince: vi.fn(),
   findSection: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock('@maple/firebase/database', () => ({
   SyncConflictRepository: { findPending: mocks.findPendingConflicts },
   WorkShiftRepository: { findOpen: mocks.findOpenWorkShifts },
   ClassRepository: { findById: mocks.findClass, findAll: mocks.findUpcomingClasses },
+  ClassWaitlistRepository: { countsByClass: mocks.countWaitlists },
   InstructorRepository: { findAll: mocks.findInstructors },
   InboxDismissalRepository: { findByKeys: mocks.findDismissals },
   RegistrationRepository: {
@@ -157,6 +159,7 @@ beforeEach(() => {
   mocks.findSection.mockResolvedValue(undefined);
   mocks.loadWaitlistFollowUps.mockResolvedValue([]);
   mocks.loadInstructorPayoutsDue.mockResolvedValue([]);
+  mocks.countWaitlists.mockResolvedValue({});
 });
 
 afterEach(() => {
@@ -199,7 +202,7 @@ describe('getInbox', () => {
         .filter((k) => k.startsWith('lesson-inquiry:') || k.startsWith('craft-club'))
         .map((key) => ({ key, kind: 'lesson-inquiry', dismissedAt: NOW }))
     );
-    const { items } = await getInbox();
+    const { items, done } = await getInbox();
     const asked = mocks.findDismissals.mock.calls[0][0] as string[];
     expect(asked).toHaveLength(5);
     expect(items.map((i) => i.kind)).toEqual([
@@ -207,6 +210,8 @@ describe('getInbox', () => {
       'agreement-unsigned',
       'lesson-unbilled',
     ]);
+    // Still open, so they can be put back.
+    expect(done.map((d) => d.reason)).toEqual(['marked-done', 'marked-done']);
   });
 
   it('lists a category with waitlisters to tell about open classes', async () => {
@@ -214,7 +219,10 @@ describe('getInbox', () => {
       {
         categoryId: 'cat-1',
         categoryName: 'Stained Glass Studio Series',
-        people: [{ email: 'robin@example.com' }, { email: 'olive@example.com' }],
+        people: [
+          { email: 'robin@example.com', offers: [] },
+          { email: 'olive@example.com', offers: [] },
+        ],
         openClasses: [{ classId: 'cls-1' }],
         latestSignupAt: '2026-10-01T12:00:00.000Z',
         latestClassAt: '2026-10-10T12:00:00.000Z',
@@ -287,6 +295,33 @@ describe('getInbox', () => {
     });
   });
 
+  it('lists a slow class and a full one people wait for, counting only their seats', async () => {
+    const DAY = 24 * HOUR;
+    const cls = (id: string, days: number) => ({
+      id,
+      name: `Class ${id}`,
+      status: 'published',
+      capacity: 8,
+      sessions: [{ dateTime: new Date(NOW.getTime() + days * DAY) }],
+    });
+    mocks.findUpcomingClasses.mockResolvedValue([
+      cls('slow', 12),
+      cls('full', 30),
+      cls('far', 40),
+    ]);
+    mocks.countWaitlists.mockResolvedValue({ full: 6 });
+    mocks.countSeats.mockImplementation(async (id: string) => (id === 'full' ? 8 : 1));
+
+    const { items } = await getInbox();
+    expect(mocks.countSeats.mock.calls).toEqual([['slow'], ['full']]);
+    expect(
+      items.filter((i) => i.kind.startsWith('class-')).map((i) => [i.kind, i.title])
+    ).toEqual([
+      ['class-slow', 'Class slow'],
+      ['class-wanted', 'Class full'],
+    ]);
+  });
+
   it('counts confirmed seats only for classes in the minimum window', async () => {
     const DAY = 24 * HOUR;
     const at = (msAhead: number) => [{ dateTime: new Date(NOW.getTime() + msAhead) }];
@@ -304,7 +339,8 @@ describe('getInbox', () => {
 
     const { items } = await getInbox();
 
-    expect(mocks.countSeats.mock.calls).toEqual([
+    const confirmedOnly = mocks.countSeats.mock.calls.filter((call) => call.length === 2);
+    expect(confirmedOnly).toEqual([
       ['cls-short', ['confirmed']],
       ['cls-full', ['confirmed']],
     ]);
@@ -529,7 +565,7 @@ describe('getInbox', () => {
     mocks.findInquiries.mockResolvedValue([]);
     mocks.findMembers.mockResolvedValue([]);
     mocks.findAgreements.mockResolvedValue([]);
-    expect(await getInbox()).toEqual({ items: [] });
+    expect(await getInbox()).toEqual({ items: [], done: [] });
     expect(mocks.findClass).not.toHaveBeenCalled();
   });
 });

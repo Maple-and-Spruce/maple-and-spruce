@@ -45,6 +45,7 @@ import { getMyWeek } from './get-my-week';
 import { getStudioDay } from './get-studio-day';
 import { getInbox } from './get-inbox';
 import { dismissInboxItem } from './dismiss-inbox-item';
+import { restoreInboxItem } from './restore-inbox-item';
 import { getLessonInquiries } from './get-lesson-inquiries';
 import { updateLessonInquiryStatus } from './update-lesson-inquiry-status';
 import { getLessonBilling } from './get-lesson-billing';
@@ -152,6 +153,11 @@ export const lessons = Functions.router(lessonsApi, {
     .asRoute(
       dismissInboxItem,
     ),
+
+  restoreInboxItem: Functions.endpoint
+    .requiringRole(Role.Admin)
+    .validating(inboxDismissalValidation)
+    .asRoute(restoreInboxItem),
 
   // Lesson inquiries (leads from the Tally form)
   getLessonInquiries: Functions.endpoint

@@ -131,7 +131,7 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
   - Admin-only: `getStudioDay` (#235: every teacher's lessons for a day, with payment state, for
     the Home dashboard), `getInbox` (#235: the Home dashboard's studio-wide to-do list, built in
     one call, dismissed items removed; also reads active instructors and upcoming classes for
-    contract instructors not cleared to teach), `dismissInboxItem` (#235: "Mark done", validated, stored in
+    contract instructors not cleared to teach), `restoreInboxItem` ("Put back"), `dismissInboxItem` (#235: "Mark done", validated, stored in
     `inboxDismissals` for everyone), `createLessonBlock` (validated), `updateLessonBlock`, `deleteLessonBlock`,
     `getLessonInquiries`, `updateLessonInquiryStatus`, `getLessonBilling`, `saveLessonBillingRule`,
     `updateLessonScheduledCharge`, `getPosLessonAttributions`, `getPosLessonAttributionSummary`,
@@ -255,7 +255,7 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
 ### Classes
 - `classes` — **domain router** in `maple-core` (ADR-029, #74) for staff:
   - `classes/getClasses`, `classes/getClass` _(admin + clerk)_
-  - `classes/createClass`, `classes/updateClass`, `classes/deleteClass`, `classes/duplicateClass`,
+  - `classes/createClass`, `classes/updateClass`, `classes/deleteClass`, `classes/duplicateClass`, `classes/getClassMonthPlans`, `classes/setClassMonthPlan` (when Home asks about a month again),
     `classes/uploadClassImage`, `classes/uploadClassGalleryImage` _(admin)_
   - Categories: `classes/getClassCategories`, `classes/uploadCategoryGalleryImage` _(admin + clerk)_;
     `classes/createClassCategory`, `classes/updateClassCategory`, `classes/deleteClassCategory`,
