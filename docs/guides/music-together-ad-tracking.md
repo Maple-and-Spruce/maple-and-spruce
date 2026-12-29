@@ -133,6 +133,7 @@ alongside `em` / `ph` / `fn` / `ln` / `fbp` / `fbc` / IP / UA. Two rules:
 
 - **`country: 'us'` is sent on every event, everywhere.** We know it without
   asking, and a country hash costs nothing.
+- **The phone number is never sent**, not even hashed. The privacy policy promises it.
 - **`external_id` is the lowercased email on every surface.** That is what lets
   Meta resolve one family's demo RSVP, interest signup, and later enrollment to
   a single person — the basis for a lookalike audience built off the RSVP.

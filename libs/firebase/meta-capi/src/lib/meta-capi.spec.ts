@@ -5,7 +5,6 @@ import {
   buildUserData,
   hashLocationToken,
   hashNormalized,
-  hashPhone,
   hashZip,
   sendMetaCapiEvents,
   splitName,
@@ -21,23 +20,6 @@ describe('PII hashing', () => {
     expect(hashNormalized('  Jane@Example.COM ')).toBe(
       sha256('jane@example.com')
     );
-  });
-
-  it('hashPhone strips non-digits before SHA-256', () => {
-    expect(hashPhone('+1 (304) 555-0199')).toBe(sha256('13045550199'));
-  });
-
-  // Meta's index is keyed on country-code-prefixed digits. A bare 10-digit
-  // NANP number without the leading 1 hashes to a value that matches nobody,
-  // so a US number typed without +1 must normalize to the same hash as one
-  // typed with it.
-  it('hashPhone prefixes the US country code onto a bare 10-digit number', () => {
-    expect(hashPhone('304-555-0199')).toBe(sha256('13045550199'));
-    expect(hashPhone('(304) 555 0199')).toBe(hashPhone('+1 304 555 0199'));
-  });
-
-  it('hashPhone leaves an already-prefixed or non-NANP number alone', () => {
-    expect(hashPhone('+44 20 7946 0958')).toBe(sha256('442079460958'));
   });
 });
 
@@ -64,10 +46,9 @@ describe('splitName', () => {
 });
 
 describe('buildUserData', () => {
-  it('hashes email, phone, and name; passes cookies/ip/ua through raw', () => {
+  it('hashes email and name; passes cookies/ip/ua through raw', () => {
     const data = buildUserData({
       email: 'Jane@Example.com',
-      phone: '304-555-0199',
       firstName: 'Jane',
       lastName: 'Doe',
       fbp: 'fb.1.123.456',
@@ -78,7 +59,6 @@ describe('buildUserData', () => {
 
     expect(data).toEqual({
       em: [sha256('jane@example.com')],
-      ph: [sha256('13045550199')],
       fn: [sha256('jane')],
       ln: [sha256('doe')],
       fbp: 'fb.1.123.456',
@@ -86,6 +66,11 @@ describe('buildUserData', () => {
       client_ip_address: '203.0.113.5',
       client_user_agent: 'Mozilla/5.0',
     });
+  });
+
+  it('drops a phone number even when a caller passes one', () => {
+    const user = { email: 'a@b.com', phone: '304-555-0199' };
+    expect(Object.keys(buildUserData(user))).toEqual(['em']);
   });
 
   it('omits fields that are absent (no empty hashes)', () => {
