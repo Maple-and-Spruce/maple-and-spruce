@@ -852,7 +852,8 @@ describe('Meta CAPI Purchase triggers', () => {
       });
       expect(event.event_id).toBe(`mt-${id}`);
       expect(event.user_data['em']).toEqual([sha256('family@example.com')]);
-      expect(event.user_data['ph']).toEqual([sha256('13045550288')]);
+      // The privacy policy promises the phone number is never shared.
+      expect(event.user_data).not.toHaveProperty('ph');
       expect(event.user_data['fbc']).toBe('fb.1.1700000000000.IwARmtclick');
       expect(event.user_data['client_ip_address']).toBe('203.0.113.8');
     });
