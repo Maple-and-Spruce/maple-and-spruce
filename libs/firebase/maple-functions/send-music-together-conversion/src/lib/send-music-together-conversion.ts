@@ -81,6 +81,7 @@ const metaCapiApiVersion = defineString('META_CAPI_API_VERSION', {
 export interface MusicTogetherConversionData {
   sectionId?: string;
   email?: string;
+  /** On the document, and deliberately never sent on; see the event builder. */
   phone?: string | null;
   adultFirstName?: string;
   adultLastName?: string;
@@ -173,7 +174,8 @@ export function buildMusicTogetherPurchaseEvent(
     eventSourceUrl: data.eventSourceUrl || undefined,
     user: {
       email: data.email,
-      phone: data.phone || undefined,
+      // Never the phone number, not even hashed: the privacy policy promises
+      // that mobile numbers are not shared for marketing.
       firstName: data.adultFirstName || undefined,
       lastName: data.adultLastName || undefined,
       city,

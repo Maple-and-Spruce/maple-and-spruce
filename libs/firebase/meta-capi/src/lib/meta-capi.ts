@@ -17,8 +17,9 @@
  * via a shared `event_id`, is deduplicated against the browser Pixel so a
  * conversion tracked both ways is counted once.
  *
- * All PII (email, phone, name) is SHA-256 hashed before it leaves us, per
- * Meta's requirement.
+ * All PII (email, name) is SHA-256 hashed before it leaves us, per Meta's
+ * requirement. Phone numbers are never sent, not even hashed: the privacy
+ * policy promises it, and the carriers' approval of our texts rests on it.
  *
  * @see https://developers.facebook.com/docs/marketing-api/conversions-api
  */
@@ -45,7 +46,6 @@ export const DEFAULT_META_CAPI_TIMEOUT_MS = 5_000;
 
 export interface MetaCapiUserIdentifiers {
   email?: string;
-  phone?: string;
   firstName?: string;
   lastName?: string;
   /** Meta browser-id cookie (`_fbp`) — lifts match quality when present. */
@@ -95,20 +95,6 @@ export interface MetaCapiEvent {
 /** SHA-256 hex of a trimmed, lowercased value — Meta's hashing for em/fn/ln. */
 export function hashNormalized(value: string): string {
   return createHash('sha256').update(value.trim().toLowerCase()).digest('hex');
-}
-
-/**
- * Phone is hashed as digits only (drop spaces, punctuation, leading `+`).
- *
- * Meta requires the COUNTRY CODE to be included — a bare 10-digit NANP number
- * hashes to something their index has never seen, so it silently matches
- * nobody. Customers type `(304) 555-0199` far more often than `+1 …`, so
- * assume US/Canada for a 10-digit input.
- */
-export function hashPhone(phone: string): string {
-  const digits = phone.replace(/\D/g, '');
-  const withCountryCode = digits.length === 10 ? `1${digits}` : digits;
-  return createHash('sha256').update(withCountryCode).digest('hex');
 }
 
 /**
@@ -166,10 +152,6 @@ export function buildUserData(
 ): Record<string, unknown> {
   const data: Record<string, unknown> = {};
   if (user.email) data['em'] = [hashNormalized(user.email)];
-  if (user.phone) {
-    const digits = user.phone.replace(/\D/g, '');
-    if (digits) data['ph'] = [hashPhone(user.phone)];
-  }
   if (user.firstName) data['fn'] = [hashNormalized(user.firstName)];
   if (user.lastName) data['ln'] = [hashNormalized(user.lastName)];
   if (user.city) {

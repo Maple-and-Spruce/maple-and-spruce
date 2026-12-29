@@ -264,7 +264,6 @@ describe('buildMusicTogetherPurchaseEvent', () => {
     );
     expect(event.user).toMatchObject({
       email: 'family@example.com',
-      phone: '304-555-0199',
       firstName: 'Jane',
       lastName: 'Doe',
       fbp: 'fb.1.100.200',
@@ -277,6 +276,13 @@ describe('buildMusicTogetherPurchaseEvent', () => {
     );
     expect(event.eventName).toBe('Purchase');
     expect(event.actionSource).toBe('website');
+  });
+
+  it('never sends the phone number, as the privacy policy promises', () => {
+    expect(confirmed().phone).toBeTruthy();
+    const event = buildMusicTogetherPurchaseEvent(REG_ID, confirmed());
+    expect(event.user).not.toHaveProperty('phone');
+    expect(JSON.stringify(event)).not.toContain('0199');
   });
 
   it('splits the registration address into Meta ct / st / zp match keys', () => {
@@ -319,12 +325,11 @@ describe('buildMusicTogetherPurchaseEvent', () => {
   it('normalizes absent optional fields to undefined rather than null', () => {
     const event = buildMusicTogetherPurchaseEvent(
       REG_ID,
-      confirmed({ fbp: null, fbc: null, clientIp: null, phone: null })
+      confirmed({ fbp: null, fbc: null, clientIp: null })
     );
     expect(event.user.fbp).toBeUndefined();
     expect(event.user.fbc).toBeUndefined();
     expect(event.user.ip).toBeUndefined();
-    expect(event.user.phone).toBeUndefined();
     expect(event.eventSourceUrl).toBeUndefined();
   });
 });
