@@ -3,6 +3,8 @@ export { DashboardCard, DASHBOARD_CARD_HEIGHT } from './DashboardCard';
 export { TodayCard } from './TodayCard';
 export { RecentRegistrationsCard } from './RecentRegistrationsCard';
 export { ClassesThisWeekCard } from './ClassesThisWeekCard';
+export { ClassAdviceStrip } from './ClassAdviceStrip';
+export { buildClassAdvice, hasSlowClass } from './class-advice-view';
 export { InboxCard } from './InboxCard';
 export { SalesCard } from './SalesCard';
 export { inboxSummarySuffix } from './inbox-view';

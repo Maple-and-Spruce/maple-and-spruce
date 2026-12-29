@@ -6,6 +6,13 @@
 
 ## Current Status
 
+### Class calendar advice on Home (2026-12-29)
+
+- A strip at the top of Home (admins) says when a month has fewer than 6 classes listed, a draft is
+  waiting, a class is slow, or a full class has enough people waiting for another date.
+- Rules, evidence and the replay of 2026: `docs/guides/class-calendar-advice.md`.
+- **Next:** pottery is left out until `POTTERY_ON_HOLD` is set to false (decision January 29, 2027).
+
 ### Cancellation reasons, fewer refund emails, class links (2026-12-28)
 
 - The cancel page asks why, from a list. It shows in the registration's details in the portal.

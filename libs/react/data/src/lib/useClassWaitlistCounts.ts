@@ -9,10 +9,11 @@ import { WAITLIST_KEY } from './waitlist-key';
 const api = createClient(classWaitlistApi, callRoute);
 
 /** How many people wait for each class, as `classId -> count` (admin). */
-export function useClassWaitlistCounts() {
+export function useClassWaitlistCounts(enabled = true) {
   const query = useQuery({
     queryKey: [...WAITLIST_KEY, 'counts'],
     queryFn: async () => (await api.getClassWaitlistCounts({})).counts,
+    enabled,
   });
   return {
     waitlistCountsState: useRequestState(query, 'Failed to fetch class waitlist counts'),

@@ -12,14 +12,18 @@ import { WAITLIST_KEY } from './waitlist-key';
 
 const api = createClient(classWaitlistApi, callRoute);
 
-/** Past waitlisters to tell about open classes, by category (admin). */
-export function useWaitlistFollowUps() {
+/**
+ * Past waitlisters to tell about open classes, by category (admin). Pass
+ * `enabled` false to hold the fetch, which also checks opt-outs in MailerLite.
+ */
+export function useWaitlistFollowUps(enabled = true) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: [...WAITLIST_KEY, 'followUps'],
     queryFn: async () => (await api.getWaitlistFollowUps({})).followUps,
     // Who has already been emailed decides who gets emailed next.
     staleTime: 0,
+    enabled,
   });
 
   /** Email these people, then reload the list behind the page. */

@@ -1,18 +1,16 @@
 'use client';
 
-import NextLink from 'next/link';
 import { Alert, Box, IconButton, Typography } from '@mui/material';
 import CheckIcon from '@mui/icons-material/Check';
 import {
   borders,
   colors,
   fonts,
-  radii,
-  surfaces,
   text,
 } from '@maple/react/theme';
 import type { InboxItem, RequestState } from '@maple/ts/domain';
 import {
+  DashboardActionLink,
   DashboardCard,
   DashboardCardError,
   DashboardCardSkeleton,
@@ -121,30 +119,7 @@ function InboxRow({
           </Typography>
         )}
       </Box>
-      <Box
-        component={NextLink}
-        href={item.href}
-        sx={{
-          flexShrink: 0,
-          fontFamily: fonts.button,
-          fontSize: 13,
-          fontWeight: 600,
-          color: colors.sageGreenDark,
-          textDecoration: 'none',
-          whiteSpace: 'nowrap',
-          px: 1.25,
-          py: 0.75,
-          borderRadius: `${radii.sm + 2}px`,
-          border: `1px solid ${colors.creamDark}`,
-          '&:hover': { bgcolor: surfaces.paperMuted, color: colors.brownDark },
-          '&:focus-visible': {
-            outline: `2px solid ${borders.focus}`,
-            outlineOffset: 2,
-          },
-        }}
-      >
-        {item.actionLabel}
-      </Box>
+      <DashboardActionLink href={item.href}>{item.actionLabel}</DashboardActionLink>
       <IconButton
         aria-label={inboxDoneLabel(item)}
         title="Mark done"

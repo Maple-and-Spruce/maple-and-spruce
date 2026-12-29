@@ -22,8 +22,14 @@ import { fonts, text } from '@maple/react/theme';
 import { useRoles } from '@maple/react/auth';
 import { useInbox, useSalesSummary, useStudioDay } from '@maple/react/data';
 import { RoomStatusCards } from '@maple/react/events';
-import { useClasses, useRegistrations } from '../../hooks';
 import {
+  useClasses,
+  useClassWaitlistCounts,
+  useRegistrations,
+  useWaitlistFollowUps,
+} from '../../hooks';
+import {
+  ClassAdviceStrip,
   ClassesThisWeekCard,
   DashboardGrid,
   InboxCard,
@@ -31,6 +37,7 @@ import {
   SalesCard,
   TodayCard,
   formatLongDate,
+  hasSlowClass,
   inboxSummarySuffix,
   todayCounts,
   todaySummaryText,
@@ -103,6 +110,30 @@ function HomeSalesCard() {
 }
 
 /**
+ * When the class calendar is getting thin, and what to do (admin only). Who to
+ * email is asked for only when a class is slow, the one line that uses it.
+ */
+function HomeClassAdvice({ now }: { now: Date }) {
+  const { classesState } = useClasses();
+  const { registrationsState } = useRegistrations();
+  const { waitlistCountsState } = useClassWaitlistCounts();
+  const slow =
+    classesState.status === 'success' &&
+    registrationsState.status === 'success' &&
+    hasSlowClass(classesState.data, registrationsState.data, now);
+  const { followUpsState } = useWaitlistFollowUps(slow);
+  return (
+    <ClassAdviceStrip
+      classesState={classesState}
+      registrationsState={registrationsState}
+      waitlistCountsState={waitlistCountsState}
+      followUpsState={followUpsState}
+      now={now}
+    />
+  );
+}
+
+/**
  * The business dashboard (#235) — admin + clerk only, so its role-gated
  * fetches never fire for roles that would just get 403s. A clerk sees
  * classes, registrations and, as on /sales, sales; the studio-wide lesson day
@@ -141,6 +172,7 @@ function StaffDashboard({ isAdmin, now }: { isAdmin: boolean; now: Date }) {
   return (
     <>
       <DashboardHeader now={now} summary={summary} />
+      {isAdmin && <HomeClassAdvice now={now} />}
       <DashboardGrid>
         <TodayCard
           lessonsState={lessonsState}
