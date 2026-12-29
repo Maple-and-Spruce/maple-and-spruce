@@ -108,6 +108,12 @@ const CASES: MatrixCase[] = [
     data: { key: 'lesson-inquiry:role-matrix' },
     expect: 403,
   },
+  {
+    as: 'nathan',
+    functionName: 'lessons/restoreInboxItem',
+    data: { key: 'lesson-inquiry:role-matrix' },
+    expect: 403,
+  },
   { as: 'nathan', functionName: 'people/getStudents', expect: 200 },
   { as: 'nathan', functionName: 'invoices/getInvoices', expect: 200 },
   { as: 'nathan', functionName: 'calendar/getCalendarEvents', expect: 200 },
@@ -313,6 +319,12 @@ const CASES: MatrixCase[] = [
   {
     as: 'admin',
     functionName: 'lessons/dismissInboxItem',
+    data: { key: 'lesson-inquiry:role-matrix' },
+    expect: 200,
+  },
+  {
+    as: 'admin',
+    functionName: 'lessons/restoreInboxItem',
     data: { key: 'lesson-inquiry:role-matrix' },
     expect: 200,
   },

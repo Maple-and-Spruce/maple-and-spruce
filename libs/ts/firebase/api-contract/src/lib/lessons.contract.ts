@@ -53,6 +53,8 @@ import type {
   UpdateLessonScheduledChargeResponse,
   UpdateStudentLessonScheduleRequest,
   UpdateStudentLessonScheduleResponse,
+  RestoreInboxItemRequest,
+  RestoreInboxItemResponse,
 } from '@maple/ts/firebase/api-types';
 import { defineApi, route } from './contract';
 
@@ -89,6 +91,7 @@ export const lessonsApi = defineApi('lessons', {
   getStudioDay: route<GetStudioDayRequest, GetStudioDayResponse>(),
   getInbox: route<GetInboxRequest, GetInboxResponse>(),
   dismissInboxItem: route<DismissInboxItemRequest, DismissInboxItemResponse>(),
+  restoreInboxItem: route<RestoreInboxItemRequest, RestoreInboxItemResponse>(),
   getLessonInquiries: route<GetLessonInquiriesRequest, GetLessonInquiriesResponse>(),
   updateLessonInquiryStatus: route<
     UpdateLessonInquiryStatusRequest,

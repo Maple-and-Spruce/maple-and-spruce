@@ -15,8 +15,8 @@
  * Customer notes are read as every registration of the last month (classes
  * and Music Together), filtered by the builder to those with a note.
  *
- * Dismissed items are filtered here by reading exactly the keys about to be
- * shown, so "Mark done" holds for everyone at the studio.
+ * Dismissals are read for exactly the keys just built, so "Mark done" holds for
+ * everyone at the studio. Done and self-cleared items come back in `done`.
  */
 import {
   AgreementRequestRepository,
@@ -45,7 +45,7 @@ import {
   INBOX_REFUND_LOOKBACK_DAYS,
   classesForMinimumCheck,
   instructorsNotReadyToTeach,
-  withoutDismissed,
+  sortOutInbox,
   type InboxClass,
 } from '@maple/ts/domain';
 import type { GetInboxResponse } from '@maple/ts/firebase/api-types';
@@ -210,7 +210,5 @@ export async function getInbox(): Promise<GetInboxResponse> {
   const dismissals = await InboxDismissalRepository.findByKeys(
     items.map((item) => item.key)
   );
-  return {
-    items: withoutDismissed(items, new Set(dismissals.map((d) => d.key))),
-  };
+  return sortOutInbox(items, dismissals, now);
 }

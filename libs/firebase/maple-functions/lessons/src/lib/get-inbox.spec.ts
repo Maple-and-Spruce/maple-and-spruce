@@ -199,7 +199,7 @@ describe('getInbox', () => {
         .filter((k) => k.startsWith('lesson-inquiry:') || k.startsWith('craft-club'))
         .map((key) => ({ key, kind: 'lesson-inquiry', dismissedAt: NOW }))
     );
-    const { items } = await getInbox();
+    const { items, done } = await getInbox();
     const asked = mocks.findDismissals.mock.calls[0][0] as string[];
     expect(asked).toHaveLength(5);
     expect(items.map((i) => i.kind)).toEqual([
@@ -207,6 +207,8 @@ describe('getInbox', () => {
       'agreement-unsigned',
       'lesson-unbilled',
     ]);
+    // Still open, so they can be put back.
+    expect(done.map((d) => d.reason)).toEqual(['marked-done', 'marked-done']);
   });
 
   it('lists a category with waitlisters to tell about open classes', async () => {
@@ -529,7 +531,7 @@ describe('getInbox', () => {
     mocks.findInquiries.mockResolvedValue([]);
     mocks.findMembers.mockResolvedValue([]);
     mocks.findAgreements.mockResolvedValue([]);
-    expect(await getInbox()).toEqual({ items: [] });
+    expect(await getInbox()).toEqual({ items: [], done: [] });
     expect(mocks.findClass).not.toHaveBeenCalled();
   });
 });

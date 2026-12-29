@@ -63,18 +63,21 @@ export const Data: Story = {
     await expect(canvas.getByRole('heading', { name: 'Inbox' })).toBeInTheDocument();
     await expect(canvas.getByText('7 to do')).toBeInTheDocument();
 
-    // Four rows, most urgent first, and the rest counted in the footer.
+    // Four rows, one per kind, most urgent first, and a link to every item.
     await expect(rowTitles(canvas)).toEqual([
       'Iris Calloway · $35',
       '2 for tonight’s Stained Glass',
-      'Priya Okafor',
-      'Mara Linden',
+      '2 new inquiries',
+      'Wren Abernathy',
     ]);
-    await expect(canvas.getByText('3 more in the inbox')).toBeInTheDocument();
+    await expect(canvas.getByRole('link', { name: 'See all 7' })).toHaveAttribute(
+      'href',
+      '/inbox'
+    );
 
     // Eyebrow: kind and age, a deadline as time until.
     await expect(canvas.getByText('Class in 3 hours')).toBeInTheDocument();
-    await expect(canvas.getByText('2 hours ago')).toBeInTheDocument();
+    await expect(canvas.getByText('Oldest: 4 days ago')).toBeInTheDocument();
 
     // Each action goes where the item is resolved.
     await expect(canvas.getByRole('link', { name: 'Retry charge' })).toHaveAttribute(
@@ -85,7 +88,7 @@ export const Data: Story = {
       'href',
       '/agreements'
     );
-    await expect(canvas.getAllByRole('link', { name: 'Reply' })[0]).toHaveAttribute(
+    await expect(canvas.getByRole('link', { name: 'Reply' })).toHaveAttribute(
       'href',
       '/leads'
     );
@@ -102,12 +105,11 @@ export const Data: Story = {
     await expect(canvas.queryByText('Iris Calloway · $35')).not.toBeInTheDocument();
     await expect(rowTitles(canvas)).toEqual([
       '2 for tonight’s Stained Glass',
-      'Priya Okafor',
-      'Mara Linden',
+      '2 new inquiries',
       'Wren Abernathy',
+      'Theo Marsh',
     ]);
     await expect(canvas.getByText('6 to do')).toBeInTheDocument();
-    await expect(canvas.getByText('2 more in the inbox')).toBeInTheDocument();
 
     // Fixed height, like every dashboard card.
     const card = canvas.getByRole('heading', { name: 'Inbox' }).closest('section');
@@ -119,9 +121,9 @@ export const FewItems: Story = {
   args: { inboxState: { status: 'success', data: fixtureInboxItems.slice(2, 4) } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByRole('listitem')).toHaveLength(2);
-    // Nothing hidden, so no footer.
-    await expect(canvas.queryByText(/more in the inbox/)).not.toBeInTheDocument();
+    // Two inquiries are one row, and the page still has both.
+    await expect(canvas.getAllByRole('listitem')).toHaveLength(1);
+    await expect(canvas.getByRole('link', { name: 'See all 2' })).toBeInTheDocument();
   },
 };
 
@@ -283,7 +285,7 @@ export const ClassUnderMinimum: Story = {
   },
 };
 
-export const CustomerNote: Story = {
+export const CustomerNotes: Story = {
   args: {
     inboxState: {
       status: 'success',
@@ -311,19 +313,15 @@ export const CustomerNote: Story = {
       ],
     },
   },
-  play: async ({ canvasElement, args }) => {
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const [pottery, mt] = canvas.getAllByRole('listitem');
-    await expect(pottery).toHaveTextContent(/Note/);
-    await expect(pottery).toHaveTextContent('Left-handed, could I have a wheel on the end?');
-    await expect(within(pottery).getByRole('link', { name: /read/i })).toHaveAttribute(
+    // Each note is on its own page, so the row opens the inbox page.
+    const [row] = canvas.getAllByRole('listitem');
+    await expect(row).toHaveTextContent('2 customer notes');
+    await expect(row).toHaveTextContent('Oldest: yesterday');
+    await expect(within(row).getByRole('link', { name: 'See all' })).toHaveAttribute(
       'href',
-      '/classes/cls-pottery/roster?registration=reg-wren'
+      '/inbox'
     );
-    await expect(mt).toHaveTextContent('Peanut allergy');
-    // Mark done clears it for everyone.
-    await userEvent.click(within(pottery).getByRole('button', { name: /mark done/i }));
-    await expect(args.onDismiss).toHaveBeenCalledWith('registration-note:reg-wren');
-    await expect(canvas.getAllByRole('listitem')).toHaveLength(1);
   },
 };

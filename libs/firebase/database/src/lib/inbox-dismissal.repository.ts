@@ -37,8 +37,9 @@ function docToInboxDismissal(
   return {
     key: data.key,
     kind: data.kind,
-    dismissedAt: toDate(data.dismissedAt),
+    dismissedAt: data.dismissedAt ? toDate(data.dismissedAt) : undefined,
     dismissedByUid: data.dismissedByUid ?? undefined,
+    restoredAt: data.restoredAt ? toDate(data.restoredAt) : undefined,
   };
 }
 
@@ -61,7 +62,9 @@ export const InboxDismissalRepository = {
    * Record that an item is done. Idempotent: dismissing twice keeps one
    * document, with the latest time and person.
    */
-  async dismiss(input: Omit<InboxDismissal, 'dismissedAt'>): Promise<InboxDismissal> {
+  async dismiss(
+    input: Pick<InboxDismissal, 'key' | 'kind' | 'dismissedByUid'>
+  ): Promise<InboxDismissal> {
     const dismissal: InboxDismissal = { ...input, dismissedAt: new Date() };
     await db
       .collection(COLLECTION)
@@ -73,5 +76,16 @@ export const InboxDismissalRepository = {
         dismissedByUid: dismissal.dismissedByUid ?? null,
       });
     return dismissal;
+  },
+
+  /**
+   * Put an item back: one marked done, or one that cleared itself and so has
+   * no document yet. Later than the dismissal, so it wins until the next one.
+   */
+  async restore(input: Pick<InboxDismissal, 'key' | 'kind'>): Promise<void> {
+    await db
+      .collection(COLLECTION)
+      .doc(inboxDismissalDocId(input.key))
+      .set({ key: input.key, kind: input.kind, restoredAt: new Date() }, { merge: true });
   },
 };
