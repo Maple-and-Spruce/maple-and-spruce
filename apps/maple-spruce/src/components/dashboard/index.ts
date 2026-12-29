@@ -3,6 +3,7 @@ export { DashboardCard, DASHBOARD_CARD_HEIGHT } from './DashboardCard';
 export { TodayCard } from './TodayCard';
 export { RecentRegistrationsCard } from './RecentRegistrationsCard';
 export { ClassesThisWeekCard } from './ClassesThisWeekCard';
+export { ClassCalendarBar } from './ClassCalendarBar';
 export { InboxCard } from './InboxCard';
 export { InboxPanel } from './InboxPanel';
 export { SalesCard } from './SalesCard';

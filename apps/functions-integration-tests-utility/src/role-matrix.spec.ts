@@ -136,6 +136,13 @@ const CASES: MatrixCase[] = [
   },
   { as: 'nathan', functionName: 'classes/createClass', expect: 403 },
   { as: 'nathan', functionName: 'classes/updateClass', expect: 403 },
+  { as: 'nathan', functionName: 'classes/getClassMonthPlans', expect: 403 },
+  {
+    as: 'nathan',
+    functionName: 'classes/setClassMonthPlan',
+    data: { month: '2027-02' },
+    expect: 403,
+  },
   // Artists moved onto a domain router (ADR-029). The gate is declared per
   // route, so the matrix has to name routes — a router whose dispatch ran
   // before its gates would show up right here.
@@ -315,6 +322,13 @@ const CASES: MatrixCase[] = [
   { as: 'admin', functionName: 'agreements/getAgreementTemplates', expect: 200 },
   { as: 'admin', functionName: 'lessons/getLessons', expect: 200 },
   { as: 'admin', functionName: 'lessons/getStudioDay', expect: 200 },
+  { as: 'admin', functionName: 'classes/getClassMonthPlans', expect: 200 },
+  {
+    as: 'admin',
+    functionName: 'classes/setClassMonthPlan',
+    data: { month: '2027-02', settled: true },
+    expect: 200,
+  },
   { as: 'admin', functionName: 'lessons/getInbox', expect: 200 },
   {
     as: 'admin',

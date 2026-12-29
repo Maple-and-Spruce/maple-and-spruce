@@ -20,10 +20,11 @@ import { RequestStateUtil, type RequestState } from '@maple/ts/domain';
 import type { StudioDayLesson } from '@maple/ts/firebase/api-types';
 import { fonts, text } from '@maple/react/theme';
 import { useRoles } from '@maple/react/auth';
-import { useInbox, useSalesSummary, useStudioDay } from '@maple/react/data';
+import { useClassMonthPlans, useInbox, useSalesSummary, useStudioDay } from '@maple/react/data';
 import { RoomStatusCards } from '@maple/react/events';
 import { useClasses, useRegistrations } from '../../hooks';
 import {
+  ClassCalendarBar,
   ClassesThisWeekCard,
   DashboardGrid,
   InboxCard,
@@ -102,6 +103,21 @@ function HomeSalesCard() {
   return <SalesCard salesState={salesState} />;
 }
 
+/** The class calendar line, or the question when a month needs planning. Admin only. */
+function HomeClassCalendar({ now }: { now: Date }) {
+  const { classesState } = useClasses();
+  const { plansState, setPlan, saveError } = useClassMonthPlans();
+  return (
+    <ClassCalendarBar
+      classesState={classesState}
+      plansState={plansState}
+      now={now}
+      onSetPlan={setPlan}
+      saveError={saveError}
+    />
+  );
+}
+
 /**
  * The business dashboard (#235) — admin + clerk only, so its role-gated
  * fetches never fire for roles that would just get 403s. A clerk sees
@@ -141,6 +157,7 @@ function StaffDashboard({ isAdmin, now }: { isAdmin: boolean; now: Date }) {
   return (
     <>
       <DashboardHeader now={now} summary={summary} />
+      {isAdmin && <HomeClassCalendar now={now} />}
       <DashboardGrid>
         <TodayCard
           lessonsState={lessonsState}

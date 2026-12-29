@@ -191,6 +191,10 @@ export type {
   UploadClassGalleryImageResponse,
   DuplicateClassRequest,
   DuplicateClassResponse,
+  GetClassMonthPlansRequest,
+  GetClassMonthPlansResponse,
+  SetClassMonthPlanRequest,
+  SetClassMonthPlanResponse,
   GetPublicClassRequest,
   GetPublicClassResponse,
 } from './class.types';

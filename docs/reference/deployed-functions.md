@@ -255,7 +255,7 @@ Core CRUD operations, auth, triggers, and admin functions. No heavy third-party 
 ### Classes
 - `classes` — **domain router** in `maple-core` (ADR-029, #74) for staff:
   - `classes/getClasses`, `classes/getClass` _(admin + clerk)_
-  - `classes/createClass`, `classes/updateClass`, `classes/deleteClass`, `classes/duplicateClass`,
+  - `classes/createClass`, `classes/updateClass`, `classes/deleteClass`, `classes/duplicateClass`, `classes/getClassMonthPlans`, `classes/setClassMonthPlan` (when Home asks about a month again),
     `classes/uploadClassImage`, `classes/uploadClassGalleryImage` _(admin)_
   - Categories: `classes/getClassCategories`, `classes/uploadCategoryGalleryImage` _(admin + clerk)_;
     `classes/createClassCategory`, `classes/updateClassCategory`, `classes/deleteClassCategory`,

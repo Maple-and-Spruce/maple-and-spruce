@@ -54,6 +54,7 @@ export {
   InboxDismissalRepository,
   inboxDismissalDocId,
 } from './lib/inbox-dismissal.repository';
+export { ClassMonthPlanRepository } from './lib/class-month-plan.repository';
 export { HopeSubmissionRepository } from './lib/hope-submission.repository';
 export { HopeProductRepository } from './lib/hope-product.repository';
 export { HopeOrderRepository } from './lib/hope-order.repository';

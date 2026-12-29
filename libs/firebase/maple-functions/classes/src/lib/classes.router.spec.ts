@@ -16,7 +16,7 @@ vi.mock('@maple/firebase/functions', () => {
 });
 
 import { classesApi } from '@maple/ts/firebase/api-contract';
-import { classValidation } from '@maple/ts/validation';
+import { classMonthPlanValidation, classValidation } from '@maple/ts/validation';
 import { classes } from './classes.router';
 
 describe('classes router', () => {
@@ -40,9 +40,15 @@ describe('classes router', () => {
           'reorderClassCategories',
           'uploadClassImage',
           'uploadClassGalleryImage',
+          'getClassMonthPlans',
         ].map(gate('admin'))
       ),
       createClass: { handler: 'createClass', role: 'admin', validated: classValidation },
+      setClassMonthPlan: {
+        handler: 'setClassMonthPlan',
+        role: 'admin',
+        validated: classMonthPlanValidation,
+      },
     });
     expect(Object.keys(classes).sort()).toEqual(Object.keys(classesApi.routes).sort());
   });

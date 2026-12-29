@@ -17,6 +17,7 @@ import {
   sortOutInbox,
 } from './inbox';
 import type { InboxDismissal, InboxItem, InboxMinimumClass, InboxSources } from './inbox';
+import type { Class } from './class';
 import type { NeedsAttentionGroup } from './needs-attention';
 
 /** Wednesday Oct 14 2026, 3:10 PM in New York. All people are invented. */
@@ -58,6 +59,9 @@ function sources(overrides: Partial<InboxSources> = {}): InboxSources {
     sectionNames: new Map(),
     waitlistFollowUps: [],
     instructorPayoutsDue: [],
+    calendarClasses: [],
+    heldSeats: new Map(),
+    waitlistCounts: new Map(),
     timeZone: 'America/New_York',
     ...overrides,
   };
@@ -1283,5 +1287,90 @@ describe('instructors ready to pay', () => {
     expect(
       item({ ...due, lastSessionAt: new Date('2026-10-14T18:00:00Z') }).key
     ).not.toBe(item().key);
+  });
+});
+
+describe('the class calendar', () => {
+  const cls = (id: string, daysAhead: number, extra: Partial<Class> = {}): Class => ({
+    id,
+    name: 'Copper Earrings',
+    description: 'Invented.',
+    sessions: [{ dateTime: ahead(daysAhead * DAY) }],
+    durationMinutes: 90,
+    capacity: 8,
+    priceCents: 4500,
+    skillLevel: 'beginner',
+    status: 'published',
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...extra,
+  });
+
+  it('lists a dated draft, opening its form', () => {
+    const [item] = buildInboxItems(
+      sources({ calendarClasses: [cls('d', 20, { status: 'draft' })] })
+    );
+    expect(item).toMatchObject({
+      key: `class-draft:d:${ahead(20 * DAY).getTime()}`,
+      kind: 'class-draft',
+      title: 'Copper Earrings',
+      detail: 'Tue, Nov 3 · publish it or move the date',
+      href: '/classes?edit=d',
+      actionLabel: 'Open draft',
+      dueAt: ahead(20 * DAY).toISOString(),
+    });
+    expect(isWellFormedInboxKey(item.key)).toBe(true);
+  });
+
+  it('lists a class filling slowly, and points at people who can be emailed', () => {
+    const input = { calendarClasses: [cls('s', 12)], heldSeats: new Map([['s', 2]]) };
+    expect(buildInboxItems(sources(input))[0]).toMatchObject({
+      kind: 'class-slow',
+      detail: '2 of 8 seats · Mon, Oct 26',
+      href: '/classes/s/roster',
+      actionLabel: 'View class',
+    });
+    const offer = { classId: 's', name: 'Copper Earrings', when: '', price: '', url: '' };
+    const withPeople = buildInboxItems(
+      sources({
+        ...input,
+        waitlistFollowUps: [
+          {
+            categoryId: 'copper',
+            categoryName: 'Copper',
+            people: [
+              {
+                email: 'robin@example.com',
+                waitedFor: 'Copper',
+                joinedAt: ago(DAY).toISOString(),
+                offers: [offer],
+                signups: [],
+              },
+            ],
+            openClasses: [offer],
+            latestSignupAt: ago(DAY).toISOString(),
+            latestClassAt: ago(DAY).toISOString(),
+          },
+        ],
+      })
+    ).find((i) => i.kind === 'class-slow');
+    expect(withPeople).toMatchObject({
+      href: '/classes/waitlist-follow-up',
+      actionLabel: 'Email waitlist',
+    });
+  });
+
+  it('lists a full class enough people are waiting for', () => {
+    const [item] = buildInboxItems(
+      sources({
+        calendarClasses: [cls('f', 5)],
+        heldSeats: new Map([['f', 8]]),
+        waitlistCounts: new Map([['f', 7]]),
+      })
+    );
+    expect(item).toMatchObject({
+      kind: 'class-wanted',
+      detail: 'Full, 7 waiting · add another date',
+    });
   });
 });

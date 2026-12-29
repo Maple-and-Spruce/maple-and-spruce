@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useCallback, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Box, Typography, Button, Alert, Snackbar } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import type { Class, CreateClassInput } from '@maple/ts/domain';
 import {
+  EDIT_CLASS_PARAM,
   WAITLIST_FOLLOW_UP_PATH,
   getBookableCapacity,
   errorMessageFor,
@@ -138,6 +139,17 @@ export default function ClassesPage() {
 
   // The sidebar's Create → New class lands here with ?new=1.
   useCreateIntent(() => handleOpenForm());
+
+  // `?edit=<id>` opens that class's form: where the Home inbox and the month
+  // planning page send a draft. Dropped once used, so closing the form does not
+  // reopen it.
+  const editId = useSearchParams().get(EDIT_CLASS_PARAM);
+  useEffect(() => {
+    if (!editId || classesState.status !== 'success') return;
+    const target = classesState.data.find((c) => c.id === editId);
+    if (target) handleOpenForm(target);
+    router.replace('/classes', { scroll: false });
+  }, [editId, classesState, handleOpenForm, router]);
 
   const handleCloseForm = useCallback(() => {
     setIsFormOpen(false);

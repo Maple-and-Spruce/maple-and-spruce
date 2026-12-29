@@ -35,6 +35,9 @@
  *    one row each; it leaves once they are emailed or the classes fill
  *  - a contract instructor owed for classes they have finished teaching, one
  *    row each with the payouts page's amount; it leaves once they are paid
+ *  - a draft class two to five weeks away, a published class filling slowly, and
+ *    a full class enough people are waiting for (`class-planning.ts`); each
+ *    leaves when it is published, fills, or its window passes
  *
  * Anything else still here after `INBOX_AUTO_CLEAR_DAYS` clears itself
  * (`sortOutInbox`), except money someone owes or is owed, which stays until it
@@ -62,6 +65,16 @@ import {
   formatFreeCancellationDeadline,
   hasOpenCancellationRequest,
 } from './free-cancellation';
+import {
+  classesWantedAgain,
+  firstSessionOf,
+  slowClasses,
+  slowWindowOf,
+  waitingDrafts,
+  WAITING_DRAFT_DAYS,
+} from './class-planning';
+import { classEditHref } from './class';
+import type { Class } from './class';
 import { CLASS_INSTRUCTOR_PAYOUTS_PATH } from './class-instructor-payment';
 import type { InstructorPayoutDue } from './class-instructor-payment';
 import { WAITLIST_FOLLOW_UP_PATH } from './waitlist-follow-up';
@@ -92,6 +105,9 @@ export type InboxItemKind =
   | 'registration-note'
   | 'waitlist-follow-up'
   | 'instructor-payout'
+  | 'class-draft'
+  | 'class-slow'
+  | 'class-wanted'
   | NeedsAttentionKind;
 
 /**
@@ -117,6 +133,9 @@ export const INBOX_KIND_LABELS: Record<InboxItemKind, string> = {
   'registration-note': 'Note',
   'waitlist-follow-up': 'Waitlist',
   'instructor-payout': 'Ready to pay',
+  'class-draft': 'Not published',
+  'class-slow': 'Filling slowly',
+  'class-wanted': 'Waitlist',
   'lesson-unbilled': 'Not billed',
   'invoice-overdue': 'Overdue',
   'invoice-sync-failed': 'Check Square',
@@ -355,6 +374,12 @@ export interface InboxSources {
   sectionNames: ReadonlyMap<string, string>;
   /** Categories with waitlisters to email (`buildWaitlistFollowUps`). */
   waitlistFollowUps: ReadonlyArray<WaitlistFollowUp>;
+  /** Classes still to come, drafts included, for the calendar's own to-dos. */
+  calendarClasses: ReadonlyArray<Class>;
+  /** Seats held (paid or checking out), for the classes `calendarSeatChecks` names. */
+  heldSeats: ReadonlyMap<string, number>;
+  /** People waiting, by class. */
+  waitlistCounts: ReadonlyMap<string, number>;
   /** Contract instructors owed for finished classes, as the payouts page has it. */
   instructorPayoutsDue: ReadonlyArray<InstructorPayoutDue>;
   /** Shop timezone for day words and clock times. */
@@ -956,6 +981,65 @@ function waitlistFollowUpItems(sources: InboxSources): InboxItem[] {
   });
 }
 
+function calendarItems(sources: InboxSources, tz: string): InboxItem[] {
+  const { now, calendarClasses, heldSeats, waitlistCounts } = sources;
+  const seats = (c: Class) => `${heldSeats.get(c.id) ?? 0} of ${c.capacity} seats`;
+  /** When the class came inside its window: that is when it became a to-do. */
+  const opened = (first: Date, daysBefore: number) =>
+    new Date(Math.min(ms(first) - daysBefore * DAY_MS, ms(now))).toISOString();
+  const row = (
+    cls: Class,
+    kind: 'class-draft' | 'class-slow' | 'class-wanted',
+    rest: Pick<InboxItem, 'detail' | 'href' | 'actionLabel' | 'occurredAt'>
+  ): InboxItem => {
+    const first = firstSessionOf(cls) as Date;
+    return {
+      // Keyed on the first session, so a class that is moved comes back.
+      key: `${kind}:${cls.id}:${ms(first)}`,
+      kind,
+      title: cls.name,
+      dueAt: first.toISOString(),
+      urgent: false,
+      ...rest,
+    };
+  };
+  const emailable = new Set(
+    sources.waitlistFollowUps.flatMap((f) =>
+      f.people.flatMap((p) => p.offers.map((o) => o.classId))
+    )
+  );
+
+  return [
+    ...waitingDrafts(calendarClasses, now, tz).map((c) => {
+      const first = firstSessionOf(c) as Date;
+      return row(c, 'class-draft', {
+        detail: `${shortDate(first, tz)} · publish it or move the date`,
+        href: classEditHref(c.id),
+        actionLabel: 'Open draft',
+        occurredAt: opened(first, WAITING_DRAFT_DAYS.from),
+      });
+    }),
+    ...slowClasses(calendarClasses, heldSeats, now, tz).map((c) => {
+      const first = firstSessionOf(c) as Date;
+      const email = emailable.has(c.id);
+      return row(c, 'class-slow', {
+        detail: `${seats(c)} · ${shortDate(first, tz)}${email ? ' · people waited for one like it' : ''}`,
+        href: email ? WAITLIST_FOLLOW_UP_PATH : `/classes/${c.id}/roster`,
+        actionLabel: email ? 'Email waitlist' : 'View class',
+        occurredAt: opened(first, slowWindowOf(c).from),
+      });
+    }),
+    ...classesWantedAgain(calendarClasses, heldSeats, waitlistCounts, now).map((c) =>
+      row(c, 'class-wanted', {
+        detail: `Full, ${waitlistCounts.get(c.id)} waiting · add another date`,
+        href: '/classes',
+        actionLabel: 'Add a date',
+        occurredAt: now.toISOString(),
+      })
+    ),
+  ];
+}
+
 function instructorPayoutItems(sources: InboxSources): InboxItem[] {
   return sources.instructorPayoutsDue.map((due) => ({
     // Another class, or a change to the amount, is a new key and comes back.
@@ -1018,6 +1102,7 @@ export function buildInboxItems(sources: InboxSources): InboxItem[] {
     ...cancellationRequestItems(sources, tz),
     ...waitlistFollowUpItems(sources),
     ...instructorPayoutItems(sources),
+    ...calendarItems(sources, tz),
   ]);
 }
 

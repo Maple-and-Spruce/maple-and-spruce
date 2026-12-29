@@ -10,6 +10,7 @@ import type {
   UpdateClassInput,
   ClassStatus,
   PublicClass,
+  ClassMonthPlan,
 } from '@maple/ts/domain';
 
 // ============================================================================
@@ -125,6 +126,31 @@ export interface DuplicateClassRequest {
 export interface DuplicateClassResponse {
   /** The newly created class (status: draft, sessions: empty, name suffixed). */
   class: Class;
+}
+
+// ============================================================================
+// Month plans (admin): when Home may ask about a month's classes again
+// ============================================================================
+
+export type GetClassMonthPlansRequest = Record<string, never>;
+
+export interface GetClassMonthPlansResponse {
+  /** This month's plan and later ones. Months nobody has answered are omitted. */
+  plans: ClassMonthPlan[];
+}
+
+/** Replaces whatever was decided about the month. */
+export interface SetClassMonthPlanRequest {
+  /** `YYYY-MM` */
+  month: string;
+  /** `YYYY-MM-DD`: do not ask before then. */
+  quietUntil?: string;
+  /** Enough classes: do not ask again. */
+  settled?: boolean;
+}
+
+export interface SetClassMonthPlanResponse {
+  plan: ClassMonthPlan;
 }
 
 // ============================================================================

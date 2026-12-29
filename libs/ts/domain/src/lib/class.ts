@@ -39,6 +39,14 @@ export type ClassStatus = 'draft' | 'published' | 'cancelled' | 'completed';
  */
 export type ClassFormat = 'seats' | 'privateHours';
 
+/** The classes page query parameter that opens one class's form. */
+export const EDIT_CLASS_PARAM = 'edit';
+
+/** The classes page with one class's form open. */
+export function classEditHref(classId: string): string {
+  return `/classes?${EDIT_CLASS_PARAM}=${classId}`;
+}
+
 /** All valid class formats, for validation and pickers. */
 export const CLASS_FORMATS: readonly ClassFormat[] = ['seats', 'privateHours'];
 

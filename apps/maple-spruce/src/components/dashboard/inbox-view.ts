@@ -61,6 +61,7 @@ export function inboxTone(kind: InboxItemKind): InboxTone {
     case 'lesson-inquiry':
     case 'lesson-inquiries-older':
     case 'waitlist-follow-up':
+    case 'class-wanted':
       return 'inquiry';
     case 'charge-failed':
     case 'invoice-sync-failed':
@@ -69,6 +70,8 @@ export function inboxTone(kind: InboxItemKind): InboxTone {
     case 'agreement-unsigned':
     case 'instructor-not-ready':
     case 'class-under-minimum':
+    case 'class-draft':
+    case 'class-slow':
       return 'deadline';
     default:
       return 'quiet';
@@ -102,6 +105,9 @@ const GROUP_NAMES: Record<InboxItemKind, string> = {
   'registration-note': 'customer notes',
   'waitlist-follow-up': 'waitlists to email',
   'instructor-payout': 'instructors to pay',
+  'class-draft': 'classes to publish',
+  'class-slow': 'classes filling slowly',
+  'class-wanted': 'full classes with a waitlist',
   'lesson-unbilled': 'lessons to bill',
   'invoice-overdue': 'overdue invoices',
   'invoice-sync-failed': 'invoices to check in Square',

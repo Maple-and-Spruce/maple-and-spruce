@@ -7,6 +7,7 @@ export { useLessonRatesConfig } from './lib/useLessonRatesConfig';
 export { useMyDay } from './lib/useMyDay';
 export { useStudioDay } from './lib/useStudioDay';
 export { useInbox } from './lib/useInbox';
+export { useClassMonthPlans } from './lib/useClassMonthPlans';
 export { useBusinessPaymentConfig } from './lib/useBusinessPaymentConfig';
 export { useGiftCards, useGiftCard, useCertificateBatch, usePrintableGiftCard, useGiftSeat } from './lib/useGiftCards';
 export { useGiftCardSettings } from './lib/useGiftCardSettings';
