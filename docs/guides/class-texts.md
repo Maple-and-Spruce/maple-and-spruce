@@ -3,7 +3,7 @@
 Customers can ask for texts when they register: a reminder on the day, and a thank-you with a Google
 review link after class. Both are on top of the emails.
 
-**Status:** built and switched off (December 2026), waiting for the phone carriers to approve us.
+**Status:** the carriers approved us on December 30, 2026, and texts are on in prod. Dev stays off.
 
 ## How it works
 
@@ -41,15 +41,22 @@ Things worth knowing:
 
 ## Turning it on
 
-There are two switches, and the order matters: texts first, then the box.
+All done for prod. To switch texts off, empty `TWILIO_MESSAGING_SERVICE_SID` in
+`.env.prod` and deploy.
+
+There are two switches: the ids and the box.
 
 1. The secret `TWILIO_API_KEY_SECRET` must exist in Secret Manager in **both** projects before this code
    deploys, even while texts are off. `defineSecret` is resolved at deploy time, and a missing value
    fails the whole maple-core batch. Any placeholder will do until step 3.
 2. In Twilio: get the business and campaign approved, buy the number, and put it in a Messaging Service.
-   Forward replies to Katie. Create an API key.
-3. Put the key's secret in Secret Manager, and `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID` and
-   `TWILIO_MESSAGING_SERVICE_SID` in `.env.prod`. Deploy. Texts are off while any of the three is empty.
+   Replies go to the shop's phone through the Twilio function `text-replies` (`/forward`), set as the
+   number's webhook. It skips texts from the shop, so nothing loops. Create a
+   restricted API key that can only create messages.
+3. Put the key's secret in Secret Manager, `TWILIO_MESSAGING_SERVICE_SID` in `.env.prod`,
+   and `TWILIO_ACCOUNT_SID` and `TWILIO_API_KEY_SID` in the GitHub repository variables of those names
+   (GitHub blocks both in code; the prod deploy adds them). Deploy. Texts are off while any of the three is empty.
+   A new key needs both: the variable and the secret, then a deploy with `deploy_all`.
 4. In Webflow, set **Class Texts** to "show" on the Class Registration component, and publish.
 
 Leave dev's values empty. To try it there, use Twilio's test credentials.

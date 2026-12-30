@@ -2,12 +2,12 @@
 
 Two things that follow from someone registering for a class.
 
-## "Email me new classes (every 1–2 weeks)" (#35, #37, #38)
+## "Add me to your mailing list (every 1–2 weeks)" (#35, #37, #38)
 
 1. The box is under the email field on the registration form, in both layouts. It is never ticked for
    the buyer.
 2. The choice is saved as `marketingOptIn` on the registration, for the card form and for Square's
-   checkout page. The registration in the portal shows "Asked for new class emails".
+   checkout page. The registration in the portal shows "Asked to join the mailing list".
 3. When the registration becomes `confirmed`, `sendRegistrationConversion` adds the buyer to MailerLite
    in the **Class Attendees** group (`marketing-opt-in.ts`). Free registrations count too.
 

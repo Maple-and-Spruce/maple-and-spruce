@@ -181,7 +181,7 @@ export interface CreateRegistrationRequest {
   customerEmail: string;
   customerName: string;
   customerPhone?: string;
-  /** The buyer ticked "Email me new classes". Only `true` counts as consent. */
+  /** The buyer ticked "Add me to your mailing list". Only `true` counts as consent. */
   marketingOptIn?: boolean;
   /** The two "Text me" boxes. Only `true` counts as consent to each. */
   textReminderOptIn?: boolean;
@@ -271,7 +271,7 @@ export interface CreateRegistrationCheckoutLinkRequest {
   customerEmail: string;
   customerName: string;
   customerPhone?: string;
-  /** The buyer ticked "Email me new classes". Only `true` counts as consent. */
+  /** The buyer ticked "Add me to your mailing list". Only `true` counts as consent. */
   marketingOptIn?: boolean;
   /** The two "Text me" boxes. Only `true` counts as consent to each. */
   textReminderOptIn?: boolean;

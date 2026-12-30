@@ -201,13 +201,13 @@ export const Phone: Story = {
   },
 };
 
-/** The buyer ticks the box to hear about new classes. */
+/** The buyer ticks the box to join the mailing list. */
 export const AsksForNewClassEmails: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const pay = await canvas.findByRole('button', { name: 'Pay $63.60' });
     await waitFor(() => expect(pay).toBeEnabled());
-    const box = canvas.getByRole('checkbox', { name: /Email me new classes/ });
+    const box = canvas.getByRole('checkbox', { name: /Add me to your mailing list/ });
     await expect(box).not.toBeChecked();
     await userEvent.type(canvas.getByLabelText('Name'), 'Robin Ashfield');
     await userEvent.type(canvas.getByLabelText('Email'), 'robin@example.com');

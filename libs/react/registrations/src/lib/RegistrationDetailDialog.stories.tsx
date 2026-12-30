@@ -53,12 +53,12 @@ async function openCancel(): Promise<void> {
   );
 }
 
-/** The customer ticked "Email me new classes" at checkout. */
+/** The customer ticked "Add me to your mailing list" at checkout. */
 export const AskedForNewClassEmails: Story = {
   args: { registration: { ...mockRegistrationConfirmed, marketingOptIn: true } },
   play: async () => {
     await expect(
-      await screen().findByText('Asked for new class emails')
+      await screen().findByText('Asked to join the mailing list')
     ).toBeInTheDocument();
   },
 };

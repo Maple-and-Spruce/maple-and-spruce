@@ -1,5 +1,5 @@
 /**
- * Try again for buyers who ticked "Email me new classes" but whose sign-up
+ * Try again for buyers who ticked "Add me to your mailing list" but whose sign-up
  * never reached MailerLite (it was down when their registration was
  * confirmed). Part of the daily `sendClassReminders` job.
  */

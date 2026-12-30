@@ -28,7 +28,7 @@
  * through a tracked link; the order itself carries only the email. It is off
  * until `MAILERLITE_SHOP_ID` is set.
  *
- * Mailing list: a buyer who ticked "Email me new classes" is added to the
+ * Mailing list: a buyer who ticked "Add me to your mailing list" is added to the
  * Class Attendees group (`marketing-opt-in.ts`, #38).
  *
  * Staff note alert: the same transition also emails staff when the buyer left
@@ -121,7 +121,7 @@ export interface RegistrationConversionData {
   /** GA4 `_ga` client id and current session id, captured by the widget. */
   gaClientId?: string | null;
   gaSessionId?: string | null;
-  /** The buyer ticked "Email me new classes" at checkout. */
+  /** The buyer ticked "Add me to your mailing list" at checkout. */
   marketingOptIn?: boolean;
   /** Set when staff moved the registration here from another class. */
   movedFromRegistrationId?: string | null;

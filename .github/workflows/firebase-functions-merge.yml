@@ -1192,12 +1192,21 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Copy .env.prod into dist
+        env:
+          # Not in .env.prod: GitHub's push protection blocks both.
+          TWILIO_ACCOUNT_SID: ${{ vars.TWILIO_ACCOUNT_SID }}
+          TWILIO_API_KEY_SID: ${{ vars.TWILIO_API_KEY_SID }}
         run: |
+          if [ -z "$TWILIO_ACCOUNT_SID" ] || [ -z "$TWILIO_API_KEY_SID" ]; then
+            echo "::warning::A TWILIO_* repository variable is empty, so class texts are off."
+          fi
           MAPPING=$(cat function-codebases.json)
           CODEBASES='${{ needs.prepare_and_build.outputs.affected_codebases }}'
           for CODEBASE in $(echo "$CODEBASES" | jq -r '.[]'); do
             PROJECT=$(echo "$MAPPING" | jq -r --arg cb "$CODEBASE" '.codebaseProjects[$cb]')
             cp .env.prod dist/apps/${PROJECT}/.env
+            printf '\nTWILIO_ACCOUNT_SID=%s\nTWILIO_API_KEY_SID=%s\n' \
+              "$TWILIO_ACCOUNT_SID" "$TWILIO_API_KEY_SID" >> dist/apps/${PROJECT}/.env
           done
 
       - name: Deploy functions group

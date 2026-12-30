@@ -22,7 +22,7 @@ export function MarketingOptIn({
           sx={{ pl: 0 }}
         />
       }
-      label="Email me new classes (every 1–2 weeks)"
+      label="Add me to your mailing list (every 1–2 weeks)"
       // Close to the email box it belongs to.
       sx={{ mt: -1, mx: 0 }}
     />
