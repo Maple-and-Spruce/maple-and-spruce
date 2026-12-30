@@ -19,6 +19,7 @@ import { fonts } from '@maple/react/theme';
 import { MarketingOptIn } from './MarketingOptIn';
 import { TextOptIn, type TextChoices } from './TextOptIn';
 import { shortFormTokens as t } from './short-form-theme';
+import { EmailTypoHint } from './EmailTypoHint';
 
 /** One extra person's row, as far as this form shows it. */
 export interface ShortExtraPerson {
@@ -102,16 +103,19 @@ export function ShortRegistrationFields(
         autoComplete="name"
         required
       />
-      <Field
-        label={props.isGift ? 'Your email' : 'Email'}
-        type="email"
-        inputMode="email"
-        value={props.email}
-        onChange={(e) => props.onEmailChange(e.target.value)}
-        error={props.emailError}
-        autoComplete="email"
-        required
-      />
+      <Box>
+        <Field
+          label={props.isGift ? 'Your email' : 'Email'}
+          type="email"
+          inputMode="email"
+          value={props.email}
+          onChange={(e) => props.onEmailChange(e.target.value)}
+          error={props.emailError}
+          autoComplete="email"
+          required
+        />
+        <EmailTypoHint email={props.email} onAccept={props.onEmailChange} />
+      </Box>
       <MarketingOptIn
         checked={props.marketingOptIn}
         onChange={props.onMarketingOptInChange}

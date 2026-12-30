@@ -77,6 +77,7 @@ import {
 import { FreeCancellationNote } from './FreeCancellationNote';
 import { PrivateHourPicker } from './PrivateHourPicker';
 import { HourWaitlistForm, type HourWaitlistStatus } from './HourWaitlistForm';
+import { EmailTypoHint } from './EmailTypoHint';
 import { formatPhoneNumber } from './formatPhoneNumber';
 import { customerFacingMessage } from './customer-facing-message';
 import {
@@ -1834,27 +1835,36 @@ export function RegistrationCheckoutForm({
                 required
                 fullWidth
               />
-              <TextField
-                label="Email Address"
-                type="email"
-                name="customerEmail"
-                autoComplete="email"
-                placeholder=" "
-                value={customerEmail.value}
-                onChange={(e) => {
-                  customerEmail.value = e.target.value;
-                  registerAgain.value = false;
-                }}
-                error={!!getFieldError('customerEmail')}
-                helperText={
-                  getFieldError('customerEmail') ||
-                  (giftPayload.value
-                    ? 'For your receipt and the card to print'
-                    : 'Confirmation will be sent to this address')
-                }
-                required
-                fullWidth
-              />
+              <Box>
+                <TextField
+                  label="Email Address"
+                  type="email"
+                  name="customerEmail"
+                  autoComplete="email"
+                  placeholder=" "
+                  value={customerEmail.value}
+                  onChange={(e) => {
+                    customerEmail.value = e.target.value;
+                    registerAgain.value = false;
+                  }}
+                  error={!!getFieldError('customerEmail')}
+                  helperText={
+                    getFieldError('customerEmail') ||
+                    (giftPayload.value
+                      ? 'For your receipt and the card to print'
+                      : 'Confirmation will be sent to this address')
+                  }
+                  required
+                  fullWidth
+                />
+                <EmailTypoHint
+                  email={customerEmail.value}
+                  onAccept={(corrected) => {
+                    customerEmail.value = corrected;
+                    registerAgain.value = false;
+                  }}
+                />
+              </Box>
               <MarketingOptIn
                 checked={marketingOptIn.value}
                 onChange={(v) => (marketingOptIn.value = v)}
