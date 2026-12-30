@@ -259,7 +259,7 @@ interface RegistrationCheckoutFormProps {
     customerEmail: string;
     customerName: string;
     customerPhone?: string;
-    /** The buyer ticked "Email me new classes". */
+    /** The buyer ticked "Add me to your mailing list". */
     marketingOptIn?: boolean;
     /** The two "Text me" boxes. */
     textReminderOptIn?: boolean;
@@ -301,7 +301,7 @@ interface RegistrationCheckoutFormProps {
     customerEmail: string;
     customerName: string;
     customerPhone?: string;
-    /** The buyer ticked "Email me new classes". */
+    /** The buyer ticked "Add me to your mailing list". */
     marketingOptIn?: boolean;
     /** The two "Text me" boxes. */
     textReminderOptIn?: boolean;

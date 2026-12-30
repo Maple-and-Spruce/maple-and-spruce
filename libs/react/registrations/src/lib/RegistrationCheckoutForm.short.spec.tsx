@@ -168,7 +168,7 @@ const answer: Record<Layout, () => Promise<void>> = {
   full: async () => {
     set(/Full Name/, ' Olive Thompson ');
     set(/Email Address/, 'olive@example.com');
-    await userEvent.click(screen.getByRole('checkbox', { name: /Email me new classes/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Add me to your mailing list/ }));
     set(/Phone Number/, '3045550123');
     set(/Notes/, 'Left handed');
     await click('Add another person');
@@ -183,7 +183,7 @@ const answer: Record<Layout, () => Promise<void>> = {
   short: async () => {
     set('Name', ' Olive Thompson ');
     set('Email', 'olive@example.com');
-    await userEvent.click(screen.getByRole('checkbox', { name: /Email me new classes/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Add me to your mailing list/ }));
     await click('One more person');
     await click('One more person');
     await click(/Add their names/);

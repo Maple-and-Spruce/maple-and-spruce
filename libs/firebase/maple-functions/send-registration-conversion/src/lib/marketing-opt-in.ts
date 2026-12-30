@@ -1,5 +1,5 @@
 /**
- * Add a buyer who ticked "Email me new classes" to MailerLite (#38).
+ * Add a buyer who ticked "Add me to your mailing list" to MailerLite (#38).
  *
  * Unlike the purchase beacons this also covers free registrations: consent
  * does not depend on the price. It never brings back someone who has

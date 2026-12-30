@@ -68,7 +68,7 @@
 
 ### New-class emails and the day-after email (2026-12-26, #35, #37, #38)
 
-- Registration form box "Email me new classes (every 1–2 weeks)", unticked. Buyers who tick it join
+- Registration form box "Add me to your mailing list (every 1–2 weeks)", unticked. Buyers who tick it join
   MailerLite's Class Attendees group once confirmed. Off in dev (shared MailerLite account).
 - The Google review request moved from the morning-of reminder to an email the day after.
 - See `docs/guides/class-email-opt-in.md`.

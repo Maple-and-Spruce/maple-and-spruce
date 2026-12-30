@@ -411,7 +411,7 @@ export function RegistrationDetailDialog({
             )}
             {registration.marketingOptIn && (
               <Typography variant="body2" color="textSecondary">
-                Asked for new class emails
+                Asked to join the mailing list
               </Typography>
             )}
             {(registration.textReminderOptIn ||

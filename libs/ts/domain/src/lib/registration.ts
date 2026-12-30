@@ -108,7 +108,7 @@ export interface Registration {
   /** Customer phone (optional) */
   customerPhone?: string;
   /**
-   * The customer ticked "Email me new classes" at checkout. Only `true` is
+   * The customer ticked "Add me to your mailing list" at checkout. Only `true` is
    * consent to marketing email; absent means they were never asked (#35).
    */
   marketingOptIn?: boolean;
